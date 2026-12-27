@@ -49,7 +49,7 @@ internal static class OutputPathHelper
                 (ExtensionHelper.IsExtensionHost(interactionService, out _, out _) && interactionService.SupportsSelectionPrompts);
             if (!supportsPrompts && !parseResult.GetValue(NewCommand.s_allowNonEmptyOption))
             {
-                interactionService.DisplayError(string.Format(CultureInfo.CurrentCulture, NewCommandStrings.NonEmptyOutputRequiresConsent, fullPath));
+                interactionService.DisplayError(string.Format(CultureInfo.CurrentCulture, NewCommandStrings.NonEmptyOutputRequiresConsent, fullPath, NewCommand.s_allowNonEmptyOption.Name, NewCommand.s_outputOption.Name));
                 throw NonInteractiveException.ForRequiredInput($"'{NewCommand.s_allowNonEmptyOption.Name}'");
             }
 

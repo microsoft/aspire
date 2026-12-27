@@ -215,6 +215,104 @@ safe-outputs:
           --raw-safe-outputs /tmp/gh-aw/safeoutputs.jsonl \
           --github-output "${GITHUB_OUTPUT}" \
           --expected-source-pr-number "${EXPECTED_SOURCE_PR_NUMBER}"
+    # The agent's bundle requires the aspire.dev base commit it branched from, but
+    # this job's checkout and the handler's base fetch are depth 1 at the CURRENT
+    # base tip. When the base branch advances between the agent and safe-outputs
+    # jobs, the handler refuses to apply the bundle ("Bundle prerequisites are
+    # unavailable locally"). Fetch exactly the missing prerequisites instead of
+    # setting allow-full-history-fetch, which unshallows all of aspire.dev. This
+    # step fails closed: publishing stops unless every prerequisite is an
+    # ancestor of the base.
+    - name: Provision docs bundle prerequisites
+      if: contains(needs.agent.outputs.output_types, 'create_pull_request')
+      env:
+        BASE_BRANCH: ${{ steps.resolve-target.outputs.branch || 'main' }}
+      run: |
+        set -euo pipefail
+        shopt -s nullglob
+
+        # A git bundle starts with a text header that ends at the first blank line;
+        # the packfile follows. Prerequisite commits are the lines prefixed with '-':
+        #   # v2 git bundle
+        #   -072738ddd1f33ccd56be2a56eb5103e930de7a0d Merge commit '...' into release/17.1
+        #   ef3f908d86cde9eb9fd8c3a5f962d60b37cff1da refs/heads/docs/pr-23116-49473203782-1
+        #   <blank line>
+        # https://git-scm.com/docs/gitformat-bundle
+        prereqs=()
+        for bundle in /tmp/gh-aw/aw-*.bundle; do
+          while IFS= read -r line; do
+            [[ -z "${line}" ]] && break
+            if [[ "${line}" =~ ^-([0-9a-f]{40}|[0-9a-f]{64})([[:space:]]|$) ]]; then
+              prereqs+=("${BASH_REMATCH[1]}")
+            fi
+          done < "${bundle}"
+        done
+
+        unique=()
+        missing=()
+        declare -A seen=()
+        for sha in "${prereqs[@]}"; do
+          [[ -n "${seen[${sha}]:-}" ]] && continue
+          seen["${sha}"]=1
+          unique+=("${sha}")
+          git cat-file -e "${sha}^{commit}" 2>/dev/null || missing+=("${sha}")
+        done
+        if (( ${#unique[@]} == 0 )); then
+          echo "Bundle declares no prerequisites; nothing to provision."
+          exit 0
+        fi
+        # The agent branches once from the base, so a bundle normally has one
+        # prerequisite. Refuse anything unexpected rather than publishing it.
+        if (( ${#unique[@]} > 5 )); then
+          echo "::error::Bundle declares ${#unique[@]} prerequisites; refusing to publish."
+          exit 1
+        fi
+
+        if (( ${#missing[@]} > 0 )); then
+          echo "Fetching missing bundle prerequisites: ${missing[*]}"
+          if ! git fetch --no-tags --depth=1 origin "${missing[@]}"; then
+            echo "::error::Could not fetch bundle prerequisites from origin."
+            exit 1
+          fi
+        fi
+
+        # When signing commits, the handler replays origin/<base>..HEAD; a
+        # prerequisite that is not an ancestor of the base (for example a
+        # disconnected shallow root) would be replayed into the docs PR. Every
+        # prerequisite is checked, including ones that were already present.
+        unconnected=()
+        find_unconnected() {
+          unconnected=()
+          local sha
+          for sha in "${unique[@]}"; do
+            git merge-base --is-ancestor "${sha}" "refs/remotes/origin/${BASE_BRANCH}" 2>/dev/null \
+              || unconnected+=("${sha}")
+          done
+        }
+        find_unconnected
+        if (( ${#unconnected[@]} == 0 )); then
+          echo "Bundle prerequisites are connected to origin/${BASE_BRANCH}: ${unique[*]}"
+          exit 0
+        fi
+
+        # Deepening the base back to the oldest unconnected prerequisite only
+        # fetches commits merged while this run was in flight.
+        read -r oldest < <(git log --no-walk --format=%ct "${unconnected[@]}" | sort -n)
+        (( since = oldest - 3600 ))
+        if ! git fetch --no-tags --shallow-since="@${since}" origin \
+          "+refs/heads/${BASE_BRANCH}:refs/remotes/origin/${BASE_BRANCH}"; then
+          echo "::error::Could not deepen origin/${BASE_BRANCH} to the bundle prerequisites."
+          exit 1
+        fi
+
+        # The base can still be disconnected after a successful deepen, for
+        # example when its history was rewritten after the agent branched.
+        find_unconnected
+        if (( ${#unconnected[@]} > 0 )); then
+          echo "::error::Bundle prerequisites are not ancestors of origin/${BASE_BRANCH}: ${unconnected[*]}"
+          exit 1
+        fi
+        echo "Bundle prerequisites are connected to origin/${BASE_BRANCH}: ${unique[*]}"
   create-pull-request:
     title-prefix: "[docs] "
     labels: [docs-from-code]

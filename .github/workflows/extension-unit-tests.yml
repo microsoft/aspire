@@ -24,7 +24,7 @@ jobs:
           # The translator note check compares a PR merge commit with its first parent.
           fetch-depth: 2
       - name: Setup Node.js environment
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22.x'
       - name: Install Corepack
@@ -129,5 +129,12 @@ jobs:
             Write-Error 'Localization catalogs are out of date. Run "yarn run localize" in extension/ and commit the changes.'
             exit 1
           }
+      - name: Download VS Code for unit tests
+        # The VS Code releases service sometimes answers with a non-JSON body, which
+        # @vscode/test-electron does not retry. Downloading with a bounded retry first leaves the
+        # pinned build in .vscode-test, so the test run itself makes no releases-service request.
+        run: |
+          node ./scripts/download-unit-test-vscode.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Run tests
         run: corepack yarn test

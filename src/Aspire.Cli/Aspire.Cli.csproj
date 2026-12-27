@@ -12,11 +12,7 @@
     <EnablePackageValidation>false</EnablePackageValidation>
     <AssemblyName>aspire</AssemblyName>
     <RootNamespace>Aspire.Cli</RootNamespace>
-    <!-- MCPEXP001: The MCP SDK 0.8.0 added experimental types (ToolExecution, ToolTaskSupport) to its default
-         serialization graph. We don't reference these types directly, but the System.Text.Json source generator
-         emits code that touches them when we combine our serializer context with McpJsonUtilities.DefaultOptions
-         in BackchannelJsonSerializerContext.cs. Suppress until MCP graduates these types. -->
-    <NoWarn>$(NoWarn);CS1591;MCPEXP001</NoWarn>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
     <PublishAot>true</PublishAot>
     <!-- Sigstore and Tuf packages are not strong-named. Aspire.Cli is an executable tool,
          not a library referenced by strong-named assemblies, so this is safe. -->

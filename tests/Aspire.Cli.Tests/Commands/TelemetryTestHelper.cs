@@ -238,6 +238,29 @@ internal static class TelemetryTestHelper
         };
     }
 
+    /// <summary>
+    /// Creates a response like the dashboard's for a rejected request: RFC 9457 problem details, for example
+    /// <c>{ "title": "Invalid search", "status": 400, "detail": "The search filter ..." }</c>.
+    /// </summary>
+    internal static HttpResponseMessage CreateProblemDetailsResponse(HttpStatusCode statusCode, string title, string? detail)
+    {
+        var problem = new JsonObject
+        {
+            ["type"] = "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+            ["title"] = title,
+            ["status"] = (int)statusCode
+        };
+        if (detail is not null)
+        {
+            problem["detail"] = detail;
+        }
+
+        return new HttpResponseMessage(statusCode)
+        {
+            Content = new StringContent(problem.ToJsonString(), System.Text.Encoding.UTF8, "application/problem+json")
+        };
+    }
+
     internal static string FormatJson(string compactJson)
     {
         var node = JsonNode.Parse(compactJson);

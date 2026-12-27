@@ -2,9 +2,16 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Diagnostics;
+#if ASPIRE_HOSTING_CORE
+using Aspire.Shared;
+#endif
 using Microsoft.Extensions.Logging;
 
+#if ASPIRE_HOSTING_CORE
+namespace Aspire.Hosting.Internal;
+#else
 namespace Aspire.Shared;
+#endif
 
 /// <summary>
 /// Launch, output, input, and cancellation behavior for a child process.
@@ -21,6 +28,14 @@ internal record ChildProcessOptions
     /// </summary>
     public TimeProvider TimeProvider { get; init; } = TimeProvider.System;
     public TimeSpan OutputDrainIdleTimeout { get; init; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// Gets the output idle window granted after the caller cancels a wait, or after disposal stops a
+    /// child that is still running. Null uses <see cref="OutputDrainIdleTimeout"/>; <see cref="TimeSpan.Zero"/>
+    /// stops reading output immediately, for callers that discard output once canceled.
+    /// </summary>
+    public TimeSpan? CanceledOutputDrainIdleTimeout { get; init; }
+
     public TimeSpan TerminationTimeout { get; init; } = TimeSpan.FromSeconds(5);
     /// <summary>
     /// Begins the caller's graceful window, or returns null to terminate immediately.

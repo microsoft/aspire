@@ -1,0 +1,50 @@
+<Project>
+  <!-- Report-only: load the analyzer for an opt-in SARIF build or IDE suggestions, not for ordinary builds.
+       Keeping it out of ordinary project graphs avoids routing almost every test when the sink list changes.
+       See "Report hardcoded C# text" in docs/contributing.md. -->
+  <PropertyGroup>
+    <_AspireHardcodedTextAnalyzerEnabled>false</_AspireHardcodedTextAnalyzerEnabled>
+    <_AspireHardcodedTextAnalyzerEnabled Condition="('$(EnableAspireHardcodedTextAnalyzer)' == 'true' Or '$(AspireHardcodedTextReportDir)' != '') And '$(EnableAspireHardcodedTextAnalyzer)' != 'false' And '$(Language)' == 'C#' And '$(IsRoslynComponent)' != 'true'">true</_AspireHardcodedTextAnalyzerEnabled>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(_AspireHardcodedTextAnalyzerEnabled)' == 'true'">
+    <!-- The analyzer is RID-agnostic. Native CLI publishes would otherwise race on its netstandard2.0 outputs. -->
+    <ProjectReference Include="$(MSBuildThisFileDirectory)Aspire.Localization.Analyzers\Aspire.Localization.Analyzers.csproj"
+                      PrivateAssets="all"
+                      ReferenceOutputAssembly="false"
+                      OutputItemType="Analyzer"
+                      GlobalPropertiesToRemove="PublishAot;RuntimeIdentifier;SelfContained" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)HardcodedTextSinks.txt" />
+    <CompilerVisibleProperty Include="AspireHardcodedTextReportDir" />
+  </ItemGroup>
+
+  <!-- Give RID-specific compiles separate logs so they don't write to the same file. -->
+  <PropertyGroup Condition="'$(_AspireHardcodedTextAnalyzerEnabled)' == 'true' And '$(AspireHardcodedTextReportDir)' != ''">
+    <_AspireHardcodedTextReportName>$(MSBuildProjectName).$(TargetFramework)</_AspireHardcodedTextReportName>
+    <_AspireHardcodedTextReportName Condition="'$(RuntimeIdentifier)' != ''">$(_AspireHardcodedTextReportName).$(RuntimeIdentifier)</_AspireHardcodedTextReportName>
+    <ErrorLog>$([MSBuild]::EnsureTrailingSlash('$(AspireHardcodedTextReportDir)'))$(_AspireHardcodedTextReportName).sarif,version=2.1</ErrorLog>
+  </PropertyGroup>
+
+  <!-- eng/Build.props includes these projects in a SkipBundleDeps report build for analysis only. A normal
+       property keeps IsPackable from flowing to their project references and making them build twice. -->
+  <PropertyGroup Condition="'$(SkipBundleDeps)' == 'true' And '$(AspireHardcodedTextReportDir)' != '' And ('$(MSBuildProjectName)' == 'Aspire.Cli' Or '$(MSBuildProjectName)' == 'Aspire.Dashboard' Or '$(MSBuildProjectName)' == 'Aspire.TerminalHost')">
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <!-- CoreCompile doesn't write SARIF when it's up to date. Force a recompile only if the requested log is missing. -->
+  <Target Name="PrepareAspireHardcodedTextReport"
+          BeforeTargets="CoreCompile"
+          Condition="'$(_AspireHardcodedTextAnalyzerEnabled)' == 'true' And '$(AspireHardcodedTextReportDir)' != '' And '$(UsingMicrosoftNoTargetsSdk)' != 'true' And '$(SkipCompilerExecution)' != 'true'">
+    <PropertyGroup>
+      <_AspireHardcodedTextReportStamp>$([MSBuild]::EnsureTrailingSlash('$(AspireHardcodedTextReportDir)'))$(_AspireHardcodedTextReportName).stamp</_AspireHardcodedTextReportStamp>
+      <_AspireHardcodedTextReportLog>$([MSBuild]::EnsureTrailingSlash('$(AspireHardcodedTextReportDir)'))$(_AspireHardcodedTextReportName).sarif</_AspireHardcodedTextReportLog>
+    </PropertyGroup>
+    <MakeDir Directories="$(AspireHardcodedTextReportDir)" />
+    <WriteLinesToFile File="$(_AspireHardcodedTextReportLog).expected"
+                      Lines="$(_AspireHardcodedTextReportName).sarif" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <Touch Files="$(_AspireHardcodedTextReportStamp)" AlwaysCreate="true" Condition="!Exists('$(_AspireHardcodedTextReportLog)')" />
+    <ItemGroup>
+      <CustomAdditionalCompileInputs Include="$(_AspireHardcodedTextReportStamp)" />
+    </ItemGroup>
+  </Target>
+</Project>

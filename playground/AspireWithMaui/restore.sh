@@ -14,7 +14,7 @@ repo_root="$script_dir/../.."
 
 # Run the main Aspire restore with MAUI workload installation
 echo "Running main Aspire restore with MAUI workload installation..."
-"$repo_root/restore.sh" --install-maui
+"$repo_root/restore.sh" -mauirestore
 
 echo ""
 echo "============================================================"

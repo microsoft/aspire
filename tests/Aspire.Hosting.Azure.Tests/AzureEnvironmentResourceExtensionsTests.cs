@@ -14,6 +14,7 @@ using Aspire.Hosting.Azure.Provisioning.Internal;
 using Aspire.Hosting.Azure.Resources;
 using Aspire.Hosting.Pipelines;
 using Aspire.Hosting.Tests;
+using Aspire.TestUtilities;
 using Azure;
 using Azure.Core;
 using Microsoft.AspNetCore.InternalTesting;
@@ -728,6 +729,7 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
     }
 
     [Fact]
+    [UseCulture("en-US")]
     public async Task MissingAzureContextNotification_ReappearsWhenConfigureDialogIsCanceled()
     {
         var builder = CreateBuilder(isRunMode: true);
@@ -760,7 +762,11 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
         var inputs = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout(s_testSynchronizationTimeout);
 
         Assert.Equal(AzureProvisioningStrings.InputsTitle, inputs.Title);
-        Assert.Equal(AzureProvisioningStrings.InputsMessage, inputs.Message);
+        Assert.Equal("""
+            Select the Azure tenant, subscription, resource group, and location Aspire should use for provisioning.
+
+            To learn more, see the [Azure provisioning docs](https://aka.ms/aspire/azure/provisioning).
+            """, inputs.Message);
         var inputOptions = Assert.IsType<InputsDialogInteractionOptions>(inputs.Options);
         Assert.True(inputOptions.EnableMessageMarkdown);
         Assert.Equal(AzureProvisioningStrings.InputsPrimaryButtonText, inputOptions.PrimaryButtonText);
@@ -1417,7 +1423,9 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
         Assert.Equal("westus3", deployment["locationOverride"]?.GetValue<string>());
         Assert.Equal("checksum", deployment["checksum"]?.GetValue<string>());
         Assert.Equal(BicepProvisioner.DeploymentStateProvisioningStateRunning, deployment["provisioningState"]?.GetValue<string>());
-        Assert.Contains("/DeploymentDetailsBlade/", deployment["deploymentPortalUrl"]?.GetValue<string>());
+        Assert.Equal(
+            $"https://portal.azure.com/#@{tenantId}/view/HubsExtension/DeploymentDetailsBlade/~/overview/id/{Uri.EscapeDataString(deploymentId)}",
+            deployment["deploymentPortalUrl"]?.GetValue<string>());
         Assert.Contains("/resource/subscriptions/", deployment["resourcePortalUrl"]?.GetValue<string>());
 
         var outputs = Assert.IsType<JsonObject>(deployment["outputs"]);

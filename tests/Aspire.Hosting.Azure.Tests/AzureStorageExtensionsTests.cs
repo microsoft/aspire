@@ -4,6 +4,7 @@
 using System.Net.Sockets;
 using System.Reflection;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Eventing;
 using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
 using Azure.Provisioning.Storage;
@@ -1109,5 +1110,28 @@ public class AzureStorageExtensionsTests(ITestOutputHelper output)
             method.Invoke(null, [container, storage, roles]));
 
         Assert.Null(exception);
+    }
+    [Fact]
+    public async Task RunAsEmulator_EndpointLookupFailureOnlyFailsEmulatorStart()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(output);
+        var storage = builder.AddAzureStorage("storage").RunAsEmulator(e =>
+        {
+            e.WithEndpoint("blob", e => e.AllocatedEndpoint = new(e, "localhost", 10000));
+            e.WithEndpoint("table", e => e.AllocatedEndpoint = new(e, "localhost", 10002));
+
+            var queueEndpoint = e.Resource.Annotations.OfType<EndpointAnnotation>().Single(a => a.Name == "queue");
+            e.Resource.Annotations.Remove(queueEndpoint);
+        });
+
+        using var app = builder.Build();
+        var eventing = app.Services.GetRequiredService<IDistributedApplicationEventing>();
+
+        // DCP awaits endpoint-allocated subscribers before it creates any workload, so a failure there
+        // must not escape and stop unrelated resources from starting.
+        await eventing.PublishAsync(new ResourceEndpointsAllocatedEvent(storage.Resource, app.Services), TestContext.Current.CancellationToken);
+
+        await Assert.ThrowsAnyAsync<Exception>(() =>
+            eventing.PublishAsync(new BeforeResourceStartedEvent(storage.Resource, app.Services), TestContext.Current.CancellationToken));
     }
 }

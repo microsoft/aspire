@@ -65,7 +65,7 @@ internal sealed class DocsGetCommand : BaseCommand
 
         if (doc is null)
         {
-            return CommandResult.Failure(CliExitCodes.InvalidCommand, string.Format(CultureInfo.CurrentCulture, DocsCommandStrings.DocumentNotFound, slug));
+            return CommandResult.Failure(CliExitCodes.InvalidCommand, string.Format(CultureInfo.CurrentCulture, DocsCommandStrings.DocumentNotFound, slug, "aspire docs list"));
         }
 
         if (format is OutputFormat.Json)

@@ -7,7 +7,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
@@ -18,11 +17,7 @@ using Microsoft.Build.Utilities;
 // mentions every {N} placeholder. It runs in every project build, locally and in CI, so
 // contributors see findings before they push and CI enforces them.
 //
-// The build has no reliable Git history to diff against (shallow clones, source tarballs, unknown
-// target branch), so existing strings without notes are listed in a baseline with a hash of their
-// English value. Changing a baselined string's English text removes its exemption unless the new
-// key and text match another baseline entry. The check doesn't read XLF files, so OneLoc
-// handbacks, which only change XLF files, can't affect it.
+// The check doesn't read XLF files, so OneLoc handbacks, which only change XLF files, can't affect it.
 //
 // Compiled by RoslynCodeTaskFactory from ResxTranslatorNotes.targets.
 public class CheckResxTranslatorNotes : Task
@@ -35,11 +30,8 @@ public class CheckResxTranslatorNotes : Task
     [Required]
     public ITaskItem[] Resources { get; set; } = Array.Empty<ITaskItem>();
 
-    public string BaselineFile { get; set; } = "";
-
     public override bool Execute()
     {
-        var baseline = ReadBaseline();
         var checkedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var resource in Resources)
@@ -57,7 +49,7 @@ public class CheckResxTranslatorNotes : Task
             foreach (var entry in ReadStrings(path))
             {
                 var message = GetFinding(entry.Key, entry.Value, entry.Note);
-                if (message is null || baseline.Contains(GetBaselineKey(entry.Key, entry.Value)))
+                if (message is null)
                 {
                     continue;
                 }
@@ -97,58 +89,11 @@ public class CheckResxTranslatorNotes : Task
         return $"The translator note for '{key}' doesn't mention {placeholders}. Say what each placeholder contains.";
     }
 
-    // Baseline lines look like
-    //   src/Aspire.Cli/Resources/AddCommandStrings.resx:Description:9f3c0c5e1a2b4d68
-    // where the last field is the 64-bit FNV-1a hash of the UTF-8 English value, as 16 lowercase
-    // hex digits. Matching uses only the key and hash, so renaming or moving a RESX file keeps
-    // its exemptions. The path is kept to make the file readable and easy to clean up. FNV-1a is
-    // used because the hash only detects edits, isn't security-related, and is small enough to
-    // inline in this task.
-    // http://www.isthe.com/chongo/tech/comp/fnv/
-    private static string GetBaselineKey(string key, string value)
-    {
-        var hash = 14695981039346656037UL;
-        foreach (var b in Encoding.UTF8.GetBytes(value))
-        {
-            hash ^= b;
-            hash *= 1099511628211UL;
-        }
-
-        return key + ":" + hash.ToString("x16");
-    }
-
-    private HashSet<string> ReadBaseline()
-    {
-        var entries = new HashSet<string>(StringComparer.Ordinal);
-        if (string.IsNullOrEmpty(BaselineFile) || !File.Exists(BaselineFile))
-        {
-            return entries;
-        }
-
-        // Lines that start with # are comments. Entries that no longer match a string, because it
-        // was removed, renamed, got a note, or its English changed, are ignored, so note backfills
-        // and deletions never need a baseline edit.
-        foreach (var line in File.ReadAllLines(BaselineFile))
-        {
-            var entry = line.Trim();
-            if (entry.Length == 0 || entry.StartsWith("#", StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            // Drop the path, which ends at the first ".resx:".
-            var pathEnd = entry.IndexOf(".resx:", StringComparison.OrdinalIgnoreCase);
-            entries.Add(pathEnd < 0 ? entry : entry.Substring(pathEnd + ".resx:".Length));
-        }
-
-        return entries;
-    }
-
     private static List<(string Key, string Value, string Note, int Line, int Column)> ReadStrings(string path)
     {
         var strings = new List<(string Key, string Value, string Note, int Line, int Column)>();
 
-        // Preserve whitespace: RESX values use xml:space="preserve", and the baseline hashes them exactly.
+        // Preserve whitespace in values marked with xml:space="preserve".
         XDocument document;
         using (var reader = XmlReader.Create(path, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null }))
         {

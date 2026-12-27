@@ -322,9 +322,11 @@ export class InteractionService implements IInteractionService {
         extensionLogOutputChannel.error(`Displaying error: ${errorMessage}`);
         this.clearProgressNotification();
 
+        // CLI notification text is shown verbatim. The CLI sends its emoji as a separate name, so
+        // shortcode expansion here would only rewrite data such as a file path containing ":rocket:".
         const resolvedActions = await this._resolveMessageActions(actions);
         this._handleMessageActionSelection(
-            vscode.window.showErrorMessage(formatText(errorMessage), ...resolvedActions));
+            vscode.window.showErrorMessage(errorMessage, ...resolvedActions));
     }
 
     async displayMessage(emoji: string, message: string, actions?: InteractionMessageAction[]): Promise<void> {
@@ -338,7 +340,7 @@ export class InteractionService implements IInteractionService {
 
         const resolvedActions = await this._resolveMessageActions(actions);
         this._handleMessageActionSelection(
-            vscode.window.showInformationMessage(formatText(message), ...resolvedActions));
+            vscode.window.showInformationMessage(message, ...resolvedActions));
     }
 
     // There is no need for a different success message handler, as a general informative message ~= success
@@ -351,7 +353,7 @@ export class InteractionService implements IInteractionService {
 
         extensionLogOutputChannel.info(`Displaying success message: ${message}`);
         this.clearProgressNotification();
-        vscode.window.showInformationMessage(formatText(message));
+        vscode.window.showInformationMessage(message);
     }
 
     displaySubtleMessage(message: string) {
@@ -361,13 +363,13 @@ export class InteractionService implements IInteractionService {
         }
 
         extensionLogOutputChannel.info(`Displaying subtle message: ${message}`);
-        vscode.window.setStatusBarMessage(formatText(message), 5000);
+        vscode.window.setStatusBarMessage(message, 5000);
     }
 
     displayPlainText(message: string) {
         extensionLogOutputChannel.info(`Displaying plain text: ${message}`);
         this.clearProgressNotification();
-        vscode.window.showInformationMessage(formatText(message));
+        vscode.window.showInformationMessage(message);
     }
 
     // No direct equivalent in VS Code, so don't display anything visually, just log to output channel.
@@ -466,7 +468,7 @@ export class InteractionService implements IInteractionService {
             const stream = line.stream ?? line.Stream;
             extensionLogOutputChannel.info(formatText(text));
             if (debugSession) {
-                debugSession.sendMessage(text, true, stream !== 'stderr' ? 'stdout' : 'stderr');
+                debugSession.sendMessage(text, true, stream !== 'stderr' ? 'stdout' : 'stderr', 'cli');
             }
         }
 
@@ -539,7 +541,7 @@ export class InteractionService implements IInteractionService {
         // CLIs without `apphost-log-output.v1` deliver AppHost logs here without record
         // identity or provenance. Preserve that output as-is rather than guessing by
         // message text and potentially dropping a distinct record.
-        debugSession.sendMessage(applyTextStyle(message, textStyle), addNewLine, stdout ? 'stdout' : 'stderr');
+        debugSession.sendMessage(applyTextStyle(message, textStyle), addNewLine, stdout ? 'stdout' : 'stderr', 'cliMessage');
     }
 
     writeAppHostLogEntry(entry: AppHostLogEntry) {

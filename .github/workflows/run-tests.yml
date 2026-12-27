@@ -325,7 +325,8 @@ jobs:
           /bl:${{ github.workspace }}/artifacts/log/Debug/InstallSdkForTesting.binlog
 
       - name: Install Azure Functions Core Tools
-        if: runner.os == 'Linux' && (inputs.testShortName == 'Playground' || inputs.testShortName == 'Azure')
+        # Hosting.Azure's process/queue scenario needs Core Tools; Windows excludes its container dependency.
+        if: runner.os == 'Linux' && (inputs.testShortName == 'Playground' || inputs.testShortName == 'Azure' || inputs.testShortName == 'Hosting.Azure')
         shell: bash
         run: |
           set -euo pipefail
@@ -333,13 +334,15 @@ jobs:
           # The npm package floats a nested CDN payload from its postinstall script, so a bad publish
           # can break CI even when the package version range has not changed. Download the same
           # pinned release shape used by extension E2E instead.
-          core_tools_version='4.12.1'
+          # Current queue bindings require System.Memory.Data 10; 4.13 ships 8 and fails at host startup.
+          # https://github.com/Azure/azure-functions-core-tools/releases/tag/4.17.0
+          core_tools_version='4.17.0'
           core_tools_directory="$RUNNER_TEMP/azure-functions-core-tools"
           core_tools_archive="$RUNNER_TEMP/Azure.Functions.Cli.linux-x64.${core_tools_version}.zip"
           curl --fail --location --retry 3 --retry-all-errors \
             --output "$core_tools_archive" \
             "https://github.com/Azure/azure-functions-core-tools/releases/download/${core_tools_version}/Azure.Functions.Cli.linux-x64.${core_tools_version}.zip"
-          echo 'faf8fb8d50b5293df338bec70594b12f45730e9fe251805298859b2238cf627e  '"$core_tools_archive" | sha256sum --check -
+          echo '39a83314502804bcfb70b5a9f280ae9a1afe7fe6a6c33386a05087a2c424ecd3  '"$core_tools_archive" | sha256sum --check -
           mkdir -p "$core_tools_directory"
           unzip -q "$core_tools_archive" -d "$core_tools_directory"
           chmod +x "$core_tools_directory/func"

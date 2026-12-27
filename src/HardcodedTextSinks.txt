@@ -1,0 +1,153 @@
+# User-facing API members checked by the ASPIRELOC001 hardcoded-text analyzer
+# (src/Aspire.Localization.Analyzers). Text written directly in C# and passed to these members is reported
+# so it can be moved to a resource and localized.
+#
+# Formats:
+#   Namespace.Type.Method(parameter, ...)   any overload of Method; parameters are matched by name
+#   Namespace.Type..ctor(parameter, ...)    constructor parameters
+#   Namespace.Type.Property                 property assignments, including object and 'with' initializers
+#
+# Add "; markup" after an entry whose text is always rendered as Spectre.Console markup, so tags like "[bold]"
+# aren't treated as words. Use "; markup=<parameter>" when a bool parameter such as allowMarkup turns markup on
+# for the call. Other calls show brackets as written, so "[Connection failed]" is still reported there.
+#
+# A line starting with "#" is a comment. There are no trailing comments, so "!text C#" keeps its "#".
+#
+# Lines starting with "!" exclude findings that aren't text people need translated. Give each one a reason:
+#   !file <path>          every finding in that file, matched by path suffix
+#   !text <text>          findings whose text is exactly this, ignoring surrounding spaces
+#   !text-prefix <text>   findings whose text starts with this
+#
+# Overrides and implementations of a listed member are matched too. Generic types are written without type
+# arguments. Only list members whose text is shown to people; IDs, machine output and logs don't belong here.
+# Add a member when Aspire code passes it text that people read as-is, even if every call site is localized today,
+# so a new hardcoded string is caught. Leave out members that mostly carry machine output, like Console.Write.
+# A report build fails when an entry matches no API in any project, so renamed members don't silently drop out.
+
+# Resource commands shown in the dashboard and CLI.
+Aspire.Hosting.ResourceBuilderExtensions.WithCommand(displayName, displayDescription, confirmationMessage)
+Aspire.Hosting.ResourceBuilderExtensions.WithHttpCommand(displayName)
+Aspire.Hosting.ResourceBuilderExtensions.WithProcessCommand(displayName)
+Aspire.Hosting.ApplicationModel.ResourceCommandAnnotation..ctor(displayName, displayDescription, confirmationMessage)
+Aspire.Hosting.ApplicationModel.CommandOptions.Description
+Aspire.Hosting.ApplicationModel.CommandOptions.ConfirmationMessage
+Aspire.Hosting.ApplicationModel.CommandProgressOptions.Message
+Aspire.Hosting.ApplicationModel.CommandProgressOptions.Title
+Aspire.Hosting.ApplicationModel.CommandResults.Success(message)
+Aspire.Hosting.ApplicationModel.CommandResults.Failure(errorMessage)
+Aspire.Hosting.ApplicationModel.ExecuteCommandResult.Message
+Aspire.Hosting.ApplicationModel.ExecuteCommandResult.ErrorMessage
+
+# Resource URL labels and health descriptions shown in the dashboard. Resource state text is left out because
+# code matches on it (WaitForResourceAsync), so it can't be translated in place.
+Aspire.Hosting.ApplicationModel.ResourceUrlAnnotation.DisplayText
+Aspire.Hosting.ResourceBuilderExtensions.WithUrl(displayText)
+Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Healthy(description)
+Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Degraded(description)
+Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Unhealthy(description)
+Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult..ctor(description)
+
+# AppHost interaction service prompts shown in the dashboard and CLI.
+Aspire.Hosting.IInteractionService.PromptConfirmationAsync(title, message)
+Aspire.Hosting.IInteractionService.PromptMessageBoxAsync(title, message)
+Aspire.Hosting.IInteractionService.PromptInputAsync(title, message, inputLabel, placeHolder)
+Aspire.Hosting.IInteractionService.PromptInputsAsync(title, message)
+Aspire.Hosting.IInteractionService.PromptNotificationAsync(title, message)
+Aspire.Hosting.IInteractionService.PromptProgressAsync(message)
+Aspire.Hosting.IInteractionService.PromptTerminalAsync(message)
+Aspire.Hosting.InteractionInput.Label
+Aspire.Hosting.InteractionInput.Description
+Aspire.Hosting.InteractionInput.Placeholder
+Aspire.Hosting.InteractionOptions.PrimaryButtonText
+Aspire.Hosting.InteractionOptions.SecondaryButtonText
+Aspire.Hosting.NotificationInteractionOptions.LinkText
+Aspire.Hosting.ProgressInteractionOptions.Title
+Aspire.Hosting.TerminalInteractionOptions.Title
+Aspire.Hosting.InputsDialogValidationContext.AddValidationError(errorMessage)
+
+# Pipeline (publish and deploy) progress shown by the CLI. Step logs are tooling output and aren't listed.
+Aspire.Hosting.Pipelines.IPipelineActivityReporter.CreateStepAsync(title)
+Aspire.Hosting.Pipelines.IPipelineActivityReporter.CompletePublishAsync(completionMessage)
+Aspire.Hosting.Pipelines.IReportingStep.CreateTaskAsync(statusText)
+Aspire.Hosting.Pipelines.IReportingStep.CompleteAsync(completionText)
+Aspire.Hosting.Pipelines.IReportingTask.UpdateAsync(statusText)
+Aspire.Hosting.Pipelines.IReportingTask.CompleteAsync(completionMessage)
+Aspire.Hosting.Pipelines.PublishingExtensions.SucceedAsync(message)
+Aspire.Hosting.Pipelines.PublishingExtensions.WarnAsync(message)
+Aspire.Hosting.Pipelines.PublishingExtensions.FailAsync(errorMessage)
+Aspire.Hosting.Pipelines.PublishingExtensions.UpdateStatusAsync(statusText)
+Aspire.Hosting.Pipelines.PublishCompletionOptions.CompletionMessage
+# Summary labels shown after deploy. Values are usually resource names and URLs, so only the key is listed.
+Aspire.Hosting.Pipelines.PipelineSummary.Add(key)
+
+# Aspire CLI console output and prompts. DisplayRawText, DisplayLines and WriteConsoleLog carry machine
+# output or process logs and aren't listed.
+Aspire.Cli.Interaction.IInteractionService.ShowStatusAsync(statusText); markup=allowMarkup
+Aspire.Cli.Interaction.IInteractionService.ShowStatus(statusText); markup=allowMarkup
+Aspire.Cli.Interaction.IInteractionService.ShowDynamicStatusAsync(initialStatusText)
+# Spectre prompts render their prompt text as markup.
+Aspire.Cli.Interaction.IInteractionService.PromptForStringAsync(promptText); markup
+Aspire.Cli.Interaction.IInteractionService.PromptForFilePathAsync(promptText); markup
+Aspire.Cli.Interaction.IInteractionService.PromptConfirmAsync(promptText); markup
+Aspire.Cli.Interaction.IInteractionService.PromptForSelectionAsync(promptText); markup
+Aspire.Cli.Interaction.IInteractionService.PromptForSelectionsAsync(promptText); markup
+Spectre.Console.ValidationResult.Error(message)
+Aspire.Cli.Interaction.IInteractionService.DisplayError(errorMessage); markup=allowMarkup
+# Bundle extraction advice is displayed via Exception.Message, not passed directly to a display API.
+Aspire.Cli.Bundles.BundleExtractionException.CreateMessage; return
+Aspire.Cli.Interaction.IInteractionService.DisplayWarning(message); markup=allowMarkup
+Aspire.Cli.Interaction.IInteractionService.DisplayMessage(message); markup=allowMarkup
+Aspire.Cli.Interaction.IInteractionService.DisplayPlainText(text)
+Aspire.Cli.Interaction.IInteractionService.DisplayMarkdown(markdown)
+Aspire.Cli.Interaction.IInteractionService.DisplayMarkupLine(markup); markup
+Aspire.Cli.Interaction.IInteractionService.DisplaySuccess(message); markup=allowMarkup
+Aspire.Cli.Interaction.IInteractionService.DisplaySubtleMessage(message); markup=allowMarkup
+Aspire.Cli.Interaction.IInteractionService.DisplayCancellationMessage(message)
+
+# Spectre.Console rendering used directly instead of through IInteractionService. These strings are parsed as
+# markup. Plain Write/WriteLine also carry machine output, so they aren't listed.
+Spectre.Console.AnsiConsole.Markup(value, format); markup
+Spectre.Console.AnsiConsole.MarkupLine(value, format); markup
+Spectre.Console.AnsiConsoleExtensions.Markup(value, format); markup
+Spectre.Console.AnsiConsoleExtensions.MarkupLine(value, format); markup
+Spectre.Console.TableColumn..ctor(header); markup
+Spectre.Console.TableExtensions.AddColumn(column); markup
+Spectre.Console.TableExtensions.AddColumns(columns); markup
+Spectre.Console.TableExtensions.Title(text); markup
+Spectre.Console.SelectionPrompt.Title; markup
+Spectre.Console.MultiSelectionPrompt.Title; markup
+Spectre.Console.PanelHeader..ctor(text); markup
+Spectre.Console.Rule..ctor(title); markup
+Spectre.Console.Rule.Title; markup
+Spectre.Console.Markup..ctor(text); markup
+# The CLI's own table helper escapes the header, so brackets are shown as written.
+Aspire.Cli.Utils.TableExtensions.AddBoldColumn(header)
+
+# Dashboard labels built in C# code-behind and view models.
+Aspire.Dashboard.Model.TelemetryPropertyViewModel.Name
+Aspire.Dashboard.Otlp.Model.OtlpDisplayField.DisplayName
+Aspire.Dashboard.Model.SelectViewModel.Name
+Aspire.Dashboard.Model.MenuButtonItem.Text
+Aspire.Dashboard.Model.DialogParameters.Title
+
+# Command-line help text and parse errors.
+System.CommandLine.Symbol.Description
+System.CommandLine.Command..ctor(description)
+System.CommandLine.RootCommand..ctor(description)
+System.CommandLine.Parsing.SymbolResult.AddError(errorMessage)
+Aspire.Cli.Commands.BaseCommand..ctor(description)
+
+# Exclusions.
+# A hidden smoke-test command ("aspire render") whose output is sample text for checking console rendering.
+!file src/Aspire.Cli/Commands/RenderCommand.cs
+# Pipeline step traces printed only in debug mode.
+!text-prefix [[DEBUG]]
+# Shell commands shown for the user to run; they must stay as written.
+!text nix profile upgrade aspire-cli
+!text nix flake update <input-name>
+# OpenTelemetry semantic-convention attribute names shown as field labels; they must stay as written.
+!text service.name
+!text service.instance.id
+# A tool identifier and version, and a portal URL. Neither contains translated prose.
+!text Aspire.RuntimeIdentifier.Tool v{0}
+!text https://ai.azure.com/nextgen/r/{0},{1},,{2},{3}/home

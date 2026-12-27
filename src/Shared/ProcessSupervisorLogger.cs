@@ -5,7 +5,11 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Logging;
 
+#if ASPIRE_HOSTING_CORE
+namespace Aspire.Hosting.Internal;
+#else
 namespace Aspire.Shared;
+#endif
 
 /// <summary>
 /// Forwards unbuffered guardian diagnostics to the owner's logger without losing severity.

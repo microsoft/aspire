@@ -42,13 +42,17 @@ public partial class AIAgentsHelp
     internal static string FormatAppHostDescription(IStringLocalizer<DialogsLoc> loc)
     {
         return string.Format(CultureInfo.CurrentCulture, loc[nameof(DialogsLoc.AIAgentsDialogAppHostDescription)],
-            AppHostLearnMoreUrl, InstallCliUrl, "aspire agent init");
+            AppHostLearnMoreUrl, InstallCliUrl, "aspire agent init",
+            "[`aspire logs`](https://aspire.dev/reference/cli/commands/aspire-logs/)",
+            "[`aspire otel traces`](https://aspire.dev/reference/cli/commands/aspire-otel-traces/)");
     }
 
     internal static string FormatStandaloneDescription(IStringLocalizer<DialogsLoc> loc, string dashboardUrl)
     {
         return string.Format(CultureInfo.CurrentCulture, loc[nameof(DialogsLoc.AIAgentsDialogStandaloneDescription)],
-            $"aspire otel logs --dashboard-url {dashboardUrl}", StandaloneLearnMoreUrl, InstallCliUrl);
+            $"aspire otel logs --dashboard-url {dashboardUrl}", StandaloneLearnMoreUrl, InstallCliUrl,
+            "[`aspire otel`](https://aspire.dev/reference/cli/commands/aspire-otel/)",
+            "[`aspire export`](https://aspire.dev/reference/cli/commands/aspire-export/)");
     }
 
     private string GetDashboardUrl()

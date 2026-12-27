@@ -4,18 +4,18 @@
     <body>
       <trans-unit id="CleanCancelled">
         <source>Certificate clean operation was cancelled by the user.</source>
-        <target state="translated">Operace čištění certifikátu byla zrušena uživatelem.</target>
-        <note />
+        <target state="needs-review-translation">Operace čištění certifikátu byla zrušena uživatelem.</target>
+        <note>Warning when the user cancels or declines the development certificate cleanup requested by aspire certs clean.</note>
       </trans-unit>
       <trans-unit id="CleanDescription">
         <source>Remove all HTTPS development certificates</source>
-        <target state="translated">Odebrat všechny vývojové certifikáty HTTPS</target>
-        <note />
+        <target state="needs-review-translation">Odebrat všechny vývojové certifikáty HTTPS</target>
+        <note>CLI help for aspire certs clean; the action removes development certificates rather than revoking an external certificate.</note>
       </trans-unit>
       <trans-unit id="CleanFailure">
         <source>Failed to clean HTTPS development certificates.</source>
-        <target state="translated">Nepodařilo se vyčistit vývojové certifikáty HTTPS.</target>
-        <note />
+        <target state="needs-review-translation">Nepodařilo se vyčistit vývojové certifikáty HTTPS.</target>
+        <note>Error heading from aspire certs clean when it cannot remove the development certificates; details are displayed separately.</note>
       </trans-unit>
       <trans-unit id="CleanFailureDetailsFormat">
         <source>Certificate clean operation failed: {0}</source>
@@ -24,33 +24,33 @@
       </trans-unit>
       <trans-unit id="CleanProgress">
         <source>Cleaning development certificates (may require elevated permissions)...</source>
-        <target state="translated">Čištění vývojových certifikátů (může vyžadovat zvýšená oprávnění)...</target>
-        <note />
+        <target state="needs-review-translation">Čištění vývojových certifikátů (může vyžadovat zvýšená oprávnění)...</target>
+        <note>Status displayed before aspire certs clean starts removing certificates; the operating system may ask for elevated permissions.</note>
       </trans-unit>
       <trans-unit id="CleanSuccess">
         <source>All HTTPS development certificates cleaned successfully.</source>
-        <target state="translated">Všechny vývojové certifikáty HTTPS byly úspěšně vyčištěny.</target>
-        <note />
+        <target state="needs-review-translation">Všechny vývojové certifikáty HTTPS byly úspěšně vyčištěny.</target>
+        <note>Confirmation after aspire certs clean finishes removing HTTPS development certificates.</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>Manage HTTPS development certificates</source>
-        <target state="translated">Spravovat vývojové certifikáty HTTPS</target>
-        <note />
+        <target state="needs-review-translation">Spravovat vývojové certifikáty HTTPS</target>
+        <note>CLI help for the aspire certs command group; these certificates are for local HTTPS development.</note>
       </trans-unit>
       <trans-unit id="TrustCancelled">
         <source>Certificate trust operation was cancelled by the user.</source>
-        <target state="translated">Operace nastavení důvěryhodnosti certifikátu byla uživatelem zrušena.</target>
-        <note />
+        <target state="needs-review-translation">Operace nastavení důvěryhodnosti certifikátu byla uživatelem zrušena.</target>
+        <note>Warning when the user cancels or declines the CLI's request to trust the HTTPS development certificate.</note>
       </trans-unit>
       <trans-unit id="TrustDescription">
         <source>Trust the HTTPS development certificate, creating one if necessary</source>
-        <target state="translated">Nastavte vývojový certifikát HTTPS jako důvěryhodný, v případě potřeby ho vytvořte.</target>
-        <note />
+        <target state="needs-review-translation">Nastavte vývojový certifikát HTTPS jako důvěryhodný, v případě potřeby ho vytvořte.</target>
+        <note>CLI help for aspire certs trust; the command establishes local trust and can create a development certificate first.</note>
       </trans-unit>
       <trans-unit id="TrustFailure">
         <source>Failed to trust HTTPS development certificate.</source>
-        <target state="translated">Vývojový certifikát HTTPS se nepodařilo nastavit jako důvěryhodný.</target>
-        <note />
+        <target state="needs-review-translation">Vývojový certifikát HTTPS se nepodařilo nastavit jako důvěryhodný.</target>
+        <note>Error from aspire certs trust when trust is unsuccessful; a separate result-code message is appended.</note>
       </trans-unit>
       <trans-unit id="TrustFailureDetailsFormat">
         <source>Certificate trust operation returned: {0}</source>
@@ -59,18 +59,18 @@
       </trans-unit>
       <trans-unit id="TrustPartialSuccess">
         <source>HTTPS development certificate was partially trusted. Continuing because partial trust is usable for CLI HTTPS diagnostics on Linux; browser trust may still be incomplete.</source>
-        <target state="translated">Vývojový certifikát HTTPS se podařilo nastavit jako důvěryhodný jen částečně. Operace pokračuje, protože částečná důvěryhodnost stačí pro diagnostiku HTTPS přes rozhraní příkazového řádku v Linuxu. Prohlížeč ale certifikátu stále nemusí plně důvěřovat.</target>
-        <note />
+        <target state="needs-review-translation">Vývojový certifikát HTTPS se podařilo nastavit jako důvěryhodný jen částečně. Operace pokračuje, protože částečná důvěryhodnost stačí pro diagnostiku HTTPS přes rozhraní příkazového řádku v Linuxu. Prohlížeč ale certifikátu stále nemusí plně důvěřovat.</target>
+        <note>Warning from aspire certs trust on Linux when the certificate is trusted enough for CLI diagnostics but may not yet be trusted by browsers.</note>
       </trans-unit>
       <trans-unit id="TrustProgress">
         <source>Trusting development certificate (may require elevated permissions)...</source>
-        <target state="translated">Vývojový certifikát se nastavuje jako důvěryhodný (může vyžadovat zvýšená oprávnění)...</target>
-        <note />
+        <target state="needs-review-translation">Vývojový certifikát se nastavuje jako důvěryhodný (může vyžadovat zvýšená oprávnění)...</target>
+        <note>Status displayed before aspire certs trust starts establishing trust; the operating system may ask for elevated permissions.</note>
       </trans-unit>
       <trans-unit id="TrustSuccess">
         <source>HTTPS development certificate trusted successfully.</source>
-        <target state="translated">Vývojový certifikát HTTPS byl úspěšně nastaven jako důvěryhodný.</target>
-        <note />
+        <target state="needs-review-translation">Vývojový certifikát HTTPS byl úspěšně nastaven jako důvěryhodný.</target>
+        <note>Confirmation after aspire certs trust fully establishes local trust for the HTTPS development certificate.</note>
       </trans-unit>
     </body>
   </file>

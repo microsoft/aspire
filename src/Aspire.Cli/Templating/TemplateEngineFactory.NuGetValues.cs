@@ -112,13 +112,11 @@ internal sealed partial class TemplateEngineFactory
             throw new TemplateDiscoveryException(CliExitCodes.FailedToCreateNewProject, TemplatingStrings.TemplateNuGetConfigurationChanged);
         }
 
-        cancellationToken.ThrowIfCancellationRequested();
-        var outputError = OutputPathHelper.ValidateOutputPath(outputPath, executionContext.WorkingDirectory.FullName, allowNonEmpty: allowNonEmptyOutput);
-        if (outputError is not null)
+        if (!await PrepareOutputAsync(outputPath, allowNonEmptyOutput, cancellationToken))
         {
-            interactionService.DisplayError(outputError);
             return new TemplateResult(CliExitCodes.FailedToCreateNewProject);
         }
+
         if (Directory.Exists(outputPath))
         {
             foreach (var file in Directory.EnumerateFiles(preliminary.FullName, "*", SearchOption.AllDirectories))

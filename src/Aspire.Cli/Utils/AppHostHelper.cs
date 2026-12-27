@@ -115,7 +115,7 @@ internal static class AppHostHelper
 
         return await interactionService.ShowDynamicStatusAsync(
             InteractionServiceStrings.RestoringAndBuildingAppHost,
-            async updateStatus =>
+            async (updateStatus, _) =>
             {
                 var phase = BuildOutputPhase.Unknown;
                 var existingStandardOutputCallback = options.StandardOutputCallback;

@@ -42,44 +42,58 @@
   </resheader>
   <data name="Description" xml:space="preserve">
     <value>Export telemetry and resource data to a zip file</value>
+    <comment>Description of aspire export in CLI help. The command writes resource information and available telemetry to a single zip archive.</comment>
   </data>
   <data name="OutputOptionDescription" xml:space="preserve">
     <value>The output file path for the export zip file</value>
+    <comment>Help for aspire export --output. This is the path of the archive file to write, not just a directory.</comment>
   </data>
   <data name="ResourceOptionDescription" xml:space="preserve">
     <value>Export data only for the specified resource</value>
+    <comment>Help for the optional resource positional argument to aspire export. The specified name filters the export to one resource.</comment>
   </data>
   <data name="SelectAppHostAction" xml:space="preserve">
     <value>export data from</value>
+    <comment>Infinitive phrase for an AppHost picker prompt such as 'Select an AppHost to export data from:'. The AppHost is the source of the exported data.</comment>
   </data>
   <data name="GatheringResources" xml:space="preserve">
     <value>Gathering resource data...</value>
+    <comment>CLI progress text while the export fetches resource snapshots and telemetry resource information.</comment>
   </data>
   <data name="GatheringConsoleLogs" xml:space="preserve">
     <value>Gathering console logs...</value>
+    <comment>CLI progress text while the export collects resources' console output from the AppHost, separate from structured telemetry logs.</comment>
   </data>
   <data name="GatheringStructuredLogs" xml:space="preserve">
     <value>Gathering structured logs...</value>
+    <comment>CLI progress text while the export fetches structured telemetry log records from the dashboard.</comment>
   </data>
   <data name="GatheringTraces" xml:space="preserve">
     <value>Gathering traces...</value>
+    <comment>CLI progress text while the export fetches distributed trace data from the dashboard.</comment>
   </data>
   <data name="ExportComplete" xml:space="preserve">
     <value>Export saved to {0}</value>
+    <comment>Success message after an export archive is written. {0} is its path, for example C:\exports\aspire-export.zip; profiling output may supply it as a preformatted terminal file link. Keep {0} intact.</comment>
   </data>
   <data name="FailedToExport" xml:space="preserve">
     <value>Failed to export resource and telemetry data: {0}</value>
+    <comment>CLI error when the export cannot be completed. {0} is the underlying exception message, for example Access to the path is denied.</comment>
   </data>
   <data name="ResourceNotFound" xml:space="preserve">
     <value>Resource '{0}' not found.</value>
+    <comment>CLI error when the requested resource does not match an available resource to export. {0} is the supplied resource name or display name, for example api.</comment>
   </data>
   <data name="NoResourcesFound" xml:space="preserve">
     <value>No resources found.</value>
+    <comment>Informational message when aspire export has no resources to export from the AppHost and no specific resource was requested.</comment>
   </data>
   <data name="DashboardNotAvailable" xml:space="preserve">
     <value>Dashboard is not available. Telemetry data (structured logs, traces) will not be included in the export.</value>
+    <comment>CLI warning when the export can proceed without a dashboard connection. It omits dashboard telemetry, but AppHost resource data and console logs may still be available.</comment>
   </data>
   <data name="IncludeHiddenOptionDescription" xml:space="preserve">
     <value>Include hidden resources in the output</value>
+    <comment>Help for aspire export --include-hidden. It opts into exporting resources that the AppHost normally hides.</comment>
   </data>
 </root>

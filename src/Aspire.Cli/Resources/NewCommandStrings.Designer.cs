@@ -142,7 +142,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Expected a source object with an absolute &apos;path&apos;, or a &apos;repository&apos; and optional &apos;ref&apos;/&apos;path&apos;. Use &apos;aspire template source add&apos; to configure a source..
+        ///   Looks up a localized string similar to Expected a source object with an absolute &apos;{0}&apos;, or a &apos;{1}&apos; and optional &apos;{2}&apos;/&apos;{0}&apos;. Use &apos;{3}&apos; to configure a source..
         /// </summary>
         internal static string InvalidConfiguredTemplateSource {
             get {
@@ -241,7 +241,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to A template must be specified when running in non-interactive mode. Use &apos;aspire new &lt;template&gt;&apos;..
+        ///   Looks up a localized string similar to A template must be specified when running in non-interactive mode. Use &apos;{0}&apos;..
         /// </summary>
         internal static string NonInteractiveTemplateRequired {
             get {
@@ -295,7 +295,7 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Directory &apos;{0}&apos; is not empty. Use --allow-non-empty to apply the template, or choose another --output..
+        ///   Looks up a localized string similar to Directory &apos;{0}&apos; is not empty. Use {1} to apply the template, or choose another {2}..
         /// </summary>
         internal static string NonEmptyOutputRequiresConsent {
             get {
@@ -538,11 +538,11 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to This source is a string. Delete it with &apos;aspire config delete {0} --global&apos; before setting object fields..
+        ///   Looks up a localized string similar to This source is a string. Delete it with &apos;{0}&apos; before setting object fields..
         /// </summary>
-        internal static string TemplateSourceCannotExtendString {
+        internal static string TemplateSourceCannotExtendStringWithDeleteCommand {
             get {
-                return ResourceManager.GetString("TemplateSourceCannotExtendString", resourceCulture);
+                return ResourceManager.GetString("TemplateSourceCannotExtendStringWithDeleteCommand", resourceCulture);
             }
         }
         
@@ -592,7 +592,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Template sources require aspire.config.json. Run &apos;aspire config info&apos; to migrate your legacy global configuration, then retry..
+        ///   Looks up a localized string similar to Template sources require {0}. Run &apos;{1}&apos; to migrate your legacy global configuration, then retry..
         /// </summary>
         internal static string TemplateSourceLegacyConfiguration {
             get {

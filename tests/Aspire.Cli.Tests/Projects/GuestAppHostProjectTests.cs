@@ -184,7 +184,7 @@ public class GuestAppHostProjectTests : IDisposable
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             project.BuildAndGenerateSdkAsync(root, templateOutputRoot: null, updateDependencies: false, cancellationToken: TestContext.Current.CancellationToken));
 
-        Assert.Equal(ErrorStrings.HostingIntegrationsFeatureNotEnabled, exception.Message);
+        Assert.Equal(string.Format(System.Globalization.CultureInfo.CurrentCulture, ErrorStrings.HostingIntegrationsFeatureNotEnabled, "aspire config set features.experimentalHostingIntegrations true"), exception.Message);
     }
 
     [Fact]
@@ -1520,6 +1520,46 @@ public class GuestAppHostProjectTests : IDisposable
     }
 
     [Fact]
+    public async Task UpdatePackagesAsync_WhenPackageProgressReportingFails_PropagatesException()
+    {
+        var configPath = Path.Combine(_workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName);
+        await File.WriteAllTextAsync(configPath, """
+            {
+              "sdk": { "version": "1.0.0" },
+              "packages": { "Aspire.Hosting": "1.0.0" }
+            }
+            """);
+        var appHostPath = Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.ts");
+        await File.WriteAllTextAsync(appHostPath, "// test apphost");
+        var progressFailure = new InvalidOperationException("Package progress reporting failed.");
+        var packageStatus = string.Format(System.Globalization.CultureInfo.CurrentCulture, UpdateCommandStrings.CheckingPackageFormat, "Aspire.Hosting");
+        var interaction = new TestInteractionService
+        {
+            ShowDynamicStatusCallback = status =>
+            {
+                if (status == packageStatus)
+                {
+                    throw progressFailure;
+                }
+            }
+        };
+        var project = CreateGuestAppHostProject(interactionService: interaction);
+        var context = new UpdatePackagesContext
+        {
+            HasExplicitChannel = false,
+            AppHostFile = new FileInfo(appHostPath),
+            Channel = CreateGuestUpdateChannel("1.0.0", explicitChannel: false),
+            ConfirmBinding = PromptBinding.CreateDefault(false),
+            NuGetConfigDirBinding = PromptBinding.CreateDefault<string?>(null),
+        };
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => project.UpdatePackagesAsync(context, CancellationToken.None));
+
+        Assert.Same(progressFailure, exception);
+    }
+
+    [Fact]
     public async Task AddPackageAsync_WhenRegenerationFails_DoesNotMutateConfig()
     {
         var configPath = Path.Combine(_workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName);
@@ -2163,7 +2203,10 @@ public class GuestAppHostProjectTests : IDisposable
             AppHostFile = appHostFile,
             WorkingDirectory = _workspace.WorkspaceRoot,
             Isolated = true,
-            EnvironmentVariables = new Dictionary<string, string>()
+            EnvironmentVariables = new Dictionary<string, string>
+            {
+                [KnownConfigNames.InteractivityEnabled] = "false"
+            }
         };
 
         var exitCode = await project.RunAsync(context, CancellationToken.None);
@@ -2174,6 +2217,7 @@ public class GuestAppHostProjectTests : IDisposable
         Assert.Equal(expectedWorkloadId, sessionFactory.CapturedEnvironmentVariables[KnownConfigNames.DcpWorkloadId]);
         Assert.Equal(image, sessionFactory.CapturedEnvironmentVariables[KnownConfigNames.ContainerTunnelBaseImage]);
         Assert.Equal("true", sessionFactory.CapturedEnvironmentVariables["DcpPublisher__RandomizePorts"]);
+        Assert.Equal("false", sessionFactory.CapturedEnvironmentVariables[KnownConfigNames.InteractivityEnabled]);
         Assert.False(sessionFactory.CapturedEnvironmentVariables.ContainsKey(KnownConfigNames.PersistPortsInIsolatedMode));
     }
 
@@ -3092,6 +3136,7 @@ public class GuestAppHostProjectTests : IDisposable
             WorkingDirectory = _workspace.WorkspaceRoot,
             Arguments = ["--environment", "Staging"]
         };
+        context.EnvironmentVariables[KnownConfigNames.InteractivityEnabled] = "false";
         var secretsFilePath = secretsFileName is null ? null : Path.Combine(_workspace.WorkspaceRoot.FullName, secretsFileName);
         if (secretsFilePath is not null)
         {
@@ -3108,6 +3153,7 @@ public class GuestAppHostProjectTests : IDisposable
             Path.Combine(AppContext.BaseDirectory, ".home", ".aspire"),
             sessionFactory.CapturedEnvironmentVariables[KnownConfigNames.AspireHome]);
         Assert.Equal("Staging", sessionFactory.CapturedEnvironmentVariables["DOTNET_ENVIRONMENT"]);
+        Assert.Equal("false", sessionFactory.CapturedEnvironmentVariables[KnownConfigNames.InteractivityEnabled]);
         Assert.Equal(secretsFilePath is not null, sessionFactory.CapturedEnvironmentVariables.ContainsKey(KnownConfigNames.AspireSecretsFile));
         if (secretsFilePath is not null)
         {
@@ -3232,6 +3278,8 @@ public class GuestAppHostProjectTests : IDisposable
         var result = await project.UpdatePackagesAsync(context, CancellationToken.None);
 
         Assert.True(result.UpdatesApplied);
+        Assert.Contains(string.Format(System.Globalization.CultureInfo.CurrentCulture, UpdateCommandStrings.AnalyzeProjectFormat, "apphost.ts"), interactionService.DynamicStatusTexts);
+        Assert.Contains(string.Format(System.Globalization.CultureInfo.CurrentCulture, UpdateCommandStrings.CheckingPackageFormat, "Aspire.Hosting"), interactionService.DynamicStatusTexts);
         Assert.Empty(interactionService.DisplayedErrors);
         Assert.Collection(interactionService.DisplayedMessages,
             m =>

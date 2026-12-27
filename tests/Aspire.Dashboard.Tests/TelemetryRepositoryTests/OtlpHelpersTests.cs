@@ -94,6 +94,26 @@ public class OtlpHelpersTests
     }
 
     [Fact]
+    public void GetString_ArrayValue_NonFiniteDoubles()
+    {
+        var anyValue = new AnyValue
+        {
+            ArrayValue = new ArrayValue
+            {
+                Values =
+                {
+                    new AnyValue { DoubleValue = 1.5d },
+                    new AnyValue { DoubleValue = double.NaN },
+                    new AnyValue { DoubleValue = double.PositiveInfinity },
+                    new AnyValue { DoubleValue = double.NegativeInfinity }
+                }
+            }
+        };
+
+        Assert.Equal("""[1.5,"NaN","Infinity","-Infinity"]""", OtlpHelpers.GetString(anyValue));
+    }
+
+    [Fact]
     public void GetString_KeyValues()
     {
         // Arrange

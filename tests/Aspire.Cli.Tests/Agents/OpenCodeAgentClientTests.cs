@@ -11,7 +11,106 @@ namespace Aspire.Cli.Tests.Agents;
 
 public class OpenCodeAgentClientTests(ITestOutputHelper output) : IDisposable
 {
+    private const string Catalog = """{"skills":{"urls":["https://raw.githubusercontent.com/microsoft/aspire-skills/main/opencode/v1/"]}}""";
+    private const string EmptyUrls = """{"skills":{"urls":[]}}""";
     private readonly AgentConfigurationTestContext _context = new(output);
+
+    [Theory]
+    [InlineData("inline", false)]
+    [InlineData("managed", false)]
+    [InlineData("jsonc", false)]
+    [InlineData("home", false)]
+    [InlineData("disabled", false)]
+    [InlineData("explicit", true)]
+    public async Task CatalogDiscovery_RespectsProjectCatalogPrecedence(string layer, bool active)
+    {
+        await AgentConfigurationTestContext.WriteAsync(Path.Combine(_context.Project.FullName, "opencode.json"), Catalog);
+        switch (layer)
+        {
+            case "inline":
+                _context.SetVariable("OPENCODE_CONFIG_CONTENT", EmptyUrls);
+                break;
+            case "managed":
+                _context.SetVariable("OPENCODE_CONFIG_CONTENT", Catalog);
+                var managed = OpenCodePaths.GetManagedSettingsDirectory(_context.ExecutionContext, _context.Environment);
+                await AgentConfigurationTestContext.WriteAsync(Path.Combine(managed, "opencode.json"), EmptyUrls);
+                break;
+            case "jsonc":
+                await AgentConfigurationTestContext.WriteAsync(Path.Combine(_context.Project.FullName, "opencode.jsonc"), EmptyUrls);
+                break;
+            case "home":
+                await AgentConfigurationTestContext.WriteAsync(Path.Combine(_context.Home.FullName, ".opencode", "opencode.json"), EmptyUrls);
+                break;
+            case "disabled":
+                _context.SetVariable("OPENCODE_DISABLE_PROJECT_CONFIG", "true");
+                break;
+            case "explicit":
+                var path = Path.Combine(_context.Home.FullName, "custom.json");
+                _context.SetVariable("OPENCODE_CONFIG", path);
+                await AgentConfigurationTestContext.WriteAsync(path, EmptyUrls);
+                break;
+        }
+
+        Assert.Equal(active, _context.OpenCode.HasIntegrationRegistration(_context.Project, AgentConfigurationScope.Project, _context.Sources));
+    }
+
+    [Theory]
+    [InlineData("{}", false)]
+    [InlineData(EmptyUrls, false)]
+    [InlineData(Catalog, true)]
+    public async Task CatalogDiscovery_RequiresCatalogInActiveConfigDirectory(string customSettings, bool active)
+    {
+        _context.SetVariable("OPENCODE_CONFIG_DIR", "custom");
+        await AgentConfigurationTestContext.WriteAsync(Path.Combine(_context.OpenCodeDirectory, "opencode.json"), Catalog);
+        await AgentConfigurationTestContext.WriteAsync(Path.Combine(_context.Project.FullName, "custom", "opencode.json"), customSettings);
+
+        Assert.Equal(active, _context.OpenCode.HasIntegrationRegistration(_context.Project, AgentConfigurationScope.Global, _context.Sources));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CatalogDiscovery_DeduplicatesDirectoryOverrideBeforeResolvingRelativePath(bool relative)
+    {
+        _context.SetVariable("OPENCODE_CONFIG_DIR", relative
+            ? Path.GetRelativePath(_context.Project.FullName, _context.OpenCodeDirectory)
+            : _context.OpenCodeDirectory);
+        // A relative override is a separate, final layer even if it resolves to the same folder.
+        await AgentConfigurationTestContext.WriteAsync(Path.Combine(_context.OpenCodeDirectory, "opencode.json"), relative ? EmptyUrls : Catalog);
+        await AgentConfigurationTestContext.WriteAsync(Path.Combine(_context.Project.FullName, ".opencode", "opencode.json"), relative ? Catalog : EmptyUrls);
+
+        Assert.False(_context.OpenCode.HasIntegrationRegistration(_context.Project, AgentConfigurationScope.Project, _context.Sources));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CatalogDiscovery_UsesWorktreeBoundaryWhenWorkspaceIsNested(bool nestedRepository)
+    {
+        var nested = _context.Project.CreateSubdirectory("nested");
+        _context.Project.CreateSubdirectory(".git");
+        if (nestedRepository)
+        {
+            await AgentConfigurationTestContext.WriteAsync(Path.Combine(nested.FullName, ".git"), "gitdir: ../.git/worktrees/nested");
+        }
+        await AgentConfigurationTestContext.WriteAsync(Path.Combine(_context.Project.FullName, ".opencode", "opencode.json"), EmptyUrls);
+        await AgentConfigurationTestContext.WriteAsync(Path.Combine(nested.FullName, "opencode.json"), Catalog);
+        var executionContext = TestExecutionContextHelper.CreateExecutionContext(nested, homeDirectory: _context.Home);
+        var client = new OpenCodeAgentClient(executionContext, _context.Environment);
+
+        Assert.Equal(nestedRepository, client.HasIntegrationRegistration(nested, AgentConfigurationScope.Project, _context.Sources));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CatalogDiscovery_HomeCatalogRequiresAnotherSourceVisibleToV2(bool projectCatalog)
+    {
+        await AgentConfigurationTestContext.WriteAsync(Path.Combine(_context.Home.FullName, ".opencode", "opencode.json"), Catalog);
+        await AgentConfigurationTestContext.WriteAsync(Path.Combine(_context.Project.FullName, "opencode.json"), projectCatalog ? Catalog : EmptyUrls);
+
+        Assert.Equal(projectCatalog, _context.OpenCode.HasIntegrationRegistration(_context.Project, AgentConfigurationScope.Project, _context.Sources));
+    }
 
     [Fact]
     public async Task CatalogDiscovery_UsesActiveDirectoriesWithoutChangingTheSelectedWriteTarget()
