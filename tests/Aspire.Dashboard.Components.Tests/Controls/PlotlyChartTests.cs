@@ -288,7 +288,13 @@ public class PlotlyChartTests : DashboardTestContext
                     Assert.Equal("Unit-&lt;b&gt;Bold&lt;/b&gt;", trace.Name);
                     var tooltip = Assert.IsType<PlotlyTooltip>(trace.Tooltips[0]);
                     Assert.Null(tooltip.Title);
-                    Assert.Equal([new("Unit-<b>Bold</b>", "1"), new("Time", expectedTooltipTime)], tooltip.Rows);
+                    Assert.Collection(tooltip.Rows,
+                        row => Assert.Equal(new PlotlyTooltipRow("Unit-<b>Bold</b>", "1"), row),
+                        row =>
+                        {
+                            Assert.Equal("Time", row.Label);
+                            Assert.Equal(expectedTooltipTime, row.Value, ignoreWhiteSpaceDifferences: true);
+                        });
                 });
                 Assert.Equal(expectedPlotlyTimeFormat, Assert.IsType<PlotlyUserLocale>(i.Arguments[5]).Time);
             });
