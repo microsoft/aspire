@@ -220,7 +220,7 @@ producer identity. Current-attempt filtering and run/SHA validation still apply
 to optional diagnostic archives; stale uploads cannot contribute observations.
 
 These are inherited safety limits, not financial or analysis quotas: at most
-20 acquired/attempted artifacts, 100 MiB per archive, 1 GiB cumulative downloaded archives,
+20 job archives plus one combined `All-TestResults` attempt, 100 MiB per archive, 1 GiB cumulative downloaded archives,
 10,000 ZIP entries per archive, and 1 GiB cumulative expanded result data.
 Required evidence is selected first. In the remaining capacity, results needed
 to establish an interrupted execution's outcome take precedence over optional
@@ -233,7 +233,7 @@ Missing or malformed required results leave the inventory explicitly unavailable
 and block publication, but successfully captured observations remain in the
 bundle and summary. A malformed file does not discard other files in its archive,
 and conflicting copies exclude that execution rather than unrelated failures.
-Failed downloads and failed extractions consume the same shared budgets as
+Failed downloads and failed extractions consume the same shared byte budgets as
 successful acquisitions, including combined-artifact attempts before fallback.
 TRX reports are processed across all selected archives; copied executions are
 deduplicated only within the same producing job and execution ID, with matching

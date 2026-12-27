@@ -12,6 +12,9 @@ namespace AnalyzeCiFailure;
 /// <summary>Matches artifacts to producing expectations and allocates deterministic acquisition budgets.</summary>
 internal static class TestResultArtifacts
 {
+    /// <summary>Most job-specific archives selected for download in one collection.</summary>
+    internal const int MaximumJobArtifacts = 20;
+
     internal static IReadOnlyList<SelectedTestArtifact> SelectAvailable(
         IReadOnlyList<WorkflowArtifact> artifacts,
         IReadOnlyList<TestArtifactExpectation> jobs,
@@ -46,7 +49,7 @@ internal static class TestResultArtifacts
             {
                 reportProblem(candidate.Expectation, "Repeated artifact ID cannot identify exactly one producing expectation.");
             }
-            else if (selected.Count == 20 || bytes + size > 1073741824)
+            else if (selected.Count == MaximumJobArtifacts || bytes + size > 1073741824)
             {
                 reportProblem(candidate.Expectation, "Test result artifact exceeds the shared download budget.");
             }
@@ -73,7 +76,7 @@ internal static class TestResultArtifacts
         IReadOnlyList<TestArtifactExpectation> jobs,
         string startedAt,
         string updatedAt,
-        int maxArtifacts = 20,
+        int maxArtifacts = MaximumJobArtifacts,
         long maxTotalBytes = 1073741824,
         long maxArtifactBytes = 104857600,
         AnalysisDiagnostics? diagnostics = null)

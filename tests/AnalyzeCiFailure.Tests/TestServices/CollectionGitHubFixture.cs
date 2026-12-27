@@ -76,6 +76,10 @@ internal static class CollectionGitHubFixture
                 "actions/artifacts/10/zip" => Archive(Path.Combine(responses, "results.zip")),
                 "actions/artifacts/11/zip" => Archive(Path.Combine(responses, "other.zip")),
                 "actions/artifacts/12/zip" => Archive(Path.Combine(responses, "combined.zip")),
+                var endpoint when scenario == "combined-twenty-uncovered-jobs" && ExtraJobId(endpoint, "actions/jobs/", "/logs") is not null
+                    => Json("Extra test failure\n"),
+                var endpoint when scenario == "combined-twenty-uncovered-jobs" && ExtraJobId(endpoint, "actions/artifacts/", "/zip") is { } id
+                    => Archive(Path.Combine(responses, $"extra-{id}.zip")),
                 _ => throw new InvalidOperationException($"Unexpected collection request: {request.Method} {request.RequestUri}"),
             };
         });
@@ -99,6 +103,12 @@ internal static class CollectionGitHubFixture
             "actions/artifacts/12/zip" => Archive(Path.Combine(responses, "final.zip")),
             _ => throw new InvalidOperationException($"Unexpected alternate collection request: {request.Method} {request.RequestUri}"),
         });
+
+    /// <summary>Reads the ID from an endpoint such as <c>actions/jobs/101/logs</c> when it is one of the extra jobs (101-120).</summary>
+    private static int? ExtraJobId(string endpoint, string prefix, string suffix)
+        => endpoint.StartsWith(prefix, StringComparison.Ordinal) && endpoint.EndsWith(suffix, StringComparison.Ordinal) &&
+            int.TryParse(endpoint[prefix.Length..^suffix.Length], System.Globalization.CultureInfo.InvariantCulture, out var id) && id is >= 101 and <= 120
+            ? id : null;
 
     private static string Endpoint(HttpRequestMessage request)
     {

@@ -633,7 +633,9 @@ internal sealed partial class WorkflowRunEvidenceCollector
             const long maximumArtifactDownloadBytes = 100L * 1024 * 1024;
             const long maximumTotalDownloadedBytes = 1024L * 1024 * 1024;
             const long maximumTotalExpandedResultBytes = 1024L * 1024 * 1024;
-            const int maximumArtifactAcquisitionAttempts = 20;
+            // The combined archive gets its own attempt on top of the job archives selection allows,
+            // so trying it never costs a job its fallback archive.
+            const int maximumArtifactAcquisitionAttempts = TestResultArtifacts.MaximumJobArtifacts + 1;
 
             // Trying combined results must not reset or bypass the limits used by
             // job-specific fallbacks, including bytes consumed by failed attempts.

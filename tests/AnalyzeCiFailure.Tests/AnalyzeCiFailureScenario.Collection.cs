@@ -329,6 +329,30 @@ public abstract partial class AnalyzeCiFailureScenario
             {
                 ["id"] = 80, ["name"] = "Tests / Final Test Results", ["conclusion"] = "failure", ["steps"] = steps,
             });
+            if (scenario == "combined-twenty-uncovered-jobs")
+            {
+                // Twenty failed jobs whose reports are absent from the combined archive, so each needs its own
+                // job archive after the combined attempt.
+                for (var id = 101; id <= 120; id++)
+                {
+                    jobs[0]!["jobs"]!.AsArray().Add(new JsonObject
+                    {
+                        ["id"] = id, ["name"] = $"Tests / No-package tests / Extra{id} (ubuntu-latest)", ["conclusion"] = "failure",
+                        ["steps"] = new JsonArray(new JsonObject { ["number"] = 1, ["name"] = "Run tests", ["conclusion"] = "failure" }),
+                    });
+                    var extraZip = Path.Combine(responses, $"extra-{id}.zip");
+                    using (var archive = ZipFile.Open(extraZip, ZipArchiveMode.Create))
+                    {
+                        await WriteZipEntryAsync(archive, "results.trx", FrameworkResult($"Extra{id}.Failure", $"extra-{id}-execution", "real assertion"));
+                    }
+                    artifacts.Add(new JsonObject
+                    {
+                        ["id"] = id, ["name"] = $"logs-Extra{id}-ubuntu-latest", ["expired"] = false,
+                        ["created_at"] = "2026-09-04T12:01:00Z", ["size_in_bytes"] = new FileInfo(extraZip).Length,
+                        ["workflow_run"] = new JsonObject { ["id"] = 123, ["head_sha"] = "failed-sha" },
+                    });
+                }
+            }
             if (scenario == "combined-split-producer")
             {
                 jobs[0]!["jobs"]!.AsArray().Add(new JsonObject

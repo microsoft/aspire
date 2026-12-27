@@ -196,6 +196,23 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
 
     [Fact]
     [RequiresTools(["git"])]
+    public async Task CombinedAttemptDoesNotReduceTheTwentyJobArchiveAllowance()
+    {
+        var result = await RunCollectionAsync("combined-twenty-uncovered-jobs");
+
+        Assert.True(result.ExitCode == 0, result.Output);
+        var evidence = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(EvidenceDirectory, "evidence.json")))!;
+        Assert.Empty(evidence["test_evidence"]!["problems"]!.AsArray().Select(problem => problem!["message"]!.GetValue<string>()));
+        Assert.Equal("complete", evidence["test_evidence"]!["state"]!.GetValue<string>());
+        var failures = evidence["test_evidence"]!["failures"]!.AsArray().Select(failure => failure!["name"]!.GetValue<string>()).ToHashSet();
+        Assert.All(Enumerable.Range(101, 20), id => Assert.Contains($"Extra{id}.Failure", failures));
+        Assert.Equal(
+            ["GET /repos/microsoft/aspire/actions/artifacts/12/zip", .. Enumerable.Range(101, 20).Select(id => $"GET /repos/microsoft/aspire/actions/artifacts/{id}/zip")],
+            CollectionRequests.Where(call => call.Contains("actions/artifacts/", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    [RequiresTools(["git"])]
     public async Task CombinedReportsSurviveJobFallbackDownloadFailure()
     {
         var result = await RunCollectionAsync("combined-fallback-download-failure");
