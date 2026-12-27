@@ -56,11 +56,21 @@ internal static partial class CauseIssueRenderer
     }
 
     /// <summary>
+    /// Recovers the job names of a replayed occurrence for display. History stores them only as the "plain" join,
+    /// so a stored value that equals the current jobs' join uses the current names exactly; otherwise the stored
+    /// value is split with <see cref="StoredJobNames"/>, which is display-only and can split a name that holds
+    /// ", " outside parentheses.
+    /// </summary>
+    internal static string[] ReplayedJobNames(string stored, IReadOnlyList<string> current)
+        => JobNames(current, "plain") == stored ? [.. current] : StoredJobNames(DiagnosticTextSanitizer.Sanitize(stored));
+
+    /// <summary>
     /// Splits a stored occurrence job back into names, so a replayed row collapses like a fresh one.
     /// The stored form is the "plain" join, for example
     ///   Deploy (Tests1), Tests / Hosting (ubuntu-latest, net10)
     /// Job names can hold ", " inside a matrix suffix, so only separators outside parentheses split.
-    /// Unbalanced parentheses mean the split can't be trusted; the stored text then stays one name.
+    /// Unbalanced parentheses mean the split can't be trusted; the stored text then stays one name. A name with
+    /// ", " outside parentheses (for example "Build, test") still splits in two; the result is for display only.
     /// </summary>
     internal static string[] StoredJobNames(string plain)
     {

@@ -208,6 +208,47 @@ public sealed partial class AnalyzeCiFailureGroupedPublicationTests(ITestOutputH
         Assert.Equal(expected, Assert.Single(history["occurrences"]!.AsArray())!["observed_at"]!.GetValue<string>());
     }
 
+    [Fact]
+    [RequiresTools(["git"])]
+    public async Task ReplayedOccurrenceCollapsesItsStoredJobsLikeAFreshRow()
+    {
+        await WriteGroupedFixtureAsync();
+        // The run was first published with six jobs; the current analysis has one. The replayed row must
+        // render the stored jobs, collapsed after the first four as a fresh row would be.
+        var storedJobs = string.Join(", ", Enumerable.Range(1, 6).Select(index => $"Deploy (Tests{index}, net10)"));
+        var history = new JsonObject
+        {
+            ["id"] = "debugger-timeout",
+            ["type"] = "flaky-test",
+            ["title"] = "Debugger timeout",
+            ["error_pattern"] = "Connection timed out",
+            ["occurrences"] = new JsonArray(new JsonObject
+            {
+                ["run_id"] = 123,
+                ["run_url"] = "https://github.com/microsoft/aspire/actions/runs/123",
+                ["observed_at"] = "2026-10-20T01:00:00Z",
+                ["job"] = storedJobs,
+                ["pr_number"] = 42,
+                ["tests"] = new JsonArray(new JsonObject
+                {
+                    ["name"] = "Tests.Method(value: 1/2)",
+                    ["job"] = "Deploy (Tests1, net10)",
+                    ["job_id"] = 123,
+                }),
+            }),
+        };
+
+        var published = await RunSuccessfulGroupedPublicationAsync(history, ExistingGroupedIssue);
+
+        Assert.True(published.ExitCode == 0, published.Output);
+        var updated = await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "issue-body.md"));
+        var row = Assert.Single(updated.Split('\n'), line => line.Contains("[123](", StringComparison.Ordinal));
+        Assert.Equal(
+            "| 2026-10-20 | [123](https://github.com/microsoft/aspire/actions/runs/123) | "
+            + "` Deploy (Tests1, net10) `<br>` Deploy (Tests2, net10) `<br>` Deploy (Tests3, net10) `<br>` Deploy (Tests4, net10) `<br>and 2 more failed jobs | #42 |",
+            row);
+    }
+
     [Theory]
     [InlineData("2026-12-10T04:31:07Z", "2026-12-10T04:31:07Z")]
     [InlineData("2026-12-10T04:31:07+02:00", "2026-12-10T02:31:07Z")]

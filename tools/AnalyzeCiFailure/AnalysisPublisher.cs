@@ -651,9 +651,9 @@ internal sealed partial class AnalysisPublisher
         var tableJobs = CauseIssueRenderer.JobNames(jobs, "table");
         if (replayed)
         {
-            // History stores an authenticated aggregate, not a reversible list of
-            // job names. Do not infer its members from a later cause or analysis.
-            var storedJobs = CauseIssueRenderer.StoredJobNames(DiagnosticTextSanitizer.Sanitize(Text(occurrence["job"]) ?? ""));
+            // A replayed row shows the jobs stored with the first publication of this run, not the
+            // current cause's jobs, which can differ when the run is analyzed again.
+            var storedJobs = CauseIssueRenderer.ReplayedJobNames(Text(occurrence["job"]) ?? "", jobs);
             displayJobs = CauseIssueRenderer.JobNames(storedJobs, "display");
             tableJobs = CauseIssueRenderer.JobNames(storedJobs, "table");
         }

@@ -194,6 +194,16 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
         => Assert.Equal(expected, CauseIssueRenderer.StoredJobNames(plain));
 
     [Fact]
+    public void ReplayedJobsUseTheCurrentNamesWhenTheyMatchTheStoredJoin()
+    {
+        // "Build, test" has ", " outside parentheses, so splitting the stored join alone would break it in two.
+        string[] current = ["Build, test (linux)", "Deploy"];
+
+        Assert.Equal(current, CauseIssueRenderer.ReplayedJobNames("Build, test (linux), Deploy", current));
+        Assert.Equal(["Build", "test (linux)"], CauseIssueRenderer.ReplayedJobNames("Build, test (linux)", ["Other"]));
+    }
+
+    [Fact]
     public void ReplayedStoredJobsCollapseLikeFreshOnes()
     {
         var names = Enumerable.Range(1, 63).Select(i => $"Deploy (Tests{i}, net10)").ToArray();
