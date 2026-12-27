@@ -1,0 +1,30 @@
+{
+  "id": "hosting-keycloak-https-switch-docker-probe-timeout-windows",
+  "type": "flaky-test",
+  "title": "Keycloak HTTPS endpoint test times out in the orchestrator's container-runtime check on Windows",
+  "error_pattern": "Application orchestrator dependency check returned an error: The operation has timed out.",
+  "occurrences": [
+    {
+      "run_id": 50144847039,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/50144847039",
+      "job": "Tests / No-package tests (regular, Aspire.Hosting.Keycloak.Tests, Hosting.Keycloak, Hosting.Keycloak, tes... / Hosting.Keycloak (windows-latest)",
+      "observed_at": "2026-12-17T21:45:04Z",
+      "pr_number": 0,
+      "tests": [
+        {
+          "name": "Aspire.Hosting.Keycloak.Tests.KeycloakResourceBuilderTests.AddKeycloakSwitchesPrimaryEndpointToHttpsWhenCertificateAvailable",
+          "job_id": 154631008591,
+          "job": "Tests / No-package tests (regular, Aspire.Hosting.Keycloak.Tests, Hosting.Keycloak, Hosting.Keycloak, tes... / Hosting.Keycloak (windows-latest)",
+          "error": "System.AggregateException : One or more errors occurred while resolving resource configuration. (Application orchestrator dependency check returned an error: The operation has timed out. 2026-12-17T20:16:34.445Z\tinfo\tdcp.info.os-executor\tContext expired, stopping process...\t{\"PID\": 1364, \"Command\": \"C:\\\\Windows\\\\system32\\\\docker.exe\", \"Args\": [\"--version\"]}\n)\n---- Aspire.Hosting.DistributedApplicationException : Application orchestrator dependency check returned an error: The operation has timed out. 2026-12-17T20:16:34.445Z\tinfo\tdcp.info.os-executor\tContext expired, stopping process...\t{\"PID\": 1364, \"Command\": \"C:\\\\Windows\\\\system32\\\\docker.exe\", \"Args\": [\"--version\"]}\n",
+          "stack_trace": "   at Aspire.Hosting.Tests.Utils.EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(IResource resource, DistributedApplicationOperation applicationOperation, IServiceProvider serviceProvider) in D:\\a\\aspire\\aspire\\tests\\Aspire.Hosting.TestUtilities\\Utils\\EnvironmentVariableEvaluator.cs:line 27\n   at Aspire.Hosting.Keycloak.Tests.KeycloakResourceBuilderTests.AddKeycloakSwitchesPrimaryEndpointToHttpsWhenCertificateAvailable() in D:\\a\\aspire\\aspire\\tests\\Aspire.Hosting.Keycloak.Tests\\KeycloakResourceBuilderTests.cs:line 92\n--- End of stack trace from previous location ---\n----- Inner Stack Trace -----\n   at Aspire.Hosting.Dcp.DcpDependencyCheck.RunDcpAsync(String arguments, CancellationToken cancellationToken) in /_/src/Aspire.Hosting/Dcp/DcpDependencyCheck.cs:line 147\n   at Aspire.Hosting.Dcp.DcpDependencyCheck.RunDcpAsync(String arguments, CancellationToken cancellationToken) in /_/src/Aspire.Hosting/Dcp/DcpDependencyCheck.cs:line 163\n   at Aspire.Hosting.Dcp.DcpDependencyCheck.GetDcpInfoAsync(Boolean force, CancellationToken cancellationToken) in /_/src/Aspire.Hosting/Dcp/DcpDependencyCheck.cs:line 51\n   at Aspire.Hosting.ApplicationModel.HostUrl.Aspire.Hosting.ApplicationModel.IValueProvider.GetValueAsync(ValueProviderContext context, CancellationToken cancellationToken) in /_/src/Aspire.Hosting/ApplicationModel/HostUrl.cs:line 54\n   at Aspire.Hosting.ApplicationModel.ExpressionResolver.EvalValueProvider(IValueProvider vp, ValueProviderContext context, CancellationToken cancellationToken) in /_/src/Aspire.Hosting/ApplicationModel/ExpressionResolver.cs:line 54\n   at Aspire.Hosting.ApplicationModel.ExpressionResolver.ResolveInternalAsync(IValueProvider value, ValueProviderContext context, CancellationToken cancellationToken) in /_/src/Aspire.Hosting/ApplicationModel/ExpressionResolver.cs:line 88\n   at Aspire.Hosting.ApplicationModel.ResourceExtensions.GetValue(IResource resource, DistributedApplicationExecutionContext executionContext, String key, IValueProvid",
+          "standard_output": "",
+          "standard_error": "",
+          "result_file": "00001.trx",
+          "result_format": "trx",
+          "execution_id": "74c9afce-736e-4937-9712-51784e566fd3"
+        }
+      ]
+    }
+  ],
+  "issue_url": "https://github.com/microsoft/aspire/issues/23506"
+}
