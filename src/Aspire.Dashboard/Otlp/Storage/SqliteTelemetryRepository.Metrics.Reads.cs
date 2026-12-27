@@ -266,6 +266,9 @@ public sealed partial class SqliteTelemetryRepository
         // Use one snapshot per series for levels and cumulative totals. For numeric snapshots, rank by
         // export end after excluding future reads; stored starts can be shared with the previous export.
         // Delta counter values and delta histogram counts are summed instead.
+        // A repeated number is stored once, from the export before it to its last export, so it can end after the range.
+        // It isn't a future read if its first export is in the range. That time isn't stored, so estimate it as one average
+        // export interval after the start, like ChartDataCalculator.FindLatestLevel, so both report the same level.
         var values = connection.Query<MetricDimensionValue>($"""
             WITH {rangesSql},
             {s_effectiveMetricPointsCteSql},
@@ -279,7 +282,8 @@ public sealed partial class SqliteTelemetryRepository
                 WHERE (point_type = {HistogramPointType} AND aggregation_temporality <> {(int)OtlpAggregationTemporality.Delta})
                    OR (point_type <> {HistogramPointType}
                        AND (NOT is_monotonic OR aggregation_temporality <> {(int)OtlpAggregationTemporality.Delta})
-                       AND end_time_unix_nano <= @EndUnixNano)
+                       AND (end_time_unix_nano <= @EndUnixNano
+                            OR start_time_unix_nano + (end_time_unix_nano - start_time_unix_nano) / repeat_count <= @EndUnixNano))
             )
             SELECT dimension_id AS DimensionId, TOTAL(COALESCE(histogram_count, integer_value, double_value)) AS Value
             FROM effective_metric_points

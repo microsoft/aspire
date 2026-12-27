@@ -114,6 +114,13 @@ public abstract class MetricsTests : TelemetryRepositoryTestBase
         AddPoint(25, 0, "gen1", "first");
         AddPoint(5, 50, "gen2", "first");
         AddPoint(45, 60, "loh", "first");
+        // Repeated values are stored once, ending at their last export, which is after the range.
+        AddPoint(15, 5, "poh", "changed");
+        AddPoint(25, 10, "poh", "changed");
+        AddPoint(45, 10, "poh", "changed");
+        AddPoint(20, 7, "poh", "constant");
+        AddPoint(30, 7, "poh", "constant");
+        AddPoint(50, 7, "poh", "constant");
 
         var context = new AddContext();
         await repository.AsWriter().AddMetricsAsync(context, [new ResourceMetrics
@@ -135,9 +142,10 @@ public abstract class MetricsTests : TelemetryRepositoryTestBase
             EndTime = s_testTime.AddSeconds(40)
         }, "gc.heap.generation", Xunit.TestContext.Current.CancellationToken);
 
-        Assert.Equal(2, values.Count);
+        Assert.Equal(3, values.Count);
         Assert.Equal([-3.25, 9d], values["gen0"].Order());
         Assert.Equal([0d], values["gen1"]);
+        Assert.Equal([7d, 10d], values["poh"].Order());
         Assert.Empty(values["gen2"]);
         Assert.Empty(values["loh"]);
 
