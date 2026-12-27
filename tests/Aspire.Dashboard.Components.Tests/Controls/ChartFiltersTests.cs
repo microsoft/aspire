@@ -1,15 +1,19 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Threading.Channels;
 using Aspire.Dashboard.Components.Tests.Shared;
 using Aspire.Dashboard.Configuration;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Otlp.Model;
+using Aspire.Dashboard.Otlp.Storage;
 using Bunit;
+using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Xunit;
 
@@ -287,6 +291,114 @@ public class ChartFiltersTests : DashboardTestContext
             cut.FindAll(".filter-count").Select(badge => badge.TextContent.Trim())));
     }
 
+    [Theory]
+    [InlineData("resource", false)]
+    [InlineData("duration", false)]
+    [InlineData("other-filter", true)]
+    [InlineData("tag-values", true)]
+    public async Task OpenFilter_InputChanges_ReloadsBadgesAndIgnoresSupersededLoad(string change, bool keepsValuesWhileLoading)
+    {
+        SetupChartFilters();
+        var filter = CreateDimensionFilter();
+        filter.AreAllValuesSelected = true;
+        var otherFilter = new DimensionFilterViewModel { Name = "http.route" };
+        otherFilter.Values.Add(new DimensionValueViewModel { Text = "/", Value = "/" });
+        otherFilter.AreAllValuesSelected = true;
+        var loads = Channel.CreateUnbounded<TaskCompletionSource<ILookup<string?, double>>>();
+        var cut = RenderChartFilters(filter);
+        cut.Render(builder => builder
+            .Add(p => p.DimensionFilters, [filter, otherFilter])
+            .Add(p => p.GetBadgeValuesAsync, (_, _) =>
+            {
+                var load = new TaskCompletionSource<ILookup<string?, double>>();
+                Assert.True(loads.Writer.TryWrite(load));
+                return load.Task;
+            }));
+        cut.FindAll(".chart-filter-button")[0].Click();
+        (await loads.Reader.ReadAsync().DefaultTimeout()).SetResult(CreateBadgeValues(1));
+        cut.WaitForAssertion(() => AssertBadges("1", "1"));
+
+        // Choosing this filter's own values doesn't change what its badges count.
+        await cut.InvokeAsync(() => cut.FindComponents<FluentCheckbox>()[1].Instance.ValueChanged.InvokeAsync(false));
+        Assert.False(loads.Reader.TryPeek(out _));
+
+        ApplyChange(1);
+        var superseded = await loads.Reader.ReadAsync().DefaultTimeout();
+        if (keepsValuesWhileLoading)
+        {
+            AssertBadges("1", "1");
+        }
+        else
+        {
+            AssertBadges();
+        }
+
+        ApplyChange(2);
+        var latest = await loads.Reader.ReadAsync().DefaultTimeout();
+        latest.SetResult(CreateBadgeValues(3));
+        cut.WaitForAssertion(() => AssertBadges("3", "3"));
+        await cut.InvokeAsync(() => superseded.SetResult(CreateBadgeValues(2)));
+        AssertBadges("3", "3");
+
+        void AssertBadges(params string[] expected) =>
+            Assert.Equal(expected, cut.FindAll(".filter-count").Select(badge => badge.TextContent.Trim()));
+
+        void ApplyChange(int version)
+        {
+            cut.Render(builder =>
+            {
+                switch (change)
+                {
+                    case "resource":
+                        builder.Add(p => p.ResourceKey, new ResourceKey($"resource{version}", null));
+                        break;
+                    case "duration":
+                        builder.Add(p => p.Duration, TimeSpan.FromMinutes(5 + version));
+                        break;
+                    case "other-filter":
+                        otherFilter.AreAllValuesSelected = version % 2 == 0;
+                        break;
+                    case "tag-values":
+                        builder.Add(p => p.DimensionFilters, [CreateDimensionFilter(), otherFilter]);
+                        break;
+                }
+            });
+        }
+    }
+
+    [Fact]
+    public async Task OpenFilter_RefreshesBadgesOnlyWhileOpenAndNotPaused()
+    {
+        SetupChartFilters();
+        var timers = new FakeTimeProvider();
+        Services.AddSingleton<TimeProvider>(timers);
+        var pauseManager = Services.GetRequiredService<PauseManager>();
+        var loadCount = 0;
+        var cut = RenderChartFilters(CreateDimensionFilter());
+        cut.Render(builder => builder.Add(p => p.GetBadgeValuesAsync, (_, _) => Task.FromResult(CreateBadgeValues(++loadCount))));
+
+        cut.Find(".chart-filter-button").Click();
+        AssertBadge("1");
+        await AdvanceAsync();
+        AssertBadge("2");
+
+        pauseManager.SetMetricsPaused(true);
+        await AdvanceAsync();
+        AssertBadge("2");
+        pauseManager.SetMetricsPaused(false);
+        await AdvanceAsync();
+        AssertBadge("3");
+
+        cut.Find(".chart-filter-button").Click();
+        await AdvanceAsync();
+        Assert.Equal(3, loadCount);
+
+        void AssertBadge(string expected) => cut.WaitForAssertion(() => Assert.Equal(expected, cut.FindAll(".filter-count")[0].TextContent.Trim()));
+
+        // Advancing on the renderer runs the refresh there, so it has finished when this returns.
+        Task AdvanceAsync() => cut.InvokeAsync(() => timers.Advance(ChartContainer.s_dataFetchInterval));
+    }
+
     [Fact]
     public void Render_NamesWithSameSanitizedId_HaveDistinctPopoverAnchors()
     {
@@ -430,6 +542,8 @@ public class ChartFiltersTests : DashboardTestContext
         return Render<ChartFilters>(builder =>
         {
             builder.Add(p => p.Instrument, CreateInstrument(OtlpInstrumentType.Sum, string.Empty));
+            builder.Add(p => p.ResourceKey, new ResourceKey("resource", null));
+            builder.Add(p => p.Duration, TimeSpan.FromMinutes(5));
             builder.Add(p => p.DimensionFilters, [dimensionFilter]);
             builder.Add(p => p.GetBadgeValuesAsync, (_, _) => Task.FromResult(Enumerable.Empty<double>().ToLookup(_ => (string?)null)));
             if (onDimensionValuesChanged is not null)
@@ -465,6 +579,9 @@ public class ChartFiltersTests : DashboardTestContext
         MetricsSetupHelpers.SetupChartContainer(this);
         FluentUISetupHelpers.SetupFluentUIComponents(this);
     }
+
+    private static ILookup<string?, double> CreateBadgeValues(double value) =>
+        new[] { "GET", "POST" }.ToLookup(tag => (string?)tag, _ => value);
 
     private static DimensionFilterViewModel CreateDimensionFilter()
     {

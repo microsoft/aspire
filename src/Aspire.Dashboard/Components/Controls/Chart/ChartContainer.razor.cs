@@ -18,7 +18,7 @@ namespace Aspire.Dashboard.Components;
 public partial class ChartContainer : ComponentBase, IAsyncDisposable
 {
     private static readonly TimeSpan s_chartUpdateInterval = TimeSpan.FromSeconds(0.2);
-    private static readonly TimeSpan s_dataFetchInterval = TimeSpan.FromSeconds(1);
+    internal static readonly TimeSpan s_dataFetchInterval = TimeSpan.FromSeconds(1);
 
     private readonly object _instrumentUpdateLock = new();
     private OtlpInstrumentData? _instrument;

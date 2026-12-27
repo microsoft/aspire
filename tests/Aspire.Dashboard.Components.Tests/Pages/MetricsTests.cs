@@ -1084,7 +1084,7 @@ public partial class MetricsTests : DashboardTestContext
 
         Assert.Empty(activities);
 
-        cut.Render(builder => builder.Add(component => component.Duration, TimeSpan.FromMinutes(1)));
+        cut.Render(builder => builder.Add(component => component.Duration, TimeSpan.FromMinutes(3)));
 
         cut.WaitForAssertion(() =>
         {
@@ -1093,6 +1093,7 @@ public partial class MetricsTests : DashboardTestContext
             Assert.Same(filterPopover, cut.FindComponent<ChartFilterPopover>().Instance);
             Assert.Equal(filterButtonId, cut.Find(".chart-filter-button").Id);
             Assert.Equal("true", cut.Find("fluent-popover-b.chart-filter-popover").GetAttribute("opened"));
+            Assert.Equal(["1 widget", "1 widget"], cut.FindAll(".filter-count").Select(badge => badge.TextContent.Trim()));
             Assert.Collection(
                 updatedFilter.SelectedValues.Select(value => value.Value).Order(),
                 value => Assert.Equal("GET", value),

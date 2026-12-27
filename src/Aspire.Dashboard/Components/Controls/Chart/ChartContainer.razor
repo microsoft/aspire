@@ -86,7 +86,7 @@ else
                              EnableSummary="UseModernMetricOptions" TotalChanged="ChangeTotalAsync"
                              SplitTag="@SplitTag" SplitTagChanged="SplitTagChanged" DimensionFilters="DimensionFilters" />
             }
-            <ChartFilters @key="(MeterName, InstrumentName)" Instrument="_instrument.Summary"
+            <ChartFilters @key="(MeterName, InstrumentName)" Instrument="_instrument.Summary" ResourceKey="ResourceKey" Duration="Duration"
                           DimensionFilters="@DimensionFilters" OnDimensionValuesChanged="DimensionValuesChangedAsync" GetBadgeValuesAsync="@GetDimensionBadgeValuesAsync" />
         </div>
     </div>

@@ -4,6 +4,7 @@
 using System.Collections.Immutable;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Otlp.Model;
+using Aspire.Dashboard.Otlp.Storage;
 using Microsoft.AspNetCore.Components;
 
 namespace Aspire.Dashboard.Components;
@@ -18,6 +19,12 @@ public partial class ChartFilters
 
     [Parameter, EditorRequired]
     public required OtlpInstrumentSummary Instrument { get; set; }
+
+    [Parameter, EditorRequired]
+    public required ResourceKey ResourceKey { get; set; }
+
+    [Parameter, EditorRequired]
+    public required TimeSpan Duration { get; set; }
 
     [Parameter, EditorRequired]
     public required ImmutableList<DimensionFilterViewModel> DimensionFilters { get; set; }
