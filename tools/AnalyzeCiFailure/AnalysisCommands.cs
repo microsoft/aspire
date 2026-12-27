@@ -29,7 +29,7 @@ internal static class AnalysisCommands
         var repositoryOption = CreateSingleUseStringOption("--repo", "Repository in owner/name form.");
         repositoryOption.Required = true;
 
-        var observedAtOption = CreateSingleUseStringOption("--observed-at", "Observation timestamp. Defaults to the current UTC time.");
+        var observedAtOption = CreateSingleUseStringOption("--observed-at", "Observation timestamp. Defaults to when the collected run attempt completed, or the current UTC time when that is unknown.");
 
         var collectCommand = new CliCommand("collect", "Fetch CI failure evidence from GitHub and generate analysis views.");
         var replayCommand = new CliCommand("replay", "Regenerate analysis views from captured evidence without contacting GitHub.");
@@ -164,7 +164,7 @@ internal static class AnalysisCommands
                     scratch.Requests,
                     historyDirectory,
                     parseResult.GetValue(repositoryOption)!,
-                    parseResult.GetValue(observedAtOption) ??
+                    parseResult.GetValue(observedAtOption) ?? analysis.Bundle.Run.CompletedAt ??
                         DateTimeOffset.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture),
                     progress.Diagnostics,
                     github,

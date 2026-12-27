@@ -31,6 +31,14 @@ internal sealed record CollectedWorkflowRun
     public string? WorkflowPath { get; init; }
     public required string HeadBranch { get; init; }
     public required string Url { get; init; }
+
+    /// <summary>
+    /// When the collected attempt last changed (its <c>updated_at</c>, UTC <c>yyyy-MM-ddTHH:mm:ssZ</c>), or
+    /// <see langword="null"/> when unknown. Publication dates occurrences with it, so publishing an old run later
+    /// records when it failed rather than when it was published.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CompletedAt { get; init; }
 }
 
 /// <summary>Retains an established subject-PR number even when optional descriptive metadata is unavailable.</summary>

@@ -185,6 +185,37 @@ public sealed partial class AnalyzeCiFailureGroupedPublicationTests(ITestOutputH
         }
     }
 
+    [Theory]
+    [InlineData(null, "2026-09-04T12:30:00Z")]
+    [InlineData("2026-10-21T01:00:00Z", "2026-10-21T01:00:00Z")]
+    [RequiresTools(["git"])]
+    public async Task OccurrenceIsDatedByTheRunCompletionUnlessObservedAtIsPassed(string? observedAt, string expected)
+    {
+        await WriteGroupedFixtureAsync();
+        var (bundle, proposal) = AnalyzeCiFailureFixtures.Read(_workspace.Path);
+        // Publishing a run weeks after it failed must still date the occurrence when the run failed.
+        await File.WriteAllTextAsync(Path.Combine(EvidenceDirectory, "evidence.json"), TransientJson.Write(bundle with
+        {
+            Run = bundle.Run with { CompletedAt = "2026-09-04T12:30:00Z" },
+        }));
+        await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "ci-analysis-output/proposal.json"), TransientJson.Write(proposal));
+        await InitializePublicationRemoteAsync(history: null);
+
+        var result = await RunTypedPublicationCommandAsync(observedAt);
+
+        Assert.True(result.ExitCode == 0, result.Output);
+        var history = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "memory-repo/causes/debugger-timeout.json")))!;
+        Assert.Equal(expected, Assert.Single(history["occurrences"]!.AsArray())!["observed_at"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData("2026-12-10T04:31:07Z", "2026-12-10T04:31:07Z")]
+    [InlineData("2026-12-10T04:31:07+02:00", "2026-12-10T02:31:07Z")]
+    [InlineData("not a time", null)]
+    [InlineData(null, null)]
+    public void RunCompletionTimeIsNormalizedToTheOccurrenceFormat(string? updatedAt, string? expected)
+        => Assert.Equal(expected, CollectionProjection.OccurrenceTimestamp(updatedAt));
+
     [Fact]
     [RequiresTools(["git"])]
     public async Task GroupedPublicationRendersEachProducingJobAsItsOwnCodeSpan()

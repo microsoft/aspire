@@ -970,6 +970,9 @@ dotnet run --project tools/AnalyzeCiFailure/AnalyzeCiFailure.csproj -- replay \
 `--working-dir`, `--history-dir` and `--observed-at` support local fixtures.
 `--working-dir` selects the checkout used by subprocesses.
 `--history-dir` optionally selects a new publication history checkout.
+`--observed-at` dates new occurrences; it defaults to when the collected run
+attempt completed (the attempt's `updated_at`), so publishing an old run later
+records when it failed, and to the current UTC time for evidence without it.
 `replay --evidence-dir` regenerates views from an existing bundle into a fresh
 invocation's `replay/`, without modifying the saved evidence package.
 `collect` requires `--repo` and `--run-id`; an omitted `--run-attempt` selects the

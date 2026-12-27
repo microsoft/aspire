@@ -296,6 +296,17 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
         Assert.False(Directory.Exists(paths.RootDirectory));
     }
 
+    [Fact]
+    [RequiresTools(["git"])]
+    public async Task CollectionRecordsWhenTheRunAttemptCompleted()
+    {
+        var result = await RunCollectionAsync("valid");
+
+        Assert.True(result.ExitCode == 0, result.Output);
+        var evidence = AnalyzeCiFailure.TransientJson.Read<AnalyzeCiFailure.EvidenceBundle>(await File.ReadAllTextAsync(Path.Combine(EvidenceDirectory, "evidence.json")));
+        Assert.Equal("2026-09-04T12:02:00Z", evidence.Run.CompletedAt);
+    }
+
     [Theory]
     [InlineData("valid", 0, true)]
     [InlineData("healthy", 0, false)]
