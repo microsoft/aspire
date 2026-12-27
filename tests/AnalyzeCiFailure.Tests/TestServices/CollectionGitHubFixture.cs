@@ -19,7 +19,8 @@ internal static class CollectionGitHubFixture
         string outputPath,
         JsonObject run,
         JsonArray jobs,
-        JsonArray artifacts)
+        JsonArray artifacts,
+        JsonArray? historicalJobs)
         => new((request, fixture) =>
         {
             if (File.Exists(Path.Combine(workspace, "require-final-outputs")) &&
@@ -42,6 +43,8 @@ internal static class CollectionGitHubFixture
                 "actions/runs/123/attempts/2/jobs" => scenario == "job-list-api-failure"
                     ? Failure(HttpStatusCode.BadGateway)
                     : fixture.Pages(request, jobs),
+                "actions/runs/123/jobs" when scenario == "combined-rerun-history-unavailable" => Failure(HttpStatusCode.BadGateway),
+                "actions/runs/123/jobs" when historicalJobs is not null => fixture.Pages(request, historicalJobs),
                 "actions/runs/123" or "actions/runs/123/attempts/2" => Json(run.ToJsonString()),
                 "actions/runs/123/attempts/1" => PreviousAttempt(scenario == "commit-already-passed"),
                 "actions/workflows/7/runs" => Json("""{"total_count":1,"workflow_runs":[{"id":100,"created_at":"2026-09-04T11:00:00Z","head_sha":"successful-sha"}]}"""),
@@ -56,6 +59,8 @@ internal static class CollectionGitHubFixture
                 "actions/jobs/79/logs" => Json("Other test failure\n"),
                 "actions/jobs/80/logs" when scenario == "runner-confirmed-loss-ambiguous-job"
                     => InterruptedLog("", "No logs available for the duplicate job."),
+                "actions/jobs/80/logs" when scenario == "combined-partial" => Json("Artifact download failed\n"),
+                "actions/jobs/80/logs" when scenario == "combined-upload-failure" => Json("Artifact upload failed\n"),
                 "check-runs/88/annotations" when scenario == "runner-missing-diagnostics" => Failure(),
                 "check-runs/88/annotations" when scenario.StartsWith("runner-confirmed-loss", StringComparison.Ordinal)
                     => fixture.Pages(request, """[[{"message":"The hosted runner lost communication with the server."}],[]]"""),
@@ -67,9 +72,10 @@ internal static class CollectionGitHubFixture
                 "pulls/42" when scenario == "wrong-pr-metadata" => Json("""{"number":43,"title":"Wrong PR"}"""),
                 "pulls/42" => Json("""{"number":42,"title":"PR","state":"open","locked":false,"user":{"login":"user"},"head":{"ref":"feature"},"base":{"ref":"main"}}"""),
                 "actions/runs/123/artifacts" => fixture.Pages(request, artifacts),
-                "actions/artifacts/10/zip" when scenario == "runner-download-failure" => Failure(),
+                "actions/artifacts/10/zip" when scenario is "runner-download-failure" or "combined-fallback-download-failure" => Failure(),
                 "actions/artifacts/10/zip" => Archive(Path.Combine(responses, "results.zip")),
                 "actions/artifacts/11/zip" => Archive(Path.Combine(responses, "other.zip")),
+                "actions/artifacts/12/zip" => Archive(Path.Combine(responses, "combined.zip")),
                 _ => throw new InvalidOperationException($"Unexpected collection request: {request.Method} {request.RequestUri}"),
             };
         });
