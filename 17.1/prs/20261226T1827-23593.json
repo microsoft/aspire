@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "Test-only change disabling an outerloop test on macOS",
+  "mergedAt": "2026-12-26T18:27:12Z",
+  "number": 23593,
+  "runDate": "2026-12-27T00:08:00Z",
+  "status": "excluded",
+  "title": "[automated] Disable the Playwright npm provenance outerloop test on macOS until #23383 merges"
+}
