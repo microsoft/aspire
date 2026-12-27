@@ -186,6 +186,35 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
     }
 
     [Fact]
+    public void CollapsedJobRowsSurviveTheNextOccurrenceUpdate()
+    {
+        var names = Enumerable.Range(1, 63).Select(i => $"Deploy (Tests{i})").ToArray();
+        var jobs = CauseIssueRenderer.JobNames(names, "table");
+        var cause = JsonNode.Parse(
+            """{"id":"gh-deploy","type":"infra-failure","title":"Deploy failure","error_pattern":"tenant expired","occurrences":[{},{}],"job_ids":[1]}""")!.AsObject();
+        var first = CauseIssueRenderer.OccurrenceRow("2026-12-26", "101", "https://github.com/microsoft/aspire/actions/runs/101/attempts/1", jobs, "main");
+        var body = CauseIssueRenderer.RenderCanonicalIssue(
+            cause,
+            null,
+            new PublicationEvidence(null, null, null, CandidateHistoryState.Unavailable, null),
+            "https://github.com/microsoft/aspire/actions/runs/101",
+            scope: "scheduled",
+            pr: "0",
+            jobs: CauseIssueRenderer.JobNames(names, "display"),
+            row: first,
+            workflowPath: ".github/workflows/deployment-tests.yml").Body!;
+        var second = CauseIssueRenderer.OccurrenceRow("2026-12-27", "102", "https://github.com/microsoft/aspire/actions/runs/102/attempts/1", jobs, "main");
+
+        var updated = CauseIssueRenderer.AppendOccurrence(body, second, total: 2);
+
+        Assert.True(CauseIssueRenderer.HasOccurrence(updated, "101"));
+        Assert.True(CauseIssueRenderer.HasOccurrence(updated, "102"));
+        Assert.Contains("Showing 2 most recent of 2 occurrences.", updated, StringComparison.Ordinal);
+        Assert.Equal(2, updated.Split('\n').Count(line => line.EndsWith("and 59 more failed jobs | main |", StringComparison.Ordinal)));
+        Assert.NotNull(CauseIssueRenderer.FitIssue(updated, []));
+    }
+
+    [Fact]
     public async Task MainRepositoryBreakageIssueUsesTrustedMainContext()
     {
         var causePath = Path.Combine(_workspace.Path, "main-build-break.json");
