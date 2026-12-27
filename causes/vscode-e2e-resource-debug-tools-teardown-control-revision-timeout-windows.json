@@ -1,0 +1,16 @@
+{
+  "id": "vscode-e2e-resource-debug-tools-teardown-control-revision-timeout-windows",
+  "type": "infra-failure",
+  "title": "VS Code extension E2E (Windows, resource-debug-tools) teardown times out waiting for its E2E control revision",
+  "error_pattern": "Error: Timed out after 10000ms waiting for E2E control revision",
+  "occurrences": [
+    {
+      "run_id": 50211809928,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/50211809928",
+      "job": "Tests / Run VS Code extension E2E tests / VS Code extension E2E (Windows, resource-debug-tools)",
+      "observed_at": "2026-12-18T03:14:18Z",
+      "pr_number": 0
+    }
+  ],
+  "issue_url": "https://github.com/microsoft/aspire/issues/23508"
+}
