@@ -198,6 +198,14 @@ internal sealed partial class AnalysisPublisher
         {
             return ([], await PublishScheduledBatchAsync(analysis, runId, prepared, history, storedRun));
         }
+        if (scheduled && storedRun?["run_attempt"] is { } storedAttempt &&
+            GitHubJson.ReadRequiredId(storedAttempt) > analysis.Bundle.Run.Attempt)
+        {
+            // A replay of an older attempt after a newer one was published would rewrite runs/<id>.json with the
+            // older attempt, and the watchdog would then report the newer, analyzed attempt as never analyzed.
+            _diagnostics.Receipt("scheduled-publication", "skipped", new { reason = "superseded" });
+            return ([], 0);
+        }
         if (UsesAggregatePublication(prepared.Count))
         {
             var aggregate = await PrepareOverflowAsync(

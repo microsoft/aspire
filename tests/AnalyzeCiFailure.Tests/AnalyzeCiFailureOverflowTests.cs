@@ -96,6 +96,28 @@ public sealed partial class AnalyzeCiFailureOverflowTests(ITestOutputHelper outp
         Assert.Empty(record["pending_cause_ids"]!.AsArray());
     }
 
+    [Fact]
+    [RequiresTools(["git"])]
+    public async Task SmallScheduledReportSkipsAnOlderAttemptReplayedAfterANewerOne()
+    {
+        await WriteScheduledOverflowFixtureAsync(causeCount: 2);
+        var olderAttempt = TransientJson.Read<EvidenceBundle>(await File.ReadAllTextAsync(Path.Combine(EvidenceDirectory, "evidence.json"))).Run.Attempt;
+        Assert.Equal(0, (await RunSuccessfulGroupedPublicationAsync(useTypedProposal: true)).ExitCode);
+        await RewriteAttemptAsExistingCausesAsync(olderAttempt + 1);
+        Assert.Equal(0, (await RunTypedPublicationCommandAsync("2026-10-22T01:00:00Z")).ExitCode);
+        var runPath = Path.Combine(_workspace.Path, "memory-repo/runs/123.json");
+        var newerRecord = await File.ReadAllTextAsync(runPath);
+        var mutations = PublicationMutations.Count;
+
+        await RewriteAttemptAsExistingCausesAsync(olderAttempt);
+        var replay = await RunTypedPublicationCommandAsync("2026-10-23T01:00:00Z");
+
+        Assert.True(replay.ExitCode == 0, replay.Output);
+        Assert.Equal(olderAttempt + 1, JsonNode.Parse(await File.ReadAllTextAsync(runPath))!["run_attempt"]!.GetValue<int>());
+        Assert.Equal(newerRecord, await File.ReadAllTextAsync(runPath));
+        Assert.Equal(mutations, PublicationMutations.Count);
+    }
+
     [Theory]
     [InlineData(403)]
     [InlineData(429)]
@@ -368,6 +390,33 @@ public sealed partial class AnalyzeCiFailureOverflowTests(ITestOutputHelper outp
             Assert.Single(updated.Skip(11), issue => issue!["body"]!.GetValue<string>().Contains(
                 "Previous issue: " + previous!["html_url"]!.GetValue<string>(), StringComparison.Ordinal));
         }
+    }
+
+    /// <summary>Rewrites the evidence and proposal as another attempt of the same run whose causes are already recorded.</summary>
+    private async Task RewriteAttemptAsExistingCausesAsync(int attempt)
+    {
+        var evidencePath = Path.Combine(EvidenceDirectory, "evidence.json");
+        var proposalPath = Path.Combine(_workspace.Path, "ci-analysis-output/proposal.json");
+        var evidence = TransientJson.Read<EvidenceBundle>(await File.ReadAllTextAsync(evidencePath));
+        var proposal = TransientJson.Read<AnalysisProposal>(await File.ReadAllTextAsync(proposalPath));
+        var causes = proposal.Causes.Select(cause => cause switch
+        {
+            NewCauseProposal created => new ExistingCauseProposal
+            {
+                Id = created.Definition!.Id!, JobIds = created.JobIds, TestRefs = created.TestRefs, Reason = "Same observed mechanism",
+            },
+            _ => cause,
+        }).ToArray();
+        await File.WriteAllTextAsync(evidencePath, TransientJson.Write(evidence with
+        {
+            Run = evidence.Run with { Attempt = attempt },
+            PriorCauseIdentities = [.. causes.Select(cause => new PriorCauseIdentity { Id = ((ExistingCauseProposal)cause).Id, Type = CauseType.InfrastructureFailure })],
+        }));
+        await File.WriteAllTextAsync(proposalPath, TransientJson.Write(proposal with
+        {
+            Run = proposal.Run with { Attempt = attempt },
+            Causes = [.. causes],
+        }));
     }
 
     private async Task WriteScheduledOverflowFixtureAsync(int causeCount)
