@@ -1,0 +1,15 @@
+{
+  "id": "templates-windows-job-cancelled-at-time-limit",
+  "type": "infra-failure",
+  "title": "Templates tests job (Windows) is cancelled at its maximum execution time with no failed test",
+  "error_pattern": "The operation was canceled.",
+  "occurrences": [
+    {
+      "run_id": 49338812173,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/49338812173",
+      "job": "Tests / Package tests - Windows (class, Aspire.Templates.Tests, Templates-NUnit_NewUpAndBuildSupportProje... / Templates-NUnit_NewUpAndBuildSupportProjectTemplatesTests (windows-latest)",
+      "observed_at": "2026-12-14T19:04:20Z",
+      "pr_number": 0
+    }
+  ]
+}

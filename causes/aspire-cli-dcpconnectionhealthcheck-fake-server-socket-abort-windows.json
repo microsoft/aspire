@@ -1,0 +1,30 @@
+{
+  "id": "aspire-cli-dcpconnectionhealthcheck-fake-server-socket-abort-windows",
+  "type": "flaky-test",
+  "title": "DcpConnectionHealthCheckTests probe-success test fails with a socket abort in its fake DCP server on Windows",
+  "error_pattern": "System.Net.Sockets.SocketException : The I/O operation has been aborted because of either a thread exit or an application request.",
+  "occurrences": [
+    {
+      "run_id": 49338812173,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/49338812173",
+      "job": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (windows-latest)",
+      "observed_at": "2026-12-14T19:04:20Z",
+      "pr_number": 0,
+      "tests": [
+        {
+          "name": "Aspire.Cli.Tests.Utils.DcpConnectionHealthCheckTests.TestConnectionAsync_WhenProbeSucceeds_StopsDcpAndReturnsSuccess",
+          "job_id": 151878581573,
+          "job": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (windows-latest)",
+          "error": "System.Net.Sockets.SocketException : The I/O operation has been aborted because of either a thread exit or an application request.",
+          "stack_trace": "   at System.Net.Sockets.Socket.AwaitableSocketAsyncEventArgs.CreateException(SocketError error, Boolean forAsyncThrow)\n   at System.Net.Sockets.Socket.AwaitableSocketAsyncEventArgs.AcceptAsync(Socket socket, CancellationToken cancellationToken)\n   at System.Net.Sockets.TcpListener.AcceptSocketAsync(CancellationToken cancellationToken)\n   at System.Net.Sockets.TcpListener.AcceptTcpClientAsync(CancellationToken cancellationToken)\n   at Aspire.Cli.Tests.TestServices.FakeDcpApiServer.RunAsync() in D:\\a\\aspire\\aspire\\tests\\Aspire.Cli.Tests\\TestServices\\FakeDcpApiServer.cs:line 65\n   at System.Threading.ExecutionContext.RunInternal(ExecutionContext executionContext, ContextCallback callback, Object state)\n   at System.Runtime.CompilerServices.AsyncTaskMethodBuilder`1.AsyncStateMachineBox`1.MoveNext()\n   at System.Threading.Tasks.AwaitTaskContinuation.RunOrScheduleAction(IAsyncStateMachineBox box, Boolean allowInlining)\n   at System.Threading.Tasks.Task.RunContinuations(Object continuationObject)\n   at System.Net.Sockets.SocketAsyncEventArgs.<>c.<.cctor>b__179_0(UInt32 errorCode, UInt32 numBytes, NativeOverlapped* nativeOverlapped)\n   at System.Threading.ThreadPoolWorkQueue.Dispatch()\n   at System.Threading.PortableThreadPool.WorkerThread.WorkerDoWork(PortableThreadPool threadPoolInstance)\n   at System.Threading.PortableThreadPool.WorkerThread.WorkerThreadStart()\n   at System.Threading.Thread.StartCallback(Thread* pThread)\n--- End of stack trace from previous location ---\n   at System.Net.Sockets.TcpListener.<AcceptTcpClientAsync>g__WaitAndWrap|32_0(ValueTask`1 task)\n   at Aspire.Cli.Tests.TestServices.FakeDcpApiServer.RunAsync() in D:\\a\\aspire\\aspire\\tests\\Aspire.Cli.Tests\\TestServices\\FakeDcpApiServer.cs:line 65\n   at Aspire.Cli.Tests.TestServices.FakeDcpApiServer.DisposeAsync() in D:\\a\\aspire\\aspire\\tests\\Aspire.Cli.Tests\\TestServices\\FakeDcpApiServer.cs:line 145\n   at Aspire.Cli.Tests.Utils.DcpConnectionHealthCheckTests.TestConnectionAsync_WhenProbeSucceeds_StopsDcpAn",
+          "standard_output": "Temporary workspace created at: C:\\Users\\runneradmin\\AppData\\Local\\Temp\\Aspire.Cli.Tests\\Workspace\\clncd0yr.43n\nDisposing temporary workspace at: C:\\Users\\runneradmin\\AppData\\Local\\Temp\\Aspire.Cli.Tests\\Workspace\\clncd0yr.43n\n",
+          "standard_error": "",
+          "result_file": "00240.trx",
+          "result_format": "trx",
+          "execution_id": "6fb6d318-a639-439c-ad7f-93e91031faae"
+        }
+      ]
+    }
+  ],
+  "issue_url": "https://github.com/microsoft/aspire/issues/23505"
+}

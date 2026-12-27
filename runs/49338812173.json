@@ -1,0 +1,168 @@
+{
+  "run_id": 49338812173,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/49338812173",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-14T19:04:20Z",
+  "verdict": "flaky-test",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 18932,
+    "title": "Add configuration schemas for named integration resources",
+    "author": "sebastienros",
+    "state": "closed",
+    "head_branch": "sebastienros-fix-named-resource-schemas",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/18932",
+    "merged_at": "2026-12-14T16:45:01Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "d15dc2ec217f773a9e4a87e4a407f071ee6a0ba2",
+    "failed_sha": "e5b6555a0877453a8570b875becb6dbd79793222",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "65cf1fb88b27932abdc06a10ebd5eb3b77fc35a5",
+        "message": "[Automated] Update Microsoft Foundry Models (#23225) Auto-generated update of Microsoft Foundry model descriptors (FoundryModel.Generated.cs). Co-authored-by: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>",
+        "html_url": "https://github.com/microsoft/aspire/commit/65cf1fb88b27932abdc06a10ebd5eb3b77fc35a5",
+        "pull_request": {
+          "number": 23225,
+          "title": "[Automated] Update Microsoft Foundry Models",
+          "url": "https://github.com/microsoft/aspire/pull/23225",
+          "merged_at": "2026-12-14T16:39:06Z"
+        }
+      },
+      {
+        "sha": "85d48366bbdad80f690beb4d51cd24003a884356",
+        "message": "Keep shared-process AppHosts visible in the tray (#23155) ## Description The Aspire Tray can get stuck showing \"This tray does not match the installed Aspire CLI. Use the matching Aspire build.\" even when the tray and CLI are the same version. A single process can host several AppHosts, each with its own auxiliary backchannel socket. The CLI previously sent one snapshot row per connection, and the tray treated the repeated PID as a protocol violation and stopped watching. The logs showed two soc",
+        "html_url": "https://github.com/microsoft/aspire/commit/85d48366bbdad80f690beb4d51cd24003a884356",
+        "pull_request": {
+          "number": 23155,
+          "title": "Keep shared-process AppHosts visible in the tray",
+          "url": "https://github.com/microsoft/aspire/pull/23155",
+          "merged_at": "2026-12-14T16:40:53Z"
+        }
+      },
+      {
+        "sha": "e5b6555a0877453a8570b875becb6dbd79793222",
+        "message": "Add configuration schemas for named integration resources (#18932) ## Description Integration configuration schemas currently describe only the shared settings section, so editors cannot validate or autocomplete settings under a named resource such as `Aspire:StackExchange:Redis:cache`. This change adds named-resource schema coverage across the applicable integrations while preserving existing configuration behavior. The schema declarations now include wildcard paths for named resources and thei",
+        "html_url": "https://github.com/microsoft/aspire/commit/e5b6555a0877453a8570b875becb6dbd79793222",
+        "pull_request": {
+          "number": 18932,
+          "title": "Add configuration schemas for named integration resources",
+          "url": "https://github.com/microsoft/aspire/pull/18932",
+          "merged_at": "2026-12-14T16:45:01Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / No-package tests (collection, Aspire.Hosting.Tests, Hosting-4, Hosting-4, tests/Aspire.Hosting.Te... / Hosting-4 (8-core-ubuntu-latest)",
+      "id": 151878509525,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/49338812173/job/151878509525",
+      "classification": "flaky-test",
+      "reason": "Two container image builder tests were cancelled after their time budget.",
+      "failed_steps": [
+        "Run tests (Linux/macOS)"
+      ]
+    },
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (windows-latest)",
+      "id": 151878581573,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/49338812173/job/151878581573",
+      "classification": "flaky-test",
+      "reason": "One Windows CLI test hit a socket abort in its fake DCP server.",
+      "failed_steps": [
+        "Run tests (Windows)"
+      ]
+    },
+    {
+      "name": "Tests / Package tests - Windows (class, Aspire.Templates.Tests, Templates-NUnit_NewUpAndBuildSupportProje... / Templates-NUnit_NewUpAndBuildSupportProjectTemplatesTests (windows-latest)",
+      "id": 151886315108,
+      "conclusion": "cancelled",
+      "url": "https://github.com/microsoft/aspire/actions/runs/49338812173/job/151886315108",
+      "classification": "transient-infra",
+      "reason": "The Templates job was cancelled at its maximum execution time with no failed test.",
+      "failed_steps": [
+        "Run nuget dependent tests (Windows)"
+      ]
+    },
+    {
+      "name": "Tests / Run VS Code extension E2E tests / VS Code extension E2E (Windows, zero-to-running)",
+      "id": 151888027490,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/49338812173/job/151888027490",
+      "classification": "flaky-test",
+      "reason": "The zero-to-running E2E timed out in aspire add on Windows.",
+      "failed_steps": [
+        "Run extension E2E tests"
+      ]
+    }
+  ],
+  "failed_tests": [
+    {
+      "name": "Aspire zero-to-running E2E creates a new AppHost, adds a package, and debugs to the dashboard",
+      "job": "Tests / Run VS Code extension E2E tests / VS Code extension E2E (Windows, zero-to-running)",
+      "error": "C:\\Users\\runneradmin\\AppData\\Local\\Temp\\aev-DshISK\\cli\\aspire.exe add Aspire.Hosting.Redis --apphost C:\\Users\\runneradmin\\AppData\\Local\\Temp\\aev-DshISK\\workspace\\ExtensionZeroToRunningApp\\apphost.cs --non-interactive --nologo timed out after 180000ms.\nstdout:\nSearching for Aspire integrations...\n\uD83D\uDCE6 Created or updated NuGet.config in the project directory with required package sources.\nAdding Aspire hosting integration...\n\nstderr:\n\n\uD83D\uDEA8 Aspire CLI is emulating identity 'local' version '17.1.0-ci'. Behavior may differ from the installed build; identity was overridden via environment variables\n   or the install sidecar.                                                                                                                                      \n\n",
+      "stack_trace": "Error: C:\\Users\\runneradmin\\AppData\\Local\\Temp\\aev-DshISK\\cli\\aspire.exe add Aspire.Hosting.Redis --apphost C:\\Users\\runneradmin\\AppData\\Local\\Temp\\aev-DshISK\\workspace\\ExtensionZeroToRunningApp\\apphost.cs --non-interactive --nologo timed out after 180000ms.\nstdout:\nSearching for Aspire integrations...\n\uD83D\uDCE6 Created or updated NuGet.config in the project directory with required package sources.\nAdding Aspire hosting integration...\n\nstderr:\n\n\uD83D\uDEA8 Aspire CLI is emulating identity 'local' version '17.1.0-ci'. Behavior may differ from the installed build; identity was overridden via environment variables\n   or the install sidecar.                                                                                                                                      \n\n\n    at ChildProcess.<anonymous> (out\\test-e2e\\test-e2e\\helpers\\process.js:60:24)\n    at ChildProcess.emit (node:events:519:28)\n    at maybeClose (node:internal/child_process:1101:16)\n    at ChildProcess._handle.onexit (node:internal/child_process:304:5)",
+      "standard_output": "",
+      "standard_error": "",
+      "classification": "flaky",
+      "reason": "Single Windows timeout in aspire add during the E2E.",
+      "job_id": 151888027490,
+      "result_file": "00001.json",
+      "result_format": "mocha"
+    },
+    {
+      "name": "Aspire.Cli.Tests.Utils.DcpConnectionHealthCheckTests.TestConnectionAsync_WhenProbeSucceeds_StopsDcpAndReturnsSuccess",
+      "job": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (windows-latest)",
+      "error": "System.Net.Sockets.SocketException : The I/O operation has been aborted because of either a thread exit or an application request.",
+      "stack_trace": "   at System.Net.Sockets.Socket.AwaitableSocketAsyncEventArgs.CreateException(SocketError error, Boolean forAsyncThrow)\n   at System.Net.Sockets.Socket.AwaitableSocketAsyncEventArgs.AcceptAsync(Socket socket, CancellationToken cancellationToken)\n   at System.Net.Sockets.TcpListener.AcceptSocketAsync(CancellationToken cancellationToken)\n   at System.Net.Sockets.TcpListener.AcceptTcpClientAsync(CancellationToken cancellationToken)\n   at Aspire.Cli.Tests.TestServices.FakeDcpApiServer.RunAsync() in D:\\a\\aspire\\aspire\\tests\\Aspire.Cli.Tests\\TestServices\\FakeDcpApiServer.cs:line 65\n   at System.Threading.ExecutionContext.RunInternal(ExecutionContext executionContext, ContextCallback callback, Object state)\n   at System.Runtime.CompilerServices.AsyncTaskMethodBuilder`1.AsyncStateMachineBox`1.MoveNext()\n   at System.Threading.Tasks.AwaitTaskContinuation.RunOrScheduleAction(IAsyncStateMachineBox box, Boolean allowInlining)\n   at System.Threading.Tasks.Task.RunContinuations(Object continuationObject)\n   at System.Net.Sockets.SocketAsyncEventArgs.<>c.<.cctor>b__179_0(UInt32 errorCode, UInt32 numBytes, NativeOverlapped* nativeOverlapped)\n   at System.Threading.ThreadPoolWorkQueue.Dispatch()\n   at System.Threading.PortableThreadPool.WorkerThread.WorkerDoWork(PortableThreadPool threadPoolInstance)\n   at System.Threading.PortableThreadPool.WorkerThread.WorkerThreadStart()\n   at System.Threading.Thread.StartCallback(Thread* pThread)\n--- End of stack trace from previous location ---\n   at System.Net.Sockets.TcpListener.<AcceptTcpClientAsync>g__WaitAndWrap|32_0(ValueTask`1 task)\n   at Aspire.Cli.Tests.TestServices.FakeDcpApiServer.RunAsync() in D:\\a\\aspire\\aspire\\tests\\Aspire.Cli.Tests\\TestServices\\FakeDcpApiServer.cs:line 65\n   at Aspire.Cli.Tests.TestServices.FakeDcpApiServer.DisposeAsync() in D:\\a\\aspire\\aspire\\tests\\Aspire.Cli.Tests\\TestServices\\FakeDcpApiServer.cs:line 145\n   at Aspire.Cli.Tests.Utils.DcpConnectionHealthCheckTests.TestConnectionAsync_WhenProbeSucceeds_StopsDcpAn",
+      "standard_output": "Temporary workspace created at: C:\\Users\\runneradmin\\AppData\\Local\\Temp\\Aspire.Cli.Tests\\Workspace\\clncd0yr.43n\nDisposing temporary workspace at: C:\\Users\\runneradmin\\AppData\\Local\\Temp\\Aspire.Cli.Tests\\Workspace\\clncd0yr.43n\n",
+      "standard_error": "",
+      "classification": "flaky",
+      "reason": "Single Windows socket abort in the test's fake DCP server.",
+      "job_id": 151878581573,
+      "execution_id": "6fb6d318-a639-439c-ad7f-93e91031faae",
+      "result_file": "00240.trx",
+      "result_format": "trx"
+    },
+    {
+      "name": "Aspire.Hosting.Tests.Publishing.ResourceContainerImageBuilderTests.CanBuildImageFromProjectResource_WithDifferentImageFormats(imageFormat: Docker)",
+      "job": "Tests / No-package tests (collection, Aspire.Hosting.Tests, Hosting-4, Hosting-4, tests/Aspire.Hosting.Te... / Hosting-4 (8-core-ubuntu-latest)",
+      "error": "System.Threading.Tasks.TaskCanceledException : A task was canceled.",
+      "stack_trace": "   at Aspire.Hosting.Publishing.ResourceContainerImageManager.ExecuteDotnetPublishAsync(IResource resource, IProjectMetadata projectMetadata, ResolvedContainerBuildOptions options, DotnetProgramBuildContext buildContext, CancellationToken cancellationToken) in /_/src/Aspire.Hosting/Publishing/ResourceContainerImageManager.cs:line 688\n   at Aspire.Hosting.Publishing.ResourceContainerImageManager.ExecuteDotnetPublishAsync(IResource resource, IProjectMetadata projectMetadata, ResolvedContainerBuildOptions options, DotnetProgramBuildContext buildContext, CancellationToken cancellationToken) in /_/src/Aspire.Hosting/Publishing/ResourceContainerImageManager.cs:line 719\n   at Aspire.Hosting.Publishing.ResourceContainerImageManager.BuildDotnetProgramImageAsync(IResource resource, IReadOnlyList`1 buildEnvironmentCallbacks, Func`3 ensureContainerRuntimeRunning, CancellationToken cancellationToken) in /_/src/Aspire.Hosting/Publishing/ResourceContainerImageManager.cs:line 519\n   at Aspire.Hosting.Publishing.ResourceContainerImageManager.BuildDotnetProgramImageAsync(IResource resource, IReadOnlyList`1 buildEnvironmentCallbacks, Func`3 ensureContainerRuntimeRunning, CancellationToken cancellationToken) in /_/src/Aspire.Hosting/Publishing/ResourceContainerImageManager.cs:line 575\n   at Aspire.Hosting.Publishing.ResourceContainerImageManager.BuildImageAsync(IResource resource, CancellationToken cancellationToken) in /_/src/Aspire.Hosting/Publishing/ResourceContainerImageManager.cs:line 359\n   at Aspire.Hosting.Tests.Publishing.ResourceContainerImageBuilderTests.CanBuildImageFromProjectResource_WithDifferentImageFormats(ContainerImageFormat imageFormat) in /home/runner/work/aspire/aspire/tests/Aspire.Hosting.Tests/Publishing/ResourceContainerImageManagerTests.cs:line 504\n--- End of stack trace from previous location ---",
+      "standard_output": "| [2026-12-14T18:15:35] Aspire.Hosting.Publishing.ResourceContainerImageManager Information: Building container image for resource servicea\n| [2026-12-14T18:15:35] Aspire.Hosting.Publishing.ResourceContainerImageManager Information: Building container image for resource servicea\n| [2026-12-14T18:15:35] Aspire.Hosting.ContainerRuntime Debug: Auto-detecting container runtime, probing 2 known runtimes...\n| [2026-12-14T18:15:35] Aspire.Hosting.ContainerRuntime Debug: Auto-detecting container runtime, probing 2 known runtimes...\n| [2026-12-14T18:15:35] Aspire.Hosting.ContainerRuntime Debug: Probing container runtime 'Docker' (docker)...\n| [2026-12-14T18:15:35] Aspire.Hosting.ContainerRuntime Debug: Probing container runtime 'Docker' (docker)...\n| [2026-12-14T18:15:35] Aspire.Hosting.ContainerRuntime Debug: Probing container runtime 'Podman' (podman)...\n| [2026-12-14T18:15:35] Aspire.Hosting.ContainerRuntime Debug: Probing container runtime 'Podman' (podman)...\n| [2026-12-14T18:15:35] Aspire.Hosting.ContainerRuntime Debug: Docker is running, gathering version info...\n| [2026-12-14T18:15:35] Aspire.Hosting.ContainerRuntime Debug: Docker is running, gathering version info...\n| [2026-12-14T18:15:35] Aspire.Hosting.ContainerRuntime Debug: Docker: client=29.4.2, server=29.4.2, desktop=False\n| [2026-12-14T18:15:35] Aspire.Hosting.ContainerRuntime Debug: Docker: client=29.4.2, server=29.4.2, desktop=False\n| [2026-12-14T18:15:35] Aspire.Hosting.ContainerRuntime Debug: Podman is running, gathering version info...\n| [2026-12-14T18:15:35] Aspire.Hosting.ContainerRuntime Debug: Podman is running, gathering version info...\n| [2026-12-14T18:15:35] Aspire.Hosting.ContainerRuntime Debug: Podman: client=5.7.0, server=(null), desktop=False\n| [2026-12-14T18:15:35] Aspire.Hosting.ContainerRuntime Debug: Podman: client=5.7.0, server=(null), desktop=False\n| [2026-12-14T18:15:35] Aspire.Hosting.ContainerRuntime Information: Container runtime auto-detected: Docker (docker).\n| [2026-12-14T18:15:35] Aspire.Hosting.ContainerRuntime Information: Container runtime auto-detected: Docker (docker).\n| [2026-12-14T18:15:35] Aspire.Hosting.Publishing.ResourceContainerImageManager Debug: Checking Docker health\n| [2026-12-14T18:15:35] Aspire.Hosting.Publishing.ResourceContainerImageManager Debug: Checking Docker health\n| [2026-12-14T18:15:35] Aspire.Hosting.Publishing.DockerContainerRuntime Debug: Running Docker with arguments: container ls -n 1\n| [2026-12-14T18:15:35] Aspire.Hosting.Publishing.DockerContainerRuntime Debug: Running Docker with arguments: container ls -n 1\n| [2026-12-14T18:15:35] Aspire.Hosting.Publishing.DockerContainerRuntime Debug: docker (stdout): CONTAINER ID   IMAGE     COMMAND   CREATED   STATUS    PORTS     NAMES\n| [2026-12-14T18:15:35] Aspire.Hosting.Publishing.DockerContainerRuntime Debug: docker (stdout): CONTAINER ID   IMAGE     COMMAND   CREATED   STATUS    PORTS     NAMES\n| [2026-12-14T18:15:35] Aspire.Hosting.Publishing.DockerContainerRuntime Debug: Docker daemon is running.\n| [2026-12-14T18:15:35] Aspire.Hosting.Publishing.DockerContainerRuntime Debug: Docker daemon is running.\n| [2026-12-14T18:15:35] Aspire.Hosting.Publishing.ResourceContainerImageManager Information: Building image: servicea\n| [2026-12-14T18:15:35] Aspire.Hosting.Publishing.ResourceContainerImageManager Information: Building image: servicea\n| [2026-12-14T18:15:35] Aspire.Hosting.Publishing.ResourceContainerImageManager Debug: Starting .NET CLI with arguments: publish /home/runner/work/aspire/aspire/tests/testproject/TestProject.ServiceA/TestProject.ServiceA.csproj --configuration Release /t:PublishContainer --property:ContainerRepository=servicea --property:ContainerImageTag=latest --property:LocalRegistry=Docker --property:ContainerImageFormat=Docker --property:RuntimeIdentifier=linux-x64 --property:ContainerRuntimeIdentifier=linux-x64\n| [2026-12-14T18:15:35] Aspire.Hosting.Publishing.ResourceContainerImageManager Debug: Starting .NET CLI with arguments: publish /home",
+      "standard_error": "",
+      "classification": "flaky",
+      "reason": "Image build cancelled after its time budget.",
+      "job_id": 151878509525,
+      "execution_id": "a016f8db-c898-45a6-a8b2-778eedaa5f6d",
+      "result_file": "00058.trx",
+      "result_format": "trx"
+    },
+    {
+      "name": "Aspire.Hosting.Tests.Publishing.ResourceContainerImageBuilderTests.CanBuildImageFromProjectResource_WithLinuxArm64Platform",
+      "job": "Tests / No-package tests (collection, Aspire.Hosting.Tests, Hosting-4, Hosting-4, tests/Aspire.Hosting.Te... / Hosting-4 (8-core-ubuntu-latest)",
+      "error": "System.Threading.Tasks.TaskCanceledException : A task was canceled.",
+      "stack_trace": "   at Aspire.Hosting.Publishing.ResourceContainerImageManager.ExecuteDotnetPublishAsync(IResource resource, IProjectMetadata projectMetadata, ResolvedContainerBuildOptions options, DotnetProgramBuildContext buildContext, CancellationToken cancellationToken) in /_/src/Aspire.Hosting/Publishing/ResourceContainerImageManager.cs:line 688\n   at Aspire.Hosting.Publishing.ResourceContainerImageManager.ExecuteDotnetPublishAsync(IResource resource, IProjectMetadata projectMetadata, ResolvedContainerBuildOptions options, DotnetProgramBuildContext buildContext, CancellationToken cancellationToken) in /_/src/Aspire.Hosting/Publishing/ResourceContainerImageManager.cs:line 719\n   at Aspire.Hosting.Publishing.ResourceContainerImageManager.BuildDotnetProgramImageAsync(IResource resource, IReadOnlyList`1 buildEnvironmentCallbacks, Func`3 ensureContainerRuntimeRunning, CancellationToken cancellationToken) in /_/src/Aspire.Hosting/Publishing/ResourceContainerImageManager.cs:line 519\n   at Aspire.Hosting.Publishing.ResourceContainerImageManager.BuildDotnetProgramImageAsync(IResource resource, IReadOnlyList`1 buildEnvironmentCallbacks, Func`3 ensureContainerRuntimeRunning, CancellationToken cancellationToken) in /_/src/Aspire.Hosting/Publishing/ResourceContainerImageManager.cs:line 575\n   at Aspire.Hosting.Publishing.ResourceContainerImageManager.BuildImageAsync(IResource resource, CancellationToken cancellationToken) in /_/src/Aspire.Hosting/Publishing/ResourceContainerImageManager.cs:line 359\n   at Aspire.Hosting.Tests.Publishing.ResourceContainerImageBuilderTests.CanBuildImageFromProjectResource_WithLinuxArm64Platform() in /home/runner/work/aspire/aspire/tests/Aspire.Hosting.Tests/Publishing/ResourceContainerImageManagerTests.cs:line 326\n--- End of stack trace from previous location ---",
+      "standard_output": "| [2026-12-14T18:12:02] Aspire.Hosting.Publishing.ResourceContainerImageManager Information: Building container image for resource servicea\n| [2026-12-14T18:12:02] Aspire.Hosting.Publishing.ResourceContainerImageManager Information: Building container image for resource servicea\n| [2026-12-14T18:12:02] Aspire.Hosting.ContainerRuntime Debug: Auto-detecting container runtime, probing 2 known runtimes...\n| [2026-12-14T18:12:02] Aspire.Hosting.ContainerRuntime Debug: Auto-detecting container runtime, probing 2 known runtimes...\n| [2026-12-14T18:12:02] Aspire.Hosting.ContainerRuntime Debug: Probing container runtime 'Docker' (docker)...\n| [2026-12-14T18:12:02] Aspire.Hosting.ContainerRuntime Debug: Probing container runtime 'Docker' (docker)...\n| [2026-12-14T18:12:02] Aspire.Hosting.ContainerRuntime Debug: Probing container runtime 'Podman' (podman)...\n| [2026-12-14T18:12:02] Aspire.Hosting.ContainerRuntime Debug: Probing container runtime 'Podman' (podman)...\n| [2026-12-14T18:12:02] Aspire.Hosting.ContainerRuntime Debug: Docker is running, gathering version info...\n| [2026-12-14T18:12:02] Aspire.Hosting.ContainerRuntime Debug: Docker is running, gathering version info...\n| [2026-12-14T18:12:02] Aspire.Hosting.ContainerRuntime Debug: Podman is running, gathering version info...\n| [2026-12-14T18:12:02] Aspire.Hosting.ContainerRuntime Debug: Podman is running, gathering version info...\n| [2026-12-14T18:12:02] Aspire.Hosting.ContainerRuntime Debug: Docker: client=29.4.2, server=29.4.2, desktop=False\n| [2026-12-14T18:12:02] Aspire.Hosting.ContainerRuntime Debug: Docker: client=29.4.2, server=29.4.2, desktop=False\n| [2026-12-14T18:12:02] Aspire.Hosting.ContainerRuntime Debug: Podman: client=5.7.0, server=(null), desktop=False\n| [2026-12-14T18:12:02] Aspire.Hosting.ContainerRuntime Debug: Podman: client=5.7.0, server=(null), desktop=False\n| [2026-12-14T18:12:02] Aspire.Hosting.ContainerRuntime Information: Container runtime auto-detected: Docker (docker).\n| [2026-12-14T18:12:02] Aspire.Hosting.ContainerRuntime Information: Container runtime auto-detected: Docker (docker).\n| [2026-12-14T18:12:02] Aspire.Hosting.Publishing.ResourceContainerImageManager Debug: Checking Docker health\n| [2026-12-14T18:12:02] Aspire.Hosting.Publishing.ResourceContainerImageManager Debug: Checking Docker health\n| [2026-12-14T18:12:02] Aspire.Hosting.Publishing.DockerContainerRuntime Debug: Running Docker with arguments: container ls -n 1\n| [2026-12-14T18:12:02] Aspire.Hosting.Publishing.DockerContainerRuntime Debug: Running Docker with arguments: container ls -n 1\n| [2026-12-14T18:12:02] Aspire.Hosting.Publishing.DockerContainerRuntime Debug: docker (stdout): CONTAINER ID   IMAGE     COMMAND   CREATED   STATUS    PORTS     NAMES\n| [2026-12-14T18:12:02] Aspire.Hosting.Publishing.DockerContainerRuntime Debug: docker (stdout): CONTAINER ID   IMAGE     COMMAND   CREATED   STATUS    PORTS     NAMES\n| [2026-12-14T18:12:02] Aspire.Hosting.Publishing.DockerContainerRuntime Debug: Docker daemon is running.\n| [2026-12-14T18:12:02] Aspire.Hosting.Publishing.DockerContainerRuntime Debug: Docker daemon is running.\n| [2026-12-14T18:12:02] Aspire.Hosting.Publishing.ResourceContainerImageManager Information: Building image: servicea\n| [2026-12-14T18:12:02] Aspire.Hosting.Publishing.ResourceContainerImageManager Information: Building image: servicea\n| [2026-12-14T18:12:02] Aspire.Hosting.Publishing.ResourceContainerImageManager Debug: Starting .NET CLI with arguments: publish /home/runner/work/aspire/aspire/tests/testproject/TestProject.ServiceA/TestProject.ServiceA.csproj --configuration Release /t:PublishContainer --property:ContainerRepository=servicea --property:ContainerImageTag=latest --property:LocalRegistry=Docker --property:RuntimeIdentifier=linux-arm64 --property:ContainerRuntimeIdentifier=linux-arm64\n| [2026-12-14T18:12:02] Aspire.Hosting.Publishing.ResourceContainerImageManager Debug: Starting .NET CLI with arguments: publish /home/runner/work/aspire/aspire/tests/te",
+      "standard_error": "",
+      "classification": "flaky",
+      "reason": "Image build cancelled after its time budget.",
+      "job_id": 151878509525,
+      "execution_id": "eee2b29d-1e39-4426-8beb-774a715338ea",
+      "result_file": "00058.trx",
+      "result_format": "trx"
+    }
+  ],
+  "causes": [
+    "aspire-cli-dcpconnectionhealthcheck-fake-server-socket-abort-windows",
+    "vscode-e2e-zero-to-running-aspire-add-timeout-windows",
+    "hosting-container-image-builder-project-resource-task-canceled",
+    "templates-windows-job-cancelled-at-time-limit"
+  ]
+}
