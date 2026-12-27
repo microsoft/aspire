@@ -55,6 +55,42 @@ internal static partial class CauseIssueRenderer
         return string.Join("<br>", rendered);
     }
 
+    /// <summary>
+    /// Splits a stored occurrence job back into names, so a replayed row collapses like a fresh one.
+    /// The stored form is the "plain" join, for example
+    ///   Deploy (Tests1), Tests / Hosting (ubuntu-latest, net10)
+    /// Job names can hold ", " inside a matrix suffix, so only separators outside parentheses split.
+    /// Unbalanced parentheses mean the split can't be trusted; the stored text then stays one name.
+    /// </summary>
+    internal static string[] StoredJobNames(string plain)
+    {
+        var names = new List<string>();
+        var depth = 0;
+        var start = 0;
+        for (var i = 0; i < plain.Length; i++)
+        {
+            switch (plain[i])
+            {
+                case '(':
+                    depth++;
+                    break;
+                case ')' when --depth < 0:
+                    return [plain];
+                case ',' when depth == 0 && i + 1 < plain.Length && plain[i + 1] == ' ':
+                    names.Add(plain[start..i]);
+                    start = i + 2;
+                    break;
+            }
+        }
+
+        if (depth != 0)
+        {
+            return [plain];
+        }
+        names.Add(plain[start..]);
+        return [.. names];
+    }
+
     internal static IssueDraft RenderCanonicalIssue(
         JsonObject cause,
         RunContext? context,

@@ -185,6 +185,25 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             CauseIssueRenderer.JobNames(names[..5], "display"));
     }
 
+    [Theory]
+    [InlineData("Build", new[] { "Build" })]
+    [InlineData("Deploy (A), Tests / Hosting (ubuntu-latest, net10)", new[] { "Deploy (A)", "Tests / Hosting (ubuntu-latest, net10)" })]
+    [InlineData("Deploy (A, B", new[] { "Deploy (A, B" })]
+    [InlineData("Deploy A), B", new[] { "Deploy A), B" })]
+    public void StoredJobNamesSplitOnlyOutsideParentheses(string plain, string[] expected)
+        => Assert.Equal(expected, CauseIssueRenderer.StoredJobNames(plain));
+
+    [Fact]
+    public void ReplayedStoredJobsCollapseLikeFreshOnes()
+    {
+        var names = Enumerable.Range(1, 63).Select(i => $"Deploy (Tests{i}, net10)").ToArray();
+        var stored = CauseIssueRenderer.JobNames(names, "plain");
+
+        Assert.Equal(
+            CauseIssueRenderer.JobNames(names, "table"),
+            CauseIssueRenderer.JobNames(CauseIssueRenderer.StoredJobNames(stored), "table"));
+    }
+
     [Fact]
     public void CollapsedJobRowsSurviveTheNextOccurrenceUpdate()
     {

@@ -645,9 +645,9 @@ internal sealed partial class AnalysisPublisher
         {
             // History stores an authenticated aggregate, not a reversible list of
             // job names. Do not infer its members from a later cause or analysis.
-            var storedJob = DiagnosticTextSanitizer.Sanitize(Text(occurrence["job"]) ?? "");
-            displayJobs = MarkdownFormatting.CodeSpan(storedJob);
-            tableJobs = MarkdownFormatting.CodeSpan(storedJob.Replace("|", "\\|", StringComparison.Ordinal));
+            var storedJobs = CauseIssueRenderer.StoredJobNames(DiagnosticTextSanitizer.Sanitize(Text(occurrence["job"]) ?? ""));
+            displayJobs = CauseIssueRenderer.JobNames(storedJobs, "display");
+            tableJobs = CauseIssueRenderer.JobNames(storedJobs, "table");
         }
         var pr = GetValueText(occurrence["pr_number"]);
         var scope = pr != "0" ? $"#{pr}" : analysis.Run.Scope == RunScope.Main
