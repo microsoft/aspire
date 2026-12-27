@@ -4,8 +4,7 @@
 @inject IStringLocalizer<Aspire.Dashboard.Resources.Resources> ResourcesLoc
 
 @* col-sort-button opts the button into the grid's header button styles, so it matches the other column headers. *@
-<FluentButton @ref="_button"
-              Id="@_buttonId"
+<FluentButton Id="@_buttonId"
               Appearance="ButtonAppearance.Subtle"
               col-sort-button
               Style="@($"anchor-name: --{_buttonId}; width: calc(100% - 10px);")"
@@ -27,8 +26,7 @@
                OpenedChanged="@OnOpenedChangedAsync"
                InitialFocusId="@($"{_buttonId}-all")"
                IsFiltered="@IsFiltered"
-               OnReset="@(() => SetAllAsync(true))"
-               OnEscape="@FocusButtonAsync">
+               OnReset="@(() => SetAllAsync(true))">
     @{
         var selectedCount = SelectedLogLevels.Count;
         var allState = selectedCount == StructuredLogsViewModel.SelectableLogLevels.Count ? true : selectedCount == 0 ? false : (bool?)null;

@@ -268,6 +268,28 @@ public class ChartFiltersTests : DashboardTestContext
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ClosePopover_EscapeOrOk_ReturnsFocusToFilterButton(bool useEscape)
+    {
+        SetupChartFilters();
+        var cut = RenderChartFilters(CreateDimensionFilter());
+        await cut.Find(".chart-filter-button").ClickAsync(new MouseEventArgs());
+
+        if (useEscape)
+        {
+            await cut.Find(".filter-popover-content").KeyDownAsync(new KeyboardEventArgs { Key = "Escape" });
+        }
+        else
+        {
+            await cut.Find(".filter-popover-done").ClickAsync(new MouseEventArgs());
+        }
+
+        Assert.Empty(cut.FindAll(".filter-popover-content"));
+        Assert.Equal(cut.Find(".chart-filter-button").Id, JSInterop.Invocations["focusElement"][^1].Arguments.Single());
+    }
+
+    [Theory]
     [InlineData(OtlpInstrumentType.Gauge, "By", "0 bytes", "4.235 bytes")]
     [InlineData(OtlpInstrumentType.Gauge, "1", "0", "4.235")]
     [InlineData(OtlpInstrumentType.Histogram, "ms", "0", "4")]
