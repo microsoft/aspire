@@ -84,27 +84,19 @@ public sealed class HideWslcTests(ITestOutputHelper output) : IDisposable
     {
         var path = Path.Combine(_workspace.Path, directoryName, "wslc.exe");
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, "");
-        if (!OperatingSystem.IsWindows())
-        {
-            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        }
+        ExecutableFile.Write(path, "");
 
         return path;
     }
 
     private async Task<CommandResult> RunScript(params string[] pathDirectories)
     {
-        // Set PATH inside the script host: the developer's own PATH can contain a real wslc.exe.
-        var wrapper = Path.Combine(_workspace.Path, "run.ps1");
         var script = Path.Combine(RepoRoot.Path, "eng", "scripts", "hide-wslc.ps1");
-        File.WriteAllText(wrapper, $"""
-            $env:PATH = '{string.Join(Path.PathSeparator, pathDirectories)}'
-            & '{script}'
-            exit $LASTEXITCODE
-            """);
 
-        using var command = new PowerShellCommand(wrapper, output).WithTimeout(TimeSpan.FromMinutes(1));
+        // Replace PATH rather than extend it: the developer's own PATH can contain a real wslc.exe.
+        using var command = new PowerShellCommand(script, output)
+            .WithEnvironmentVariable("PATH", string.Join(Path.PathSeparator, pathDirectories))
+            .WithTimeout(TimeSpan.FromMinutes(1));
         return await command.ExecuteAsync();
     }
 }
