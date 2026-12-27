@@ -2,6 +2,11 @@
 <xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="1.2" xsi:schemaLocation="urn:oasis:names:tc:xliff:document:1.2 xliff-core-1.2-transitional.xsd">
   <file datatype="xml" source-language="en" target-language="ko" original="../MessageStrings.resx">
     <body>
+      <trans-unit id="AspireCliBundleNotFound">
+        <source>The Aspire CLI bundle, which provides DCP and the dashboard, could not be found. Install the Aspire CLI from {0} and start the AppHost with '{1}'. If the AppHost was built with {2}, rebuild it without that property so that the build can prepare the bundle.</source>
+        <target state="new">The Aspire CLI bundle, which provides DCP and the dashboard, could not be found. Install the Aspire CLI from {0} and start the AppHost with '{1}'. If the AppHost was built with {2}, rebuild it without that property so that the build can prepare the bundle.</target>
+        <note>AppHost startup error when the orchestrator (DCP) or dashboard files are missing. {0} is the installation URL (https://get.aspire.dev); {1} is the command that runs the AppHost (aspire run); {2} is an MSBuild property assignment (AspireSkipCliBundleResolution=true). Keep all three and the name DCP unchanged.</note>
+      </trans-unit>
       <trans-unit id="ContainerMountAnonymousVolumesReadOnlyExceptionMessage">
         <source>Anonymous volumes cannot be read-only.</source>
         <target state="translated">익명 볼륨은 읽기 전용일 수 없습니다.</target>

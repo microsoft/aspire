@@ -205,6 +205,25 @@ installation or explicit bundle path rather than suppressing the diagnostic.
 Pinned DNX selection uses the CLI version paired with `Aspire.Hosting.AppHost`, independently
 of an older SDK retained during staged migration.
 
+### Build-only jobs
+
+By default, a build that can't find the bundle runs `aspire setup`, through DNX if necessary. That needs
+network access and can take minutes before it gives up. Jobs that never run the AppHost, such as
+compile-only CI or CodeQL, can skip it:
+
+```shell
+dotnet build -p:AspireSkipCliBundleResolution=true
+```
+
+MSBuild also reads the property from an environment variable with the same name, which helps when the
+job doesn't control the build command. The build then does no bundle lookup or setup and doesn't report
+`ASPIRE009`.
+
+The property affects only the build. The AppHost still needs the bundle to run: `aspire run` supplies the
+paths, and other launches look for an installed bundle at startup and fail with installation guidance if
+there is none. Don't set the property for jobs that run `Aspire.Hosting.Testing` tests unless the bundle is
+already installed.
+
 ## Suppressing the warning temporarily
 
 If you need more time to migrate, you can suppress `ASPIRE012` while you plan the migration:

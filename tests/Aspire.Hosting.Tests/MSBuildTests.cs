@@ -741,6 +741,59 @@ public class MSBuildTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public void CliBundleResolutionCanBeSkippedAndLaterRestoredIncrementally()
+    {
+        var repoRoot = MSBuildUtils.GetRepoRoot();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+
+        var fakeCliDirectory = Directory.CreateDirectory(Path.Combine(workspace.WorkspaceRoot.FullName, "fake-cli"));
+        var fakeCliPath = CreateFakeAspireCliThatSetsUpBundle(fakeCliDirectory.FullName);
+        var appHostDirectory = CreateSdkBundleAppHostProject(
+            workspace.WorkspaceRoot.FullName,
+            repoRoot,
+            $"""
+              <AspireCliPath>{fakeCliPath}</AspireCliPath>
+            """);
+        CreateAppHostPackageDirectoryBuildFiles(appHostDirectory, repoRoot);
+
+        var environment = new Dictionary<string, string>
+        {
+            ["ASPIRE_HOME"] = Path.Combine(workspace.WorkspaceRoot.FullName, "empty-aspire-home")
+        };
+        // Jobs that can't edit the build command opt out through the environment. Azure Pipelines exposes
+        // pipeline variables in upper case, and MSBuild property names are case-insensitive.
+        var skipEnvironment = new Dictionary<string, string>(environment) { ["ASPIRESKIPCLIBUNDLERESOLUTION"] = "true" };
+        var bundleRoot = Path.Combine(workspace.WorkspaceRoot.FullName, BundleDiscovery.BundleDirectoryName);
+
+        var output = BuildProject(appHostDirectory, skipEnvironment);
+
+        // The fake CLI creates this directory when it runs, so its absence proves that setup was not attempted.
+        Assert.False(Directory.Exists(bundleRoot), "The opt-out must not run CLI bundle setup.");
+        Assert.False(output.Contains("ASPIRE009", StringComparison.Ordinal), $"Unexpected ASPIRE009: {Environment.NewLine}{output}");
+        Assert.Null(GetGeneratedAssemblyMetadataValue(appHostDirectory, "dcpclipath"));
+        Assert.Null(GetGeneratedAssemblyMetadataValue(appHostDirectory, "aspiredashboardpath"));
+        // The runtime fallback uses these to find the bundle once one is installed.
+        Assert.Equal(fakeCliPath, GetGeneratedAssemblyMetadataValue(appHostDirectory, "aspireclipath"));
+        Assert.Equal("Path", GetGeneratedAssemblyMetadataValue(appHostDirectory, "aspirecliinvocationmode"));
+
+        // An incremental build without the opt-out must embed the paths rather than keep the earlier output.
+        BuildProject(appHostDirectory, environment);
+
+        Assert.Equal(
+            Path.Combine(bundleRoot, "dcp", OperatingSystem.IsWindows() ? "dcp.exe" : "dcp"),
+            GetGeneratedAssemblyMetadataValue(appHostDirectory, "dcpclipath"));
+        Assert.Equal(
+            Path.Combine(bundleRoot, BundleDiscovery.DashboardDirectoryName, OperatingSystem.IsWindows() ? "Aspire.Dashboard.exe" : "Aspire.Dashboard"),
+            GetGeneratedAssemblyMetadataValue(appHostDirectory, "aspiredashboardpath"));
+
+        // Opting out again must not leave the earlier paths behind.
+        BuildProject(appHostDirectory, skipEnvironment);
+
+        Assert.Null(GetGeneratedAssemblyMetadataValue(appHostDirectory, "dcpclipath"));
+        Assert.Null(GetGeneratedAssemblyMetadataValue(appHostDirectory, "aspiredashboardpath"));
+    }
+
+    [Fact]
     public void CliBundleSetupFailureReportsAspire009WhenWarningsAreErrors()
     {
         var repoRoot = MSBuildUtils.GetRepoRoot();

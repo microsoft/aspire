@@ -264,9 +264,13 @@ namespace Projects%3B
              Text="$(MSBuildProjectName): AspireCliInvocationMode=$(_AspireCliInvocationMode) is ignored because AspireCliPath is set to '$(AspireCliPath)'. AspireCliPath takes precedence over AspireCliInvocationMode and may be inherited from the environment, for example from the Aspire VS Code extension. To use DNX, clear it in the AppHost project with an empty &lt;AspireCliPath&gt;&lt;/AspireCliPath&gt; property. To keep using AspireCliPath, remove AspireCliInvocationMode or add ASPIRE015 to NoWarn." />
   </Target>
 
+  <!-- AspireSkipCliBundleResolution=true lets jobs that never run the AppHost avoid the bundle lookup and the download
+       by automatic setup. It is opt-in because a build cannot tell whether its output will run: CI jobs using
+       Aspire.Hosting.Testing and DNX-only IDE launches rely on the build preparing the bundle.
+       See https://github.com/microsoft/aspire/issues/19937. -->
   <Target Name="ResolveAspireCliBundlePaths"
           DependsOnTargets="_ResolveAspireCliInvocation"
-          Condition="'$(DesignTimeBuild)' != 'true' and '$(IsAspireHost)' == 'true' and '$(AspireUseCliBundle)' == 'true' and ('$(DcpDir)' == '' or ('$(AspireDashboardDir)' == '' and '$(AspireDashboardPath)' == ''))">
+          Condition="'$(DesignTimeBuild)' != 'true' and '$(AspireSkipCliBundleResolution)' != 'true' and '$(IsAspireHost)' == 'true' and '$(AspireUseCliBundle)' == 'true' and ('$(DcpDir)' == '' or ('$(AspireDashboardDir)' == '' and '$(AspireDashboardPath)' == ''))">
     <!-- Bundle discovery must follow the invocation selected above so an unselected PATH CLI
          cannot supply runtime metadata. DNX layouts are resolved from Aspire home instead. -->
     <PropertyGroup>
@@ -460,6 +464,7 @@ namespace Projects%3B
       <_AspireCliBundleNotFoundError>
         $(MSBuildProjectName) is configured to use the Aspire CLI bundle, but the bundle could not be resolved. The build continues, and the AppHost tries to locate the bundle again when it starts. New features require the Aspire CLI to be installed. The Aspire dashboard &amp; DCP packages will be deprecated in a future release.
         Install the Aspire CLI from https://get.aspire.dev and ensure the aspire command is available on PATH, or set AspireCliBundlePath/AspireCliPath to a valid Aspire CLI installation or bundle layout.
+        If this build's output is never run, set AspireSkipCliBundleResolution=true to skip bundle resolution and automatic setup.
       </_AspireCliBundleNotFoundError>
       <_AspireCliBundleNotFoundError Condition="'$(_AspireCliSetupExecutable)' != '' or '$(_AspireCliFallbackDnxSetupExecutable)' != ''">
         $(_AspireCliBundleNotFoundError)

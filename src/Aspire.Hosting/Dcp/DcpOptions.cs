@@ -4,6 +4,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Reflection;
+using Aspire.Hosting.Resources;
 using Aspire.Shared;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -191,6 +192,18 @@ internal class ValidateDcpOptions(DistributedApplicationExecutionContext executi
         if (executionContext.IsRunMode && string.IsNullOrWhiteSpace(options.DashboardPath))
         {
             builder.AddError("The path to the Aspire Dashboard binaries is missing.", "DashboardPath");
+        }
+
+        // A build without the bundle succeeds (ASPIRE009 is only a warning, and AspireSkipCliBundleResolution skips the
+        // lookup), so startup is where a missing bundle first blocks the user. Say how to get one.
+        if (executionContext.IsRunMode && (string.IsNullOrWhiteSpace(options.CliPath) || string.IsNullOrWhiteSpace(options.DashboardPath)))
+        {
+            builder.AddError(string.Format(
+                CultureInfo.CurrentCulture,
+                MessageStrings.AspireCliBundleNotFound,
+                "https://get.aspire.dev",
+                "aspire run",
+                "AspireSkipCliBundleResolution=true"));
         }
 
         if (!PortRange.IsValidPort(options.ProxylessEndpointPortRangeStart))

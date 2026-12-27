@@ -225,6 +225,10 @@
     <value>Tool version</value>
     <comment>Dashboard property label for the version of the .NET tool package used by the resource.</comment>
   </data>
+  <data name="AspireCliBundleNotFound" xml:space="preserve">
+    <value>The Aspire CLI bundle, which provides DCP and the dashboard, could not be found. Install the Aspire CLI from {0} and start the AppHost with '{1}'. If the AppHost was built with {2}, rebuild it without that property so that the build can prepare the bundle.</value>
+    <comment>AppHost startup error when the orchestrator (DCP) or dashboard files are missing. {0} is the installation URL (https://get.aspire.dev); {1} is the command that runs the AppHost (aspire run); {2} is an MSBuild property assignment (AspireSkipCliBundleResolution=true). Keep all three and the name DCP unchanged.</comment>
+  </data>
   <data name="RequiredCommandNotFound" xml:space="preserve">
     <value>Required command '{0}' was not found on PATH or at the specified location.</value>
     <comment>Required command validation message shown before a resource starts. {0} is the executable name or path, such as docker. Keep the environment variable name PATH unchanged.</comment>

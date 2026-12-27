@@ -1,7 +1,9 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using Aspire.Hosting.Dcp;
+using Aspire.Hosting.Resources;
 using Aspire.Shared;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -160,6 +162,30 @@ public class DcpCliArgsTests
         {
             Assert.Contains("The path to the DCP executable used for Aspire orchestration is required.", result.FailureMessage);
             Assert.Contains("The path to the Aspire Dashboard binaries is missing.", result.FailureMessage);
+        }
+    }
+
+    [Theory]
+    [InlineData(null, null, true)]
+    [InlineData("dcp", null, true)]
+    [InlineData(null, "dashboard", true)]
+    [InlineData("dcp", "dashboard", false)]
+    public void DcpOptionsValidationExplainsHowToGetMissingBundle(string? cliPath, string? dashboardPath, bool shouldFail)
+    {
+        var validator = new ValidateDcpOptions(new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run));
+        var result = validator.Validate(null, new DcpOptions { CliPath = cliPath, DashboardPath = dashboardPath });
+
+        Assert.Equal(shouldFail, result.Failed);
+        if (shouldFail)
+        {
+            Assert.NotNull(result.Failures);
+            var expected = string.Format(
+                CultureInfo.CurrentCulture,
+                MessageStrings.AspireCliBundleNotFound,
+                "https://get.aspire.dev",
+                "aspire run",
+                "AspireSkipCliBundleResolution=true");
+            Assert.Contains(expected, result.FailureMessage);
         }
     }
 
