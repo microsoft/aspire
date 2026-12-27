@@ -33,11 +33,26 @@ internal static partial class CauseIssueRenderer
     /// <summary>Carries a rendered cause issue body, title and labels, including an unavailable body when rendering is unsafe.</summary>
     internal sealed record IssueDraft(string? Body, string Title, string Labels);
 
+    // A cause can span a whole matrix: a scheduled deployment run once failed 63 jobs on the
+    // same expired login. Listing every name in the build context and in each occurrence row
+    // made one row about 4 KB, so body fitting kept only a dozen runs of history. The "plain"
+    // format is the stored occurrence identity and stays complete.
+    internal const int MaximumRenderedJobNames = 5;
+
     internal static string JobNames(IEnumerable<string> names, string format)
     {
         var safe = names.Select(name => DiagnosticTextSanitizer.Sanitize(name, limit: 500)).ToArray();
-        return format == "plain" ? string.Join(", ", safe) :
-            string.Join("<br>", safe.Select(name => MarkdownFormatting.CodeSpan(format == "table" ? name.Replace("|", "\\|", StringComparison.Ordinal) : name)));
+        if (format == "plain")
+        {
+            return string.Join(", ", safe);
+        }
+        var shown = safe.Length > MaximumRenderedJobNames ? safe[..(MaximumRenderedJobNames - 1)] : safe;
+        var rendered = shown.Select(name => MarkdownFormatting.CodeSpan(format == "table" ? name.Replace("|", "\\|", StringComparison.Ordinal) : name));
+        if (shown.Length < safe.Length)
+        {
+            rendered = rendered.Append($"and {safe.Length - shown.Length} more failed jobs");
+        }
+        return string.Join("<br>", rendered);
     }
 
     internal static IssueDraft RenderCanonicalIssue(

@@ -169,6 +169,23 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
     }
 
     [Fact]
+    public void JobNamesCollapseALongMatrixButKeepTheStoredIdentityComplete()
+    {
+        var names = Enumerable.Range(1, 63).Select(i => $"Deploy (Tests{i} | a)").ToArray();
+
+        Assert.Equal(
+            "` Deploy (Tests1 | a) `<br>` Deploy (Tests2 | a) `<br>` Deploy (Tests3 | a) `<br>` Deploy (Tests4 | a) `<br>and 59 more failed jobs",
+            CauseIssueRenderer.JobNames(names, "display"));
+        Assert.Equal(
+            "` Deploy (Tests1 \\| a) `<br>` Deploy (Tests2 \\| a) `<br>` Deploy (Tests3 \\| a) `<br>` Deploy (Tests4 \\| a) `<br>and 59 more failed jobs",
+            CauseIssueRenderer.JobNames(names, "table"));
+        Assert.Equal(string.Join(", ", names), CauseIssueRenderer.JobNames(names, "plain"));
+        Assert.Equal(
+            "` Deploy (Tests1 | a) `<br>` Deploy (Tests2 | a) `<br>` Deploy (Tests3 | a) `<br>` Deploy (Tests4 | a) `<br>` Deploy (Tests5 | a) `",
+            CauseIssueRenderer.JobNames(names[..5], "display"));
+    }
+
+    [Fact]
     public async Task MainRepositoryBreakageIssueUsesTrustedMainContext()
     {
         var causePath = Path.Combine(_workspace.Path, "main-build-break.json");
