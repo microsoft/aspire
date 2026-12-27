@@ -1,0 +1,16 @@
+{
+  "id": "azdo-1693-source-index-sourceindexstage-n-7f817623cc88",
+  "type": "infra-failure",
+  "title": "SourceIndexStage1 fails",
+  "error_pattern": "Job cancelled due to worker timeout.",
+  "description": "The `SourceIndexStage1` job of the internal pipeline `microsoft-aspire-source-index` failed with an error of its own, not of one of its tasks. It failed this way in 1 build on `main`, on 2026-12-27.",
+  "occurrences": [
+    {
+      "run_id": 3171610,
+      "run_url": "https://dev.azure.com/dnceng/internal/_build/results?buildId=3171610",
+      "job": "Source Index / SourceIndexStage1",
+      "observed_at": "2026-12-27T01:14:43Z",
+      "pr_number": 0
+    }
+  ]
+}
