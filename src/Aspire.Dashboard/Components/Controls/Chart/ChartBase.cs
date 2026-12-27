@@ -321,6 +321,10 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
 
     private void AddSplitTraces(List<ChartTrace> traces, ChartDataCalculator calculator, List<DimensionScope> dimensions, OtlpInstrumentSummary instrument, string tag, bool showRate)
     {
+        // Known limitation: there is no limit on the number of series, and every series is sent to the browser on each
+        // update. The graph is slow to draw when a tag has a very large number of values, such as 1,000. That isn't
+        // addressed because tags with so many values are unlikely, and people can use the filters to reduce them to a
+        // manageable set. Only dimensions that match the filters are split.
         foreach (var group in dimensions.GroupBy(dimension => Array.Find(dimension.Attributes, attribute => attribute.Key == tag).Value, StringComparer.Ordinal)
                      .OrderBy(group => group.Key, StringComparer.Ordinal))
         {
