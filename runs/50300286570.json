@@ -1,0 +1,54 @@
+{
+  "run_id": 50300286570,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/50300286570",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-18T13:26:00Z",
+  "verdict": "transient-infra",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 23354,
+    "title": "Harden support page update workflow prompt",
+    "author": "IEvangelist",
+    "state": "closed",
+    "head_branch": "ievangelist-harden-support-mdx-workflow",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/23354",
+    "merged_at": "2026-12-18T12:59:30Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "3f3aac914cb41afe3ebd661dde23a3acffe7d86b",
+    "failed_sha": "a2b1750831cdb9631e77e5aacf06c962965ff598",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "a2b1750831cdb9631e77e5aacf06c962965ff598",
+        "message": "Harden support page update workflow prompt (#23354) ## Description Tightens the prompt for the agentic workflow that updates the support page on aspire.dev when a stable release ships. - The structural check looked for `## Supported versions` and `## Out of support versions`, but the page uses `###` headings under `## Release cadence`. Updated the prompt to match so the check doesn't fail closed on the real page. - Added an explicit rule that the agent only touches the `Last updated` badge and t",
+        "html_url": "https://github.com/microsoft/aspire/commit/a2b1750831cdb9631e77e5aacf06c962965ff598",
+        "pull_request": {
+          "number": 23354,
+          "title": "Harden support page update workflow prompt",
+          "url": "https://github.com/microsoft/aspire/pull/23354",
+          "merged_at": "2026-12-18T12:59:30Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / Build native CLI archive (macOS) / Build CLI (osx-arm64)",
+      "id": 155152443953,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/50300286570/job/155152443953",
+      "classification": "transient-infra",
+      "reason": "NuGet restore could not resolve the Azure Artifacts blob storage host on the macOS runner; the rerun passed.",
+      "failed_steps": [
+        "Build native bundle and CLI packages"
+      ]
+    }
+  ],
+  "failed_tests": [],
+  "causes": [
+    "native-cli-archive-macos-restore-vsblob-dns"
+  ]
+}

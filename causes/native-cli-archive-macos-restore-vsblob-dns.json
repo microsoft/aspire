@@ -1,0 +1,16 @@
+{
+  "id": "native-cli-archive-macos-restore-vsblob-dns",
+  "type": "infra-failure",
+  "title": "Build native CLI archive (macOS) restore fails resolving the Azure Artifacts blob host",
+  "error_pattern": "nodename nor servname provided, or not known (4zjvsblobprodcus390.vsblob.vsassets.io:443)",
+  "occurrences": [
+    {
+      "run_id": 50300286570,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/50300286570",
+      "job": "Tests / Build native CLI archive (macOS) / Build CLI (osx-arm64)",
+      "observed_at": "2026-12-18T13:26:00Z",
+      "pr_number": 0
+    }
+  ],
+  "issue_url": "https://github.com/microsoft/aspire/issues/23504"
+}
