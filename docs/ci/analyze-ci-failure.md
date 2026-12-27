@@ -597,6 +597,10 @@ or scheduled recurrence after closure creates a fresh issue containing a
 closed issue. Issue discovery checks the managed occurrence receipt as well as
 the current history link, recovering a successful create whose link push failed.
 A closed issue already recording the same run is a replay, not a recurrence.
+A run whose occurrence time (`--observed-at`, or the run's completion) is at or
+before the issue's `closed_at` is also not a recurrence: it failed before the
+closure, for example before the fix merged. Publication records it in history
+and links the closed issue, without editing, reopening, or filing a new issue.
 Replaying an older episode does not rewind the current issue link.
 Matching uses managed `ci-failure-cause` identity and compatible cause type;
 manually filed `failing-test-signature` issues are not automatically reused.

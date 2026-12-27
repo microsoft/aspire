@@ -539,16 +539,22 @@ internal sealed partial class AnalysisPublisher
             {
                 // Retrying publication of an already-recorded run is not a recurrence.
                 // Respect the operator's closure, including after a partial history push.
-                // An older run's receipt must not rewind the current episode link.
-                var recoveredNumber = GitHubJson.ReadRequiredId(issue["number"]);
-                var linked = Text(history["issue_url"]);
-                if (linked is null || !long.TryParse(linked.AsSpan(linked.LastIndexOf('/') + 1), out var linkedNumber) ||
-                    recoveredNumber > linkedNumber)
-                {
-                    history["issue_url"] = $"https://github.com/{_repository}/issues/{GetValueText(issue["number"])}";
-                }
+                LinkClosedEpisode(history, issue);
                 Write(path, history);
                 _diagnostics.Receipt("issue-body", "skipped", new { cause = cause.Id, reason = "closed-run-already-recorded" });
+                continue;
+            }
+            if (issue is not null && Text(issue["state"]) == "closed" && OccurredBeforeClose(history, runId, issue))
+            {
+                // A run that failed before the issue was closed (for example, before its fix merged, or
+                // analyzed late) is part of the closed episode, not a recurrence after the fix. History keeps
+                // the occurrence; the operator's closed issue is neither edited nor reopened, and no new
+                // issue is filed for it.
+                LinkClosedEpisode(history, issue);
+                Write(path, history);
+                _diagnostics.Receipt("issue-body", "skipped", new { cause = cause.Id, reason = "occurred-before-close" });
+                AnalysisCommandContext.Output.WriteLine(
+                    $"::notice::Cause {cause.Id} occurred before issue #{GetValueText(issue["number"])} was closed; recorded in history only.");
                 continue;
             }
             var (body, title, labels) = BuildIssueUpdate(analysis, evidence, cause, history, issue, runId, replayed);
@@ -645,6 +651,37 @@ internal sealed partial class AnalysisPublisher
         }
 
         return issueUrls;
+
+        // An older episode's issue must not rewind the history link to the current episode.
+        void LinkClosedEpisode(JsonObject history, JsonObject issue)
+        {
+            var closedNumber = GitHubJson.ReadRequiredId(issue["number"]);
+            var linked = Text(history["issue_url"]);
+            if (linked is null || !long.TryParse(linked.AsSpan(linked.LastIndexOf('/') + 1), out var linkedNumber) ||
+                closedNumber > linkedNumber)
+            {
+                history["issue_url"] = $"https://github.com/{_repository}/issues/{GetValueText(issue["number"])}";
+            }
+        }
+    }
+
+    /// <summary>
+    /// Returns whether this run's stored occurrence was observed at or before the issue's <c>closed_at</c>.
+    /// </summary>
+    /// <remarks>
+    /// The stored occurrence keeps its first observation time across replays, and new occurrences are dated by when
+    /// the run completed, so a run analyzed after the issue closed still compares by when it failed. A closed issue
+    /// without a readable <c>closed_at</c> keeps the recurrence behavior.
+    /// </remarks>
+    private static bool OccurredBeforeClose(JsonObject history, JsonNode runId, JsonObject issue)
+    {
+        var occurrence = ((JsonArray)history["occurrences"]!).First(o => ReadNormalizedNumber(Field(o, "run_id")) == ReadNormalizedNumber(runId))!;
+        var invariant = System.Globalization.CultureInfo.InvariantCulture;
+        var styles = System.Globalization.DateTimeStyles.AssumeUniversal;
+
+        return DateTimeOffset.TryParse(Text(occurrence["observed_at"]), invariant, styles, out var observedAt) &&
+            DateTimeOffset.TryParse(Text(issue["closed_at"]), invariant, styles, out var closedAt) &&
+            observedAt <= closedAt;
     }
 
     private static CauseIssueRenderer.IssueDraft BuildIssueUpdate(
