@@ -159,17 +159,20 @@ internal sealed class ChartDataCalculator
     /// Calculates a counter's increase in each interval of <see cref="CalculateChartValues"/>.
     /// </summary>
     public List<double?> CalculateCounterIncreaseValues(List<DimensionScope> dimensions, DateTimeOffset startTime, OtlpAggregationTemporality temporality)
-        => CalculateCounterIncreaseValues(dimensions, startTime, temporality, secondsPerInterval: null);
+        => temporality == OtlpAggregationTemporality.Delta
+            ? CalculateDeltaIncreases(dimensions, startTime)
+            : SumDimensions(dimensions, dimension => CalculateCounterIncreases(
+                CalculateChartValues([dimension], startTime, static t => t, string.Empty).Traces[0].Values, temporality));
 
     public (List<double?> Totals, List<double?> Rates) CalculateCounterSeries(
         List<DimensionScope> dimensions, DateTimeOffset startTime, OtlpAggregationTemporality temporality, List<double?> cumulativeTotals)
     {
-        var secondsPerInterval = (_duration / _pointCount).TotalSeconds;
         if (temporality != OtlpAggregationTemporality.Delta)
         {
-            return (cumulativeTotals, CalculateCounterIncreaseValues(dimensions, startTime, temporality, secondsPerInterval));
+            return (cumulativeTotals, SumDimensions(dimensions, dimension => CalculateCumulativeRates(dimension, startTime)));
         }
 
+        var secondsPerInterval = (_duration / _pointCount).TotalSeconds;
         var increases = CalculateDeltaIncreases(dimensions, startTime);
         return (AccumulateWindowTotals(increases), [.. increases.Select(increase => increase is { } value ? ToFinite(value / secondsPerInterval) : (double?)null)]);
     }
@@ -212,14 +215,8 @@ internal sealed class ChartDataCalculator
         return null;
     }
 
-    private List<double?> CalculateCounterIncreaseValues(
-        List<DimensionScope> dimensions, DateTimeOffset startTime, OtlpAggregationTemporality temporality, double? secondsPerInterval)
+    private List<double?> SumDimensions(List<DimensionScope> dimensions, Func<DimensionScope, List<double?>> calculateValues)
     {
-        if (temporality == OtlpAggregationTemporality.Delta)
-        {
-            return CalculateDeltaIncreases(dimensions, startTime);
-        }
-
         // A cumulative counter has a running total per dimension (attribute set). The increases are calculated per
         // dimension and then added up, rather than calculated from the sum of the totals. A dimension can be missing
         // from an interval, for example when it's exported less often, and a sum of A=10,000 and B=5,000 that drops
@@ -228,13 +225,12 @@ internal sealed class ChartDataCalculator
         var hasTotal = new bool[_pointCount + 2];
         foreach (var dimension in dimensions)
         {
-            var values = CalculateChartValues([dimension], startTime, static t => t, string.Empty).Traces[0].Values;
-            var increases = CalculateCounterIncreases(values, temporality, secondsPerInterval);
-            for (var i = 0; i < increases.Count; i++)
+            var values = calculateValues(dimension);
+            for (var i = 0; i < values.Count; i++)
             {
-                if (increases[i] is { } increase)
+                if (values[i] is { } value)
                 {
-                    totals[i].Add(increase);
+                    totals[i].Add(value);
                     hasTotal[i] = true;
                 }
             }
@@ -242,6 +238,74 @@ internal sealed class ChartDataCalculator
 
         return [.. totals.Select((total, i) => hasTotal[i] ? total.Value : (double?)null)];
     }
+
+    /// <summary>
+    /// Calculates the per-second rate of a cumulative counter in each chart interval, by spreading each increase over
+    /// the time between the two exports it was observed in.
+    /// </summary>
+    private List<double?> CalculateCumulativeRates(DimensionScope dimension, DateTimeOffset startTime)
+    {
+        // The rate can't come from the difference between chart intervals. A stored total starts at the previous export,
+        // so 100 at 5s followed by 160 at 65s is 160 for the whole minute. All of the increase would be in one interval.
+        var pointDuration = _duration / _pointCount;
+        var windowStart = CalcOffset(_pointCount + 1, startTime, pointDuration).UtcDateTime;
+        var increases = new double[_pointCount + 2];
+        var observedSeconds = new double[_pointCount + 2];
+        MetricValueBase? previous = null;
+
+        // Values are ordered by start. Integer and double values are rolled up separately, so their ends can be out of order.
+        foreach (var metric in dimension.Values.OrderBy(value => value.EndTimeUnixNano))
+        {
+            // Exports with the same total are merged, and only the time of the last one is kept. The increase was in the
+            // first one, so estimate its time from the number of exports. The rest is time without an increase.
+            var previousEnd = previous?.End ?? metric.Start;
+            var firstEnd = previousEnd + (metric.End - previousEnd) / metric.Count;
+
+            // The first total has nothing to compare against.
+            if (previous is not null)
+            {
+                var last = GetNumber(previous);
+                var current = GetNumber(metric);
+                // After a reset the total starts again from zero, so the new value itself is the increase.
+                AddIncrease(previousEnd, firstEnd, current >= last ? ToFinite(current - last) : current);
+            }
+            AddIncrease(firstEnd, metric.End, increase: 0);
+            previous = metric;
+        }
+
+        // Exports can cover only part of an interval, such as the latest one. Dividing by its full length would be too low.
+        return [.. increases.Select((increase, i) => observedSeconds[i] > 0 ? ToFinite(increase / observedSeconds[i]) : (double?)null)];
+
+        void AddIncrease(DateTime start, DateTime end, double increase)
+        {
+            if (end <= start)
+            {
+                return;
+            }
+
+            var firstIndex = Math.Max(0, (int)Math.Floor((start - windowStart) / pointDuration));
+            for (var i = firstIndex; i < increases.Length; i++)
+            {
+                var intervalStart = windowStart + pointDuration * i;
+                if (intervalStart >= end)
+                {
+                    break;
+                }
+
+                var intervalEnd = intervalStart + pointDuration;
+                var overlap = (end < intervalEnd ? end : intervalEnd) - (start > intervalStart ? start : intervalStart);
+                increases[i] += increase * (overlap / (end - start));
+                observedSeconds[i] += overlap.TotalSeconds;
+            }
+        }
+    }
+
+    private static double GetNumber(MetricValueBase metric) => metric switch
+    {
+        MetricValue<long> longMetric => longMetric.Value,
+        MetricValue<double> doubleMetric => doubleMetric.Value,
+        _ => 0
+    };
 
     private List<double?> CalculateDeltaIncreases(List<DimensionScope> dimensions, DateTimeOffset startTime)
     {
@@ -288,15 +352,8 @@ internal sealed class ChartDataCalculator
                     continue;
                 }
 
-                var value = metric switch
-                {
-                    MetricValue<long> longMetric => longMetric.Value,
-                    MetricValue<double> doubleMetric => doubleMetric.Value,
-                    _ => 0
-                };
-
                 // Only values stored by an older dashboard can have a count above one, without their individual times.
-                sum.Add(value, metric.Count);
+                sum.Add(GetNumber(metric), metric.Count);
                 hasValue = true;
             }
         }
@@ -321,7 +378,7 @@ internal sealed class ChartDataCalculator
     /// </summary>
     internal static double ToFinite(double value) => Math.Clamp(value, double.MinValue, double.MaxValue);
 
-    internal static List<double?> CalculateCounterIncreases(IReadOnlyList<double?> values, OtlpAggregationTemporality temporality, double? secondsPerInterval = null)
+    internal static List<double?> CalculateCounterIncreases(IReadOnlyList<double?> values, OtlpAggregationTemporality temporality)
     {
         // Delta counters already report the change per export, so their values are the increases.
         if (temporality == OtlpAggregationTemporality.Delta)
@@ -336,7 +393,6 @@ internal sealed class ChartDataCalculator
         // After a reset the total starts again from zero, so the new value itself is the increase.
         var increases = new List<double?>(values.Count);
         double? previous = null;
-        var previousIndex = 0;
         for (var i = 0; i < values.Count; i++)
         {
             if (values[i] is not { } current)
@@ -348,16 +404,13 @@ internal sealed class ChartDataCalculator
             // The first point has nothing to compare against.
             if (previous is { } last)
             {
-                var increase = current >= last ? ToFinite(current - last) : current;
-                // A rate spans the elapsed time between observations, not just the bucket it lands in.
-                increases.Add(secondsPerInterval is { } seconds ? ToFinite(increase / ((i - previousIndex) * seconds)) : increase);
+                increases.Add(current >= last ? ToFinite(current - last) : current);
             }
             else
             {
                 increases.Add(null);
             }
             previous = current;
-            previousIndex = i;
         }
 
         return increases;
@@ -420,13 +473,7 @@ internal sealed class ChartDataCalculator
                 // interval end back onto it, and into this interval.
                 if (metric.StartTimeUnixNano <= endUnixNano)
                 {
-                    var value = metric switch
-                    {
-                        MetricValue<long> longMetric => longMetric.Value,
-                        MetricValue<double> doubleMetric => doubleMetric.Value,
-                        _ => 0
-                    };
-
+                    var value = GetNumber(metric);
                     dimensionValue = hasDimensionValue ? Math.Max(value, dimensionValue) : value;
                     hasDimensionValue = true;
                     hasValue = true;

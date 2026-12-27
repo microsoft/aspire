@@ -362,6 +362,72 @@ public class ChartDataCalculatorTests
         Assert.Equal([null, 1, 1, 0, null], increases);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(7)]
+    [InlineData(15)]
+    [InlineData(60)]
+    public void CalculateCounterSeries_CumulativeExportInterval_DoesNotChangeRate(int exportSeconds)
+    {
+        // The latest export is 3 seconds before the end, so it covers only part of the newest interval (-10s to 0s).
+        var exports = Enumerable.Range(0, 240 / exportSeconds)
+            .Select(i => -3 - i * exportSeconds)
+            .Reverse()
+            .Select(seconds => (seconds, 1000 + seconds * 2));
+
+        var rates = CalculateCumulativeRates(pointCount: 6, exports);
+
+        Assert.Equal([2, 2, 2, 2, 2, 2, 2, null], rates);
+    }
+
+    [Fact]
+    public void CalculateCounterSeries_CumulativeIncreaseAfterIdle_IsNotSpreadOverIdleTime()
+    {
+        // Exports with the same total are merged. The increase of 30 was between -25s and -15s.
+        var rates = CalculateCumulativeRates(pointCount: 6,
+            [(-65, 100), (-55, 100), (-45, 100), (-35, 100), (-25, 100), (-15, 130), (-5, 130)]);
+
+        Assert.Equal([0, 0, 0, 0, 1.5, 1.5, 0, null], rates);
+    }
+
+    [Fact]
+    public void CalculateCounterSeries_CumulativeReset_UsesNewTotalAsIncrease()
+    {
+        // The rate is 1 from -25s to -15s, then 2 until -5s.
+        var rates = CalculateCumulativeRates(pointCount: 3, [(-25, 100), (-15, 110), (-5, 20)]);
+
+        Assert.Equal([null, 1, 1.5, 2, null], rates);
+    }
+
+    [Fact]
+    public void CalculateCounterSeries_SingleCumulativeExport_HasNoRate()
+    {
+        var rates = CalculateCumulativeRates(pointCount: 3, [(-5, 100)]);
+
+        Assert.Equal([null, null, null, null, null], rates);
+    }
+
+    private static List<double?> CalculateCumulativeRates(int pointCount, IEnumerable<(int Seconds, int Total)> exports)
+    {
+        var context = CreateContext();
+        var dimension = new DimensionScope(capacity: 1000, []);
+        foreach (var (seconds, total) in exports)
+        {
+            dimension.AddPointValue(new NumberDataPoint
+            {
+                AsInt = total,
+                StartTimeUnixNano = ToNanos(s_startTime.AddSeconds(seconds - 10)),
+                TimeUnixNano = ToNanos(s_startTime.AddSeconds(seconds))
+            }, context);
+        }
+
+        var calculator = new ChartDataCalculator(pointCount, duration: TimeSpan.FromSeconds(pointCount * 10));
+        var (_, rates) = calculator.CalculateCounterSeries([dimension], s_startTime, OtlpAggregationTemporality.Cumulative, cumulativeTotals: []);
+
+        // Spreading an increase over intervals leaves rounding errors.
+        return [.. rates.Select(rate => rate is { } value ? Math.Round(value, 6) : (double?)null)];
+    }
+
     [Fact]
     public void CalculateCounterIncreaseValues_DeltaExportsInSameInterval_AreSummed()
     {

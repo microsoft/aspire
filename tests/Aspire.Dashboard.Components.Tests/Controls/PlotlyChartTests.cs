@@ -427,7 +427,8 @@ public class PlotlyChartTests : DashboardTestContext
     public async Task Render_CumulativeCounter_ShowsRateOrTotal(bool enableCounterSummary, bool showRunningTotal, int? total, string unit,
         string expectedTrace, string? expectedTotalLabel, string? expectedRate)
     {
-        FluentUISetupHelpers.AddCommonDashboardServices(this);
+        var timeProvider = new TestTimeProvider();
+        FluentUISetupHelpers.AddCommonDashboardServices(this, browserTimeProvider: timeProvider);
         MetricsSetupHelpers.SetupPlotlyChart(this);
         Services.AddSingleton<IInstrumentUnitResolver, DefaultInstrumentUnitResolver>();
 
@@ -449,7 +450,17 @@ public class PlotlyChartTests : DashboardTestContext
         if (total is { } value)
         {
             var dimension = new DimensionScope(capacity: 100, []);
-            dimension.AddPointValue(new NumberDataPoint { AsInt = value, StartTimeUnixNano = 0, TimeUnixNano = long.MaxValue }, context);
+            // A rate needs two exports. The same total an hour either side of now gives a rate of zero.
+            var now = timeProvider.GetUtcNow().UtcDateTime;
+            foreach (var hours in new[] { -1, 1 })
+            {
+                dimension.AddPointValue(new NumberDataPoint
+                {
+                    AsInt = value,
+                    StartTimeUnixNano = OtlpHelpers.DateTimeToUnixNanoseconds(now.AddHours(-3)),
+                    TimeUnixNano = OtlpHelpers.DateTimeToUnixNanoseconds(now.AddHours(hours))
+                }, context);
+            }
             dimensions.Add(dimension);
         }
         var model = new InstrumentViewModel { ShowRunningTotal = showRunningTotal };
