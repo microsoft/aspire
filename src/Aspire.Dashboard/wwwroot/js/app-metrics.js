@@ -15,9 +15,13 @@ export async function initializeChart(id, traces, exemplarTrace, rangeStartTime,
 
     // Reusing a div can create issues with chart lines appearing beyond the end range.
     // Workaround this issue by replacing the chart div. Ensures we start from a new state.
-    chartContainerDiv.firstChild?.resizeObserver?.disconnect();
+    var previousChartDiv = chartContainerDiv.firstChild;
     var chartDiv = document.createElement("div");
     chartContainerDiv.replaceChildren(chartDiv);
+    if (previousChartDiv) {
+        previousChartDiv.resizeObserver?.disconnect();
+        purgeChart(previousChartDiv);
+    }
 
     var themeColors = getThemeColors();
     var isSplit = traces[0]?.splitSeriesIndex != null;
@@ -153,6 +157,7 @@ export async function initializeChart(id, traces, exemplarTrace, rangeStartTime,
 
     await Plotly.newPlot(chartDiv, data, layout, options);
     if (!chartDiv.isConnected) {
+        purgeChart(chartDiv);
         return;
     }
 
@@ -170,6 +175,7 @@ export async function initializeChart(id, traces, exemplarTrace, rangeStartTime,
         // Removing the container notifies the observer because its size becomes zero.
         if (!chartDiv.isConnected) {
             resizeObserver.disconnect();
+            purgeChart(chartDiv);
             return;
         }
 
@@ -189,6 +195,14 @@ export async function initializeChart(id, traces, exemplarTrace, rangeStartTime,
     chartDiv.resizeObserver = resizeObserver;
     resizeObserver.observe(chartContainerDiv);
     resizeObserver.observe(chartTooltip.element, { box: 'border-box' });
+}
+
+function purgeChart(chartDiv) {
+    // Plotly adds window listeners for each chart. They keep the chart and its data in memory after it's
+    // removed from the page, until it's purged.
+    // Purge in a new task because Plotly throws if a chart is purged while it's being drawn or updated.
+    // https://plotly.com/javascript/plotlyjs-function-reference/#plotlypurge
+    setTimeout(() => Plotly.purge(chartDiv));
 }
 
 function attachChartTooltip(chartDiv, exemplarIndex, chartInterop) {
