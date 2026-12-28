@@ -72,6 +72,7 @@ public partial class ResourceActions : ComponentBase
             showTerminalItem: true,
             showConsoleLogsItem: true,
             showUrls: false);
+        ResourceMenuBuilder.AddViewJsonMenuItem(menuItems, Resource, ResourceByName);
 
         return menuItems;
     }

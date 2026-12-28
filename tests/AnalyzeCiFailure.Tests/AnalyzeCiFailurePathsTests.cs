@@ -9,7 +9,7 @@ using Xunit;
 namespace Infrastructure.Tests;
 
 /// <summary>Checks evidence layout and history-path containment, including symbolic-link aliases.</summary>
-public sealed partial class AnalyzeCiFailureWorkflowTests
+public sealed partial class AnalyzeCiFailureWorkflowCommandsTests
 {
     [Fact]
     public async Task EvidenceLayoutContainsNamedPathsWithoutCreatingFiles()

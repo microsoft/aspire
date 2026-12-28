@@ -4,6 +4,7 @@
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Otlp.Storage;
+using Microsoft.Extensions.Logging;
 
 namespace Aspire.Dashboard.Components.Tests.Shared;
 
@@ -14,8 +15,9 @@ internal sealed class TestTelemetryRepository(ITelemetryRepository inner) : ITel
     public Func<GetTracesRequest, CancellationToken, Task<GetTraceSummariesResponse>>? GetTraceSummariesAsyncHandler { get; init; }
     public Func<GetInstrumentRequest, CancellationToken, Task<OtlpInstrumentData?>>? GetInstrumentAsyncHandler { get; init; }
     public Func<GetRequestSpansRequest, CancellationToken, Task<GetRequestSpansResponse>>? GetRequestSpansAsyncHandler { get; init; }
-    public Action<Func<Task>>? OnNewLogsRegistered { get; init; }
-    public Action<Func<Task>>? OnOverviewLogsRegistered { get; init; }
+    public Action<Func<Task>>? OnUnviewedErrorLogsChangedRegistered { get; init; }
+    public Action<Subscription, Func<Task>>? OnNewLogsRegistered { get; init; }
+    public Action<Subscription, Func<Task>>? OnNewTracesRegistered { get; init; }
     public Action<Subscription>? OnNewResourcesSubscribed { get; init; }
 
     public bool IsReadOnly => inner.IsReadOnly;
@@ -42,19 +44,27 @@ internal sealed class TestTelemetryRepository(ITelemetryRepository inner) : ITel
     }
     public Subscription OnNewLogs(ResourceKey? resourceKey, SubscriptionType subscriptionType, Func<Task> callback)
     {
-        OnNewLogsRegistered?.Invoke(callback);
-        if (resourceKey is not null && subscriptionType == SubscriptionType.Other)
-        {
-            OnOverviewLogsRegistered?.Invoke(callback);
-        }
-        return inner.OnNewLogs(resourceKey, subscriptionType, callback);
+        var subscription = inner.OnNewLogs(resourceKey, subscriptionType, callback);
+        OnNewLogsRegistered?.Invoke(subscription, callback);
+        return subscription;
+    }
+    public Subscription OnUnviewedErrorLogsChanged(Func<Task> callback)
+    {
+        OnUnviewedErrorLogsChangedRegistered?.Invoke(callback);
+        return inner.OnUnviewedErrorLogsChanged(callback);
     }
     public Subscription OnNewMetrics(ResourceKey? resourceKey, SubscriptionType subscriptionType, Func<Task> callback) => inner.OnNewMetrics(resourceKey, subscriptionType, callback);
-    public Subscription OnNewTraces(ResourceKey? resourceKey, SubscriptionType subscriptionType, Func<Task> callback) => inner.OnNewTraces(resourceKey, subscriptionType, callback);
+    public Subscription OnNewTraces(ResourceKey? resourceKey, SubscriptionType subscriptionType, Func<Task> callback)
+    {
+        var subscription = inner.OnNewTraces(resourceKey, subscriptionType, callback);
+        OnNewTracesRegistered?.Invoke(subscription, callback);
+        return subscription;
+    }
 
     public Task<PagedResult<OtlpLogEntry>> GetLogsAsync(GetLogsContext context, CancellationToken cancellationToken) => inner.GetLogsAsync(context, cancellationToken);
     public Task<PagedResult<LogSummary>> GetLogSummariesAsync(GetLogsContext context, CancellationToken cancellationToken) =>
         GetLogSummariesAsyncHandler?.Invoke(context, cancellationToken) ?? inner.GetLogSummariesAsync(context, cancellationToken);
+    public Task<Dictionary<LogLevel, int>> GetLogLevelCountsAsync(GetLogsContext context, CancellationToken cancellationToken) => inner.GetLogLevelCountsAsync(context, cancellationToken);
     public Task<OverviewLogs> GetOverviewLogsAsync(List<ResourceKey> resourceKeys, int recentCount, bool errorsOnly, CancellationToken cancellationToken) =>
         GetOverviewLogsAsyncHandler?.Invoke(resourceKeys, recentCount, errorsOnly, cancellationToken) ?? inner.GetOverviewLogsAsync(resourceKeys, recentCount, errorsOnly, cancellationToken);
     public OtlpLogEntry? GetLog(long logId) => inner.GetLog(logId);

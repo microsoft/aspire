@@ -4,8 +4,8 @@
     <body>
       <trans-unit id="ApplicatorDescription">
         <source>Configure OpenCode to use the Aspire MCP server</source>
-        <target state="translated">Konfigurace OpenCode pro použití serveru Aspire MCP</target>
-        <note />
+        <target state="needs-review-translation">Konfigurace OpenCode pro použití serveru Aspire MCP</target>
+        <note>Action label for the former agent initialization option that writes MCP server settings into OpenCode configuration. Keep OpenCode and Aspire as product names and MCP as the protocol acronym.</note>
       </trans-unit>
     </body>
   </file>

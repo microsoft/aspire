@@ -46,7 +46,7 @@ internal sealed class PrebuiltAppHostServer : IAppHostServerProject, IDisposable
     private readonly IDotNetSdkInstaller _sdkInstaller;
     private readonly IPackagingService _packagingService;
     private readonly CliExecutionContext _executionContext;
-    private readonly IProcessExecutionFactory _processExecutionFactory;
+    private readonly IChildProcessFactory _childProcessFactory;
     private readonly IEnvironment _environment;
     private readonly ILogger _logger;
     private readonly BundleLayoutLease? _layoutLease;
@@ -73,7 +73,7 @@ internal sealed class PrebuiltAppHostServer : IAppHostServerProject, IDisposable
     /// <param name="sdkInstaller">The SDK installer for checking .NET SDK availability.</param>
     /// <param name="packagingService">The packaging service for channel resolution.</param>
     /// <param name="executionContext">The CLI execution context providing identity channel information.</param>
-    /// <param name="processExecutionFactory">The factory used to spawn and manage the AppHost server child process.</param>
+    /// <param name="childProcessFactory">The factory used to spawn and manage the AppHost server child process.</param>
     /// <param name="environment">The environment abstraction for OS detection.</param>
     /// <param name="logger">The logger for diagnostic output.</param>
     /// <param name="layoutLease">The active bundle layout lease, if this server is running from a versioned bundle.</param>
@@ -87,7 +87,7 @@ internal sealed class PrebuiltAppHostServer : IAppHostServerProject, IDisposable
         IDotNetSdkInstaller sdkInstaller,
         IPackagingService packagingService,
         CliExecutionContext executionContext,
-        IProcessExecutionFactory processExecutionFactory,
+        IChildProcessFactory childProcessFactory,
         IEnvironment environment,
         ILogger logger,
         BundleLayoutLease? layoutLease = null,
@@ -101,7 +101,7 @@ internal sealed class PrebuiltAppHostServer : IAppHostServerProject, IDisposable
         _sdkInstaller = sdkInstaller;
         _packagingService = packagingService;
         _executionContext = executionContext;
-        _processExecutionFactory = processExecutionFactory;
+        _childProcessFactory = childProcessFactory;
         _environment = environment;
         _logger = logger;
         _layoutLease = layoutLease;
@@ -444,7 +444,7 @@ internal sealed class PrebuiltAppHostServer : IAppHostServerProject, IDisposable
         var exitCode = await _dotNetCliRunner.BuildAsync(
             new FileInfo(projectFilePath),
             noRestore,
-            new ProcessInvocationOptions
+            new DotNetCliOptions
             {
                 NoAutoResponse = true,
                 StandardOutputCallback = buildOutput.AppendOutput,
@@ -797,11 +797,11 @@ internal sealed class PrebuiltAppHostServer : IAppHostServerProject, IDisposable
         var outputCollector = new OutputCollector();
 
         // The execution local is forward-referenced by the log callbacks so they can read the
-        // child's pid per line (ProcessInvocationOptions.StandardOutputCallback is line-only). The
+        // child's pid per line (ChildProcessOptions.StandardOutputCallback is line-only). The
         // log level + prefix differ from the dotnet-based server (#16729); keeping them here keeps
-        // this server's per-line behavior in one place. ProcessExecution publishes the child pid before
+        // this server's per-line behavior in one place. ChildProcess publishes the child pid before
         // it starts stdout/stderr pumps so immediate output can read ProcessId.
-        IProcessExecution execution = null!;
+        IChildProcess execution = null!;
 
         void OnStdout(string line)
         {
@@ -819,19 +819,17 @@ internal sealed class PrebuiltAppHostServer : IAppHostServerProject, IDisposable
             outputCollector.AppendError(line);
         }
 
-        var options = new ProcessInvocationOptions
+        var options = new ChildProcessOptions
         {
             StandardOutputCallback = OnStdout,
             StandardErrorCallback = OnStderr,
             IsolateConsole = runControl?.IsolateConsole ?? false,
             KillOnParentExit = runControl?.KillOnParentExit ?? false,
             Lifetime = ChildProcessLifetime.AppHost,
-            GracefulShutdownSignaler = runControl?.GracefulShutdownSignaler,
-            ShutdownService = runControl?.ShutdownService,
             KillEntireProcessTreeOnCancel = !_environment.IsWindows(),
-        };
+        }.WithGracefulShutdown(runControl?.GracefulShutdownSignaler, runControl?.ShutdownService);
 
-        execution = _processExecutionFactory.CreateExecution(startInfo, options);
+        execution = _childProcessFactory.Create(startInfo, options);
 
         try
         {

@@ -121,7 +121,7 @@ internal sealed class UpdateCommand : BaseCommand
         {
             if (result.GetValue(RootCommand.NonInteractiveOption) && !result.GetValue(s_yesOption) && !result.GetValue(s_dryRunOption))
             {
-                result.AddError(string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.NonInteractiveRequiresYesFormat, Name));
+                result.AddError(string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.NonInteractiveRequiresYesFormat, Name, "--yes", "--non-interactive"));
             }
         });
 
@@ -233,7 +233,7 @@ internal sealed class UpdateCommand : BaseCommand
             var requestedFile = parseResult.GetValue(s_appHostOption);
             if (requestedFile is not null && !requestedFile.Exists && !Directory.Exists(requestedFile.FullName))
             {
-                return CommandResult.Failure(CliExitCodes.FailedToFindProject, InteractionServiceStrings.ProjectOptionDoesntExist);
+                return CommandResult.Failure(CliExitCodes.FailedToFindProject, string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.ProjectOptionDoesntExist, "--apphost"));
             }
 
             var directory = await ResolveConfigSourceDirectoryAsync(requestedFile, cancellationToken);
@@ -471,11 +471,11 @@ internal sealed class UpdateCommand : BaseCommand
                 return CommandResult.Failure(CliExitCodes.InvalidCommand, UpdateCommandStrings.DryRunRequiresChannel);
             }
 
-            // Update packages using the appropriate project handler
-            // The validator ensures --yes is required when --non-interactive is specified,
-            // so by this point --yes is always explicitly provided in non-interactive mode.
-            // defaultValue: true means the interactive prompt defaults to "yes" (accept).
-            var confirmBinding = PromptBinding.Create(parseResult, s_yesOption, defaultValue: true);
+            // Update packages using the appropriate project handler.
+            // The interactive prompt defaults to "yes", but when the console can't prompt (e.g. CI or a
+            // redirected std handle) and --yes wasn't passed, the prompt fails and asks for --yes rather
+            // than silently applying changes.
+            var confirmBinding = PromptBinding.CreateWithInteractiveDefault(parseResult, s_yesOption, interactiveDefaultValue: true);
             var hasRepositoryTools = toolManifests.Count > 0;
             if (projectFile is null || project is null)
             {
@@ -554,6 +554,12 @@ internal sealed class UpdateCommand : BaseCommand
                     return await ExecuteSelfUpdateAsync(parseResult, channel.Name, cancellationToken);
                 }
             }
+        }
+        catch (ProjectUpdaterException ex) when (ex is RepositoryToolPackageNotFoundException or AppHostSdkResolutionException)
+        {
+            var message = Markup.Escape(ex.Message);
+            _logger.LogError(ex, "{ErrorMessage}", ex.Message);
+            return CommandResult.Failure(CliExitCodes.FailedToUpgradeProject, message);
         }
         catch (ProjectUpdaterException ex)
         {
@@ -673,8 +679,8 @@ internal sealed class UpdateCommand : BaseCommand
         }
 
         // Applying migrations rewrites source files, so confirm before doing so. The shared
-        // confirmBinding is pre-set to "yes" when --yes was passed (and the non-interactive
-        // validator already required --yes), so this only prompts in interactive runs.
+        // confirmBinding resolves to "yes" when --yes was passed; otherwise it prompts, or asks
+        // for --yes when the console can't prompt.
         var confirmed = await InteractionService.PromptConfirmAsync(
             MigrationStrings.ConfirmApplyPrompt,
             binding: confirmBinding,
@@ -700,7 +706,7 @@ internal sealed class UpdateCommand : BaseCommand
                 // The packages were already updated successfully; a migration failure should warn
                 // but not fail the overall update so the user keeps the successful package update.
                 _logger.LogDebug(ex, "Migration '{MigrationId}' apply failed", migration.Id);
-                InteractionService.DisplayMessage(KnownEmojis.PoliceCarLight, UpdateCommandStrings.MigrationApplyFailedWarning);
+                InteractionService.DisplayWarning(UpdateCommandStrings.MigrationApplyFailedWarning);
             }
         }
     }
@@ -895,7 +901,7 @@ internal sealed class UpdateCommand : BaseCommand
                     var channelOptionDisplayName = $"'{_channelOption.Name}'";
                     InteractionService.DisplayError(
                         string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.NonInteractiveOptionRequired, channelOptionDisplayName));
-                    throw new NonInteractiveException(channelOptionDisplayName);
+                    return CommandResult.Failure(CliExitCodes.MissingRequiredArgument);
                 }
             }
             else
@@ -910,6 +916,7 @@ internal sealed class UpdateCommand : BaseCommand
             }
         }
 
+        string installedVersion;
         try
         {
             // Get current executable path for display purposes only
@@ -927,9 +934,7 @@ internal sealed class UpdateCommand : BaseCommand
 
             // Replace the current CLI in-place. Package-manager-owned installs that should not
             // be mutated, such as dotnet tool, npm, and Nix, are handled before this path.
-            await ExtractAndUpdateAsync(archivePath, channel, cancellationToken);
-
-            return CommandResult.Success();
+            installedVersion = await ExtractAndUpdateAsync(archivePath, channel, cancellationToken);
         }
         catch (OperationCanceledException)
         {
@@ -941,9 +946,11 @@ internal sealed class UpdateCommand : BaseCommand
             var errorMessage = $"Failed to update CLI: {ex.Message}";
             return CommandResult.Failure(CliExitCodes.InvalidCommand, errorMessage);
         }
+        InteractionService.DisplaySuccess($"Updated to version: {installedVersion}");
+        return CommandResult.Success();
     }
 
-    private async Task ExtractAndUpdateAsync(string archivePath, string channel, CancellationToken cancellationToken)
+    private async Task<string> ExtractAndUpdateAsync(string archivePath, string channel, CancellationToken cancellationToken)
     {
         // Archive self-update is a same-directory replacement, not an installer that searches
         // for a writable fallback. If the executable is package-manager-owned, installing
@@ -1019,8 +1026,7 @@ internal sealed class UpdateCommand : BaseCommand
                     SetExecutablePermission(targetExePath);
                 }
 
-                // Test the new executable and display its version
-                _logger.LogDebug("Testing new CLI executable and displaying version");
+                _logger.LogDebug("Testing new CLI executable and reading its version");
                 var newVersion = await GetNewVersionAsync(targetExePath, cancellationToken);
                 if (newVersion is null)
                 {
@@ -1047,6 +1053,7 @@ internal sealed class UpdateCommand : BaseCommand
 
                 // If we get here, both the executable and its identity were updated successfully.
                 FileDeleteHelper.TryCleanupOldItems(exeDir, exeName);
+                return newVersion;
             }
             catch
             {
@@ -1111,7 +1118,7 @@ internal sealed class UpdateCommand : BaseCommand
         }
     }
 
-    private async Task<string?> GetNewVersionAsync(string exePath, CancellationToken cancellationToken)
+    private static async Task<string?> GetNewVersionAsync(string exePath, CancellationToken cancellationToken)
     {
         try
         {
@@ -1119,9 +1126,7 @@ internal sealed class UpdateCommand : BaseCommand
 
             if (result.ExitStatus.ExitCode == 0)
             {
-                var version = result.StandardOutput.Trim();
-                InteractionService.DisplaySuccess($"Updated to version: {version}");
-                return version;
+                return result.StandardOutput.Trim();
             }
 
             return null;

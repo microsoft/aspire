@@ -157,3 +157,10 @@ export function removeDirectorySafely(directory: string): void {
         console.warn(`Failed to remove test directory '${directory}': ${error instanceof Error ? error.message : String(error)}`);
     }
 }
+
+// Entries in package.nls.json are either the English text or { message, comment } when they carry a
+// translator note. Tests that compare manifest wording only care about the English text.
+export function readPackageNlsMessages(extensionRoot: string): Record<string, string> {
+    const entries = JSON.parse(fs.readFileSync(`${extensionRoot}/package.nls.json`, 'utf8')) as Record<string, string | { message: string }>;
+    return Object.fromEntries(Object.entries(entries).map(([key, value]) => [key, typeof value === 'string' ? value : value.message]));
+}

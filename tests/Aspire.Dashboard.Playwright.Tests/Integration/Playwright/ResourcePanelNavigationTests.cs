@@ -5,6 +5,7 @@ using Aspire.Dashboard.Tests.Integration.Playwright.Infrastructure;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Otlp.Storage;
+using Aspire.Dashboard.Utils;
 using Aspire.TestUtilities;
 using Aspire.Tests.Shared.DashboardModel;
 using Google.Protobuf.WellKnownTypes;
@@ -83,6 +84,84 @@ public sealed class ResourcePanelNavigationTests(ResourcePanelNavigationTests.Na
         });
     }
 
+    [Fact]
+    [OuterloopTest("Resource-intensive Playwright browser test")]
+    public async Task Sidebar_ScrollsToSelectedRowOnOpenAndNavigation()
+    {
+        await RunTestAsync(async page =>
+        {
+            await page.SetViewportSizeAsync(1440, 900);
+            await page.EmulateMediaAsync(new() { ReducedMotion = ReducedMotion.Reduce });
+
+            var list = page.Locator(".resources-layout > .resource-pane .resource-pane-list");
+            var parameter = list.Locator("[data-resource-name='api-key'] .resource-row-link");
+            var firstResource = list.Locator("[data-resource-name='tag-a'] .resource-row-link");
+
+            // Parameters appear after the resources and start below the fold on a fresh page.
+            await page.GotoAsync("/resources/api-key");
+            await Assertions.Expect(parameter).ToHaveAttributeAsync("aria-current", "page");
+            await Assertions.Expect(parameter).ToBeInViewportAsync(new() { Ratio = 1 });
+            await Assertions.Expect(firstResource).Not.ToBeInViewportAsync();
+
+            // Navigate without clicking a sidebar row: Playwright would scroll that row into view itself.
+            await page.EvaluateAsync("path => Blazor.navigateTo(path)", "/resources/tag-a");
+            await Assertions.Expect(firstResource).ToHaveAttributeAsync("aria-current", "page");
+            await Assertions.Expect(firstResource).ToBeInViewportAsync(new() { Ratio = 1 });
+            await Assertions.Expect(parameter).Not.ToBeInViewportAsync();
+        });
+    }
+
+    [Fact]
+    [OuterloopTest("Resource-intensive Playwright browser test")]
+    public async Task Picker_ScrollsToSelectedRowOnOpenInShortViewport()
+    {
+        await RunTestAsync(async page =>
+        {
+            await page.SetViewportSizeAsync(1440, 420);
+            await page.AddInitScriptAsync($"localStorage.setItem('{BrowserStorageKeys.ResourcePaneCollapsed}', 'true')");
+            await page.GotoAsync("/resources/api-key");
+
+            await page.Locator("#resourcePanePickerButton").ClickAsync();
+            var popup = page.Locator(".resource-picker-popover:popover-open");
+            var parameter = popup.Locator("[data-resource-name='api-key'] .resource-row-link");
+            var shortcut = popup.Locator(".resource-row-all-copy");
+            await Assertions.Expect(parameter).ToHaveAttributeAsync("aria-current", "page");
+            await Assertions.Expect(popup.GetByRole(AriaRole.Searchbox)).ToBeFocusedAsync();
+            await Assertions.Expect(parameter).ToBeInViewportAsync(new() { Ratio = 1 });
+            await Assertions.Expect(shortcut).ToBeInViewportAsync();
+
+            await page.SetViewportSizeAsync(1440, 320);
+            await Assertions.Expect(shortcut).ToHaveCountAsync(0);
+            await page.Keyboard.PressAsync("Escape");
+            await Assertions.Expect(popup).ToHaveCountAsync(0);
+            await page.Locator("#resourcePanePickerButton").ClickAsync();
+            await Assertions.Expect(parameter).ToBeInViewportAsync(new() { Ratio = 1 });
+        });
+    }
+
+    [Fact]
+    [OuterloopTest("Resource-intensive Playwright browser test")]
+    public async Task Sidebar_ModifierSelectionKeepsClickedRowInView()
+    {
+        await RunTestAsync(async page =>
+        {
+            await page.SetViewportSizeAsync(1440, 440);
+            await page.GotoAsync("/resources/tag-a");
+            var list = page.Locator(".resources-layout > .resource-pane .resource-pane-list");
+            var first = list.Locator("[data-resource-name='tag-a'] .resource-row-link");
+            var last = list.Locator("[data-resource-name='worker-40'] .resource-row-link");
+            await Assertions.Expect(first).ToHaveAttributeAsync("aria-current", "page");
+            await last.ScrollIntoViewIfNeededAsync();
+            await Assertions.Expect(list.Locator(".resource-row-all-copy")).ToBeInViewportAsync();
+
+            await last.ClickAsync(new() { Modifiers = [KeyboardModifier.ControlOrMeta] });
+            await Assertions.Expect(first).ToHaveAttributeAsync("aria-current", "true");
+            await Assertions.Expect(last).ToHaveAttributeAsync("aria-current", "true");
+            await Assertions.Expect(last).ToBeInViewportAsync(new() { Ratio = 1 });
+            await Assertions.Expect(first).Not.ToBeInViewportAsync();
+        });
+    }
+
     [Theory]
     [InlineData(320, 740)]
     [InlineData(390, 844)]
@@ -112,6 +191,87 @@ public sealed class ResourcePanelNavigationTests(ResourcePanelNavigationTests.Na
         });
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [OuterloopTest("Resource-intensive Playwright browser test")]
+    public async Task AllResources_RevealsShortcutAfterScrollingAway(bool usePicker)
+    {
+        await RunTestAsync(async page =>
+        {
+            await page.SetViewportSizeAsync(1440, 900);
+            await page.EmulateMediaAsync(new() { ReducedMotion = ReducedMotion.Reduce });
+            if (usePicker)
+            {
+                await page.AddInitScriptAsync($"localStorage.setItem('{BrowserStorageKeys.ResourcePaneCollapsed}', 'true')");
+            }
+
+            await page.GotoAsync(usePicker ? "/resources/tag-a" : "/");
+            if (usePicker)
+            {
+                await page.Locator("#resourcePanePickerButton").ClickAsync();
+            }
+
+            var list = page.Locator(usePicker
+                ? ".resource-picker-popover:popover-open .resource-pane-list"
+                : ".pane-full-canvas .resource-pane-list");
+            var original = list.Locator(".resource-row-all");
+            var shortcut = list.Locator(".resource-row-all-copy");
+            await Assertions.Expect(list.Locator("[data-resource-name='worker-40']")).ToBeAttachedAsync();
+            await Assertions.Expect(original).ToBeInViewportAsync(new() { Ratio = 1 });
+            await Assertions.Expect(shortcut).ToHaveCountAsync(0);
+
+            await page.Clock.InstallAsync();
+            await page.Clock.PauseAtAsync(DateTime.UtcNow.AddMinutes(1));
+            const string scroll = """
+                (list, visibleFraction) => new Promise(resolve => {
+                    const row = list.querySelector('.resource-row-all');
+                    const observer = new IntersectionObserver(([entry]) => {
+                        observer.disconnect();
+                        resolve(entry.intersectionRatio);
+                    }, { root: list });
+                    observer.observe(row);
+                    const bounds = row.getBoundingClientRect();
+                    const listTop = list.getBoundingClientRect().top + list.clientTop;
+                    list.scrollTop = visibleFraction === 0
+                        ? list.scrollHeight
+                        : list.scrollTop + bounds.bottom - listTop - bounds.height * visibleFraction;
+                })
+                """;
+
+            Assert.Equal(0d, await list.EvaluateAsync<double>(scroll, 0));
+            await page.Clock.RunForAsync(399);
+            await Assertions.Expect(shortcut).ToHaveCountAsync(0);
+            await page.Clock.RunForAsync(1);
+            await Assertions.Expect(shortcut).ToBeInViewportAsync(new() { Ratio = 1 });
+            Assert.Equal(0d, await shortcut.EvaluateAsync<double>("row => row.getBoundingClientRect().top - row.closest('nav').getBoundingClientRect().top"), precision: 1);
+            Assert.Equal("none", await shortcut.EvaluateAsync<string>("row => getComputedStyle(row, '::after').content"));
+
+            await list.EvaluateAsync("""
+                list => new Promise(resolve => {
+                    list.addEventListener('scroll', () => resolve(), { once: true });
+                    list.scrollTop = 2;
+                })
+                """);
+            await Assertions.Expect(shortcut).ToHaveCountAsync(1);
+            await list.EvaluateAsync("list => list.scrollTop = 1");
+            await Assertions.Expect(shortcut).ToHaveCountAsync(0);
+
+            await list.EvaluateAsync(scroll, 0);
+            await page.Clock.RunForAsync(200);
+            Assert.InRange(await list.EvaluateAsync<double>(scroll, 0.4), 0.35, 0.45);
+            await list.EvaluateAsync(scroll, 0);
+            await page.Clock.RunForAsync(200);
+            await Assertions.Expect(shortcut).ToHaveCountAsync(0);
+            await page.Clock.RunForAsync(200);
+            await Assertions.Expect(shortcut).ToBeInViewportAsync(new() { Ratio = 1 });
+            await page.Clock.ResumeAsync();
+            await shortcut.GetByRole(AriaRole.Link, new() { Name = "All resources", Exact = true }).ClickAsync();
+            await Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/resources$"));
+            await Assertions.Expect(page.Locator(".resource-picker-popover:popover-open, .pane-full-canvas")).ToHaveCountAsync(0);
+        });
+    }
+
     // The data tabs open their content beside the docked list, at their own URLs, without the home table.
     [Theory]
     [InlineData("/traces?type=server")]
@@ -137,10 +297,10 @@ public sealed class ResourcePanelNavigationTests(ResourcePanelNavigationTests.Na
     [Theory]
     [InlineData("/traces/detail/missing", "/traces", 390)]
     [InlineData("/traces/detail/missing", "/traces", 1440)]
-    [InlineData("/metrics?meter=Test&duration=30", "/metrics", 390)]
-    [InlineData("/metrics?meter=Test&duration=30", "/metrics", 1440)]
-    [InlineData("/metrics?meter=Test&instrument=Requests&duration=30", "/metrics", 390)]
-    [InlineData("/metrics?meter=Test&instrument=Requests&duration=30", "/metrics", 1440)]
+    [InlineData("/metrics?meter=Test&duration=30", "/metrics?duration=30", 390)]
+    [InlineData("/metrics?meter=Test&duration=30", "/metrics?duration=30", 1440)]
+    [InlineData("/metrics?meter=Test&instrument=Requests&duration=30", "/metrics?duration=30", 390)]
+    [InlineData("/metrics?meter=Test&instrument=Requests&duration=30", "/metrics?duration=30", 1440)]
     [OuterloopTest("Resource-intensive Playwright browser test")]
     public async Task SelectAll_FromUnscopedDetailNavigatesToTab(string url, string expectedDestination, int width)
     {
@@ -240,6 +400,8 @@ public sealed class ResourcePanelNavigationTests(ResourcePanelNavigationTests.Na
             AspireDataType.Metrics => ("metrics", Resources.Layout.ResourcePaneNoMetrics),
             _ => throw new ArgumentOutOfRangeException(nameof(signal))
         };
+        // The metrics page keeps its duration in the URLs it generates for a selection.
+        var query = signal == AspireDataType.Metrics ? @"\?duration=5" : "";
         await writer.ClearSelectedSignalsAsync(new() { ["tag-a"] = [signal] });
         if (signal == AspireDataType.StructuredLogs)
         {
@@ -283,7 +445,7 @@ public sealed class ResourcePanelNavigationTests(ResourcePanelNavigationTests.Na
             await Assertions.Expect(tooltip).ToBeVisibleAsync();
             await Assertions.Expect(tooltip).ToHaveTextAsync(reason);
             await link.PressAsync("Enter");
-            await Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex($"/{path}/resource/tag-a$"));
+            await Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex($"/{path}/resource/tag-a{query}$"));
             await Assertions.Expect(page.Locator(".resource-content")).ToBeVisibleAsync();
             await Assertions.Expect(page.Locator(".telemetry-empty-content")).ToBeVisibleAsync();
             if (width <= 768)
@@ -333,7 +495,7 @@ public sealed class ResourcePanelNavigationTests(ResourcePanelNavigationTests.Na
                 await Assertions.Expect(row).ToHaveClassAsync(new System.Text.RegularExpressions.Regex("selected"));
                 await Assertions.Expect(link).ToHaveAttributeAsync("aria-current", "page");
                 await Assertions.Expect(page.Locator(".resource-row.selected")).ToHaveCountAsync(1);
-                await Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex($"/{path}/resource/tag-a$"));
+                await Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex($"/{path}/resource/tag-a{query}$"));
                 await Assertions.Expect(page.Locator(".telemetry-empty-content")).Not.ToBeVisibleAsync();
                 if (width > 768 && signal == AspireDataType.StructuredLogs)
                 {
@@ -355,7 +517,7 @@ public sealed class ResourcePanelNavigationTests(ResourcePanelNavigationTests.Na
             await Assertions.Expect(row).ToHaveClassAsync(new System.Text.RegularExpressions.Regex("selected"));
             await Assertions.Expect(link).ToHaveAttributeAsync("aria-current", "page");
             await Assertions.Expect(page.Locator(".resource-row.selected")).ToHaveCountAsync(1);
-            await Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex($"/{path}/resource/tag-a$"));
+            await Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex($"/{path}/resource/tag-a{query}$"));
             if (width <= 768)
             {
                 await page.GetByRole(AriaRole.Button, new() { Name = Resources.Layout.ResourcePaneClose, Exact = true }).ClickAsync();
@@ -366,7 +528,7 @@ public sealed class ResourcePanelNavigationTests(ResourcePanelNavigationTests.Na
                 await page.Locator(".resource-picker").ClickAsync();
             }
             await page.Locator("[data-resource-name='tag-b'] .resource-row-link").ClickAsync();
-            await Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex($"/{path}/resource/tag-b$"));
+            await Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex($"/{path}/resource/tag-b{query}$"));
             await Assertions.Expect(page.Locator(".telemetry-empty-content")).ToBeVisibleAsync();
             await Assertions.Expect(page.Locator("#blazor-error-ui")).Not.ToBeVisibleAsync();
         });
@@ -377,7 +539,7 @@ public sealed class ResourcePanelNavigationTests(ResourcePanelNavigationTests.Na
     [InlineData(768)]
     [InlineData(1440)]
     [OuterloopTest("Resource-intensive Playwright browser test")]
-    public async Task ParameterRows_ExplainEachUnavailableFeatureAndKeyboardSelectionOpensOverview(int width)
+    public async Task ParameterRows_ExplainEachUnavailableFeatureAndKeyboardSelectionOpensView(int width)
     {
         await RunTestAsync(async page =>
         {
@@ -385,10 +547,10 @@ public sealed class ResourcePanelNavigationTests(ResourcePanelNavigationTests.Na
             foreach (var (path, reason) in new[]
             {
                 ("consolelogs", Resources.Layout.ResourcePaneParameterNoConsoleLogs),
-                ("structuredlogs", Resources.Layout.ResourcePaneParameterNoStructuredLogs),
-                ("traces", Resources.Layout.ResourcePaneParameterNoTraces),
-                ("metrics", Resources.Layout.ResourcePaneParameterNoMetrics),
-                ("terminals", Resources.Layout.ResourcePaneParameterNoTerminal)
+                ("structuredlogs", Resources.Layout.ResourcePaneParameterWithoutStructuredLogs),
+                ("traces", Resources.Layout.ResourcePaneParameterWithoutTraces),
+                ("metrics", Resources.Layout.ResourcePaneParameterWithoutMetrics),
+                ("terminals", Resources.Layout.ResourcePaneParameterWithoutTerminal)
             })
             {
                 await page.GotoAsync($"/{path}");
@@ -399,8 +561,11 @@ public sealed class ResourcePanelNavigationTests(ResourcePanelNavigationTests.Na
                 }
                 var row = page.Locator(".resource-row[data-resource-name='api-key']");
                 var link = row.Locator(".resource-row-link");
+                // Selecting an unavailable row stays on the current tab, which explains why it's empty.
+                // The metrics page keeps its duration in the URLs it generates for a selection.
+                var expectedUrl = $"/{path}/resource/api-key" + (path == "metrics" ? "?duration=5" : "");
                 await Assertions.Expect(link).ToHaveAttributeAsync("data-resource-unavailable-reason", reason);
-                await Assertions.Expect(link).ToHaveAttributeAsync("href", "/resources/api-key");
+                await Assertions.Expect(link).ToHaveAttributeAsync("href", expectedUrl);
                 await Assertions.Expect(link).ToHaveAttributeAsync("aria-description", new System.Text.RegularExpressions.Regex(System.Text.RegularExpressions.Regex.Escape(reason)));
                 await Assertions.Expect(link).ToBeEnabledAsync();
                 Assert.Null(await link.GetAttributeAsync("aria-disabled"));
@@ -412,15 +577,23 @@ public sealed class ResourcePanelNavigationTests(ResourcePanelNavigationTests.Na
                 await Assertions.Expect(tooltip).ToBeVisibleAsync();
                 await Assertions.Expect(tooltip).ToHaveTextAsync(reason);
                 await link.PressAsync("Enter");
-                await Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/resources/api-key$"));
+                await Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex(System.Text.RegularExpressions.Regex.Escape(expectedUrl) + "$"));
                 await Assertions.Expect(page.Locator("h1.resource-title")).ToHaveTextAsync("api-key");
                 await Assertions.Expect(page.Locator(".resource-content")).ToBeVisibleAsync();
                 if (width <= 768)
                 {
                     await page.Locator(".resource-picker").ClickAsync();
                 }
-                await Assertions.Expect(row).Not.ToHaveClassAsync(new System.Text.RegularExpressions.Regex("resource-row-unavailable"));
-                Assert.Null(await link.GetAttributeAsync("data-resource-unavailable-reason"));
+                await Assertions.Expect(row).ToHaveClassAsync(new System.Text.RegularExpressions.Regex("resource-row-unavailable"));
+                await Assertions.Expect(link).ToHaveAttributeAsync("data-resource-unavailable-reason", reason);
+                if (path == "consolelogs")
+                {
+                    await Assertions.Expect(page.Locator(".aspire-page-empty-content .aspire-empty-message")).ToHaveTextAsync(Resources.ConsoleLogs.ConsoleLogsNoLogsForSelectedResource);
+                }
+                else if (path == "terminals")
+                {
+                    await Assertions.Expect(page.Locator(".aspire-page-empty-content .aspire-empty-message")).ToHaveTextAsync(Resources.TerminalStrings.TerminalsResourceHasNoTerminal);
+                }
                 await Assertions.Expect(link).ToHaveAttributeAsync("aria-current", "page");
                 await Assertions.Expect(page.Locator(".resource-row.selected")).ToHaveCountAsync(1);
                 await Assertions.Expect(page.Locator("#blazor-error-ui")).Not.ToBeVisibleAsync();

@@ -2,70 +2,80 @@
 <xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="1.2" xsi:schemaLocation="urn:oasis:names:tc:xliff:document:1.2 xliff-core-1.2-transitional.xsd">
   <file datatype="xml" source-language="en" target-language="zh-Hant" original="../ResourceCommandStrings.resx">
     <body>
+      <trans-unit id="AppHostDisconnectedBeforeCommand">
+        <source>{0} Command '{1}' on resource '{2}' was not run.</source>
+        <target state="new">{0} Command '{1}' on resource '{2}' was not run.</target>
+        <note>Error from `aspire resource` when the AppHost disconnects before the command can run. {0} is a complete localized sentence explaining why the connection ended (for example, “The application shut down.”). {1} is the command name (for example, `restart`), and {2} is the resource name (for example, `api`).</note>
+      </trans-unit>
+      <trans-unit id="AppHostDisconnectedDuringCommand">
+        <source>{0} Command '{1}' on resource '{2}' may not have completed.</source>
+        <target state="new">{0} Command '{1}' on resource '{2}' may not have completed.</target>
+        <note>Error from `aspire resource` when the AppHost disconnects during a command. {0} is a complete localized sentence explaining why the connection ended (for example, “The application shut down.”). {1} is the command name (for example, `restart`), and {2} is the resource name (for example, `api`).</note>
+      </trans-unit>
       <trans-unit id="ArgumentRequired">
         <source>The '{0}' argument is required.</source>
-        <target state="translated">'{0}' 引數為必要項目。</target>
-        <note />
+        <target state="needs-review-translation">'{0}' 引數為必要項目。</target>
+        <note>CLI validation error when a positional argument to `aspire resource` is missing. {0} is the literal argument name, for example `resource` or `command`; keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="AvailableResourceCommands">
         <source>Available resource commands:</source>
-        <target state="translated">可用的資源命令:</target>
-        <note />
+        <target state="needs-review-translation">可用的資源命令:</target>
+        <note>Heading above the commands supported by the selected resource in `aspire resource` help.</note>
       </trans-unit>
       <trans-unit id="CommandDescription">
         <source>Execute a command on a resource (e.g. start, stop, restart)</source>
-        <target state="translated">在資源上執行命令 (例如啟動、停止、重新啟動)</target>
-        <note />
+        <target state="needs-review-translation">在資源上執行命令 (例如啟動、停止、重新啟動)</target>
+        <note>Description of `aspire resource` in CLI help. Keep the example resource command names `start`, `stop`, and `restart` unchanged.</note>
       </trans-unit>
       <trans-unit id="CommandNameArgumentDescription">
         <source>The name of the command to execute (e.g. start, stop, restart)</source>
-        <target state="translated">要執行的命令名稱 (例如啟動、停止、重新啟動)</target>
-        <note />
+        <target state="needs-review-translation">要執行的命令名稱 (例如啟動、停止、重新啟動)</target>
+        <note>Help text for the `command` positional argument of `aspire resource`. Keep the example resource command names `start`, `stop`, and `restart` unchanged.</note>
       </trans-unit>
       <trans-unit id="CommandResourceArgumentDescription">
         <source>The name of the resource to execute the command on</source>
-        <target state="translated">要執行命令的資源名稱</target>
-        <note />
+        <target state="needs-review-translation">要執行命令的資源名稱</target>
+        <note>Help text for the `resource` positional argument of `aspire resource`; this is the name of the resource to act on, such as `api`.</note>
       </trans-unit>
       <trans-unit id="CommandSpecificHelpAllowedValues">
         <source>Allowed values: {0}.</source>
-        <target state="translated">允許的值: {0}。</target>
-        <note />
+        <target state="needs-review-translation">允許的值: {0}。</target>
+        <note>Note appended to a resource command option's help. {0} is a comma-separated list of accepted literal values, for example `fast, slow`; keep the values unchanged.</note>
       </trans-unit>
       <trans-unit id="CommandSpecificHelpCommandOptions">
         <source>Command options:</source>
-        <target state="translated">命令選項:</target>
-        <note />
+        <target state="needs-review-translation">命令選項:</target>
+        <note>Heading over the options specific to the selected resource command, distinct from the Aspire CLI's own options.</note>
       </trans-unit>
       <trans-unit id="CommandSpecificHelpDefaultValue">
         <source>Default: {0}.</source>
-        <target state="translated">預設值: {0}。</target>
-        <note />
+        <target state="needs-review-translation">預設值: {0}。</target>
+        <note>Note appended to a resource command option's help. {0} is the literal default value (for example, `info`); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="CommandSpecificHelpDelimiterHint">
         <source>Use `-- --{0}{1}` to pass this command option.</source>
-        <target state="translated">使用 `-- --{0}{1}` 傳遞此命令選項。</target>
-        <note />
+        <target state="needs-review-translation">使用 `-- --{0}{1}` 傳遞此命令選項。</target>
+        <note>Hint in resource command help when the name of a resource option collides with a CLI option. {0} is the option name without the leading hyphens (for example, `log-level`); {1} is empty for a switch or a localized value placeholder with its leading space and angle brackets (for example, ` &lt;value&gt;`). Keep the backticks, `--` delimiter, and hyphen prefix unchanged.</note>
       </trans-unit>
       <trans-unit id="CommandSpecificHelpRequired">
         <source>Required.</source>
-        <target state="translated">必要項目。</target>
-        <note />
+        <target state="needs-review-translation">必要項目。</target>
+        <note>Short sentence added to a resource command option's description when it is required and has no default.</note>
       </trans-unit>
       <trans-unit id="CommandSpecificHelpUsageSyntax">
         <source>aspire resource {0} {1} [options] [[--] &lt;command-options&gt;...]</source>
-        <target state="translated">Aspire 資源 {0} {1} [options] [[--] &lt;command-options&gt;...]</target>
-        <note />
+        <target state="needs-review-translation">Aspire 資源 {0} {1} [options] [[--] &lt;command-options&gt;...]</target>
+        <note>Usage line for a specific resource command in `aspire resource` help. {0} is the resource name (for example, `web-browser-automation`), and {1} is the resource command name (for example, `configure`). Keep `aspire resource`, the `--` delimiter, and the brackets, angle brackets, and ellipsis of the usage syntax intact.</note>
       </trans-unit>
       <trans-unit id="CommandSpecificHelpValuePlaceholder">
         <source>value</source>
-        <target state="translated">值</target>
-        <note />
+        <target state="needs-review-translation">值</target>
+        <note>Short noun inserted between angle brackets in help for a resource command option that takes a value, for example `--log-level &lt;value&gt;`. Translate just the word, without adding brackets.</note>
       </trans-unit>
       <trans-unit id="SelectAppHostAction">
         <source>connect to</source>
-        <target state="translated">連線至</target>
-        <note />
+        <target state="needs-review-translation">連線至</target>
+        <note>Action phrase in the running AppHost picker for `aspire resource`: “Select an AppHost to {0}:”. Use a verb phrase that ends with the equivalent of “to” and takes AppHost as its object.</note>
       </trans-unit>
     </body>
   </file>

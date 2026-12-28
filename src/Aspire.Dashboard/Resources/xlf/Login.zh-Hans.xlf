@@ -4,78 +4,78 @@
     <body>
       <trans-unit id="AuthorizedUser">
         <source>Authorized User</source>
-        <target state="translated">授权用户</target>
-        <note>Placeholder text for the name of the authorized user when no name claim exists</note>
+        <target state="needs-review-translation">授权用户</target>
+        <note>Placeholder text for the name of the authorized user when no name claim exists. Shown in the dashboard header's user profile.</note>
       </trans-unit>
       <trans-unit id="Header">
         <source>{0} dashboard</source>
-        <target state="translated">{0} 仪表板</target>
-        <note>{0} is an application name</note>
+        <target state="needs-review-translation">{0} 仪表板</target>
+        <note>Main heading on the dashboard login page. {0} is the application name (for example, TestShop); keep the supplied name unchanged.</note>
       </trans-unit>
       <trans-unit id="HelpScreenshotAltText">
         <source>Screenshot of example console output showing where to find the dashboard frontend token. A red box highlights the token at the end of a url. The token is the value of a query parameter named 't'.</source>
-        <target state="translated">示例控制台输出的屏幕截图，其中显示在哪里查找仪表板前端令牌一个红色框突出显示了 URL 末尾的令牌。令牌是名为 "t" 的查询参数的值。</target>
-        <note />
+        <target state="needs-review-translation">示例控制台输出的屏幕截图，其中显示在哪里查找仪表板前端令牌一个红色框突出显示了 URL 末尾的令牌。令牌是名为 "t" 的查询参数的值。</target>
+        <note>Alternative text for the screenshot in the login token help. The "t" query parameter name is literal and must stay unchanged; the sentence explains where to find its value.</note>
       </trans-unit>
       <trans-unit id="InvalidTokenErrorMessage">
         <source>Invalid token. Please try again</source>
-        <target state="translated">令牌无效。请重试</target>
-        <note />
+        <target state="needs-review-translation">令牌无效。请重试</target>
+        <note>Validation message beside the login token field after the dashboard rejects the submitted token. The user can correct it and resubmit.</note>
       </trans-unit>
       <trans-unit id="LogInButtonText">
         <source>Log in</source>
-        <target state="translated">登录</target>
-        <note />
+        <target state="needs-review-translation">登录</target>
+        <note>Submit button on the dashboard login page. It attempts to sign in using the entered token; this is an action, not the page title.</note>
       </trans-unit>
       <trans-unit id="LoggedInAs">
         <source>Logged in as:</source>
-        <target state="translated">登录身份:</target>
-        <note />
+        <target state="needs-review-translation">登录身份:</target>
+        <note>Label in the signed-in user menu, immediately before the displayed account name.</note>
       </trans-unit>
       <trans-unit id="MoreInfoLinkText">
         <source>More information</source>
-        <target state="translated">更多信息</target>
-        <note />
+        <target state="needs-review-translation">更多信息</target>
+        <note>Link in the expanded login-token help to documentation about finding and using the login token.</note>
       </trans-unit>
       <trans-unit id="PageTitle">
         <source>{0} login</source>
-        <target state="translated">{0} 登录名</target>
-        <note>{0} is an application name</note>
+        <target state="needs-review-translation">{0} 登录名</target>
+        <note>Browser tab title for the dashboard login page. {0} is the application name (for example, TestShop); keep the supplied name unchanged.</note>
       </trans-unit>
       <trans-unit id="SignOut">
         <source>Sign out</source>
-        <target state="translated">注销</target>
-        <note />
+        <target state="needs-review-translation">注销</target>
+        <note>Button in the user profile menu that ends the current dashboard sign-in session.</note>
       </trans-unit>
       <trans-unit id="TextFieldPlaceholder">
         <source>Enter token to log in...</source>
-        <target state="translated">输入要登录的令牌...</target>
-        <note />
+        <target state="needs-review-translation">输入要登录的令牌...</target>
+        <note>Placeholder inside the dashboard login token input, prompting the user to enter the browser login token.</note>
       </trans-unit>
       <trans-unit id="TokenHelpTextLine1">
         <source>Copy the highlighted token from the console to the login page and log in.</source>
-        <target state="translated">将突出显示的令牌从控制台复制到登录页并登录。</target>
-        <note />
+        <target state="needs-review-translation">将突出显示的令牌从控制台复制到登录页并登录。</target>
+        <note>First instruction under the help screenshot on the login page. The user copies the highlighted token from console output into the login form.</note>
       </trans-unit>
       <trans-unit id="TokenHelpTextLine2">
         <source>Alternatively, click on the console link to automatically log in. The address might not be correct when the dashboard is running in a container and the external port is mapped to a different value.</source>
-        <target state="translated">或者，单击控制台链接以自动登录。当仪表板在容器中运行，并且外部端口映射到其他值时，地址可能不正确。</target>
-        <note />
+        <target state="needs-review-translation">或者，单击控制台链接以自动登录。当仪表板在容器中运行，并且外部端口映射到其他值时，地址可能不正确。</target>
+        <note>Second instruction under the help screenshot on the login page. It explains automatic sign-in via the link printed to the console and why the address may need a port correction when containerized.</note>
       </trans-unit>
       <trans-unit id="TokenRequiredErrorMessage">
         <source>Token is required</source>
-        <target state="translated">令牌是必需项</target>
-        <note />
+        <target state="needs-review-translation">令牌是必需项</target>
+        <note>Form validation message beside the login token field when the user submits it empty.</note>
       </trans-unit>
       <trans-unit id="UnexpectedValidationError">
         <source>Unexpected error when validating the token</source>
-        <target state="translated">验证令牌时出现意外错误</target>
-        <note />
+        <target state="needs-review-translation">验证令牌时出现意外错误</target>
+        <note>Validation message beside the login token field when the dashboard cannot complete token validation due to an unexpected error, distinct from rejecting a bad token.</note>
       </trans-unit>
       <trans-unit id="WhereIsMyTokenLinkText">
         <source>Where do I find the token?</source>
-        <target state="translated">在哪里可以找到令牌?</target>
-        <note />
+        <target state="needs-review-translation">在哪里可以找到令牌?</target>
+        <note>Link next to the login form that reveals instructions and a screenshot showing where to find the dashboard login token.</note>
       </trans-unit>
     </body>
   </file>

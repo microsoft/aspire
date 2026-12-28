@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using Aspire.Cli.Migrations;
 using Aspire.Cli.Resources;
 using Microsoft.Extensions.Logging;
@@ -70,7 +71,7 @@ internal sealed class PendingMigrationsCheck : IEnvironmentCheck
                 Name = migration.Id,
                 Status = EnvironmentCheckStatus.Warning,
                 Message = descriptor.Detail,
-                Fix = DoctorCommandStrings.PendingMigrationFix,
+                Fix = string.Format(CultureInfo.CurrentCulture, DoctorCommandStrings.PendingMigrationFix, "aspire update --migrate"),
                 Metadata = descriptor.Metadata
             });
         }

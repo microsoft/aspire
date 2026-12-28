@@ -705,7 +705,9 @@ public class AuxiliaryBackchannelTests(ITestOutputHelper outputHelper)
             Assert.Contains(AuxiliaryBackchannelCapabilities.V2, response.Capabilities);
             Assert.Contains(AuxiliaryBackchannelCapabilities.V3, response.Capabilities);
             Assert.Contains(AuxiliaryBackchannelCapabilities.ResourceSnapshotVersions_V1, response.Capabilities);
+            Assert.Contains(AuxiliaryBackchannelCapabilities.ResourceInventory_V1, response.Capabilities);
             Assert.Contains(AuxiliaryBackchannelCapabilities.StopResourceCleanup_V1, response.Capabilities);
+            Assert.Contains(AuxiliaryBackchannelCapabilities.ConsoleLogSnapshots_V1, response.Capabilities);
         }
 
         await app.StopAsync().DefaultTimeout();

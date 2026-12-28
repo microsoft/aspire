@@ -4,48 +4,48 @@
     <body>
       <trans-unit id="Description">
         <source>Generate deployment artifacts for an AppHost</source>
-        <target state="translated">Genera artefatti della distribuzione per un AppHost</target>
-        <note />
+        <target state="needs-review-translation">Genera artefatti della distribuzione per un AppHost</target>
+        <note>Command summary for aspire publish in CLI help. It creates deployment artifacts; it does not deploy the application.</note>
       </trans-unit>
       <trans-unit id="GeneratingArtifacts">
         <source>Generating artifacts...</source>
-        <target state="translated">Generazione degli artefatti in corso...</target>
-        <note />
+        <target state="needs-review-translation">Generazione degli artefatti in corso...</target>
+        <note>Progress label formerly shown while the Aspire publish or deploy pipeline generated deployment artifacts; not a completion message.</note>
       </trans-unit>
       <trans-unit id="InputPromptLoading">
         <source>Loading...</source>
-        <target state="translated">Caricamento in corso...</target>
-        <note />
+        <target state="needs-review-translation">Caricamento in corso...</target>
+        <note>Progress indicator formerly displayed in publish or deploy while the pipeline prepared a prompt for user input; not a file-opening action.</note>
       </trans-unit>
       <trans-unit id="NoBuildArgumentDescription">
         <source>Do not build or restore the project before running</source>
-        <target state="translated">Non compilare o ripristinare il progetto prima dell'esecuzione</target>
-        <note />
+        <target state="needs-review-translation">Non compilare o ripristinare il progetto prima dell'esecuzione</target>
+        <note>Help for --no-build in pipeline commands such as aspire publish; it skips the AppHost project build and dependency restore before running the operation.</note>
       </trans-unit>
       <trans-unit id="OperationCompletedPrefix">
         <source>PUBLISHING COMPLETED</source>
-        <target state="translated">PUBBLICAZIONE COMPLETATA</target>
-        <note />
+        <target state="needs-review-translation">PUBBLICAZIONE COMPLETATA</target>
+        <note>Uppercase prefix for the publish pipeline's completion debug line; the code adds the status and detail after this label. Translate the words, keeping the heading style.</note>
       </trans-unit>
       <trans-unit id="OperationFailedPrefix">
         <source>PUBLISHING FAILED</source>
-        <target state="translated">PUBBLICAZIONE NON RIUSCITA</target>
-        <note />
+        <target state="needs-review-translation">PUBBLICAZIONE NON RIUSCITA</target>
+        <note>Uppercase failure label for the publish operation's status output. It describes the outcome, not an instruction; translate the words, keeping the heading style.</note>
       </trans-unit>
       <trans-unit id="OutputPathArgumentDescription">
         <source>The output path for the generated artifacts. Defaults to the AppHost directory's 'aspire-output' folder if not specified.</source>
-        <target state="translated">Percorso di output per gli artefatti generati. Se non viene specificato alcun valore, l'impostazione predefinita è la cartella 'aspire-output' della directory AppHost.</target>
-        <note />
+        <target state="needs-review-translation">Percorso di output per gli artefatti generati. Se non viene specificato alcun valore, l'impostazione predefinita è la cartella 'aspire-output' della directory AppHost.</target>
+        <note>Help for aspire publish --output-path, the destination for generated deployment files. Keep the default directory name 'aspire-output' unchanged.</note>
       </trans-unit>
       <trans-unit id="ProjectArgumentDescription">
         <source>The path to the Aspire AppHost project file or a directory to search</source>
-        <target state="translated">Il percorso del file di progetto Aspire AppHost o una directory in cui eseguire la ricerca</target>
-        <note />
+        <target state="needs-review-translation">Il percorso del file di progetto Aspire AppHost o una directory in cui eseguire la ricerca</target>
+        <note>Help for the --apphost option shared by pipeline commands such as aspire publish. It accepts a specific AppHost file or a directory in which to discover one.</note>
       </trans-unit>
       <trans-unit id="SelectAPublisher">
         <source>Select a publisher:</source>
-        <target state="translated">Seleziona un editore:</target>
-        <note />
+        <target state="needs-review-translation">Seleziona un editore:</target>
+        <note>Interactive selection prompt for the publisher that generates the deployment artifacts; publisher refers to a deployment target implementation, not a person.</note>
       </trans-unit>
     </body>
   </file>

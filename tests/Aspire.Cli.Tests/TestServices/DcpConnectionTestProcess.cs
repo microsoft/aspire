@@ -1,23 +1,24 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Diagnostics;
 using System.IO.Pipes;
 using System.Net.Http.Headers;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
-using Aspire.Cli.DotNet;
 using Aspire.Cli.Utils.EnvironmentChecker;
 using Aspire.Hosting;
 using Aspire.Hosting.Utils;
 using Aspire.Shared.Tests;
+using Aspire.Shared;
 using Microsoft.AspNetCore.Certificates.Generation;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Aspire.Cli.Tests.TestServices;
 
 internal sealed class DcpConnectionTestProcess(
-    IProcessExecution inner,
-    Func<IProcessExecution, CancellationToken, Task> afterStart) : IProcessExecution
+    IChildProcess inner,
+    Func<IChildProcess, CancellationToken, Task> afterStart) : IChildProcess
 {
     internal const string SessionDirectoryFileName = "dcp-session-directory";
     internal const string StandardOutputFileName = "dcp-stdout.log";
@@ -70,7 +71,7 @@ internal sealed class DcpConnectionTestProcess(
         var standardErrorPath = Path.Combine(workingDirectory, StandardErrorFileName);
         using var standardOutput = File.OpenHandle(standardOutputPath, FileMode.CreateNew, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
         using var standardError = File.OpenHandle(standardErrorPath, FileMode.CreateNew, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
-        var recordingFactory = new TestProcessExecutionFactory
+        var recordingFactory = new TestChildProcessFactory
         {
             CreateExecutionWithFileNameCallback = (fileName, arguments, environment, directory, options) =>
             {
@@ -87,11 +88,9 @@ internal sealed class DcpConnectionTestProcess(
                     testArguments = [.. testArguments, "--container-runtime", containerRuntime];
                 }
 
-                var startInfo = ProcessExecutionFactory.CreateProcessStartInfo(fileName, testArguments, directory.FullName, options);
-                foreach (var (key, value) in environment)
-                {
-                    startInfo.Environment[key] = value;
-                }
+                var startInfo = ChildProcessFactory.CreateLaunchStartInfo(
+                    new ProcessStartInfo(fileName, testArguments) { WorkingDirectory = directory.FullName, CreateNoWindow = true },
+                    options);
 
                 // Regular files keep stdio usable after the helper dies. A broken stdout/stderr
                 // pipe can itself terminate a Go process and falsely pass the monitor regression:
@@ -104,7 +103,7 @@ internal sealed class DcpConnectionTestProcess(
                 startInfo.StandardErrorEncoding = null;
                 startInfo.StandardOutputHandle = standardOutput;
                 startInfo.StandardErrorHandle = standardError;
-                var execution = new ProcessExecution(startInfo, NullLogger.Instance, options, new HostEnvironment(), new Aspire.Shared.TemporaryStorage());
+                var execution = new ChildProcess(startInfo, NullLogger.Instance, options, OperatingSystem.IsWindows());
                 return new DcpConnectionTestProcess(execution, (process, cancellationToken) =>
                     NotifyAsync(readinessName, "supervisor", ProcessTestIdentity.Capture(process.ProcessId), cancellationToken));
             }

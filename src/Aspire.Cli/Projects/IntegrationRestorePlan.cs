@@ -166,24 +166,24 @@ internal sealed class IntegrationRestorePlanResolver(
             additionalSources.Add(packageSourceOverride!);
         }
 
-        var selectedSourcePolicyChannel = requestedPolicyChannel;
-        if (selectedSourcePolicyChannel is null &&
-            hasOverride &&
-            packageSourceOverridePattern is not null &&
-            PackageSourceOverrideMappings.IsExactPackagePattern(packageSourceOverridePattern))
-        {
-            selectedSourcePolicyChannel = sourceDiscoveryChannel;
-        }
-
-        var sourcePolicyChannel = selectedSourcePolicyChannel is not null && !UsesAmbientSourcePolicy(selectedSourcePolicyChannel)
-            ? selectedSourcePolicyChannel
-            : null;
         var packageScopedAppendSource =
             hasOverride &&
             packageSourceOverridePattern is not null &&
             PackageSourceOverrideMappings.IsExactPackagePattern(packageSourceOverridePattern)
                 ? packageSourceOverride
                 : null;
+
+        // Explicit stable has no mappings unless an integration feed was configured.
+        // A stable CLI identity alone must not replace ambient feeds for the dependencies
+        // of a package added with --source when the project didn't select a channel.
+        var sourcePolicyChannel = requestedPolicyChannel;
+        if (sourcePolicyChannel is null &&
+            packageScopedAppendSource is not null &&
+            !string.Equals(sourceDiscoveryChannel?.Name, PackageChannelNames.Stable, StringComparisons.ChannelName))
+        {
+            sourcePolicyChannel = sourceDiscoveryChannel;
+        }
+
         var hasAuthoritativeAspirePolicy = sourcePolicyChannel?.Mappings?.Any(mapping =>
             (!hasOverride ||
              packageSourceOverridePattern is null ||
@@ -326,9 +326,6 @@ internal sealed class IntegrationRestorePlanResolver(
     private static bool IsAspireSpecificMapping(PackageMapping mapping) =>
         mapping.PackageFilter != PackageMapping.AllPackages &&
         mapping.PackageFilter.StartsWith("Aspire", StringComparison.OrdinalIgnoreCase);
-
-    private static bool UsesAmbientSourcePolicy(PackageChannel channel) =>
-        string.Equals(channel.Name, PackageChannelNames.Stable, StringComparisons.ChannelName);
 }
 
 /// <summary>

@@ -37,6 +37,9 @@ public class AspireAzureAIProjectsExtensionsTests
     [InlineData("""{"Endpoint":"https://test.services.ai.azure.com/api/projects/test","DisableTracing":false,"ClientOptions":{"NetworkTimeout":"00:00:30"}}""", true)]
     [InlineData("""{"Endpoint":"relative"}""", false)]
     [InlineData("""{"DisableTracing":"true"}""", false)]
+    [InlineData("""{"project":{"Endpoint":"https://test.services.ai.azure.com/api/projects/test","ClientOptions":{"NetworkTimeout":"00:00:30"}}}""", true)]
+    [InlineData("""{"project":{"Endpoint":"relative"}}""", false)]
+    [InlineData("""{"project":{"ClientOptions":{"NetworkTimeout":"invalid"}}}""", false)]
     public void ConfigurationSchemaValidatesSettings(string settings, bool valid)
     {
         var schema = JsonSchema.FromFile(Path.Combine(AppContext.BaseDirectory, "ConfigurationSchema.json"),

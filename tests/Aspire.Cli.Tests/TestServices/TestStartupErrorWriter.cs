@@ -11,12 +11,17 @@ internal sealed class TestStartupErrorWriter : IStartupErrorWriter
     public List<string> Lines { get; } = [];
     public List<string> MarkupLines { get; } = [];
 
+    public bool HasOutput => Lines.Count > 0 || MarkupLines.Count > 0;
+
     public void WriteLine(string message, KnownEmoji? emoji = null) => Lines.Add(message);
 
     public void WriteMarkup(string markup, KnownEmoji? emoji = null) => MarkupLines.Add(markup);
 
+    public bool IsDisposed { get; private set; }
+
     public void Dispose()
     {
-        // No-op in tests — don't write log file path to output
+        // Don't write the log file path to output in tests.
+        IsDisposed = true;
     }
 }

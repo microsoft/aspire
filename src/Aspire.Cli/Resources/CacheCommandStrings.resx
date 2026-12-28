@@ -62,15 +62,19 @@
   </resheader>
   <data name="Description" xml:space="preserve">
     <value>Manage disk cache for CLI operations</value>
+    <comment>CLI help for the aspire cache command group; this is the CLI's on-disk cache, not an application resource.</comment>
   </data>
   <data name="ClearCommand_Description" xml:space="preserve">
     <value>Clear all cache entries</value>
+    <comment>CLI help for aspire cache clear, which removes all entries from the CLI disk cache.</comment>
   </data>
   <data name="CacheCleared" xml:space="preserve">
     <value>Cache cleared successfully.</value>
+    <comment>Success message after aspire cache clear removes the stored entries.</comment>
   </data>
   <data name="CacheAlreadyEmpty" xml:space="preserve">
     <value>Cache is already empty.</value>
+    <comment>Result of aspire cache clear when there were no entries to remove; this is not an error.</comment>
   </data>
   <data name="CacheClearFailed" xml:space="preserve">
     <value>Failed to clear cache: {0}</value>

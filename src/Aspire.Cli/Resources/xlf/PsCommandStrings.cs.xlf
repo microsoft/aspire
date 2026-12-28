@@ -4,68 +4,68 @@
     <body>
       <trans-unit id="Description">
         <source>List running AppHosts</source>
-        <target state="translated">Vypsat spuštěné instance AppHost</target>
-        <note />
+        <target state="needs-review-translation">Vypsat spuštěné instance AppHost</target>
+        <note>Command summary in Aspire CLI help for aspire ps; it lists running Aspire AppHosts, not every operating system process.</note>
       </trans-unit>
       <trans-unit id="FollowOptionDescription">
-        <source>Keep running and emit updates as running AppHosts change. JSON output uses newline-delimited changed AppHost records by default, or full snapshots with --output snapshot.</source>
-        <target state="translated">Pokračovat v běhu a při změnách spuštěných instancí AppHost vypisovat aktualizace. Výstup ve formátu JSON ve výchozím nastavení obsahuje změněné záznamy instancí AppHost oddělené novým řádkem, při použití --output snapshot pak úplné snímky.</target>
-        <note />
+        <source>Keep running and emit updates as running AppHosts change. JSON output uses newline-delimited changed AppHost records by default, or full snapshots with {0}.</source>
+        <target state="new">Keep running and emit updates as running AppHosts change. JSON output uses newline-delimited changed AppHost records by default, or full snapshots with {0}.</target>
+        <note>Help text for the process watch option. {0} is the fixed option and value, for example --output snapshot.</note>
       </trans-unit>
       <trans-unit id="FollowRequiresJson">
-        <source>The --follow option only supports JSON output. Use --format json.</source>
-        <target state="translated">Možnost --follow podporuje jen výstup ve formátu JSON. Použijte --format json.</target>
-        <note />
+        <source>The {0} option only supports JSON output. Use {1}.</source>
+        <target state="new">The {0} option only supports JSON output. Use {1}.</target>
+        <note>Error when watching processes without JSON output. {0} is the fixed option --follow. {1} is the fixed syntax --format json.</note>
       </trans-unit>
       <trans-unit id="HeaderCliPid">
         <source>CLI PID</source>
-        <target state="translated">CLI PID</target>
-        <note />
+        <target state="needs-review-translation">CLI PID</target>
+        <note>Column heading for the process ID of the Aspire CLI that launched the AppHost, distinct from the AppHost's own process ID.</note>
       </trans-unit>
       <trans-unit id="HeaderDashboard">
         <source>Dashboard</source>
-        <target state="translated">Řídicí panel</target>
-        <note />
+        <target state="needs-review-translation">Řídicí panel</target>
+        <note>Column heading for the Aspire Dashboard URL of each running AppHost, not the name of a dashboard command.</note>
       </trans-unit>
       <trans-unit id="HeaderPath">
         <source>Path</source>
-        <target state="translated">Cesta</target>
-        <note />
+        <target state="needs-review-translation">Cesta</target>
+        <note>Column heading for the path to the AppHost project or entry file in the running AppHosts table.</note>
       </trans-unit>
       <trans-unit id="HeaderPid">
         <source>PID</source>
-        <target state="translated">PID</target>
-        <note />
+        <target state="needs-review-translation">PID</target>
+        <note>Column heading for the AppHost process ID in the running AppHosts table, distinct from the PID of the Aspire CLI that started it.</note>
       </trans-unit>
       <trans-unit id="HeaderSdk">
         <source>SDK</source>
-        <target state="translated">Sada SDK</target>
-        <note />
+        <target state="needs-review-translation">Sada SDK</target>
+        <note>Column heading for the Aspire SDK version used by each running AppHost; not the .NET runtime version.</note>
       </trans-unit>
       <trans-unit id="InvalidOutputMode">
-        <source>The --output option must be default or snapshot.</source>
-        <target state="translated">Možnost --output musí mít hodnotu default nebo snapshot.</target>
-        <note />
+        <source>The {0} option must be {1} or {2}.</source>
+        <target state="new">The {0} option must be {1} or {2}.</target>
+        <note>Error for an invalid process output mode. {0} is the fixed option --output. {1} and {2} are the fixed values default and snapshot.</note>
       </trans-unit>
       <trans-unit id="JsonOptionDescription">
         <source>Output format (Table or Json)</source>
-        <target state="translated">Výstupní formát (tabulka nebo JSON)</target>
-        <note />
+        <target state="needs-review-translation">Výstupní formát (tabulka nebo JSON)</target>
+        <note>Help for aspire ps --format. Keep Table and Json unchanged as accepted output format values.</note>
       </trans-unit>
       <trans-unit id="OutputOptionDescription">
-        <source>Output mode: default preserves the standard AppHost output; snapshot emits full AppHost snapshots with resource health, heartbeats, and errors. Snapshot requires --follow --format json.</source>
-        <target state="translated">Režim výstupu: default zachovává standardní výstup instancí AppHost; snapshot vypisuje úplné snímky instancí AppHost se stavem prostředků, prezenčními signály a chybami. Režim snapshot vyžaduje --follow --format json.</target>
-        <note />
+        <source>Output mode: {0} preserves the standard AppHost output; {1} emits full AppHost snapshots with resource health, heartbeats, and errors. Snapshot requires {2}.</source>
+        <target state="new">Output mode: {0} preserves the standard AppHost output; {1} emits full AppHost snapshots with resource health, heartbeats, and errors. Snapshot requires {2}.</target>
+        <note>Help text for the process output option. {0} and {1} are fixed option values, default and snapshot. {2} is fixed option syntax, --follow --format json.</note>
       </trans-unit>
       <trans-unit id="SnapshotRequiresFollowJson">
-        <source>The --output snapshot option requires --follow --format json.</source>
-        <target state="translated">Možnost --output snapshot vyžaduje --follow --format json.</target>
-        <note />
+        <source>The {0} option requires {1}.</source>
+        <target state="new">The {0} option requires {1}.</target>
+        <note>Error when selecting snapshot output without the required options. {0} is --output snapshot. {1} is --follow --format json. Both are fixed CLI syntax.</note>
       </trans-unit>
       <trans-unit id="UnknownPath">
         <source>Unknown</source>
-        <target state="translated">Neznámé</target>
-        <note />
+        <target state="needs-review-translation">Neznámé</target>
+        <note>Fallback AppHost path displayed by aspire ps when a running process did not report its AppHost path; describes the missing value, not a status of the process.</note>
       </trans-unit>
     </body>
   </file>

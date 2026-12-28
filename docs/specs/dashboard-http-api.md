@@ -104,10 +104,43 @@ X-API-Key: <api-key>
 
 | Status | Description |
 |--------|-------------|
+| 400 Bad Request | Invalid `limit`, `severity` or `search`; the `detail` says which and why (see [Search](#search)) |
 | 401 Unauthorized | Missing or invalid API key (when `AuthMode=ApiKey`) |
 | 404 Not Found | Unknown resource specified in `?resource=` filter, or trace not found |
 
 ---
+
+### Search
+
+The `search` parameter of the spans, logs and traces endpoints takes free text and field filters, as described in the [search syntax reference](https://aspire.dev/reference/cli/search-filter/). For example, `severity:>=Warning "timed out"` finds Warning, Error and Critical logs that contain "timed out".
+
+The API checks each field filter against the field's values and returns `400 Bad Request` for one that can't match anything, instead of an empty result:
+
+| Field | A plain filter, such as `field:value` | A comparison, such as `field:>value` |
+|-------|----------------------------------------|---------------------------------------|
+| `severity` (alias `level`), logs | Part of a level name, ignoring case. `severity:warn` matches Warning, and `severity:None` matches logs with unspecified severity. | Compares levels. Needs a full level name. Logs with unspecified severity never match, including when the comparison is negated. |
+| `status`, spans and traces | Part of `Unset`, `Ok` or `Error` | Not supported |
+| `kind`, spans and traces | Part of `Unspecified`, `Internal`, `Server`, `Client`, `Producer` or `Consumer` | Not supported |
+| `duration`, spans and traces | Not supported | A number of milliseconds, such as `duration:>100` |
+| `timestamp` | Not supported | A date or date and time, such as `timestamp:>=2026-01-15T09:30:00Z`. A value without a UTC offset is local time on the dashboard server. |
+| Other fields and `@attributes` | Any text | Not supported |
+
+A comparison with no value after the operator, such as `duration:>`, is also rejected. Quoted text, such as `"duration:>"`, is always searched as text, and so is a filter on an unknown field.
+
+An attribute filter that uses the endpoint's internal name for one of these fields is read as that field, and is checked the same way: `@log.level` and `@log.timestamp` for logs, and `@trace.status`, `@trace.kind`, `@trace.duration` and `@trace.timestamp` for spans and traces. For example, `@trace.duration:>100` on the spans endpoint compares durations. The other signal's names are ordinary attributes, so `@trace.status:Okay` on the logs endpoint matches a log attribute named `trace.status`.
+
+The response is problem details, and is returned instead of a stream when `follow=true`:
+
+```json
+{
+  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+  "title": "Invalid search",
+  "status": 400,
+  "detail": "The search filter 'severity:Warnng' is not valid: 'Warnng' doesn't match any severity. Valid values are: Trace, Debug, Information, Warning, Error, Critical."
+}
+```
+
+The CLI and MCP tools send the search unchanged and show the `detail` to the user.
 
 ### `GET /api/telemetry/spans`
 
@@ -120,6 +153,7 @@ List spans with optional filtering.
 | `resource` | string | No | - | Filter to spans from this resource (returns 404 if not found) |
 | `traceId` | string | No | - | Filter to spans with this trace ID |
 | `hasError` | bool | No | - | Filter by error status (`true` = only errors, `false` = exclude errors) |
+| `search` | string | No | - | Search text with optional field filters (see [Search](#search)) |
 | `limit` | int | No | 200 | Maximum spans to return |
 | `follow` | bool | No | false | Enable streaming mode |
 
@@ -194,12 +228,15 @@ List structured logs with optional filtering.
 | `resource` | string | No | - | Filter to logs from this resource (returns 404 if not found) |
 | `traceId` | string | No | - | Filter to logs from this trace |
 | `severity` | string | No | - | Minimum severity level (includes this level and higher) |
+| `search` | string | No | - | Search text with optional field filters (see [Search](#search)) |
 | `limit` | int | No | 200 | Maximum logs to return |
 | `follow` | bool | No | false | Enable streaming mode |
 
 **Severity Values:** `Trace`, `Debug`, `Information`, `Warning`, `Error`, `Critical`
 
 For `Debug` through `Critical`, the filter includes logs at or above the given level and excludes logs with unspecified severity. For example, `severity=Error` returns Error and Critical logs. Omitting `severity` or specifying `Trace` includes all severities, including unspecified.
+
+Names are matched ignoring case, and an empty value is treated as omitted. Any other value is rejected, including `None` and numbers.
 
 **Response:** `200 OK`
 
@@ -241,6 +278,17 @@ For `Debug` through `Critical`, the filter includes logs at or above the given l
 }
 ```
 
+**Response:** `400 Bad Request` — Unknown `severity` value. The response is problem details, and is returned instead of a stream when `follow=true`:
+
+```json
+{
+  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+  "title": "Invalid severity",
+  "status": 400,
+  "detail": "The severity value 'Warnng' is not valid. Valid values are: Trace, Debug, Information, Warning, Error, Critical."
+}
+```
+
 **Streaming Mode (`?follow=true`):**
 
 Same as spans — uses NDJSON format with one log entry per line. Note: `limit` parameter is not supported for streaming.
@@ -257,6 +305,7 @@ List traces in OTLP JSON format (snapshot only, no streaming).
 |-----------|------|----------|---------|-------------|
 | `resource` | string | No | - | Filter to traces involving this resource |
 | `hasError` | bool | No | - | Filter by error status (`true` = only errors, `false` = exclude errors) |
+| `search` | string | No | - | Search text with optional field filters (see [Search](#search)) |
 | `limit` | int | No | 100 | Maximum traces to return |
 
 **Response:** `200 OK`

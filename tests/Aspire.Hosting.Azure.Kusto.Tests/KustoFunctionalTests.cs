@@ -21,6 +21,13 @@ namespace Aspire.Hosting.Azure.Kusto.Tests;
 
 public class KustoFunctionalTests
 {
+    // The first test in a CI run cold-pulls the ~1.2 GB kustainer image (an ~880 MB layer alone), and
+    // a slow registry connection on a runner can take longer than TestConstants.ExtraLongTimeoutTimeSpan
+    // (6 minutes in CI). Keep the CI budget below the 10 minute test hang timeout in eng/Testing.props.
+    private static readonly TimeSpan s_emulatorTestTimeout = PlatformDetection.IsRunningOnCI
+        ? TimeSpan.FromMinutes(8)
+        : TestConstants.ExtraLongTimeoutTimeSpan;
+
     private readonly ITestOutputHelper _testOutputHelper;
     private readonly ResiliencePipeline _resiliencePipeline;
 
@@ -43,7 +50,7 @@ public class KustoFunctionalTests
     [ActiveIssue("https://github.com/microsoft/aspire/issues/11820", typeof(PlatformDetection), nameof(PlatformDetection.IsRunningFromAzdo))]
     public async Task KustoEmulator_Starts()
     {
-        using var timeout = new CancellationTokenSource(TestConstants.ExtraLongTimeoutTimeSpan);
+        using var timeout = new CancellationTokenSource(s_emulatorTestTimeout);
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token, TestContext.Current.CancellationToken);
 
         using var builder = TestDistributedApplicationBuilder.Create(_testOutputHelper);
@@ -94,7 +101,7 @@ public class KustoFunctionalTests
     [ActiveIssue("https://github.com/microsoft/aspire/issues/15509", typeof(PlatformDetection), nameof(PlatformDetection.IsLinux))]
     public async Task KustoEmulator_WithDatabase_CanReadIngestedData()
     {
-        using var timeout = new CancellationTokenSource(TestConstants.ExtraLongTimeoutTimeSpan);
+        using var timeout = new CancellationTokenSource(s_emulatorTestTimeout);
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token, TestContext.Current.CancellationToken);
 
         using var builder = TestDistributedApplicationBuilder.Create(_testOutputHelper);
@@ -172,7 +179,7 @@ public class KustoFunctionalTests
     [ActiveIssue("https://github.com/microsoft/aspire/issues/11820", typeof(PlatformDetection), nameof(PlatformDetection.IsRunningFromAzdo))]
     public async Task KustoEmulator_WithDatabaseThatAlreadyExists_ErrorIsIgnored()
     {
-        using var timeout = new CancellationTokenSource(TestConstants.ExtraLongTimeoutTimeSpan);
+        using var timeout = new CancellationTokenSource(s_emulatorTestTimeout);
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token, TestContext.Current.CancellationToken);
 
         using var builder = TestDistributedApplicationBuilder.Create(_testOutputHelper);
@@ -200,7 +207,7 @@ public class KustoFunctionalTests
     [ActiveIssue("https://github.com/microsoft/aspire/issues/15509", typeof(PlatformDetection), nameof(PlatformDetection.IsLinux))]
     public async Task KustoEmulator_WithInvalidDatabase_LogsErrorAndContinues()
     {
-        using var timeout = new CancellationTokenSource(TestConstants.ExtraLongTimeoutTimeSpan);
+        using var timeout = new CancellationTokenSource(s_emulatorTestTimeout);
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token, TestContext.Current.CancellationToken);
 
         using var builder = TestDistributedApplicationBuilder.Create(_testOutputHelper);
@@ -233,7 +240,7 @@ public class KustoFunctionalTests
     [ActiveIssue("https://github.com/microsoft/aspire/issues/15509", typeof(PlatformDetection), nameof(PlatformDetection.IsLinux))]
     public async Task KustoEmulator_WithBindMount_IsUsedForPersistence()
     {
-        using var timeout = new CancellationTokenSource(TestConstants.ExtraLongTimeoutTimeSpan);
+        using var timeout = new CancellationTokenSource(s_emulatorTestTimeout);
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token, TestContext.Current.CancellationToken);
         using var workspace = TemporaryWorkspace.Create(_testOutputHelper);
 

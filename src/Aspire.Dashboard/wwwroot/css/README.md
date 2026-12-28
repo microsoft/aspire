@@ -11,6 +11,8 @@ Use component-scoped styles for local composition and deliberate variants. Prefe
 
 Grid spacing is opt-in with `aspire-spaced-grid`. `aspire-scroll-border-grid` preserves the bottom row border on scrolling log and trace lists without affecting empty/loading rows. `aspire-content-tabs` places shared tab-strip chrome on the tab list rather than the content wrapper. Ordinary tabs retain their wrapper chrome.
 
+`GridValue` uses its containing table cell for hover and focus. Use `grid-value-interaction` on the immediate wrapper of a standalone `GridValue` for the same reveal behavior and compact buttons. The visualizer stays visible on devices without hover.
+
 Content tabs use their containing layout's width and visible overflow; the surrounding pane owns scrolling. Reserve `fit-content` sizing and tab-strip scrolling for ordinary tabs so chart contents cannot determine their own available width.
 
 Fluent-generated dialog actions also use the shared button geometry, since those buttons cannot always receive a class from the caller. Keep variant backgrounds, wrapping, and sizes distinct. The 28px standard control height is not a replacement for compact actions, 32px grid/header actions, or navigation controls.

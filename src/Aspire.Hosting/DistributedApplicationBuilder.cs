@@ -426,11 +426,12 @@ public class DistributedApplicationBuilder : IDistributedApplicationBuilder
         _innerBuilder.Services.AddSingleton<ResourceLoggerService>();
         _innerBuilder.Services.AddSingleton<ResourceCommandService>(s => new ResourceCommandService(s.GetRequiredService<ResourceNotificationService>(), s.GetRequiredService<ResourceLoggerService>(), s));
         _innerBuilder.Services.TryAddSingleton<IProcessRunner, DefaultProcessRunner>();
+        _innerBuilder.Services.TryAddSingleton<IChildProcessFactory, HostingChildProcessFactory>();
         _innerBuilder.Services.TryAddSingleton<IDotnetSdkVersionProvider, DotnetSdkVersionProvider>();
         _innerBuilder.Services.AddSingleton<InteractionServiceConsumerState>();
         _innerBuilder.Services.AddSingleton<InteractionService>();
         _innerBuilder.Services.AddSingleton<IInteractionService>(sp => sp.GetRequiredService<InteractionService>());
-        _innerBuilder.Services.AddSingleton<ParameterProcessor>(static sp =>
+        _innerBuilder.Services.AddSingleton<ParameterProcessor>(sp =>
         {
             var parameterProcessor = ActivatorUtilities.CreateInstance<ParameterProcessor>(sp);
             // Wire the AppHost-scoped redaction history after construction (not through the public constructor) so
@@ -438,6 +439,8 @@ public class DistributedApplicationBuilder : IDistributedApplicationBuilder
             // describe/watch redaction set from startup, independent of any backchannel connection, while keeping
             // ParameterProcessor's public constructor unchanged (https://github.com/microsoft/aspire/issues/19241).
             parameterProcessor.SecretRedactionHistory = sp.GetRequiredService<SecretRedactionHistory>();
+            parameterProcessor.TimeProvider = sp.GetRequiredService<TimeProvider>();
+            parameterProcessor.LegacyUserSecretsFilePath = isDevelopment ? legacyUserSecretsFilePath : null;
             return parameterProcessor;
         });
         _innerBuilder.Services.AddSingleton<IDistributedApplicationEventing>(Eventing);

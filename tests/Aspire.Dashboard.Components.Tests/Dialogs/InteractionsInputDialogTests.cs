@@ -439,6 +439,7 @@ public sealed class InteractionsInputDialogTests : DashboardTestContext
             {
                 Assert.Equal(expectedDisabled, cut.Find("fluent-text-input").HasAttribute("disabled"));
                 Assert.Equal(expectedDisabled ? 0 : 1, cut.FindAll(".secret-text-toggle-button").Count);
+                Assert.Equal(!expectedDisabled, cut.Find("fluent-text-input").HasAttribute("data-aspire-secret-input"));
             }
             else
             {

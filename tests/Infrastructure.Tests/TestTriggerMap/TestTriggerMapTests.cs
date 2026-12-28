@@ -147,16 +147,10 @@ public sealed class TestTriggerMapTests
         Assert.Equal(["Aspire.Templates.Tests"], result.TestProjects);
     }
 
-    [Theory]
-    [InlineData(".github/workflows/auto-rerun-transient-ci-failures.js")]
-    [InlineData(".github/workflows/auto-rerun-transient-ci-failures.yml")]
-    [InlineData(".github/workflows/auto-rerun/common.js")]
-    [InlineData(".github/workflows/auto-rerun/github.js")]
-    [InlineData(".github/workflows/auto-rerun/rerun-main.js")]
-    [InlineData(".github/workflows/auto-rerun/rerun-pull-request.js")]
-    public void AutoRerunWorkflowInputsReachInfrastructureTests(string path)
+    [Fact]
+    public void AutoRerunWorkflowReachesInfrastructureTests()
     {
-        var result = SelectWithRealMap(path);
+        var result = SelectWithRealMap(".github/workflows/auto-rerun-transient-ci-failures.yml");
 
         Assert.False(result.SelectsAll);
         Assert.Empty(result.UnmatchedFiles);
@@ -178,6 +172,59 @@ public sealed class TestTriggerMapTests
         Assert.False(result.SelectsAll);
         Assert.Empty(result.UnmatchedFiles);
         Assert.Contains("job:extension-e2e", result.Jobs);
+    }
+
+    [Theory]
+    [InlineData("src/Aspire.Cli/Resources/xlf/InteractionServiceStrings.es.xlf", true)]
+    [InlineData("src/Aspire.Hosting.NewIntegration/Resources/xlf/Messages.ja.xlf", true)]
+    [InlineData("extension/loc/xlf/aspire-vscode.pl.xlf", true)]
+    [InlineData("src/Aspire.Cli/Resources/InteractionServiceStrings.Designer.cs", false)]
+    public void XlfHandbacksSelectionCoversTranslationOnlyChanges(string path, bool expected)
+    {
+        var result = SelectWithRealMap(path);
+
+        Assert.False(result.SelectsAll);
+        Assert.Empty(result.UnmatchedFiles);
+        Assert.Equal(expected, result.Jobs.Contains("job:xlf-handbacks"));
+    }
+
+    [Fact]
+    public void XlfHandbacksJobScriptsAreValidatedWhenTheyChange()
+    {
+        var workflow = new YamlStream();
+        using (var reader = new StringReader(File.ReadAllText(Path.Combine(RepoRoot.Path, ".github", "workflows", "tests.yml"))))
+        {
+            workflow.Load(reader);
+        }
+
+        var root = Assert.IsType<YamlMappingNode>(workflow.Documents[0].RootNode);
+        var jobs = Assert.IsType<YamlMappingNode>(root.Children[new YamlScalarNode("jobs")]);
+        var job = Assert.IsType<YamlMappingNode>(jobs.Children[new YamlScalarNode("xlf_handbacks")]);
+        var steps = Assert.IsType<YamlSequenceNode>(job.Children[new YamlScalarNode("steps")]);
+        // Collect every repository script the job runs, for example:
+        //   ./dotnet.sh run eng/scripts/check-xlf-handbacks.cs -- --base ...
+        //   comparison_base=$(bash eng/github-ci/resolve-comparison-base.sh ...)
+        var scripts = steps.Children
+            .OfType<YamlMappingNode>()
+            .Where(step => step.Children.ContainsKey(new YamlScalarNode("run")))
+            .SelectMany(step => System.Text.RegularExpressions.Regex.Matches(
+                step.Children[new YamlScalarNode("run")].ToString(),
+                @"(?<![\w./-])(?:eng|tools|\.github)/[\w./-]+\.(?:cs|sh|ps1|py|js|ts)\b"))
+            .Select(match => match.Value)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Contains("eng/scripts/check-xlf-handbacks.cs", scripts);
+        Assert.Contains("job:xlf-handbacks", SelectWithRealMap("eng/scripts/check-xlf-handbacks.cs").Jobs);
+        // The report-only job doesn't rerun for shared helpers such as resolve-comparison-base.sh;
+        // Infrastructure.Tests covers them, so a change to any script the job runs is still tested.
+        Assert.All(scripts, script =>
+        {
+            Assert.True(File.Exists(Path.Combine(RepoRoot.Path, script)), $"{script} does not exist.");
+            var result = SelectWithRealMap(script);
+            Assert.False(result.SelectsAll, $"{script} unexpectedly selected ALL: {result.EscalationReason}");
+            Assert.Contains("Infrastructure.Tests", result.TestProjects);
+        });
     }
 
     // Repo-relative '/'-separated project paths listed in Aspire.slnx (the Layer 1 graph root).
@@ -246,7 +293,7 @@ public sealed class TestTriggerMapTests
         },
         {
             "eng/test-retry-patterns.json",
-            ["test:AnalyzeCiFailure.Tests", "test:Infrastructure.Tests"]
+            ["test:AnalyzeCiFailure.Tests"]
         },
         {
             "eng/scripts/smoke-installed-cli.ps1",
@@ -1160,6 +1207,23 @@ public sealed class TestTriggerMapTests
     }
 
     [Fact]
+    public void WindowsBuildLauncherSelectsWindowsArchiveConsumingTestProjects()
+    {
+        GraphAffectedProjects.EnsureMSBuildRegistered();
+        // The Windows package-test bucket depends on the Windows archive. The
+        // separate RequiresCliArchive bucket depends on the Linux archive.
+        var consumers = LoadArtifactConsumingTestProjectMetadata(Path.Combine(RepoRoot.Path, "Aspire.slnx"))
+            .Where(project => !project.SkipTests && project.RunsOnWindows && project.RequiresNugets && !project.RequiresCliArchive)
+            .Select(project => project.Name)
+            .ToArray();
+        Assert.NotEmpty(consumers);
+
+        var result = SelectWithRealMap("build.cmd");
+
+        Assert.Equal(consumers.Append("Infrastructure.Tests").Order(StringComparer.Ordinal), result.TestProjects.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public void TestArchiveSupportFilesSelectEveryRegularNuGetConsumerWithoutJobs()
     {
         GraphAffectedProjects.EnsureMSBuildRegistered();
@@ -1194,13 +1258,16 @@ public sealed class TestTriggerMapTests
         var jobs = Assert.IsType<YamlMappingNode>(root.Children[new YamlScalarNode("jobs")]);
         var packageSelectedJobs = SelectWithRealMap(".github/workflows/build-packages.yml").Jobs.ToHashSet(StringComparer.Ordinal);
         var cliArchiveSelectedJobs = SelectWithRealMap(".github/workflows/build-cli-native-archives.yml").Jobs.ToHashSet(StringComparer.Ordinal);
+        var windowsArchiveSelectedJobs = SelectWithRealMap("build.cmd").Jobs.ToHashSet(StringComparer.Ordinal);
 
         var packageConsumerTargets = ArtifactConsumingWorkflowJobTargets(jobs, "build_packages").ToList();
         var cliArchiveConsumerTargets = ArtifactConsumingWorkflowJobTargets(jobs, "build_cli_archive_").ToList();
+        var windowsArchiveConsumerTargets = ArtifactConsumingWorkflowJobTargets(jobs, "build_cli_archive_windows").ToList();
         Assert.Contains(packageConsumerTargets, target => target.WorkflowJobId == "polyglot_validation");
         Assert.Contains(packageConsumerTargets, target => target.WorkflowJobId == "extension_e2e_tests");
         Assert.Contains(packageConsumerTargets, target => target.WorkflowJobId == "prepare_winget_installer_artifacts");
         Assert.Contains(cliArchiveConsumerTargets, target => target.WorkflowJobId == "native_dashboard_validation_linux_x64");
+        Assert.Contains(windowsArchiveConsumerTargets, target => target.WorkflowJobId == "prepare_winget_installer_artifacts");
         Assert.DoesNotContain(packageSelectedJobs, job => job == "job:native-dashboard-validation");
 
         foreach (var (workflowJobId, target) in packageConsumerTargets)
@@ -1216,6 +1283,10 @@ public sealed class TestTriggerMapTests
                 cliArchiveSelectedJobs.Contains(target),
                 $"{workflowJobId} consumes build_cli_archive_* artifacts, so {target} must be selected.");
         }
+
+        Assert.Equal(
+            windowsArchiveConsumerTargets.Select(target => target.Target).Distinct().Order(StringComparer.Ordinal),
+            windowsArchiveSelectedJobs.Order(StringComparer.Ordinal));
     }
 
     [Theory]
@@ -1375,12 +1446,14 @@ public sealed class TestTriggerMapTests
             .Select(node => new ArtifactConsumingTestProject(
                 Path.GetFileNameWithoutExtension(node.ProjectInstance.FullPath)!,
                 IsTrue(node.ProjectInstance.GetPropertyValue("SkipTests")),
-                IsTrue(node.ProjectInstance.GetPropertyValue("RequiresNugets"))))
+                IsTrue(node.ProjectInstance.GetPropertyValue("RequiresNugets")),
+                IsTrue(node.ProjectInstance.GetPropertyValue("RequiresCliArchive")),
+                IsTrue(node.ProjectInstance.GetPropertyValue("RunOnGithubActionsWindows"))))
             .GroupBy(project => project.Name, StringComparer.Ordinal)
             .Select(group => group.First());
     }
 
-    private sealed record ArtifactConsumingTestProject(string Name, bool SkipTests, bool RequiresNugets);
+    private sealed record ArtifactConsumingTestProject(string Name, bool SkipTests, bool RequiresNugets, bool RequiresCliArchive, bool RunsOnWindows);
 
     private static bool IsMatrixTestProject(string projectPath)
     {

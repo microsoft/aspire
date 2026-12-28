@@ -45,16 +45,18 @@ public class ConformanceTests : ConformanceTests<AIProjectClient, AzureAIProject
 
     [Fact]
     public void TracingEnablesTheRightActivitySource()
-        => RemoteInvokeWithLogging(() => new ConformanceTests().ActivitySourceTest(null), Output);
+        => RemoteActivitySourceTestDoesNotLaunchDeveloperCredentialTools(() => new ConformanceTests().ActivitySourceTest(null));
 
     [Fact]
     public void TracingEnablesTheRightActivitySource_Keyed()
-        => RemoteInvokeWithLogging(() => new ConformanceTests().ActivitySourceTest("key"), Output);
+        => RemoteActivitySourceTestDoesNotLaunchDeveloperCredentialTools(() => new ConformanceTests().ActivitySourceTest("key"));
 
     protected override void SetHealthCheck(AzureAIProjectsSettings options, bool enabled)
         => throw new NotImplementedException();
     protected override void SetMetrics(AzureAIProjectsSettings options, bool enabled)
         => throw new NotImplementedException();
+    protected override void ConfigureActivitySourceTestOptions(AzureAIProjectsSettings options)
+        => options.Credential = UnavailableTokenCredential.Instance;
     protected override void SetTracing(AzureAIProjectsSettings options, bool enabled)
         => options.DisableTracing = !enabled;
     protected override void TriggerActivity(AIProjectClient service)

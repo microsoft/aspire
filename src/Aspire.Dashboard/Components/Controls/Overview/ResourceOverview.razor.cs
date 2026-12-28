@@ -402,57 +402,14 @@ public sealed partial class ResourceOverview : ComponentBase, IAsyncDisposable
         }
     }
 
-    private sealed record EndpointGroup(DisplayedUrl Primary, DisplayedUrl? Secondary);
-
     /// <summary>
-    /// Resources commonly expose the same logical endpoint twice: once reachable from outside the container
-    /// (the public address) and once reachable only from the host/other containers (the internal address). Both
-    /// urls share the same display name, so showing them as two separate rows just duplicates the row's label and
-    /// scheme badge. Collapse them into a single row, preferring the public url as the clickable link and keeping
-    /// the internal url as supplementary text.
+    /// Creates the endpoint rows. A resource can expose the same logical endpoint at more than one address, for example
+    /// a public address and one only reachable from the host. Those URLs share an endpoint name and display name, so
+    /// separate rows would look identical. Only the first URL is listed, which is a public one because callers order
+    /// internal URLs last.
     /// </summary>
-    private static List<EndpointGroup> GroupEndpoints(IReadOnlyList<DisplayedUrl> urls)
-    {
-        var groups = new List<EndpointGroup>();
-        var consumedIndexes = new HashSet<int>();
-
-        for (var i = 0; i < urls.Count; i++)
-        {
-            if (!consumedIndexes.Add(i))
-            {
-                continue;
-            }
-
-            var primary = urls[i];
-            DisplayedUrl? secondary = null;
-
-            for (var j = i + 1; j < urls.Count; j++)
-            {
-                if (consumedIndexes.Contains(j))
-                {
-                    continue;
-                }
-
-                var candidate = urls[j];
-                if (string.Equals(candidate.Name, primary.Name, StringComparison.Ordinal) &&
-                    string.Equals(candidate.DisplayName ?? candidate.Text, primary.DisplayName ?? primary.Text, StringComparison.Ordinal))
-                {
-                    secondary = candidate;
-                    consumedIndexes.Add(j);
-                    break;
-                }
-            }
-
-            if (secondary is not null && primary.IsInternal && !secondary.IsInternal)
-            {
-                (primary, secondary) = (secondary, primary);
-            }
-
-            groups.Add(new EndpointGroup(primary, secondary));
-        }
-
-        return groups;
-    }
+    private static List<EndpointProperty> GetEndpointProperties(IEnumerable<DisplayedUrl> urls) =>
+        urls.DistinctBy(url => (url.Name, url.Text)).Select(url => new EndpointProperty(url)).ToList();
 
     private string GetResourceName(ResourceViewModel resource) => ResourcesLayout?.GetResourceName(resource) ?? resource.Name;
 
@@ -521,4 +478,22 @@ public sealed partial class ResourceOverview : ComponentBase, IAsyncDisposable
     private sealed record ConsolePreviewLine(int LineNumber, string Content, DateTimeOffset? Timestamp, bool IsError);
 
     private sealed record RelatedResource(ResourceViewModel Resource, string Type, bool IsIncoming);
+
+    private sealed record EndpointProperty(DisplayedUrl Url) : IPropertyGridItem
+    {
+        private readonly string _maskedUrl = DashboardUIHelpers.MaskUrlForDisplay(Url.OriginalUrlString);
+
+        public string DisplayText => Url.DisplayName ?? _maskedUrl;
+
+        object IPropertyGridItem.Key => Url.Index;
+        // URLs that aren't associated with an endpoint have the placeholder name "-".
+        string IPropertyGridItem.Name => Url.Name == "-" ? Url.DisplayName ?? Url.Name : Url.Name;
+        // The value is rendered as a link after the grid's own value.
+        string? IPropertyGridItem.Value => null;
+        string IPropertyGridItem.ValueTooltip => _maskedUrl;
+        // Not Url.Url, which is null for schemes a browser can't open such as tcp.
+        string IPropertyGridItem.ValueToVisualize => Url.OriginalUrlString;
+        // Credentials, query values and fragments are masked in the card. Warn before showing them in the visualizer.
+        bool IPropertyGridItem.TextVisualizerContainsSecret => !string.Equals(_maskedUrl, Url.OriginalUrlString, StringComparison.Ordinal);
+    }
 }

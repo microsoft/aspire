@@ -512,9 +512,9 @@ public class SecretStoreResolverTests(ITestOutputHelper outputHelper)
     {
         // Exercise the real .NET project, runner, and metadata cache. Only process execution is
         // simulated: user-secrets init edits the project and MSBuild reports the resulting ID.
-        var executionFactory = new TestProcessExecutionFactory
+        var childProcessFactory = new TestChildProcessFactory
         {
-            CreateExecutionCallback = (args, env, directory, options) => new TestProcessExecution(
+            CreateExecutionCallback = (args, env, directory, options) => new TestChildProcess(
                 "dotnet", args, env, options,
                 (_, _, _) =>
                 {
@@ -547,7 +547,7 @@ public class SecretStoreResolverTests(ITestOutputHelper outputHelper)
         {
             options.CliExecutionContextFactory = _ => TestExecutionContextHelper.CreateExecutionContext(
                 workspace.WorkspaceRoot, homeDirectory: workspace.WorkspaceRoot);
-            options.DotNetCliExecutionFactoryFactory = _ => executionFactory;
+            options.DotNetCliExecutionFactoryFactory = _ => childProcessFactory;
         }).BuildServiceProvider();
     }
 }

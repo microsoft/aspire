@@ -48,6 +48,7 @@ jobs:
       run_winget_installer: ${{ fromJSON(steps.select_tests.outputs.selection).run_winget_installer }}
       run_homebrew_installer: ${{ fromJSON(steps.select_tests.outputs.selection).run_homebrew_installer }}
       run_nix_package: ${{ fromJSON(steps.select_tests.outputs.selection).run_nix_package }}
+      run_xlf_handbacks: ${{ fromJSON(steps.select_tests.outputs.selection).run_xlf_handbacks }}
       run_cli_starter_validation: ${{ fromJSON(steps.select_tests.outputs.selection).run_cli_starter_validation }}
       run_native_dashboard_validation: ${{ fromJSON(steps.select_tests.outputs.selection).run_native_dashboard_validation }}
     steps:
@@ -122,21 +123,19 @@ jobs:
           setupDotNet: 'false'
           beforeBuildPropsPath: ${{ steps.select_tests.outputs.project_override_props }}
 
-      # The expanded matrix can exceed 128KB. It MUST reach the bash step below via a file, not an
-      # environment variable: a single env string over Linux's MAX_ARG_STRLEN (~128KB) makes the
-      # step's execve("/usr/bin/bash") fail with E2BIG ("Argument list too long"). pwsh writes its
-      # run-script to a file, so interpolating the (trusted, build-generated) matrix into a literal
-      # here-string here keeps it out of the environment entirely.
+      # enumerate-tests writes the expanded matrix directly to disk: it can exceed the 128KB
+      # per-variable OS env limit and must never be interpolated into executable shell source.
       - name: Write test matrix to file
         shell: pwsh
         run: |
-          $m = @'
-          ${{ steps.generate_tests_matrix.outputs.all_tests }}
-          '@.Trim()
-          # enumerate-tests is skipped for a no-.NET-tests selection, leaving all_tests empty; default to
-          # an empty matrix so the split step and the downstream `include[0] != null` guards see zero.
-          if ([string]::IsNullOrWhiteSpace($m)) { $m = '{"include":[]}' }
-          $m | Set-Content -Path "${{ github.workspace }}/all_tests.json" -Encoding utf8 -NoNewline
+          $ErrorActionPreference = 'Stop'
+
+          if (Test-Path artifacts/github-test-matrix.json) {
+            Copy-Item artifacts/github-test-matrix.json all_tests.json
+          } else {
+            # enumerate-tests is skipped for a no-.NET-tests selection.
+            '{"include":[]}' | Set-Content -Path all_tests.json -Encoding utf8 -NoNewline
+          }
 
       - name: Split matrix by dependency type
         id: split_matrix
@@ -260,6 +259,92 @@ jobs:
     with:
       versionOverrideArg: ${{ inputs.versionOverrideArg }}
 
+  hardcoded_text_report:
+    name: Hardcoded text report (advisory)
+    if: ${{ github.repository == 'microsoft/aspire' }}
+    runs-on: 8-core-ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Keep the report-mode build off the package producer and required test result.
+      - name: Compile C# for the hardcoded text report
+        id: compile_report
+        continue-on-error: true
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          ./build.sh -restore -build -ci \
+            -p:InstallBrowsersForPlaywright=false \
+            -p:SkipTestProjects=true \
+            -p:SkipBundleDeps=true \
+            -p:SkipNativeBuild=true \
+            -p:AspireHardcodedTextReportDir="$GITHUB_WORKSPACE/artifacts/hardcoded-text"
+
+      - name: Report hardcoded C# text
+        continue-on-error: true
+        shell: bash
+        env:
+          COMPILE_OUTCOME: ${{ steps.compile_report.outcome }}
+        run: |
+          if [ "$COMPILE_OUTCOME" != "success" ]; then
+            echo "C# hardcoded text scan incomplete: the report-mode build did not finish successfully." >> "$GITHUB_STEP_SUMMARY"
+            exit 2
+          fi
+
+          status=0
+          ./dotnet.sh run eng/scripts/report-hardcoded-text.cs -- \
+            --require-build-inventory \
+            --baseline src/HardcodedTextBaseline.json \
+            --fail-on-new \
+            --write-baseline artifacts/hardcoded-text/HardcodedTextBaseline.json \
+            --summary artifacts/hardcoded-text/summary.md || status=$?
+          if [ -f artifacts/hardcoded-text/summary.md ]; then
+            cat artifacts/hardcoded-text/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ "$status" -ne 0 ]; then
+            echo "C# hardcoded text report exited $status. See the summary above and this step's log." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$status"
+
+      - name: Report hardcoded Dashboard text
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/hardcoded-text
+          status=0
+          ./dotnet.sh run eng/scripts/report-dashboard-hardcoded-text.cs -- \
+            --baseline src/DashboardHardcodedTextBaseline.json \
+            --fail-on-new \
+            --write-baseline artifacts/hardcoded-text/DashboardHardcodedTextBaseline.json \
+            2>&1 | tee artifacts/hardcoded-text/dashboard.txt || status=$?
+          {
+            echo "### Hardcoded Dashboard text"
+            echo
+            if [ "$status" -eq 0 ]; then
+              tail -n 1 artifacts/hardcoded-text/dashboard.txt
+            else
+              echo "Dashboard hardcoded text report exited $status. See this step's log for findings or an incomplete scan."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+      - name: Upload hardcoded text report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hardcoded-text-report
+          path: |
+            artifacts/hardcoded-text/HardcodedTextBaseline.json
+            artifacts/hardcoded-text/DashboardHardcodedTextBaseline.json
+            artifacts/hardcoded-text/summary.md
+            artifacts/hardcoded-text/dashboard.txt
+          if-no-files-found: ignore
+          retention-days: 7
+
   build_cli_archive_linux:
     name: Build native CLI archive (Linux)
     if: ${{ github.repository == 'microsoft/aspire' }}
@@ -361,13 +446,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Download current CLI archive
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: cli-native-archives-linux-x64
           path: artifacts/nix-cli
 
       - name: Download PR template and hosting packages
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: built-nugets
           path: artifacts/nix-nugets
@@ -483,7 +568,7 @@ jobs:
 
       - name: Upload Nix runtime diagnostics
         if: ${{ always() && env.NIX_RUNTIME_ROOT != '' }}
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nix-runtime-smoke
           path: ${{ env.NIX_RUNTIME_ROOT }}/diagnostics
@@ -766,7 +851,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup Node.js environment
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22.x'
       - name: Install Corepack
@@ -798,7 +883,24 @@ jobs:
         run: |
           node -e "const fs = require('fs'); const allow = 'pkgs.dev.azure.com/dnceng/public/_packaging/dotnet-public-npm'; const bad = fs.readFileSync('yarn.lock', 'utf8').split(/\r?\n/).filter(l => /^\s*resolved\s+\x22/.test(l)).filter(l => !l.includes(allow)); if (bad.length) { throw new Error('extension/yarn.lock contains resolved entries outside the internal dotnet-public-npm feed. Regenerate it through the internal feed before restoring. First offender -> ' + bad[0]); }"
       - name: Validate seeded cache via yarn install
-        run: corepack yarn install --frozen-lockfile --non-interactive
+        run: |
+          # Yarn 1 does not retry feed HTTP 429 responses.
+          for attempt in 1 2 3; do
+            if corepack yarn install --frozen-lockfile --non-interactive; then
+              exit 0
+            else
+              exitCode=$?
+            fi
+
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::corepack yarn install failed after $attempt attempts."
+              exit "$exitCode"
+            fi
+
+            delay=$((attempt * 30))
+            echo "corepack yarn install failed with exit code $exitCode. Retrying in ${delay}s (attempt $((attempt + 1)) of 3)."
+            sleep "$delay"
+          done
 
   extension_e2e_tests:
     name: Run VS Code extension E2E tests
@@ -816,6 +918,92 @@ jobs:
     needs: [setup_for_tests, build_packages, build_cli_archive_linux, build_cli_archive_windows, extension_bootstrap_linux]
     with:
       extensionVersionOverride: ${{ inputs.extensionVersionOverride }}
+
+  # Report-only: OneLoc handback PRs change only XLF files, and a broken translation is fixed by
+  # rewording the English source string, not by blocking the handback. Findings go to warnings and
+  # the job summary. The job is not a `needs` of the results gate, and continue-on-error keeps an
+  # unexpected failure (checkout, SDK) from failing the reusable workflow that ci.yml requires.
+  xlf_handbacks:
+    name: XLF Handback Check
+    needs: [setup_for_tests]
+    if: ${{ github.event_name == 'pull_request' && needs.setup_for_tests.outputs.run_xlf_handbacks == 'true' }}
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Report broken translations
+        shell: bash
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          set +e -uo pipefail
+          findings="$RUNNER_TEMP/xlf-handback-findings.txt"
+          output="$RUNNER_TEMP/xlf-handback-output.txt"
+          status=0
+          if comparison_base=$(bash eng/github-ci/resolve-comparison-base.sh "$PR_BASE_SHA" "$PR_HEAD_SHA") &&
+             merge_base=$(git merge-base "$comparison_base" "$PR_HEAD_SHA"); then
+            # OneLoc handbacks are supposed to change translations. In any other PR a changed
+            # translation with an unchanged English source is a hand edit that OneLoc will overwrite.
+            options=()
+            if [ "$PR_AUTHOR" != "dotnet-oneloc-localization[bot]" ]; then
+              options+=(--report-hand-edits)
+            fi
+            ./dotnet.sh run eng/scripts/check-xlf-handbacks.cs -- --base "$merge_base" --head "$PR_HEAD_SHA" "${options[@]}" > "$output" 2> "$findings"
+            status=$?
+            cat "$output"
+            # The checker prints "Checked N changed XLF source/target pairs ..." when it finishes.
+            # Without it, exit code 1 came from a `dotnet run` build failure, not from findings.
+            if [ "$status" -eq 1 ] && ! grep -q '^Checked ' "$output"; then
+              status=3
+              cat "$output" >> "$findings"
+            fi
+          else
+            status=2
+            echo "XLF handback check could not run: could not resolve the PR comparison base." > "$findings"
+          fi
+
+          # Escape workflow command data: % CR LF everywhere, plus : and , in properties.
+          # https://github.com/actions/toolkit/blob/main/packages/core/src/command.ts
+          escape_data() { local v=${1//'%'/'%25'}; v=${v//$'\r'/'%0D'}; printf '%s' "${v//$'\n'/'%0A'}"; }
+          escape_property() { local v; v=$(escape_data "$1"); v=${v//':'/'%3A'}; printf '%s' "${v//','/'%2C'}"; }
+
+          # Findings are one line each: <path>.xlf:<trans-unit id> [<language>]: <problem>.
+          # GitHub shows a limited number of annotations per step, so the summary has the full list.
+          while IFS= read -r line; do
+            file="${line%%.xlf:*}.xlf"
+            if [ "$status" -eq 1 ] && [ -f "$file" ]; then
+              echo "::warning file=$(escape_property "$file"),title=XLF handback::$(escape_data "$line")"
+            else
+              echo "::warning title=XLF handback::$(escape_data "$line")"
+            fi
+          done < "$findings"
+
+          {
+            echo "## XLF handback check"
+            echo
+            if [ "$status" -eq 0 ]; then
+              echo "No broken placeholders, markup, commands, flags, or URLs in changed translations."
+            elif [ "$status" -ne 1 ]; then
+              echo "The check couldn't finish, so some changed translations weren't validated. Any findings it did report are listed below. This doesn't block the PR."
+              echo
+              echo '```text'
+              cat "$findings"
+              echo '```'
+            else
+              echo "These translations break their English source or were edited by hand. Don't edit the translation: OneLoc can overwrite it. Pass fixed commands, flags, and URLs as format arguments in the source. If the English doesn't need to change, see \"Translation handback report\" in docs/contributing.md for how to request retranslation. This check doesn't block the PR."
+              echo
+              echo '```text'
+              cat "$findings"
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
   typescript_sdk_tests:
     name: TypeScript SDK Unit Tests

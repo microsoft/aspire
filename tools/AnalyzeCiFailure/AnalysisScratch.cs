@@ -28,12 +28,34 @@ internal sealed class AnalysisScratchWorkspace : IDisposable
     {
         try
         {
-            _directory.Delete(recursive: true);
+            try
+            {
+                _directory.Delete(recursive: true);
+            }
+            catch (UnauthorizedAccessException) when (OperatingSystem.IsWindows())
+            {
+                // Git writes object and pack files read-only, which Windows maps to the read-only attribute, and
+                // Directory.Delete refuses to remove read-only files there. Clear the attribute and retry once.
+                ClearReadOnlyAttributes(_directory);
+                _directory.Delete(recursive: true);
+            }
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             // Cleanup must not hide the collection/publication failure or prevent artifact upload.
-            Console.Error.WriteLine($"::warning::Unable to remove analysis scratch: {CiFailureJson.Display(error.Message)}");
+            AnalysisCommandContext.Error.WriteLine($"::warning::Unable to remove analysis scratch: {CiFailureJson.Display(error.Message)}");
+        }
+    }
+
+    private static void ClearReadOnlyAttributes(DirectoryInfo directory)
+    {
+        var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = 0 };
+        foreach (var entry in directory.EnumerateFileSystemInfos("*", options))
+        {
+            if (entry.Attributes.HasFlag(FileAttributes.ReadOnly))
+            {
+                entry.Attributes &= ~FileAttributes.ReadOnly;
+            }
         }
     }
 }

@@ -1,112 +1,122 @@
-# Policy routing and orchestration live in auto-rerun-transient-ci-failures.js.
+# Starts the Analyze CI Failure workflow for failed pull-request CI runs, which decides their retries, and marks a
+# pull-request run's analysis comment when a retry passes. Failed CI runs on main are analyzed and retried by
+# analyze-ci-failure.md directly.
 name: Auto rerun transient CI failures
 
 on:
   # zizmor: ignore[dangerous-triggers] - Uses trusted default-branch code and revalidates live run identity before writes.
   workflow_run:
-    # zizmor: ignore[dangerous-triggers] - the job validates the source CI run before requesting narrowly scoped reruns
+    # zizmor: ignore[dangerous-triggers] - the jobs only dispatch the trusted analyzer or update its existing comment
     workflows: ["CI"]
     types:
       - completed
-  workflow_dispatch:
-    inputs:
-      run_id:
-        description: 'CI workflow run ID to inspect'
-        required: true
-        type: number
-      dry_run:
-        description: 'Inspect and summarize without requesting reruns'
-        required: false
-        default: false
-        type: boolean
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && inputs.run_id || github.event.workflow_run.id }}
+  group: ${{ github.workflow }}-${{ github.event.workflow_run.id }}
   cancel-in-progress: false
 
+# Grant no GITHUB_TOKEN permissions by default. Each job declares only the permissions it needs, so a job added
+# without a permissions block gets a token with no access instead of the repository's default permissions.
+permissions: {}
+
 jobs:
-  # Keep analysis read-only and grant write permissions only to execution.
-  # GITHUB_TOKEN permissions are fixed per job: they cannot use expressions or
-  # be escalated between steps. Both jobs call the same JavaScript dispatcher;
-  # PR/main routing belongs to the scripts, not these job definitions.
-  # https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idpermissions
-  analyze-transient-failures:
-    name: Analyze CI rerun eligibility
+  # Start the agentic analysis of a failed pull-request CI run. analyze-ci-failure cannot use
+  # workflow_run for pull-request runs: gh-aw strict mode requires a positive branch scope and
+  # pull-request head branches can have any name. The analysis is the only automatic retry for
+  # pull-request runs. 'shadow' analyzes and reports only; 'enforce' also lets the analysis retry
+  # the run and comment on the pull request. An unset CI_PR_ANALYSIS_MODE means 'enforce'; any
+  # other value, such as 'off', disables the dispatch. Attempts up to
+  # CiRetryPolicy.MaxPullRequestRetries + 1 are analyzed, so the final automatic attempt
+  # still gets a report comment; later attempts come from manual reruns and are not analyzed.
+  dispatch-pr-analysis:
+    name: Dispatch pull-request failure analysis
     if: >-
       ${{
           github.repository == 'microsoft/aspire' &&
-          (github.event_name == 'workflow_dispatch' ||
-           github.event.workflow_run.conclusion == 'failure')
+          github.event_name == 'workflow_run' &&
+          github.event.workflow_run.event == 'pull_request' &&
+          github.event.workflow_run.conclusion == 'failure' &&
+          github.event.workflow_run.run_attempt <= 3 &&
+          (vars.CI_PR_ANALYSIS_MODE == '' || vars.CI_PR_ANALYSIS_MODE == 'shadow' || vars.CI_PR_ANALYSIS_MODE == 'enforce')
+      }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch analyze-ci-failure
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        # This dispatch is the only path to a retry or a comment for a failed pull-request run: the analyzer's fallback
+        # can't run if the analyzer never starts. Retry transient API failures. A duplicate dispatch, for example when a
+        # request succeeded but its response was lost, is harmless: the analyses share a per-run concurrency group,
+        # and the later one finds the run already retried (stale) or re-renders the same comment.
+        run: |
+          for attempt in 1 2 3; do
+            if gh api --method POST \
+              "repos/$GITHUB_REPOSITORY/actions/workflows/analyze-ci-failure.lock.yml/dispatches" \
+              -f "ref=$DEFAULT_BRANCH" \
+              -f "inputs[run_id]=$RUN_ID" \
+              -f "inputs[run_attempt]=$RUN_ATTEMPT" \
+              -f "inputs[scope]=pull-request"; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::Dispatching analyze-ci-failure failed after $attempt attempts."
+              exit 1
+            fi
+            sleep $((attempt * 15))
+          done
+
+  # When a retried pull-request run passes, update the run's analysis comment so the PR doesn't keep showing
+  # a failure that the retry resolved. Only 'enforce' mode comments on pull requests, and runs without an
+  # analysis comment are left unchanged.
+  #
+  # This job doesn't share the analyzer's per-run concurrency group. The analyzer writes the comment seconds after
+  # GitHub accepts the rerun, while this job can only start after the rerun finishes, the whole CI run succeeds, and
+  # this workflow sets up .NET, so racing the comment write isn't realistic. If the comment write fails, the PR has no
+  # comment and this job leaves it alone. Joining the analyzer's group would also risk replacing its queued runs.
+  mark-pr-retry-passed:
+    name: Mark pull-request retry passed
+    if: >-
+      ${{
+          github.repository == 'microsoft/aspire' &&
+          github.event_name == 'workflow_run' &&
+          github.event.workflow_run.event == 'pull_request' &&
+          github.event.workflow_run.conclusion == 'success' &&
+          github.event.workflow_run.run_attempt > 1 &&
+          (vars.CI_PR_ANALYSIS_MODE == '' || vars.CI_PR_ANALYSIS_MODE == 'enforce')
       }}
     runs-on: ubuntu-latest
     permissions:
       actions: read
-      checks: read
       contents: read
-      issues: read
-      pull-requests: read
-    outputs:
-      analysis: ${{ steps.analyze.outputs.analysis }}
-      rerun_execution_eligible: ${{ steps.analyze.outputs.rerun_execution_eligible }}
-    steps:
-      - name: Checkout trusted rerun scripts
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Analyze rerun eligibility
-        id: analyze
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          MANUAL_RUN_ID: ${{ inputs.run_id }}
-          MANUAL_DRY_RUN: ${{ inputs.dry_run }}
-          # Temporary PR/manual force mode bypasses classification. Main ignores
-          # this flag and always uses its narrow allowlist and one-shot retry cap.
-          FORCE_RERUN_ALL: 'true'
-        with:
-          script: |
-            const dispatcher = require('./.github/workflows/auto-rerun-transient-ci-failures.js');
-            await dispatcher.run({
-              phase: 'analyze',
-              github,
-              core,
-              context,
-              runId: process.env.MANUAL_RUN_ID,
-              dryRun: context.eventName === 'workflow_dispatch' &&
-                String(process.env.MANUAL_DRY_RUN).toLowerCase() === 'true',
-              forceRerunAll: String(process.env.FORCE_RERUN_ALL).toLowerCase() === 'true',
-              workspace: process.env.GITHUB_WORKSPACE,
-              token: process.env.GITHUB_TOKEN,
-            });
-
-  rerun-transient-failures:
-    name: Rerun eligible CI failures
-    needs: [analyze-transient-failures]
-    if: ${{ needs.analyze-transient-failures.outputs.rerun_execution_eligible == 'true' }}
-    runs-on: ubuntu-latest
-    permissions:
-      actions: write
-      contents: read
-      issues: write
       pull-requests: write
     steps:
-      - name: Checkout trusted rerun scripts
+      - name: Checkout trusted analysis tool
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          sparse-checkout: |
+            global.json
+            NuGet.config
+            tools/AnalyzeCiFailure/
+            tools/Aspire.TestTools/
+          sparse-checkout-cone-mode: false
 
-      - name: Execute eligible rerun
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        env:
-          ANALYSIS: ${{ needs.analyze-transient-failures.outputs.analysis }}
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          script: |
-            const dispatcher = require('./.github/workflows/auto-rerun-transient-ci-failures.js');
-            await dispatcher.run({
-              phase: 'execute',
-              github,
-              core,
-              context,
-              analysis: JSON.parse(process.env.ANALYSIS),
-            });
+          global-json-file: global.json
+
+      - name: Update the analysis comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          CI_PR_ANALYSIS_MODE: ${{ vars.CI_PR_ANALYSIS_MODE || 'enforce' }}
+        run: |
+          dotnet run --project tools/AnalyzeCiFailure/AnalyzeCiFailure.csproj --configuration Release -- \
+            workflow pr-retry-passed --repo "$GITHUB_REPOSITORY"

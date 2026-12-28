@@ -54,7 +54,7 @@ internal sealed class LegacySettingsFileCheck(CliExecutionContext executionConte
                     Name = CheckName,
                     Status = EnvironmentCheckStatus.Warning,
                     Message = string.Format(CultureInfo.CurrentCulture, DoctorCommandStrings.LegacySettingsDetectedMessageFormat, legacySettingsPath),
-                    Fix = DoctorCommandStrings.LegacySettingsDetectedFix
+                    Fix = string.Format(CultureInfo.CurrentCulture, DoctorCommandStrings.LegacySettingsDetectedFix, "aspire init", "aspire run/add/update/pipeline", "aspire.config.json")
                 };
 
                 return Task.FromResult<IReadOnlyList<EnvironmentCheckResult>>([result]);

@@ -18,7 +18,7 @@ namespace Aspire.Cli.Acquisition;
 /// </summary>
 /// <remarks>
 /// Uses <see cref="Process"/> directly rather than the project's
-/// <c>IProcessExecutionFactory</c> because the latter's cancellation
+/// <c>IChildProcessFactory</c> because the latter's cancellation
 /// semantics await <see cref="Process.WaitForExitAsync(CancellationToken)"/>
 /// directly: on cancellation, the await throws before any kill branch can
 /// run, leaving the peer alive. The peer-probe contract requires the kill

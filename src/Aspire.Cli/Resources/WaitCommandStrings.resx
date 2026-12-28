@@ -118,39 +118,131 @@
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
   <data name="Description" xml:space="preserve">
-    <value>Wait for a resource to reach a target status</value>
+    <value>Wait for one or more resources to reach a target status</value>
+    <comment>Help summary for aspire wait, which blocks until selected AppHost resources reach the requested state or the wait ends with an error.</comment>
   </data>
   <data name="ResourceArgumentDescription" xml:space="preserve">
-    <value>The name of the resource to wait for</value>
+    <value>The names of the resources to wait for</value>
+    <comment>Help for the positional resource names accepted by aspire wait. The names identify the resources whose states are monitored.</comment>
   </data>
   <data name="StatusOptionDescription" xml:space="preserve">
     <value>The target status to wait for (healthy, up, down). Defaults to healthy.</value>
+    <comment>Help for aspire wait --status. Keep healthy, up, and down unchanged as literal option values; healthy is the default.</comment>
   </data>
   <data name="TimeoutOptionDescription" xml:space="preserve">
     <value>Maximum time to wait in seconds. Defaults to 120.</value>
+    <comment>Help for aspire wait --timeout. The limit is given in seconds and defaults to 120.</comment>
   </data>
   <data name="WaitingForResource" xml:space="preserve">
     <value>Waiting for resource '{0}' to be {1}...</value>
+    <comment>Progress message for a single resource in aspire wait. {0} is the user-specified resource name (for example, api); {1} is the supplied target status label (for example, up (running)).</comment>
   </data>
   <data name="ResourceReachedTargetStatus" xml:space="preserve">
     <value>Resource '{0}' is {1}. ({2:F1}s)</value>
+    <comment>Success message for a single resource in aspire wait. {0} is the resource name (for example, api); {1} is the supplied target status label (for example, healthy); {2} is elapsed time in seconds (for example, 2.4). Preserve the one-decimal format in {2:F1}.</comment>
   </data>
   <data name="WaitTimedOut" xml:space="preserve">
     <value>Timed out waiting for resource '{0}' to be {1} after {2}s.</value>
+    <comment>Error in aspire wait when a single resource has not met the target before the deadline. {0} is the resource name (for example, api); {1} is the supplied target status label (for example, healthy); {2} is the timeout in seconds (for example, 120).</comment>
   </data>
   <data name="ResourceNotFound" xml:space="preserve">
     <value>Resource '{0}' was not found.</value>
+    <comment>Error in aspire wait when the AppHost has no matching resource. {0} is the requested resource name or instance ID (for example, api).</comment>
+  </data>
+  <data name="ResourceAmbiguous" xml:space="preserve">
+    <value>Resource '{0}' is ambiguous because it has multiple replicas. Specify the exact instance name.</value>
+    <comment>Per-resource error in aspire wait when the requested display name matches multiple replicas. {0} is the requested resource name (for example, api), not the exact instance name.</comment>
   </data>
   <data name="ResourceEnteredFailedState" xml:space="preserve">
     <value>Resource '{0}' entered a failed state: {1}</value>
+    <comment>Error in aspire wait when the resource fails before reaching the target. {0} is the resource name (for example, worker); {1} is the state with an optional exit code or a fallback error (for example, Exited (exit code: 1)).</comment>
   </data>
   <data name="InvalidStatusValue" xml:space="preserve">
     <value>Invalid status value '{0}'. Valid values are: healthy, up, down.</value>
+    <comment>Validation error for aspire wait --status. {0} is the unsupported value entered by the user (for example, ready). Keep healthy, up, and down unchanged as literal accepted values.</comment>
   </data>
   <data name="TimeoutMustBePositive" xml:space="preserve">
     <value>Timeout must be a positive number of seconds.</value>
+    <comment>Validation error in aspire wait when the --timeout argument is zero or negative. The input is a number of seconds.</comment>
   </data>
   <data name="SelectAppHostAction" xml:space="preserve">
     <value>connect to</value>
+    <comment>Action phrase inserted into the running AppHost picker for aspire wait. It must fit after the equivalent of 'Select an AppHost to' and should not include terminal punctuation.</comment>
+  </data>
+  <data name="AllOptionDescription" xml:space="preserve">
+    <value>Wait for every resource the AppHost starts. Resources that wait for an explicit start are skipped.</value>
+    <comment>Help for aspire wait --all. It waits for resources that start automatically, not ones that require a separate explicit start action.</comment>
+  </data>
+  <data name="FormatOptionDescription" xml:space="preserve">
+    <value>Output format (Table or Json)</value>
+    <comment>Help for aspire wait --format. Keep the accepted format names Table and Json unchanged.</comment>
+  </data>
+  <data name="ResourceOrAllRequired" xml:space="preserve">
+    <value>Specify one or more resource names, or use --all.</value>
+    <comment>Validation error in aspire wait when neither resource names nor the all-resources option were provided. Keep --all unchanged.</comment>
+  </data>
+  <data name="ResourceAndAllConflict" xml:space="preserve">
+    <value>Resource names cannot be combined with --all.</value>
+    <comment>Validation error in aspire wait when both explicit resource names and --all were provided. Keep --all unchanged.</comment>
+  </data>
+  <data name="IncludeHiddenOptionDescription" xml:space="preserve">
+    <value>With --all, also wait for hidden resources.</value>
+    <comment>Help for aspire wait --include-hidden, which extends the all-resources wait to hidden resources. Keep --all unchanged.</comment>
+  </data>
+  <data name="IncludeHiddenRequiresAll" xml:space="preserve">
+    <value>--include-hidden can only be used with --all.</value>
+    <comment>Validation error in aspire wait when hidden resources are requested without the all-resources option. Keep --include-hidden and --all unchanged.</comment>
+  </data>
+  <data name="WaitingForResources" xml:space="preserve">
+    <value>Waiting for {0} resources to be {1}...</value>
+    <comment>Progress message in aspire wait for a list of explicitly selected resources. {0} is the number of resources (for example, 3); {1} is the supplied target status label (for example, healthy).</comment>
+  </data>
+  <data name="WaitingForAllResources" xml:space="preserve">
+    <value>Waiting for all resources to be {0}...</value>
+    <comment>Progress message in aspire wait --all while waiting for the AppHost inventory or for all eligible resources. {0} is the supplied target status label (for example, healthy).</comment>
+  </data>
+  <data name="ResourceCompleted" xml:space="preserve">
+    <value>Resource '{0}' completed successfully (exit code 0). ({1:F1}s)</value>
+    <comment>Success message in aspire wait when a one-shot resource exits successfully instead of remaining running. {0} is the resource name (for example, migrate); {1} is elapsed time in seconds (for example, 1.5). Preserve the one-decimal format in {1:F1}; exit code 0 denotes success.</comment>
+  </data>
+  <data name="StateWithExitCode" xml:space="preserve">
+    <value>{0} (exit code: {1})</value>
+    <comment>Resource state with its process exit code in aspire wait output. {0} is the reported state (for example, Exited); {1} is the exit code (for example, 1).</comment>
+  </data>
+  <data name="UnknownState" xml:space="preserve">
+    <value>Unknown</value>
+    <comment>Fallback state label in an aspire wait diagnostic when an AppHost does not report the resource state. The label describes unavailable data, not a state to wait for.</comment>
+  </data>
+  <data name="HeaderOutcome" xml:space="preserve">
+    <value>Outcome</value>
+    <comment>Table column header.</comment>
+  </data>
+  <data name="AllResourcesDone" xml:space="preserve">
+    <value>Done waiting for {0} resources. ({1:F1}s)</value>
+    <comment>Completion summary in aspire wait after all selected resources finish successfully. {0} is the count waited for (for example, 3); {1} is elapsed time in seconds (for example, 2.5). Preserve the one-decimal format in {1:F1}.</comment>
+  </data>
+  <data name="ResourceOutcomeUnknown" xml:space="preserve">
+    <value>Resource '{0}' stopped in state '{1}' without reporting an exit code, so whether it succeeded is unknown.</value>
+    <comment>Error in aspire wait for a stopped resource whose result could not be determined. {0} is the resource name (for example, worker); {1} is the reported state or its localized fallback (for example, Exited or Unknown).</comment>
+  </data>
+  <data name="ResourcesOutcomeUnknown" xml:space="preserve">
+    <value>{0} of {1} resources stopped without an exit code.</value>
+    <comment>Summary in aspire wait when stopped resources have no recorded exit code. {0} is the number with unknown outcomes (for example, 2); {1} is the total number waited for (for example, 5).</comment>
+  </data>
+  <data name="ResourcesFailed" xml:space="preserve">
+    <value>{0} of {1} resources failed.</value>
+    <comment>Failure summary in aspire wait for multiple resources. {0} is the failed count (for example, 2); {1} is the total number waited for (for example, 5).</comment>
+  </data>
+  <data name="ResourcesTimedOut" xml:space="preserve">
+    <value>{0} of {1} resources were not {2} after {3}s.</value>
+    <comment>Timeout summary in aspire wait for multiple resources. {0} is the count that timed out (for example, 2); {1} is the total count waited for (for example, 5); {2} is the supplied target status label (for example, healthy); {3} is the timeout in seconds (for example, 120).</comment>
+  </data>
+  <data name="NoResourcesToWaitFor" xml:space="preserve">
+    <value>No resources to wait for.</value>
+    <comment>Informational message in aspire wait --all when no resources are eligible, for example if every resource waits for an explicit start.</comment>
+  </data>
+  <data name="ResourceInventoryTimedOut" xml:space="preserve">
+    <value>Timed out after {0} seconds waiting for the AppHost to report its resources.</value>
+    <comment>Error in aspire wait --all when the AppHost does not report its resource inventory before the deadline. {0} is the timeout in seconds (for example, 120).</comment>
   </data>
 </root>

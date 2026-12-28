@@ -14,18 +14,18 @@
       </trans-unit>
       <trans-unit id="BrowserLogsDefaultProfileName">
         <source>(default)</source>
-        <target state="translated">(默认)</target>
-        <note />
+        <target state="needs-review-translation">(默认)</target>
+        <note>Profile name shown in a tracked browser conflict message when no explicit user profile was selected. Keep the surrounding parentheses.</note>
       </trans-unit>
       <trans-unit id="BrowserLogsEmptyBrowserConfiguration">
         <source>Tracked browser configuration resolved an empty browser value.</source>
-        <target state="translated">跟踪的浏览器配置解析了一个空的浏览器值。</target>
-        <note />
+        <target state="needs-review-translation">跟踪的浏览器配置解析了一个空的浏览器值。</target>
+        <note>Configuration exception when a tracked browser setting resolves to a blank browser name or executable path.</note>
       </trans-unit>
       <trans-unit id="BrowserLogsEmptyProfileConfiguration">
         <source>Tracked browser configuration resolved an empty profile value.</source>
-        <target state="translated">跟踪的浏览器配置解析了一个空的配置文件值。</target>
-        <note />
+        <target state="needs-review-translation">跟踪的浏览器配置解析了一个空的配置文件值。</target>
+        <note>Configuration exception when an explicitly configured tracked browser profile resolves to a blank name.</note>
       </trans-unit>
       <trans-unit id="BrowserLogsEndpointNotAllocated">
         <source>Endpoint '{0}' for resource '{1}' has not been allocated yet.</source>

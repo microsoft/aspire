@@ -5,7 +5,9 @@ using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aspire.Cli.Commands;
+using Aspire.Cli.Mcp;
 using Aspire.Cli.Mcp.Tools;
+using Aspire.Cli.Tests.Commands;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Otlp.Serialization;
@@ -18,6 +20,74 @@ namespace Aspire.Cli.Tests.Mcp;
 
 public class ListTraceStructuredLogsToolTests
 {
+    [Fact]
+    public async Task ListTraceStructuredLogsTool_SearchRejectedByDashboard_ReturnsInvalidParamsWithDashboardMessage()
+    {
+        const string detail = "The search filter 'severity:Warnng' is not valid: 'Warnng' doesn't match any severity. Valid values are: Trace, Debug, Information, Warning, Error, Critical.";
+        var resourcesResponse = JsonSerializer.Serialize(Array.Empty<ResourceInfoJson>(), OtlpJsonSerializerContext.Default.ResourceInfoJsonArray);
+        using var handler = new MockHttpMessageHandler(request => request.RequestUri!.AbsolutePath.EndsWith("/resources", StringComparison.Ordinal)
+            ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(resourcesResponse, System.Text.Encoding.UTF8, "application/json") }
+            : TelemetryTestHelper.CreateProblemDetailsResponse(HttpStatusCode.BadRequest, "Invalid search", detail));
+        var tool = new ListTraceStructuredLogsTool(
+            new StaticDashboardInfoProvider("http://localhost:18888", apiKey: "api-key"),
+            auxiliaryBackchannelMonitor: null,
+            new MockHttpClientFactory(handler),
+            NullLogger<ListTraceStructuredLogsTool>.Instance);
+        var arguments = new Dictionary<string, JsonElement>
+        {
+            ["traceId"] = JsonSerializer.SerializeToElement("trace-id"),
+            ["search"] = JsonSerializer.SerializeToElement("severity:Warnng")
+        };
+
+        var exception = await Assert.ThrowsAsync<ModelContextProtocol.McpProtocolException>(
+            () => tool.CallToolAsync(CallToolContextTestHelper.Create(arguments), CancellationToken.None).AsTask()).DefaultTimeout();
+
+        Assert.Equal(ModelContextProtocol.McpErrorCode.InvalidParams, exception.ErrorCode);
+        Assert.Equal(detail, exception.Message);
+    }
+
+    [Fact]
+    public async Task ListTraceStructuredLogsTool_ReportsUnavailableDashboardForValidSearch()
+    {
+        using var handler = new MockHttpMessageHandler(_ => throw new InvalidOperationException("The dashboard should not be called."));
+        var monitor = new TestAuxiliaryBackchannelMonitor();
+        var tool = new ListTraceStructuredLogsTool(
+            new BackchannelDashboardInfoProvider(monitor, NullLogger<BackchannelDashboardInfoProvider>.Instance),
+            auxiliaryBackchannelMonitor: null,
+            new MockHttpClientFactory(handler),
+            NullLogger<ListTraceStructuredLogsTool>.Instance);
+        var arguments = new Dictionary<string, JsonElement>
+        {
+            ["traceId"] = JsonSerializer.SerializeToElement("trace-id"),
+            ["search"] = JsonSerializer.SerializeToElement("severity:Warning")
+        };
+
+        var exception = await Assert.ThrowsAsync<ModelContextProtocol.McpProtocolException>(
+            () => tool.CallToolAsync(CallToolContextTestHelper.Create(arguments), CancellationToken.None).AsTask()).DefaultTimeout();
+
+        Assert.Equal(ModelContextProtocol.McpErrorCode.InternalError, exception.ErrorCode);
+        Assert.Equal(McpErrorMessages.NoAppHostRunning, exception.Message);
+        Assert.Equal(1, monitor.ScanCallCount);
+    }
+
+    [Fact]
+    public async Task ListTraceStructuredLogsTool_RequiresTraceIdBeforeDashboardDiscovery()
+    {
+        using var handler = new MockHttpMessageHandler(_ => throw new InvalidOperationException("The dashboard should not be called."));
+        var monitor = new TestAuxiliaryBackchannelMonitor();
+        var tool = new ListTraceStructuredLogsTool(
+            new BackchannelDashboardInfoProvider(monitor, NullLogger<BackchannelDashboardInfoProvider>.Instance),
+            auxiliaryBackchannelMonitor: null,
+            new MockHttpClientFactory(handler),
+            NullLogger<ListTraceStructuredLogsTool>.Instance);
+
+        var result = await tool.CallToolAsync(CallToolContextTestHelper.Create(), CancellationToken.None).DefaultTimeout();
+
+        Assert.True(result.IsError);
+        Assert.Equal("The 'traceId' parameter is required.", Assert.IsType<TextContentBlock>(Assert.Single(result.Content!)).Text);
+        Assert.Equal(0, monitor.ScanCallCount);
+    }
+
     [Fact]
     public async Task ListTraceStructuredLogsTool_AuthenticatedRequestDoesNotLeakInLogsOrErrors()
     {

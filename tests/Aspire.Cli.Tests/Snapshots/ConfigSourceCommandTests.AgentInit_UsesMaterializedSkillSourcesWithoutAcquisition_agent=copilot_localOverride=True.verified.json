@@ -4,13 +4,15 @@
       "source": {
         "source": "github",
         "repo": "microsoft/aspire-skills"
-      }
+      },
+      "autoUpdate": true
     },
     "team": {
       "source": {
         "source": "github",
         "repo": "example/local"
-      }
+      },
+      "autoUpdate": true
     }
   },
   "enabledPlugins": {

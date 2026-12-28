@@ -155,6 +155,19 @@ output inlineUrl string = 'https://inline.example.com'
 	if identity.Err() != nil {
 		log.Fatal(aspire.FormatError(identity.Err()))
 	}
+	identityIssuer := builder.AddParameter("identity-issuer")
+	if identityIssuer.Err() != nil {
+		log.Fatal(aspire.FormatError(identityIssuer.Err()))
+	}
+	identitySubject := builder.AddParameter("identity-subject")
+	if identitySubject.Err() != nil {
+		log.Fatal(aspire.FormatError(identitySubject.Err()))
+	}
+	identity.WithFederatedCredential(
+		"github",
+		identityIssuer,
+		aspire.RefExpr("repo:%v", identitySubject),
+		&aspire.WithFederatedCredentialOptions{Audience: aspire.StringPtr("api://AzureADTokenExchange")})
 	identityBicepIdentifier, err := identity.GetBicepIdentifier()
 	if err != nil {
 		log.Fatal(aspire.FormatError(err))

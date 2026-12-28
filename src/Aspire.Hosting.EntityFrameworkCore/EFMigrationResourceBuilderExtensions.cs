@@ -4,7 +4,9 @@
 #pragma warning disable ASPIREPROJECTS001
 
 using Aspire.Hosting.ApplicationModel;
+using System.Globalization;
 using Aspire.Hosting.EntityFrameworkCore;
+using Aspire.Hosting.EntityFrameworkCore.Resources;
 using Aspire.Hosting.Pipelines;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -36,6 +38,15 @@ public static class EFMigrationResourceBuilderExtensions
     public static IResourceBuilder<EFMigrationResource> RunDatabaseUpdateOnStart(this IResourceBuilder<EFMigrationResource> builder)
     {
         var migrationResource = builder.Resource;
+
+        // AddEFMigrations marks migration resources as explicit-start because they otherwise only run from
+        // their commands. Migrations that run on startup do start automatically, so clients such as
+        // `aspire wait --all` must wait for them.
+        foreach (var annotation in migrationResource.Annotations.OfType<ExplicitStartupAnnotation>().ToArray())
+        {
+            migrationResource.Annotations.Remove(annotation);
+        }
+
         builder.ApplicationBuilder.Eventing.Subscribe<BeforeStartEvent>((@event, ct) =>
         {
             // Schedule the migration command to run asynchronously after startup completes to avoid deadlocks.
@@ -295,7 +306,7 @@ public static class EFMigrationResourceBuilderExtensions
         if (metadata.IsFileBasedApp)
         {
             throw new InvalidOperationException(
-                $"EF Core migrations require a project file. Resource '{projectResource.Name}' is a file-based app.");
+                string.Format(CultureInfo.CurrentCulture, MessageStrings.MigrationsRequireProjectFile, projectResource.Name));
         }
 
         builder.WithMigrationsProject(metadata.ProjectPath);

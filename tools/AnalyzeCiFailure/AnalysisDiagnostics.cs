@@ -100,7 +100,7 @@ internal sealed class AnalysisDiagnostics
         {
             try
             {
-                Console.Error.Write(line);
+                AnalysisCommandContext.Error.Write(line);
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {

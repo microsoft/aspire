@@ -25,6 +25,7 @@ import type {
 import { extensionLogOutputChannel } from '../utils/logging';
 import { certificateBase64ToPem } from '../utils/security';
 import { __resetCommonPropertiesForTests, __setReporterForTests } from '../utils/telemetry';
+import { withScopedFakeTimers } from './helpers/scopedFakeTimers';
 
 interface DcpServerInternals {
     _runSessions?: {
@@ -282,8 +283,9 @@ suite('Aspire DCP run session lifecycle', () => {
     });
 
     test('natural adapter exit teardown survives retention expiry and delayed DELETE', async () => {
+        const runRetentionMs = 1;
         await stopHarness(harness);
-        harness = await startHarness({ runRetentionMs: 1 });
+        harness = await startHarness({ runRetentionMs });
         let runId = '';
         let cleanupCalls = 0;
         const stopCompleted = createDeferred<void>();
@@ -298,22 +300,23 @@ suite('Aspire DCP run session lifecycle', () => {
             cleanupCalls++;
             cleanupCompleted.resolve();
         });
-        const clock = sinon.useFakeTimers({
-            toFake: ['setImmediate', 'clearImmediate', 'setTimeout', 'clearTimeout'],
-        });
-
         try {
-            harness.dcpServer.sendNotification({
-                notification_type: 'sessionTerminated',
-                session_id: runId,
-                dcp_id: harness.dcpId,
-                exit_code: 0,
-            } as SessionTerminatedNotification);
+            await withScopedFakeTimers(async clock => {
+                harness.dcpServer.sendNotification({
+                    notification_type: 'sessionTerminated',
+                    session_id: runId,
+                    dcp_id: harness.dcpId,
+                    exit_code: 0,
+                } as SessionTerminatedNotification);
+
+                const runs = getInternals(harness.dcpServer)._runSessions;
+                assert.strictEqual(runs?.get(runId)?.lifecycle, 'completed');
+                await clock.tickAsync(runRetentionMs);
+                assert.strictEqual(runs?.get(runId), undefined);
+            });
+            assert.strictEqual(stopSession.callCount, 1, 'Natural exit must start teardown before DELETE');
+
             const terminal = await client.waitForNotification();
-            await clock.runAllAsync();
-
-            assert.strictEqual(getInternals(harness.dcpServer)._runSessions?.get(runId), undefined);
-
             const deleteResponse = await request(harness, 'DELETE', `/run_session/${runId}`);
             const repeatedDeleteResponse = await request(harness, 'DELETE', `/run_session/${runId}`);
 

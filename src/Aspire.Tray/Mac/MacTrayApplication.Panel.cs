@@ -20,6 +20,8 @@ internal sealed partial class MacTrayApplication
     private const long RightMouseDownEvent = 3;
     private const long ShiftKeyMask = 1 << 17;
     private const long CommandKeyMask = 1 << 20;
+    // NSEventModifierFlagControl.
+    private const long ControlKeyMask = 1L << 18;
     private const double PanelScreenMargin = 8;
 
     private readonly Dictionary<PanelFontRole, nint> _panelFonts = [];
@@ -56,6 +58,7 @@ internal sealed partial class MacTrayApplication
             ("mouseExited:", (nint)(delegate* unmanaged[Cdecl]<nint, nint, nint, void>)&OnPanelMouseExited),
             ("mouseDown:", (nint)(delegate* unmanaged[Cdecl]<nint, nint, nint, void>)&OnPanelMouseDown),
             ("mouseUp:", (nint)(delegate* unmanaged[Cdecl]<nint, nint, nint, void>)&OnPanelMouseUp),
+            ("rightMouseDown:", (nint)(delegate* unmanaged[Cdecl]<nint, nint, nint, void>)&OnPanelRightMouseDown),
             ("scrollWheel:", (nint)(delegate* unmanaged[Cdecl]<nint, nint, nint, void>)&OnPanelScroll),
             ("keyDown:", (nint)(delegate* unmanaged[Cdecl]<nint, nint, nint, void>)&OnPanelKeyDown)
         })
@@ -162,7 +165,7 @@ internal sealed partial class MacTrayApplication
             return;
         }
         _panel = new TrayPanel(_controller.State, GetPanelPalette()) { FileManagerName = "Finder", QuitVerb = "Quit" };
-        var frame = new AppKit.NativeRect(new(0, 0), new(TrayPanel.Width, 200));
+        var frame = new AppKit.NativeRect(new(0, 0), new(TrayPanelLayout.Width, 200));
         // Borderless (0), buffered backing (2).
         _panelWindow = AppKit.CreateWindow(AppKit.Get(AppKit.Class("AspireTrayFlyoutPanel"), "alloc"),
             AppKit.Selector("initWithContentRect:styleMask:backing:defer:"), frame, 0, 2, 0);
@@ -212,18 +215,18 @@ internal sealed partial class MacTrayApplication
             // A status item hidden behind the camera housing, or pushed off a crowded menu bar,
             // keeps an offscreen window (observed at y = -37). Hang the panel from the top-right
             // corner of the screen instead of shrinking it to fit below that window.
-            anchor = new(new(visible.Origin.X + visible.Size.Width - TrayPanel.Width, visibleTop), new(0, 0));
+            anchor = new(new(visible.Origin.X + visible.Size.Width - TrayPanelLayout.Width, visibleTop), new(0, 0));
         }
         // Screen coordinates have a bottom-left origin. The panel hangs below the menu bar,
         // centered on the status item and kept inside the visible frame.
         var top = Math.Min(anchor.Origin.Y - 4, visible.Origin.Y + visible.Size.Height);
-        _panel!.MaxHeight = Math.Min(TrayPanel.DefaultMaxHeight, top - visible.Origin.Y - PanelScreenMargin);
+        _panel!.MaxHeight = Math.Min(TrayPanelLayout.DefaultMaxHeight, top - visible.Origin.Y - PanelScreenMargin);
         var height = _panel.Scene.Height;
-        var x = anchor.Origin.X + anchor.Size.Width / 2 - TrayPanel.Width / 2;
+        var x = anchor.Origin.X + anchor.Size.Width / 2 - TrayPanelLayout.Width / 2;
         x = Math.Clamp(x, visible.Origin.X + PanelScreenMargin,
-            Math.Max(visible.Origin.X + PanelScreenMargin, visible.Origin.X + visible.Size.Width - PanelScreenMargin - TrayPanel.Width));
+            Math.Max(visible.Origin.X + PanelScreenMargin, visible.Origin.X + visible.Size.Width - PanelScreenMargin - TrayPanelLayout.Width));
         AppKit.SetFrame(_panelWindow, AppKit.Selector("setFrame:display:"),
-            new(new(Math.Round(x), Math.Round(top - height)), new(TrayPanel.Width, height)), 1);
+            new(new(Math.Round(x), Math.Round(top - height)), new(TrayPanelLayout.Width, height)), 1);
         RedrawPanel();
     }
 
@@ -442,6 +445,7 @@ internal sealed partial class MacTrayApplication
         public static readonly nint Descender = AppKit.Selector("descender");
         public static readonly nint Leading = AppKit.Selector("leading");
         public static readonly nint DrawWithRect = AppKit.Selector("drawWithRect:options:context:");
+        public static readonly nint Size = AppKit.Selector("size");
         public static readonly nint Release = AppKit.Selector("release");
         public static readonly nint FontAttributeName = AppKit.Constant("NSFontAttributeName");
         public static readonly nint ForegroundColorAttributeName = AppKit.Constant("NSForegroundColorAttributeName");
@@ -553,8 +557,8 @@ internal sealed partial class MacTrayApplication
             nint* keys = stackalloc nint[3] { Draw.FontAttributeName, Draw.ForegroundColorAttributeName, Draw.ParagraphStyleAttributeName };
             nint* values = stackalloc nint[3] { font, CreateColor(text.Color), style };
             var attributes = AppKit.CreateDictionary(Draw.DictionaryClass, Draw.DictionaryWithObjects, values, keys, 3);
-            var value = AppKit.SendTwoPointers(AppKit.Send(Draw.AttributedStringClass, Draw.Alloc), Draw.InitWithStringAttributes,
-                AppKit.String(text.Text), attributes);
+            var fitted = text.TruncatablePath is not null ? text.FitMiddle(text.Bounds.Width, Measure) : text.Text;
+            var value = CreateAttributedString(fitted);
             try
             {
                 // Size the box from the font's line metrics. A single line is placed so its baseline
@@ -576,6 +580,23 @@ internal sealed partial class MacTrayApplication
             finally
             {
                 AppKit.SendVoid(value, Draw.Release);
+            }
+
+            nint CreateAttributedString(string value)
+                => AppKit.SendTwoPointers(AppKit.Send(Draw.AttributedStringClass, Draw.Alloc), Draw.InitWithStringAttributes,
+                    AppKit.String(value), attributes);
+
+            double Measure(string candidate)
+            {
+                var measured = CreateAttributedString(candidate);
+                try
+                {
+                    return AppKit.GetSize(measured, Draw.Size).Width;
+                }
+                finally
+                {
+                    AppKit.SendVoid(measured, Draw.Release);
+                }
             }
         }
         finally
@@ -639,7 +660,17 @@ internal sealed partial class MacTrayApplication
                 break;
             case "down":
                 var (dx, dy) = GetPanelPoint(nativeEvent);
-                response = _panel.PointerDown(dx, dy);
+                // A view without a context menu receives Control-click as a plain mouseDown: with the
+                // Control modifier; treat it as the right-click it stands for. Its mouseUp: still
+                // follows and finds nothing pressed, so it does nothing.
+                response = (AppKit.GetInt64(nativeEvent, AppKit.Selector("modifierFlags")) & ControlKeyMask) != 0
+                    ? _panel.SecondaryClick(dx, dy)
+                    : _panel.PointerDown(dx, dy);
+                break;
+            case "secondary":
+                // Context menus on macOS open on press, not release.
+                var (sx, sy) = GetPanelPoint(nativeEvent);
+                response = _panel.SecondaryClick(sx, sy);
                 break;
             case "up":
                 var (ux, uy) = GetPanelPoint(nativeEvent);
@@ -713,16 +744,16 @@ internal sealed partial class MacTrayApplication
             Require(_panelVisible && AppKit.GetBool(_panelWindow, AppKit.Selector("isVisible")) != 0, "The flyout panel did not open.");
             var frame = AppKit.GetRect(_panelWindow, "frame");
             var scene = _panel!.Scene;
-            Require(frame.Size.Width == TrayPanel.Width && Math.Abs(frame.Size.Height - scene.Height) < 0.5,
+            Require(frame.Size.Width == TrayPanelLayout.Width && Math.Abs(frame.Size.Height - scene.Height) < 0.5,
                 $"The panel window ({frame.Size.Width}x{frame.Size.Height}) does not match the scene ({scene.Width}x{scene.Height}).");
             Require(AppKit.GetBool(_panelView, AppKit.Selector("isFlipped")) != 0, "The panel view must use top-left coordinates.");
             Require(AppKit.GetBool(_panelWindow, AppKit.Selector("canBecomeKeyWindow")) != 0, "The borderless panel must accept key status.");
             Require(scene.Targets.Count(target => target.Kind == PanelTargetKind.Row) == _controller.State.AppHosts.Count
                 + (_panel.IsRecentExpanded ? _controller.State.RecentAppHosts.Count : 0), "The panel must list every AppHost.");
             VerifyPanelAccessibilityForSmoke("the list");
-            Require(scene.Accessibility.Single(element => element.Key.Label == "header.title").Bounds.CenterY == TrayPanel.HeaderHeight / 2
-                && scene.Accessibility.Single(element => element.Key.Label == "header.status").Bounds.CenterY == TrayPanel.HeaderHeight / 2
-                && TrayPanel.HeaderHeight == TrayPanel.FooterHeight,
+            Require(scene.Accessibility.Single(element => element.Key.Label == "header.title").Bounds.CenterY == TrayPanelLayout.HeaderHeight / 2
+                && scene.Accessibility.Single(element => element.Key.Label == "header.status").Bounds.CenterY == TrayPanelLayout.HeaderHeight / 2
+                && TrayPanelLayout.HeaderHeight == TrayPanelLayout.FooterHeight,
                 "The header must be one line, as tall as the footer.");
             Require(_panelTooltips.Select(tooltip => tooltip.Text).SequenceEqual(
                     scene.Targets.Where(target => target.Tooltip is not null && !target.HitBounds.IsEmpty).Select(target => target.Tooltip!))
@@ -940,6 +971,10 @@ internal sealed partial class MacTrayApplication
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static void OnPanelMouseUp(nint self, nint selector, nint nativeEvent)
         => RouteView(self, app => app.HandlePanelEvent("up", nativeEvent));
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static void OnPanelRightMouseDown(nint self, nint selector, nint nativeEvent)
+        => RouteView(self, app => app.HandlePanelEvent("secondary", nativeEvent));
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static void OnPanelScroll(nint self, nint selector, nint nativeEvent)

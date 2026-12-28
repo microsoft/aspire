@@ -4,83 +4,103 @@
     <body>
       <trans-unit id="Description">
         <source>Display logs from resources in a running AppHost</source>
-        <target state="translated">Zobrazit protokoly prostředků ve spuštěném AppHostu</target>
-        <note />
+        <target state="needs-review-translation">Zobrazit protokoly prostředků ve spuštěném AppHostu</target>
+        <note>Command summary in Aspire CLI help for aspire logs; these are application resource logs, not the CLI's own diagnostic log.</note>
       </trans-unit>
       <trans-unit id="FollowOptionDescription">
         <source>Stream logs in real-time as they are written</source>
-        <target state="translated">Streamujte protokoly v reálném čase při jejich zápisu.</target>
-        <note />
+        <target state="needs-review-translation">Streamujte protokoly v reálném čase při jejich zápisu.</target>
+        <note>Help for aspire logs --follow. This option keeps the command open to display newly written lines instead of returning a snapshot.</note>
+      </trans-unit>
+      <trans-unit id="HeadAndTailCannotBeCombined">
+        <source>The --head and --tail options can't be combined.</source>
+        <target state="translated">Možnosti --head a --tail nejde kombinovat.</target>
+        <note>Error from 'aspire logs' when both options are used. Do not translate --head or --tail; they are command-line options.</note>
+      </trans-unit>
+      <trans-unit id="HeadCannotBeCombinedWithFollow">
+        <source>The --head option can't be combined with --follow.</source>
+        <target state="translated">Možnost --head nejde kombinovat s možností --follow.</target>
+        <note>Error from 'aspire logs' when both options are used. Do not translate --head or --follow; they are command-line options.</note>
+      </trans-unit>
+      <trans-unit id="HeadMustBePositive">
+        <source>The --head value must be a positive number.</source>
+        <target state="translated">Hodnota --head musí být kladné číslo.</target>
+        <note>Error from 'aspire logs' when the number given to --head is zero or negative. Do not translate --head; it is a command-line option.</note>
+      </trans-unit>
+      <trans-unit id="HeadOptionDescription">
+        <source>Number of lines to show from the start of logs (default: all)</source>
+        <target state="translated">Počet řádků, které se mají zobrazit od začátku protokolů (ve výchozím nastavení všechny)</target>
+        <note>Description of the --head option in the help of 'aspire logs'. "Start" means the beginning of the logs (the oldest lines), not an action.</note>
       </trans-unit>
       <trans-unit id="IncludeHiddenOptionDescription">
         <source>Include hidden resources in the output</source>
-        <target state="translated">Zahrnout skryté prostředky do výstupu</target>
-        <note />
+        <target state="needs-review-translation">Zahrnout skryté prostředky do výstupu</target>
+        <note>Help for aspire logs --include-hidden; hidden refers to AppHost resources omitted from ordinary listings, not to suppressed log lines.</note>
       </trans-unit>
       <trans-unit id="JsonOptionDescription">
         <source>Output format (Table or Json)</source>
-        <target state="translated">Výstupní formát (tabulka nebo JSON)</target>
-        <note />
+        <target state="needs-review-translation">Výstupní formát (tabulka nebo JSON)</target>
+        <note>Help for aspire logs --format. Table and Json are accepted format values; keep both unchanged.</note>
       </trans-unit>
       <trans-unit id="NoLogsFound">
         <source>No logs found.</source>
-        <target state="translated">Nenašly se žádné protokoly.</target>
-        <note />
+        <target state="needs-review-translation">Nenašly se žádné protokoly.</target>
+        <note>Informational message when a one-time human-readable aspire logs request yields no matching log lines.</note>
       </trans-unit>
       <trans-unit id="NoResourcesFound">
         <source>No resources found.</source>
-        <target state="translated">Nenašly se žádné prostředky.</target>
-        <note />
+        <target state="needs-review-translation">Nenašly se žádné prostředky.</target>
+        <note>Informational CLI message when the selected running AppHost has no resources eligible for log output; this is distinct from a resource having no log lines.</note>
       </trans-unit>
       <trans-unit id="ResourceArgumentDescription">
         <source>The name of the resource to get logs for. If not specified, logs from all resources are shown.</source>
-        <target state="translated">Název prostředku, pro který se mají načíst protokoly. Pokud se nezadá, zobrazí se protokoly ze všech prostředků.</target>
-        <note />
+        <target state="needs-review-translation">Název prostředku, pro který se mají načíst protokoly. Pokud se nezadá, zobrazí se protokoly ze všech prostředků.</target>
+        <note>Help for the optional resource argument of aspire logs; this is the name assigned to a service or other resource in the AppHost, not a file path.</note>
       </trans-unit>
       <trans-unit id="ResourceNotFound">
         <source>Resource '{0}' was not found.</source>
-        <target state="translated">Prostředek „{0}“ se nenašel.</target>
-        <note />
+        <target state="needs-review-translation">Prostředek „{0}“ se nenašel.</target>
+        <note>Error from aspire logs when the named resource could not be found in the chosen AppHost. {0} is the resource name from the command line (for example, api); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="ResourceRequiredWithoutFollow">
         <source>A resource name is required when not using --follow. Use --follow to stream logs from all resources.</source>
-        <target state="translated">Pokud nepoužíváte --follow, vyžaduje se název prostředku. Pokud chcete streamovat protokoly ze všech prostředků, použijte --follow.</target>
-        <note />
+        <target state="needs-review-translation">Pokud nepoužíváte --follow, vyžaduje se název prostředku. Pokud chcete streamovat protokoly ze všech prostředků, použijte --follow.</target>
+        <note>Former aspire logs validation error when no resource name was given for a one-time read. Keep --follow unchanged as a CLI option.</note>
       </trans-unit>
       <trans-unit id="SearchOptionDescription">
         <source>Full-text search to filter log content. See https://aka.ms/aspire/cli-search for more details</source>
-        <target state="translated">Fulltextové vyhledávání pro filtrování obsahu protokolu. Další podrobnosti najdete v https://aka.ms/aspire/cli-search</target>
-        <note />
+        <target state="needs-review-translation">Fulltextové vyhledávání pro filtrování obsahu protokolu. Další podrobnosti najdete v https://aka.ms/aspire/cli-search</target>
+        <note>Help for aspire logs --search, which filters the text of log lines. Keep the documentation URL https://aka.ms/aspire/cli-search unchanged.</note>
       </trans-unit>
       <trans-unit id="SelectAppHostAction">
         <source>stream logs from</source>
-        <target state="translated">streamovat protokoly z</target>
-        <note />
+        <target state="needs-review-translation">streamovat protokoly z</target>
+        <note>Action fragment inserted into the interactive AppHost selection prompt, giving the full English prompt 'Select an AppHost to stream logs from:'. Translate as a continuation of that prompt, not a standalone instruction.</note>
       </trans-unit>
       <trans-unit id="TailMustBePositive">
         <source>The --tail value must be a positive number.</source>
-        <target state="translated">Hodnota --tail musí být kladné číslo.</target>
-        <note />
+        <target state="needs-review-translation">Hodnota --tail musí být kladné číslo.</target>
+        <note>Validation error from aspire logs when --tail was set to zero or a negative number. Keep --tail unchanged as a CLI option.</note>
       </trans-unit>
       <trans-unit id="TailOptionDescription">
         <source>Number of lines to show from the end of logs (default: all)</source>
-        <target state="translated">Počet řádků, které se mají zobrazit od konce protokolů (výchozí: vše).</target>
-        <note />
+        <target state="needs-review-translation">Počet řádků, které se mají zobrazit od konce protokolů (výchozí: vše).</target>
+        <note>Help for aspire logs --tail. The end means the newest log lines; all means no line limit when the option is omitted.</note>
       </trans-unit>
       <trans-unit id="TailRequiresResource">
         <source>The --tail option requires a resource name to be specified.</source>
-        <target state="translated">Možnost --tail vyžaduje zadání názvu prostředku.</target>
-        <note />
+        <target state="needs-review-translation">Možnost --tail vyžaduje zadání názvu prostředku.</target>
+        <note>Former aspire logs validation error when --tail was specified without naming a resource. Keep --tail unchanged as a CLI option.</note>
       </trans-unit>
       <trans-unit id="TimestampsOptionDescription">
         <source>Show timestamps for each log line</source>
-        <target state="translated">Zobrazí časová razítka pro každý řádek protokolu.</target>
-        <note />
+        <target state="needs-review-translation">Zobrazí časová razítka pro každý řádek protokolu.</target>
+        <note>Help for aspire logs --timestamps; this controls whether each log entry displays its recorded time.</note>
       </trans-unit>
       <trans-unit id="GettingLogs">
         <source>Getting logs...</source>
-        <target state="translated">Načítají se protokoly...</target>
-        <note />
+        <target state="needs-review-translation">Načítají se protokoly...</target>
+        <note>Progress label while aspire logs collects existing lines, both for a one-time read and before following when a tail limit was requested.</note>
       </trans-unit>
     </body>
   </file>

@@ -7,8 +7,10 @@
 
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.EntityFrameworkCore;
+using Aspire.Hosting.EntityFrameworkCore.Resources;
 using Aspire.Hosting.Pipelines;
 using System.Diagnostics;
+using System.Globalization;
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -259,7 +261,7 @@ public static class EFResourceBuilderExtensions
         if (projectMetadata.IsFileBasedApp)
         {
             throw new InvalidOperationException(
-                $"EF Core migrations require a project file. Resource '{builder.Resource.Name}' is a file-based app.");
+                string.Format(CultureInfo.CurrentCulture, MessageStrings.MigrationsRequireProjectFile, builder.Resource.Name));
         }
 
         var migrationResource = new EFMigrationResource(name, builder.Resource, dbContextTypeName)
@@ -270,6 +272,9 @@ public static class EFResourceBuilderExtensions
         var innerBuilder = builder.ApplicationBuilder
             .AddResource(migrationResource)
             .WithParentRelationship(builder)
+            // Migrations run only from the resource commands. Marking the resource as explicit-start lets
+            // clients such as `aspire wait --all` skip it instead of waiting for it to run.
+            .WithExplicitStart()
             .WithInitialState(new CustomResourceSnapshot
             {
                 ResourceType = "EFMigration",
@@ -740,33 +745,15 @@ public static class EFResourceBuilderExtensions
             displayName: "Start",
             executeCommand: context => StartEfToolResourceAsync(context, toolResource));
 
-        migrationResource.ConfigureToolResource?.Invoke(toolBuilder);
-
-        // Copy environment annotations from project resource to tool resource
-        if (migrationResource.StartupProjectResource.TryGetAnnotationsOfType<EnvironmentCallbackAnnotation>(out var envCallbacks))
-        {
-            foreach (var callback in envCallbacks)
-            {
-                toolBuilder.WithAnnotation(callback);
-            }
-        }
-
-        // Forward the migration resource's own environment to the tool resource at start time.
-        // The connection string the user declares via `.WithReference(<db>)` lands on the migration
-        // resource as an EnvironmentCallbackAnnotation *after* this method runs, so the annotations
-        // cannot be copied eagerly like the project ones above. Evaluating them lazily here ensures the
-        // dotnet-ef process receives `ConnectionStrings__<db>`; without it the design-time DbContext
-        // has no connection string and fails with "The ConnectionString property has not been initialized."
+        // Inherit environment values before applying explicit tool configuration, so values configured
+        // specifically for dotnet-ef take precedence over the startup and migration resources.
         toolBuilder.WithEnvironment(async context =>
         {
-            if (migrationResource.TryGetAnnotationsOfType<EnvironmentCallbackAnnotation>(out var migrationEnvCallbacks))
-            {
-                foreach (var callback in migrationEnvCallbacks)
-                {
-                    await callback.Callback(context).ConfigureAwait(false);
-                }
-            }
+            await ForwardEnvironmentAsync(migrationResource.StartupProjectResource, context).ConfigureAwait(false);
+            await ForwardEnvironmentAsync(migrationResource, context).ConfigureAwait(false);
         });
+
+        migrationResource.ConfigureToolResource?.Invoke(toolBuilder);
 
         migrationResource.ToolResource = toolBuilder.Resource;
 
@@ -866,6 +853,66 @@ public static class EFResourceBuilderExtensions
                 IconVariant = IconVariant.Regular,
                 UpdateState = context => GetCommandState(context, migrationResource)
             });
+    }
+
+    private static async Task ForwardEnvironmentAsync(IResource sourceResource, EnvironmentCallbackContext targetContext)
+    {
+        if (!sourceResource.TryGetAnnotationsOfType<EnvironmentCallbackAnnotation>(out var callbacks))
+        {
+            return;
+        }
+
+        // The source callbacks cache their result on the source resource's annotations, so the source resource
+        // later reuses whatever is produced here. Log under the source resource so warnings from its callbacks
+        // are not attributed to the dotnet-ef tool resource.
+        var sourceLogger = targetContext.ExecutionContext.ServicesOrNull?.GetService<ResourceLoggerService>()?.GetLogger(sourceResource)
+            ?? targetContext.Logger;
+
+        var sourceEnvironment = new Dictionary<string, object>();
+        var sourceContext = new EnvironmentCallbackContext(
+            targetContext.ExecutionContext,
+            sourceResource,
+            sourceEnvironment,
+            targetContext.CancellationToken)
+        {
+            Logger = sourceLogger,
+        };
+
+        foreach (var callback in callbacks)
+        {
+            var callbackAnnotation = callback.AsCallbackAnnotation();
+            Dictionary<string, object> evaluatedEnvironment;
+            try
+            {
+                evaluatedEnvironment = await callbackAnnotation.EvaluateOnceAsync(sourceContext).ConfigureAwait(false);
+            }
+            catch
+            {
+                // The evaluation used the tool's cancellation token and the source resource shares this cache.
+                // Don't leave a canceled or faulted result behind for the source resource to reuse; it should
+                // re-run the callback when it evaluates its own environment.
+                if (callbackAnnotation.TryGetCachedResult(out var cachedTask) &&
+                    cachedTask is { IsCompleted: true, IsCompletedSuccessfully: false })
+                {
+                    callbackAnnotation.ForgetCachedResult();
+                }
+
+                throw;
+            }
+
+            // A cached callback result was produced with a different context dictionary. Rehydrate the
+            // source-owned context so later callbacks see the same cumulative state and removals.
+            sourceEnvironment.Clear();
+            foreach (var pair in evaluatedEnvironment)
+            {
+                sourceEnvironment[pair.Key] = pair.Value;
+            }
+        }
+
+        foreach (var pair in sourceEnvironment)
+        {
+            targetContext.EnvironmentVariables[pair.Key] = pair.Value;
+        }
     }
 
     private static ResourceCommandState GetCommandState(UpdateCommandStateContext _, EFMigrationResource migrationResource)
@@ -980,7 +1027,12 @@ public static class EFResourceBuilderExtensions
         string style) =>
         resourceNotificationService.PublishUpdateAsync(migrationResource, s => s with
         {
-            State = new ResourceStateSnapshot(state, style)
+            State = new ResourceStateSnapshot(state, style),
+            // Finished is only published after a successful operation. Clients such as `aspire wait` treat a
+            // Finished resource as successfully completed only when it reports exit code 0. Every other state
+            // clears the exit code so a previous operation's result is not reported for the operation that is
+            // now waiting, running, canceled, or failed.
+            ExitCode = state == KnownResourceStates.Finished ? 0 : null
         });
 
     private static Task<ExecuteCommandResult> ExecuteAddMigrationCommandAsync(

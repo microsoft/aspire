@@ -362,8 +362,9 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                         }
 
                         // Check if log entry is not displayed because of pause.
-                        if (_logEntries.ProcessPauseFilters(logEntry))
+                        if (_logEntries.FindPauseFilter(logEntry) is { } pause)
                         {
+                            pause.FilteredCount++;
                             continue;
                         }
 
@@ -588,6 +589,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                 showTerminalItem: true,
                 showConsoleLogsItem: false,
                 showUrls: true);
+            ResourceMenuBuilder.AddViewJsonMenuItem(_resourceMenuItems, selectedResource, _resourceByName);
         }
     }
 

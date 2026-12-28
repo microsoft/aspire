@@ -2049,6 +2049,37 @@ public class CapabilityDispatcherTests
     }
 
     [Fact]
+    public async Task Invoke_YarpClusterDtoCapabilities_ApplyTimeSpansFromMilliseconds()
+    {
+        // Mirrors the polyglot YARP AppHost fixtures, which send ATS TimeSpan values as milliseconds.
+        var yarpAssembly = typeof(Yarp.YarpCluster).Assembly;
+        await using var handles = new HandleRegistry();
+        var dispatcher = new CapabilityDispatcher(handles, CreateTestMarshaller(handles), [yarpAssembly]);
+        var cluster = new Yarp.YarpCluster("backend", "http://localhost:5000");
+        var handle = handles.Register(cluster, "Aspire.Hosting.Yarp/Aspire.Hosting.Yarp.YarpCluster");
+
+        dispatcher.Invoke("Aspire.Hosting.Yarp/withForwarderRequestConfig", new JsonObject
+        {
+            ["cluster"] = new JsonObject { ["$handle"] = handle },
+            ["config"] = new JsonObject { ["activityTimeout"] = 3_000 }
+        });
+        dispatcher.Invoke("Aspire.Hosting.Yarp/withHealthCheckConfig", new JsonObject
+        {
+            ["cluster"] = new JsonObject { ["$handle"] = handle },
+            ["config"] = new JsonObject
+            {
+                ["active"] = new JsonObject { ["interval"] = 5_000, ["timeout"] = 2_000 },
+                ["passive"] = new JsonObject { ["reactivationPeriod"] = 10_000 }
+            }
+        });
+
+        Assert.Equal(TimeSpan.FromSeconds(3), cluster.ClusterConfig.HttpRequest?.ActivityTimeout);
+        Assert.Equal(TimeSpan.FromSeconds(5), cluster.ClusterConfig.HealthCheck?.Active?.Interval);
+        Assert.Equal(TimeSpan.FromSeconds(2), cluster.ClusterConfig.HealthCheck?.Active?.Timeout);
+        Assert.Equal(TimeSpan.FromSeconds(10), cluster.ClusterConfig.HealthCheck?.Passive?.ReactivationPeriod);
+    }
+
+    [Fact]
     public void GetDto_ReturnsNullWhenPropertyMissing()
     {
         var args = new JsonObject();

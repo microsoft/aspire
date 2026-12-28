@@ -84,17 +84,22 @@ public sealed class ResourcePaneContextMenuTests(ResourceTagPaneTests.TaggedReso
             await Assertions.Expect(menu).Not.ToBeVisibleAsync();
             await Assertions.Expect(target).ToBeFocusedAsync();
 
+            var viewJson = menu.GetByRole(AriaRole.Menuitem, new() { Name = "View JSON", Exact = true });
             foreach (var key in new[] { "Shift+F10", "ContextMenu" })
             {
                 await target.PressAsync(key);
                 await Assertions.Expect(menu).ToBeVisibleAsync();
-                await Assertions.Expect(menu.GetByRole(AriaRole.Menuitem, new() { Name = "View JSON", Exact = true })).ToBeFocusedAsync();
+                await Assertions.Expect(menu.GetByRole(AriaRole.Menuitem, new() { Name = "Restart", Exact = true })).ToBeFocusedAsync();
                 await page.Keyboard.PressAsync("Escape");
                 await Assertions.Expect(target).ToBeFocusedAsync();
             }
 
+            // View JSON is rarely used, so it's the last item and End reaches it from the keyboard.
             await target.PressAsync("Shift+F10");
-            await menu.GetByRole(AriaRole.Menuitem, new() { Name = "View JSON", Exact = true }).ClickAsync();
+            await Assertions.Expect(menu.GetByRole(AriaRole.Menuitem).Last).ToHaveAccessibleNameAsync("View JSON");
+            await page.Keyboard.PressAsync("End");
+            await Assertions.Expect(viewJson).ToBeFocusedAsync();
+            await page.Keyboard.PressAsync("Enter");
             var dialog = page.GetByRole(AriaRole.Dialog);
             await Assertions.Expect(dialog).ToBeVisibleAsync();
             await Assertions.Expect(dialog.Locator(":focus")).ToHaveCountAsync(1);
@@ -127,13 +132,16 @@ public sealed class ResourcePaneContextMenuTests(ResourceTagPaneTests.TaggedReso
             await link.ClickAsync(new() { Button = MouseButton.Right, Position = new() { X = box.Width - 8, Y = box.Height / 2 } });
             var menu = page.Locator("fluent-menu[aria-labelledby='resource-pane-context-menu-header'] fluent-menu-list");
             await Assertions.Expect(menu).ToBeVisibleAsync();
+            await Assertions.Expect(menu.GetByRole(AriaRole.Menuitem).Last).ToHaveAccessibleNameAsync("View JSON");
             var bounds = await menu.BoundingBoxAsync();
             Assert.NotNull(bounds);
             Assert.InRange(bounds.X, 0, width - bounds.Width);
             Assert.InRange(bounds.Y, 0, height - bounds.Height);
             await page.Keyboard.PressAsync("Escape");
             await fallback.ClickAsync();
-            await Assertions.Expect(page.GetByRole(AriaRole.Menuitem, new() { Name = "View JSON", Exact = true })).ToBeVisibleAsync();
+            var fallbackMenu = page.Locator(".aspire-menu-container fluent-menu-list:popover-open");
+            await Assertions.Expect(fallbackMenu.GetByRole(AriaRole.Menuitem, new() { Name = "View JSON", Exact = true })).ToBeVisibleAsync();
+            await Assertions.Expect(fallbackMenu.GetByRole(AriaRole.Menuitem).Last).ToHaveAccessibleNameAsync("View JSON");
         });
     }
 

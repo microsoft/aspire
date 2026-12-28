@@ -408,6 +408,7 @@ public sealed class DashboardWebApplication : IAsyncDisposable
 
         // OTLP services.
         builder.Services.AddGrpc();
+        builder.Services.AddRequestDecompression();
         builder.Services.TryAddSingleton<ITemporaryStorage, TemporaryStorage>();
         builder.Services.AddSingleton<DashboardRunStore>();
         builder.Services.AddSingleton<IDashboardRunStore>(services => services.GetRequiredService<DashboardRunStore>());
@@ -440,7 +441,7 @@ public sealed class DashboardWebApplication : IAsyncDisposable
         builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IOutgoingPeerResolver, DashboardSqliteOutgoingPeerResolver>());
         builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IOutgoingPeerResolver, BrowserLinkOutgoingPeerResolver>());
 
-        builder.Services.AddFluentUIComponents();
+        builder.Services.AddDashboardFluentUIComponents();
         builder.Services.AddScoped<NavigationDialogService>();
         builder.Services.AddScoped<IDialogService>(services => services.GetRequiredService<NavigationDialogService>());
 
@@ -627,6 +628,10 @@ public sealed class DashboardWebApplication : IAsyncDisposable
         }
 
         _app.UseAuthorization();
+
+        // Malformed compressed bodies can return 500 instead of 400 on endpoints that don't handle decoder exceptions.
+        // OTLP/HTTP handles these exceptions in its request reader.
+        _app.UseRequestDecompression();
 
         _app.UseMiddleware<BrowserSecurityHeadersMiddleware>();
         _app.UseAntiforgery();

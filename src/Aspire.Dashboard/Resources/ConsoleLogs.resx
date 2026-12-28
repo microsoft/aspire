@@ -119,84 +119,110 @@
   </resheader>
   <data name="ConsoleLogsHeader" xml:space="preserve">
     <value>Console logs</value>
+    <comment>Page heading for live console output from resources (standard output and standard error). Also supplies the capture type in a pause warning.</comment>
   </data>
   <data name="ConsoleLogsSelectResourceToolbar" xml:space="preserve">
     <value>Select resource</value>
+    <comment>Button label in the compact Console logs toolbar. Opens the controls for choosing which resource's output to display.</comment>
   </data>
   <data name="ConsoleLogsPageTitle" xml:space="preserve">
     <value>{0} console logs</value>
-    <comment>{0} is an application name</comment>
+    <comment>Browser tab title for the Console logs page. {0} is the application name (for example, TestShop); keep the supplied name unchanged.</comment>
   </data>
   <data name="ConsoleLogsLogsNotYetAvailable" xml:space="preserve">
     <value>Logs not yet available</value>
+    <comment>Console logs status while the selected resource's output is not available yet. It can become available later; this is not a permanent empty result.</comment>
   </data>
   <data name="ConsoleLogsNoLogsFound" xml:space="preserve">
     <value>No logs found</value>
+    <comment>Empty state in the console-log viewer when the run has no console output to show. This is not a text filter result.</comment>
   </data>
   <data name="ConsoleLogsNotCapturedForRun" xml:space="preserve">
     <value>Console logs weren't captured for this run. Console logs are only captured if this page is visited while the AppHost is running.</value>
+    <comment>Empty state when viewing a past AppHost run that has no saved console output. Visiting the Console logs page during a run enables capture. AppHost is an Aspire term.</comment>
   </data>
   <data name="ConsoleLogsNoLogsMatchFilter" xml:space="preserve">
     <value>No logs match the filter</value>
+    <comment>Empty state in the console-log viewer when log output exists but none of it matches the current text filter.</comment>
   </data>
-  <data name="ConsoleLogsNoLogsForTelemetrySource" xml:space="preserve">
-    <value>No console logs for the selected telemetry source</value>
+  <data name="ConsoleLogsNoLogsForSelectedResource" xml:space="preserve">
+    <value>No logs for the selected resource</value>
+    <comment>Empty-state message on the Console logs page when one resource is selected and it has no console log output.</comment>
+  </data>
+  <data name="ConsoleLogsNoLogsForSelectedResources" xml:space="preserve">
+    <value>No logs for the selected resources</value>
+    <comment>Empty-state message on the Console logs page when multiple resources are selected and none of them have console log output.</comment>
   </data>
   <data name="ConsoleLogsTextFilter" xml:space="preserve">
     <value>Console logs filter</value>
+    <comment>Accessible label and tooltip for the Console logs search field, which filters the displayed output by text.</comment>
   </data>
   <data name="ConsoleLogsWatchingLogs" xml:space="preserve">
     <value>Watching logs...</value>
+    <comment>Console logs status while the page is actively following incoming output from the selected resource or resources.</comment>
   </data>
   <data name="ConsoleLogsFinishedWatchingLogs" xml:space="preserve">
     <value>Finished watching logs</value>
+    <comment>Console logs status after the output stream ends normally; no more live lines are being received.</comment>
   </data>
   <data name="ConsoleLogsLoadingResources" xml:space="preserve">
     <value>Loading resources ...</value>
+    <comment>Console logs status while the dashboard loads the resources whose output can be selected.</comment>
   </data>
   <data name="ConsoleLogsNoResourceSelected" xml:space="preserve">
     <value>No resource selected</value>
+    <comment>Console logs selection status indicating no resource has been chosen. This is not the option for viewing all resources.</comment>
   </data>
   <data name="ConsoleLogsUnknownState" xml:space="preserve">
     <value>Unknown state</value>
+    <comment>Fallback resource-state label in the Console logs and Terminals resource pickers when the dashboard does not know the resource's state.</comment>
   </data>
   <data name="LogStatusLabel" xml:space="preserve">
     <value>Service log status</value>
+    <comment>Accessible label for the live region that announces the current Console logs streaming status, such as loading, watching, or finished.</comment>
   </data>
   <data name="DownloadLogs" xml:space="preserve">
     <value>Download logs</value>
+    <comment>Action in the Console logs settings menu that saves console output to a local file.</comment>
   </data>
   <data name="ConsoleLogsSettings" xml:space="preserve">
     <value>Settings</value>
+    <comment>Label for the Console logs menu that contains download and display actions such as showing timestamps and wrapping lines.</comment>
   </data>
   <data name="ConsoleLogsTimestampShow" xml:space="preserve">
     <value>Show timestamps</value>
+    <comment>Action in the Console logs settings menu to display a timestamp next to each log line.</comment>
   </data>
   <data name="ConsoleLogsTimestampHide" xml:space="preserve">
     <value>Hide timestamps</value>
+    <comment>Action in the Console logs settings menu to remove timestamps from the display without changing the saved log output.</comment>
   </data>
   <data name="ConsoleLogsTimestampShowUtc" xml:space="preserve">
     <value>UTC timestamps</value>
+    <comment>Checkable Console logs setting to display timestamps in Coordinated Universal Time instead of local time. UTC is the standard abbreviation.</comment>
   </data>
   <data name="ConsoleLogsPauseActive" xml:space="preserve">
     <value>&lt;Log capture paused at {0}, {1} log(s) filtered out&gt;</value>
-    <comment>{0} is a date, {1} is a number</comment>
+    <comment>Plain-text marker in the log output for a pause that is still in effect. {0} is the localized start time, with a date if needed (for example, 10:15:30 AM); {1} is the number of log lines skipped so far (for example, 12). The surrounding angle brackets are literal display punctuation, not HTML; keep them.</comment>
   </data>
   <data name="PauseInProgressText" xml:space="preserve">
     <value>Console logs capture paused at {0}</value>
-    <comment>{0} is a time</comment>
+    <comment>Status in a resource overview's console-log preview while capture is paused. {0} is the localized time capture was paused, with a date if needed (for example, 10:15:30 AM).</comment>
   </data>
   <data name="ConsoleLogsPauseDetails" xml:space="preserve">
     <value>&lt;Log capture paused between {0} and {1}, {2} log(s) filtered out&gt;</value>
-    <comment>{0} is a date, {1} is a date, {2} is a number.</comment>
+    <comment>Plain-text marker in the log output for a completed pause. {0} is the localized start time (for example, 10:15:30 AM); {1} is the localized end time (for example, 10:17:45 AM); either can include a date. {2} is the total number of skipped log lines (for example, 12). Keep the surrounding literal angle brackets; they are not HTML.</comment>
   </data>
   <data name="ConsoleLogsErrorWatchingLogs" xml:space="preserve">
     <value>Error watching logs</value>
+    <comment>Console logs status when watching the output stream fails. This is a streaming error, not an error message emitted by the resource.</comment>
   </data>
   <data name="ConsoleLogsWrapLogs" xml:space="preserve">
     <value>Wrap log lines</value>
+    <comment>Action in the Console logs settings menu to display long log lines across multiple screen lines without changing their text.</comment>
   </data>
   <data name="ConsoleLogsNoWrapLogs" xml:space="preserve">
     <value>Don't wrap log lines</value>
+    <comment>Action in the Console logs settings menu to keep each log entry on one screen line, using horizontal scrolling for long lines.</comment>
   </data>
 </root>

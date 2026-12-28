@@ -30,7 +30,7 @@
             @if (ReadModeValue is { } displayValue)
             {
                 <div class="parameter-value-read">
-                    <div class="parameter-value-display">
+                    <div class="parameter-value-display grid-value-interaction">
                         <GridValue Value="@displayValue"
                                    ValueDescription="@Resource.DisplayName"
                                    EnableMasking="@IsSensitive"
@@ -83,6 +83,7 @@
                                                  Required="@input.ViewModel.Input.Required"
                                                  Immediate="true"
                                                  AutoComplete="@(isSecret ? "one-time-code" : "off")"
+                                                 data-aspire-secret-input="@(isSecret ? "true" : null)"
                                                  TextInputType="@(isSecret && !input.ViewModel.IsSecretTextVisible ? TextInputType.Password : TextInputType.Text)"
                                                  Disabled="@(IsSetCommandDisabled || input.ViewModel.InputDisabled)"
                                                  aria-describedby="@input.DescriptionId">

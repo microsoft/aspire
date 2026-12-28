@@ -740,12 +740,25 @@ internal sealed class AtsJavaCodeGenerator : ICodeGenerator
             WriteLine($"class {dtoName} implements JsonSerializable {{");
             
             // Fields
+            var fieldNames = new HashSet<string>(StringComparer.Ordinal);
             foreach (var property in dto.Properties)
             {
                 var fieldName = ToCamelCase(property.Name);
                 var fieldType = MapDtoFieldTypeToJava(property);
+                fieldNames.Add(fieldName);
                 WriteLine($"    private {fieldType} {fieldName};");
             }
+            // The host applies a DTO by writing every key it receives, so a missing key keeps the C#
+            // property initializer (for example `= []` or a default VM size) while an explicit null
+            // overwrites it. Java fields can't express "never assigned" (primitives can't even be null),
+            // so record which properties were set and serialize only those, explicit nulls included.
+            // DTO property names come from integrations, so pick a tracker name no generated field uses.
+            var presentFieldsName = "__aspirePresentFields";
+            while (fieldNames.Contains(presentFieldsName))
+            {
+                presentFieldsName += "_";
+            }
+            WriteLine($"    private final Set<String> {presentFieldsName} = new java.util.HashSet<>();");
             WriteLine();
 
             // Getters and setters
@@ -755,7 +768,7 @@ internal sealed class AtsJavaCodeGenerator : ICodeGenerator
                 var fieldType = MapDtoFieldTypeToJava(property);
                 var methodName = DtoAccessorSuffix(property.Name);
                 WriteLine($"    public {fieldType} get{methodName}() {{ return {fieldName}; }}");
-                WriteLine($"    public void set{methodName}({fieldType} value) {{ this.{fieldName} = value; }}");
+                WriteLine($"    public void set{methodName}({fieldType} value) {{ this.{fieldName} = value; {presentFieldsName}.add(\"{JsonNamingPolicy.CamelCase.ConvertName(property.Name)}\"); }}");
             }
             WriteLine();
 
@@ -774,8 +787,12 @@ internal sealed class AtsJavaCodeGenerator : ICodeGenerator
                 var fieldName = ToCamelCase(property.Name);
                 var methodName = ToPascalCase(fieldName);
                 var transportValueName = $"{fieldName}Value";
-                WriteLine($"        var {transportValueName} = map.get(\"{JsonNamingPolicy.CamelCase.ConvertName(property.Name)}\");");
-                WriteLine($"        value.set{methodName}({RenderJavaDtoPropertyTransportValueConversion(property.Type, transportValueName, property.IsOptional)});");
+                var jsonName = JsonNamingPolicy.CamelCase.ConvertName(property.Name);
+                // Only keys the host sent are assigned, so a round-tripped DTO sends back the same keys.
+                WriteLine($"        if (map.containsKey(\"{jsonName}\")) {{");
+                WriteLine($"            var {transportValueName} = map.get(\"{jsonName}\");");
+                WriteLine($"            value.set{methodName}({RenderJavaDtoPropertyTransportValueConversion(property.Type, transportValueName, property.IsOptional)});");
+                WriteLine("        }");
             }
             WriteLine("        return value;");
             WriteLine("    }");
@@ -787,14 +804,17 @@ internal sealed class AtsJavaCodeGenerator : ICodeGenerator
             foreach (var property in dto.Properties)
             {
                 var fieldName = ToCamelCase(property.Name);
+                var jsonName = JsonNamingPolicy.CamelCase.ConvertName(property.Name);
+                WriteLine($"        if ({presentFieldsName}.contains(\"{jsonName}\")) {{");
                 if (IsStronglyTypedDtoCallback(property))
                 {
                     EmitJavaDtoCallbackToMap(property);
                 }
                 else
                 {
-                    WriteLine($"        map.put(\"{JsonNamingPolicy.CamelCase.ConvertName(property.Name)}\", AspireClient.serializeValue({fieldName}));");
+                    WriteLine($"            map.put(\"{jsonName}\", AspireClient.serializeValue({fieldName}));");
                 }
+                WriteLine("        }");
             }
             WriteLine("        return map;");
             WriteLine("    }");
@@ -2001,25 +2021,25 @@ internal sealed class AtsJavaCodeGenerator : ICodeGenerator
         var callbackParameter = property.CallbackParameters is { Count: 1 } ? property.CallbackParameters[0] : null;
         var invocationArguments = new List<string>();
 
-        WriteLine($"        map.put(\"{JsonNamingPolicy.CamelCase.ConvertName(property.Name)}\", {fieldName} == null ? null : (java.util.function.Function<Object, Object>) (transportArg -> {{");
+        WriteLine($"            map.put(\"{JsonNamingPolicy.CamelCase.ConvertName(property.Name)}\", {fieldName} == null ? null : (java.util.function.Function<Object, Object>) (transportArg -> {{");
         if (callbackParameter is not null)
         {
             var callbackParameterName = ToCamelCase(callbackParameter.Name);
-            WriteLine($"            var {callbackParameterName} = {GetCallbackArgumentExpression(callbackParameter, "transportArg")};");
+            WriteLine($"                var {callbackParameterName} = {GetCallbackArgumentExpression(callbackParameter, "transportArg")};");
             invocationArguments.Add(callbackParameterName);
         }
 
         var invocation = $"{fieldName}.invoke({string.Join(", ", invocationArguments)})";
         if (hasReturnType)
         {
-            WriteLine($"            return AspireClient.awaitValue({invocation});");
+            WriteLine($"                return AspireClient.awaitValue({invocation});");
         }
         else
         {
-            WriteLine($"            {invocation};");
-            EmitJavaVoidCallbackResult(invocationArguments, "            ");
+            WriteLine($"                {invocation};");
+            EmitJavaVoidCallbackResult(invocationArguments, "                ");
         }
-        WriteLine("        }));");
+        WriteLine("            }));");
     }
 
     private string GetCallbackArgumentExpression(AtsCallbackParameterInfo callbackParameter, int index)

@@ -130,7 +130,7 @@ internal sealed class TrayLifecycleService(
                 if (start && exitCode == CliExitCodes.Success && environment.IsLinux()
                     && output.Split('\n').Any(line => line.Trim() == LinuxTrayPayload.NoTrayHostMarker))
                 {
-                    interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, TrayCommandStrings.NoTrayHost);
+                    interactionService.DisplayWarning(TrayCommandStrings.NoTrayHost);
                 }
 
                 return exitCode == CliExitCodes.Success

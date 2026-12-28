@@ -6,10 +6,16 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+#if !ASPIRE_HOSTING_CORE
 using Aspire.Hosting;
+#endif
 using Microsoft.Extensions.Logging;
 
+#if ASPIRE_HOSTING_CORE
+namespace Aspire.Hosting.Internal;
+#else
 namespace Aspire.Shared;
+#endif
 
 /// <summary>
 /// Contains a command in a guardian process that monitors its owner's stable process identity.
@@ -39,7 +45,12 @@ internal static partial class ProcessSupervisor
             CreateNoWindow = runtimeStartInfo.CreateNoWindow,
             UseShellExecute = false,
             RedirectStandardOutput = true,
-            RedirectStandardError = true
+            RedirectStandardError = true,
+            // The runtime inherits the guardian's pipes, so the owner decodes the runtime's bytes
+            // with these encodings. Without them, decoding falls back to the ambient console code
+            // page (e.g. ASCII on some container hosts, or an OEM code page on Windows).
+            StandardOutputEncoding = runtimeStartInfo.StandardOutputEncoding,
+            StandardErrorEncoding = runtimeStartInfo.StandardErrorEncoding
         };
 #if NET11_0_OR_GREATER
         startInfo.InheritedHandles = [];

@@ -333,6 +333,7 @@ public static class AzureSqlExtensions
 
         // Check if this SQL Server has a private endpoint (via annotation)
         var hasPrivateEndpoint = azureResource.HasAnnotationOfType<PrivateEndpointTargetAnnotation>();
+        var isSecuredByPerimeter = azureResource.HasAnnotationOfType<NetworkSecurityPerimeterEnforcedAnnotation>();
 
         var sqlServer = AzureProvisioningResource.CreateExistingOrNewProvisionableResource(infrastructure,
 
@@ -365,8 +366,13 @@ public static class AzureSqlExtensions
                     TenantId = BicepFunction.GetSubscription().TenantId
                 },
                 Version = "12.0",
-                // When using private endpoints, disable public network access.
-                PublicNetworkAccess = hasPrivateEndpoint ? ServerNetworkAccessFlag.Disabled : ServerNetworkAccessFlag.Enabled,
+                // An Enforced perimeter association secures the server by perimeter, which still allows
+                // Private Link traffic. Otherwise, when using private endpoints, disable public network access.
+                PublicNetworkAccess = isSecuredByPerimeter
+                    ? ServerNetworkAccessFlag.SecuredByPerimeter
+                    : hasPrivateEndpoint
+                        ? ServerNetworkAccessFlag.Disabled
+                        : ServerNetworkAccessFlag.Enabled,
                 MinTlsVersion = SqlMinimalTlsVersion.Tls1_2,
                 Tags = { { "aspire-resource-name", infrastructure.AspireResource.Name } }
             };

@@ -565,6 +565,16 @@ public sealed partial class SqliteTelemetryRepository
         return values.ToDictionary(record => record.FieldValue!, record => record.ValueCount, StringComparers.OtlpAttribute);
     }
 
+    private Dictionary<LogLevel, int> GetLogLevelCountsFromDatabase(GetLogsContext context, CancellationToken cancellationToken)
+    {
+        using var connection = _database.OpenConnection();
+        using var interrupt = connection.RegisterInterrupt(cancellationToken);
+        var query = BuildLogQuery(context);
+        return connection.Query<LogLevelCountRecord>(
+            $"SELECT l.severity AS Severity, COUNT(*) AS ValueCount {query.FromAndWhere} GROUP BY l.severity;",
+            query.Parameters).ToDictionary(record => (LogLevel)record.Severity, record => record.ValueCount);
+    }
+
     private LogQuery BuildLogQuery(GetLogsContext context)
     {
         var parameters = new DynamicParameters();
@@ -726,7 +736,7 @@ public sealed partial class SqliteTelemetryRepository
 
     private static string BuildTimestampFilterPredicate(string column, FilterCondition condition, string value, DynamicParameters parameters, string parameterName)
     {
-        if (!DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeLocal, out var timestamp))
+        if (!TelemetryFilterValues.TryParseTimestamp(value, out var timestamp))
         {
             return "0 = 1";
         }
@@ -974,6 +984,12 @@ public sealed partial class SqliteTelemetryRepository
     internal sealed class FieldValueRecord
     {
         public string? FieldValue { get; init; }
+        public required int ValueCount { get; init; }
+    }
+
+    internal sealed class LogLevelCountRecord
+    {
+        public required int Severity { get; init; }
         public required int ValueCount { get; init; }
     }
 
