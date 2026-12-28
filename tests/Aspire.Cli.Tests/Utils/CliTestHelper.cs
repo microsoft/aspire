@@ -266,7 +266,19 @@ internal static class CliTestHelper
         services.AddSingleton<IEnvironmentCheck, GoAppHostToolingCheck>();
         services.AddSingleton<IEnvironmentCheck, DeprecatedWorkloadCheck>();
         services.AddSingleton<IEnvironmentCheck, DevCertsCheck>();
-        services.AddSingleton<IEnvironmentCheck, ContainerRuntimeCheck>();
+        // The real ContainerRuntimeCheck starts every installed runtime, and on Windows wslc.exe boots a VM that
+        // can freeze hosted runners. ContainerRuntimeCheckTests covers the check itself.
+        // See https://github.com/microsoft/aspire/issues/21570
+        services.AddSingleton<IEnvironmentCheck>(new TestEnvironmentCheck(order: 40, _ => Task.FromResult<IReadOnlyList<EnvironmentCheckResult>>(
+        [
+            new EnvironmentCheckResult
+            {
+                Category = EnvironmentCheckCategories.Container,
+                Name = ContainerRuntimeCheck.CheckName,
+                Status = EnvironmentCheckStatus.Pass,
+                Message = "Fake container runtime"
+            }
+        ])));
         services.AddSingleton<IDcpConnectionChecker, TestDcpConnectionChecker>();
         services.AddSingleton<IEnvironmentCheck, DcpConnectionHealthCheck>();
         services.AddSingleton<IEnvironmentCheck, DeprecatedAgentConfigCheck>();
