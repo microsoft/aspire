@@ -4,47 +4,47 @@
     <body>
       <trans-unit id="Description">
         <source>Generate deployment artifacts for an AppHost</source>
-        <target state="needs-review-translation">AppHost용 배포 아티팩트 생성</target>
+        <target state="translated">AppHost용 배포 아티팩트 생성</target>
         <note>Command summary for aspire publish in CLI help. It creates deployment artifacts; it does not deploy the application.</note>
       </trans-unit>
       <trans-unit id="GeneratingArtifacts">
         <source>Generating artifacts...</source>
-        <target state="needs-review-translation">아티팩트 생성 중...</target>
+        <target state="translated">아티팩트 생성 중...</target>
         <note>Progress label formerly shown while the Aspire publish or deploy pipeline generated deployment artifacts; not a completion message.</note>
       </trans-unit>
       <trans-unit id="InputPromptLoading">
         <source>Loading...</source>
-        <target state="needs-review-translation">로드 중...</target>
+        <target state="translated">로드 중...</target>
         <note>Progress indicator formerly displayed in publish or deploy while the pipeline prepared a prompt for user input; not a file-opening action.</note>
       </trans-unit>
       <trans-unit id="NoBuildArgumentDescription">
         <source>Do not build or restore the project before running</source>
-        <target state="needs-review-translation">실행하기 전에 프로젝트를 빌드하거나 복원하지 마세요.</target>
+        <target state="translated">실행하기 전에 프로젝트를 빌드하거나 복원하지 마세요.</target>
         <note>Help for --no-build in pipeline commands such as aspire publish; it skips the AppHost project build and dependency restore before running the operation.</note>
       </trans-unit>
       <trans-unit id="OperationCompletedPrefix">
         <source>PUBLISHING COMPLETED</source>
-        <target state="needs-review-translation">게시 완료</target>
+        <target state="translated">게시 완료</target>
         <note>Uppercase prefix for the publish pipeline's completion debug line; the code adds the status and detail after this label. Translate the words, keeping the heading style.</note>
       </trans-unit>
       <trans-unit id="OperationFailedPrefix">
         <source>PUBLISHING FAILED</source>
-        <target state="needs-review-translation">게시 실패</target>
+        <target state="translated">게시 실패</target>
         <note>Uppercase failure label for the publish operation's status output. It describes the outcome, not an instruction; translate the words, keeping the heading style.</note>
       </trans-unit>
       <trans-unit id="OutputPathArgumentDescription">
         <source>The output path for the generated artifacts. Defaults to the AppHost directory's 'aspire-output' folder if not specified.</source>
-        <target state="needs-review-translation">생성된 아티팩트의 출력 경로입니다. 지정하지 않으면 AppHost 디렉터리의 'aspire-output' 폴더가 기본값으로 사용됩니다.</target>
+        <target state="translated">생성된 아티팩트의 출력 경로입니다. 지정하지 않으면 AppHost 디렉터리의 'aspire-output' 폴더가 기본값으로 사용됩니다.</target>
         <note>Help for aspire publish --output-path, the destination for generated deployment files. Keep the default directory name 'aspire-output' unchanged.</note>
       </trans-unit>
       <trans-unit id="ProjectArgumentDescription">
         <source>The path to the Aspire AppHost project file or a directory to search</source>
-        <target state="needs-review-translation">Aspire AppHost 프로젝트 파일 또는 검색할 디렉터리의 경로</target>
+        <target state="translated">Aspire AppHost 프로젝트 파일 또는 검색할 디렉터리의 경로</target>
         <note>Help for the --apphost option shared by pipeline commands such as aspire publish. It accepts a specific AppHost file or a directory in which to discover one.</note>
       </trans-unit>
       <trans-unit id="SelectAPublisher">
         <source>Select a publisher:</source>
-        <target state="needs-review-translation">게시자 선택:</target>
+        <target state="translated">게시자 선택:</target>
         <note>Interactive selection prompt for the publisher that generates the deployment artifacts; publisher refers to a deployment target implementation, not a person.</note>
       </trans-unit>
     </body>
