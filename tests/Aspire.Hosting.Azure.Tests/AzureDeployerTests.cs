@@ -501,6 +501,64 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
+    public async Task DeployAsync_HoldsContainerAppsUntilEnvironmentAcrPullGrantIsVisible()
+    {
+        var principalId = Guid.Parse("aaaaaaaa-1111-2222-3333-444444444444");
+        var identityId = GetTestResourceId("/providers/Microsoft.ManagedIdentity/userAssignedIdentities/env-mi");
+        var registryId = GetTestResourceId("/providers/Microsoft.ContainerRegistry/registries/testregistry");
+        var deploymentsStarted = new System.Collections.Concurrent.ConcurrentQueue<(string Name, int RoleAssignmentPolls)>();
+        TestArmClient? armClient = null;
+        armClient = new TestArmClient(deploymentName =>
+        {
+            deploymentsStarted.Enqueue((deploymentName, armClient!.RoleAssignments.GetAllAsyncCallCount));
+            return deploymentName switch
+            {
+                string name when name.StartsWith("env-acr") => new Dictionary<string, object>
+                {
+                    ["id"] = new { type = "String", value = registryId },
+                    ["name"] = new { type = "String", value = "testregistry" },
+                    ["loginServer"] = new { type = "String", value = "testregistry.azurecr.io" }
+                },
+                string name when name.StartsWith("env") => new Dictionary<string, object>
+                {
+                    ["AZURE_CONTAINER_REGISTRY_NAME"] = new { type = "String", value = "testregistry" },
+                    ["AZURE_CONTAINER_REGISTRY_ENDPOINT"] = new { type = "String", value = "testregistry.azurecr.io" },
+                    ["AZURE_CONTAINER_REGISTRY_MANAGED_IDENTITY_ID"] = new { type = "String", value = identityId },
+                    ["AZURE_CONTAINER_APPS_ENVIRONMENT_DEFAULT_DOMAIN"] = new { type = "String", value = "test.westus.azurecontainerapps.io" },
+                    ["AZURE_CONTAINER_APPS_ENVIRONMENT_ID"] = new { type = "String", value = GetTestResourceId("/providers/Microsoft.App/managedEnvironments/testenv") }
+                },
+                _ => []
+            };
+        });
+        armClient.UserAssignedIdentityPrincipalIds[identityId] = principalId.ToString();
+        // The environment's inline AcrPull grant first becomes visible on the third poll.
+        armClient.RoleAssignments.GetAllAsyncResultsFactory = call => call < 3
+            ? []
+            : [ProvisioningTestHelpers.CreateRoleAssignmentData(principalId, global::Azure.Provisioning.ContainerRegistry.ContainerRegistryBuiltInRole.AcrPull.ToString())];
+
+        var reporter = new TestPipelineActivityReporter(testOutputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper, step: WellKnownPipelineSteps.Deploy);
+        ConfigureTestServices(builder, armClientProvider: new TestArmClientProvider(armClient), activityReporter: reporter);
+        builder.Services.AddSingleton(new RoleAssignmentPropagationWaiter(TimeProvider.System) { PollInterval = TimeSpan.Zero });
+
+        builder.AddAzureContainerAppEnvironment("env");
+        builder.AddAzureEnvironment();
+        builder.AddContainer("api", "my-api-image:latest");
+
+        using var app = builder.Build();
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
+
+        Assert.NotEqual(CompletionState.CompletedWithError, reporter.ResultCompletionState);
+        Assert.Equal(3, armClient.RoleAssignments.GetAllAsyncCallCount);
+        Assert.Equal($"principalId eq '{principalId:D}'", armClient.RoleAssignments.LastFilter);
+        Assert.Equal(registryId, armClient.LastRoleAssignmentsScope?.ToString());
+        var apiDeployments = deploymentsStarted.Where(deployment => deployment.Name.StartsWith("api", StringComparison.Ordinal)).ToList();
+        Assert.NotEmpty(apiDeployments);
+        Assert.All(apiDeployments, deployment => Assert.Equal(3, deployment.RoleAssignmentPolls));
+    }
+
+    [Fact]
     public async Task DeployAsync_WithDockerfile_Works()
     {
         // Arrange

@@ -180,6 +180,13 @@ internal interface IArmClient
     Task<bool> ResourceExistsAsync(string resourceId, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Gets the principal ID of the specified user-assigned managed identity, or <c>null</c> when it isn't exposed.
+    /// </summary>
+    /// <param name="identityResourceId">The ARM resource ID of the user-assigned identity.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    Task<string?> GetUserAssignedIdentityPrincipalIdAsync(string identityResourceId, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Deletes the specified Azure resource.
     /// </summary>
     /// <param name="resourceId">The Azure resource ID to delete.</param>

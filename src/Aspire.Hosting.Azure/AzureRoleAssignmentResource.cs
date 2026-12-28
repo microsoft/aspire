@@ -42,7 +42,7 @@ public sealed class AzureRoleAssignmentResource(
     /// grant — such as a Container App pulling its image via <c>AcrPull</c> — are allowed to deploy.
     /// See <see href="https://github.com/microsoft/aspire/issues/19658"/>.
     /// </remarks>
-    internal IReadOnlySet<RoleDefinition> Roles { get; init; } = ImmutableHashSet<RoleDefinition>.Empty;
+    internal IReadOnlySet<RoleDefinition> Roles { get; set; } = ImmutableHashSet<RoleDefinition>.Empty;
 
     /// <summary>
     /// Gets the Aspire resource that owns this set of role assignments,

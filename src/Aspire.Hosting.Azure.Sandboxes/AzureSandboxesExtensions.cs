@@ -112,6 +112,13 @@ public static class AzureSandboxesExtensions
                 Value = imagePullIdentityClientId
             });
 
+            // Same output name as the other Azure compute environments, so provisioning can wait for the pull
+            // identity's AcrPull grant on the registry before sandboxes start pulling images.
+            infrastructure.Add(new ProvisioningOutput(AzureSandboxGroupResource.ImagePullIdentityIdOutputName, typeof(string))
+            {
+                Value = imagePullIdentityId
+            });
+
             if (!sandboxResource.IsExisting())
             {
                 AddSandboxGroupDeploymentPrincipalRoleAssignment(infrastructure, sandboxGroup);

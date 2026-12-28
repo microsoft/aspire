@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure.Provisioning;
+using Aspire.Hosting.Azure.Provisioning.Internal;
 using Aspire.Hosting.Azure.Utils;
 using Aspire.Hosting.Pipelines;
 using Aspire.Hosting.Publishing;
@@ -366,6 +367,14 @@ public class AzureBicepResource : Resource, IAzureResource, IResourceWithParamet
                     await bicepProvisioner.GetOrCreateResourceAsync(
                         resource, provisioningContext, context.CancellationToken)
                         .ConfigureAwait(false);
+
+                    // Dependents start as soon as this step completes, so a workload pulling images or calling
+                    // data planes with a freshly granted identity can race RBAC propagation. Only fresh deployments
+                    // wait; the reuse branch above means the grants already existed.
+                    await context.Services.GetRequiredService<RoleAssignmentPropagationWaiter>()
+                        .WaitAsync(resource, provisioningContext, context.Logger, context.CancellationToken)
+                        .ConfigureAwait(false);
+
                     resource.ProvisioningTaskCompletionSource?.TrySetResult();
                     await resourceTask.CompleteAsync(
                         new MarkdownString($"Successfully provisioned **{resource.Name}**"),

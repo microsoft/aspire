@@ -36,6 +36,13 @@ namespace Aspire.Hosting.Azure.Tests;
 /// </summary>
 internal static class ProvisioningTestHelpers
 {
+    public static RoleAssignmentData CreateRoleAssignmentData(Guid principalId, string roleId)
+    {
+        return ArmAuthorizationModelFactory.RoleAssignmentData(
+            roleDefinitionId: new ResourceIdentifier($"/subscriptions/12345678-1234-1234-1234-123456789012/providers/Microsoft.Authorization/roleDefinitions/{roleId}"),
+            principalId: principalId);
+    }
+
     /// <summary>
     /// Creates a test-friendly ProvisioningContext.
     /// </summary>
@@ -218,6 +225,10 @@ internal sealed class TestArmClient : IArmClient
     private readonly bool _resourceGroupLookupReturnsNotFound;
 
     public TestRoleAssignmentCollection RoleAssignments { get; } = new();
+
+    public Dictionary<string, string> UserAssignedIdentityPrincipalIds { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public ResourceIdentifier? LastRoleAssignmentsScope { get; private set; }
     public Queue<object?> DeploymentProbeResults { get; } = new();
     public Queue<AzureDeploymentState?> DeploymentStates { get; } = new();
     public Exception? GetDeploymentException { get; set; }
@@ -384,8 +395,12 @@ internal sealed class TestArmClient : IArmClient
 
     public IRoleAssignmentCollection GetRoleAssignments(ResourceIdentifier scope)
     {
+        LastRoleAssignmentsScope = scope;
         return RoleAssignments;
     }
+
+    public Task<string?> GetUserAssignedIdentityPrincipalIdAsync(string identityResourceId, CancellationToken cancellationToken = default)
+        => Task.FromResult(UserAssignedIdentityPrincipalIds.TryGetValue(identityResourceId, out var principalId) ? principalId : null);
 
     public Task<bool> ResourceExistsAsync(string resourceId, CancellationToken cancellationToken = default)
     {

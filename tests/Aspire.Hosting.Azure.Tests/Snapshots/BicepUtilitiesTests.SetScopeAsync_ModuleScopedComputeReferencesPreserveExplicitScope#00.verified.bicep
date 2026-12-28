@@ -16,3 +16,5 @@ output name string = sandbox.name
 output location string = sandbox.location
 
 output imagePullIdentityClientId string = identity_outputs_clientid
+
+output AZURE_CONTAINER_REGISTRY_MANAGED_IDENTITY_ID string = identity_outputs_id

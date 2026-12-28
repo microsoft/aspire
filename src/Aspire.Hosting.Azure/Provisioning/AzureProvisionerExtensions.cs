@@ -50,6 +50,7 @@ public static class AzureProvisionerExtensions
 
         // Register BicepProvisioner via interface
         builder.Services.TryAddSingleton<IBicepProvisioner, BicepProvisioner>();
+        builder.Services.TryAddSingleton(sp => new RoleAssignmentPropagationWaiter(sp.GetService<TimeProvider>() ?? TimeProvider.System));
 
         // Register the new internal services for testability
         builder.Services.TryAddSingleton<IArmClientProvider>(sp =>
