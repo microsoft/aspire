@@ -4,6 +4,7 @@
 using System.Text.Json.Nodes;
 using Aspire.Hosting.Pipelines;
 using Aspire.Hosting.Pipelines.Internal;
+using Aspire.Hosting.UserSecrets;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
@@ -1206,6 +1207,46 @@ public class DeploymentStateManagerTests : IDisposable
 
         Assert.Empty(effectiveState);
         Assert.False(Directory.Exists(legacyDirectory));
+    }
+
+    [Fact]
+    public async Task UserSecretsDeploymentStateManager_KeepsSecretsWrittenDirectlyAfterStateIsLoaded()
+    {
+        var userSecretsManager = new UserSecretsManagerFactory(new FileSystemService(new ConfigurationBuilder().Build(), new Aspire.Shared.TemporaryStorage()))
+            .GetOrCreate(Path.Combine(_aspireHome.FullName, "secrets.json"));
+        var stateManager = new UserSecretsDeploymentStateManager(NullLogger<UserSecretsDeploymentStateManager>.Instance, userSecretsManager);
+        var savedSection = await stateManager.AcquireSectionAsync("Parameters:saved");
+        savedSection.SetValue("savedValue");
+        Assert.True(userSecretsManager.TrySetSecret("Parameters:beforeFirstSave", "value1"));
+        await stateManager.SaveSectionAsync(savedSection);
+
+        var otherSection = await stateManager.AcquireSectionAsync("Parameters:other");
+        otherSection.SetValue("otherValue");
+        Assert.True(userSecretsManager.TrySetSecret("Parameters:beforeSecondSave", "value2"));
+        await stateManager.SaveSectionAsync(otherSection);
+
+        Assert.True(userSecretsManager.TrySetSecret("Parameters:beforeDelete", "value3"));
+        await stateManager.DeleteSectionAsync(savedSection);
+
+        var secrets = JsonNode.Parse(File.ReadAllText(userSecretsManager.FilePath))!.AsObject();
+        Assert.Collection(secrets.OrderBy(secret => secret.Key, StringComparer.Ordinal),
+            secret => Assert.Equal(("Parameters:beforeDelete", "value3"), (secret.Key, secret.Value?.GetValue<string>())),
+            secret => Assert.Equal(("Parameters:beforeFirstSave", "value1"), (secret.Key, secret.Value?.GetValue<string>())),
+            secret => Assert.Equal(("Parameters:beforeSecondSave", "value2"), (secret.Key, secret.Value?.GetValue<string>())),
+            secret => Assert.Equal(("Parameters:other", "otherValue"), (secret.Key, secret.Value?.GetValue<string>())));
+    }
+
+    [Fact]
+    public async Task UserSecretsDeploymentStateManager_KeepsSavedSectionsInMemoryWhenUserSecretsUnavailable()
+    {
+        var stateManager = new UserSecretsDeploymentStateManager(NullLogger<UserSecretsDeploymentStateManager>.Instance, NoopUserSecretsManager.Instance);
+        var section = await stateManager.AcquireSectionAsync("Azure");
+        section.Data["SubscriptionId"] = "subscription";
+        await stateManager.SaveSectionAsync(section);
+
+        var reacquiredSection = await stateManager.AcquireSectionAsync("Azure");
+
+        Assert.Equal("subscription", reacquiredSection.Data["SubscriptionId"]?.GetValue<string>());
     }
 
     private FileDeploymentStateManager CreateFileDeploymentStateManager(string? sha = null, string? legacySha = null)

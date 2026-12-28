@@ -124,7 +124,7 @@ internal sealed class TestProjectLocator : IProjectLocator
         return null;
     }
 
-    public async Task<FileInfo?> GetAppHostFromSettingsAsync(DirectoryInfo searchDirectory, bool searchParentDirectories, CancellationToken cancellationToken = default)
+    public async Task<FileInfo?> GetAppHostFromSettingsAsync(DirectoryInfo searchDirectory, bool searchParentDirectories, bool throwOnSettingsReadError, CancellationToken cancellationToken = default)
     {
         return await GetAppHostFromSettingsAsync(cancellationToken);
     }

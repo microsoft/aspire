@@ -9,6 +9,8 @@ namespace Aspire.Cli.Tests.Utils;
 /// </summary>
 internal sealed class MockHttpClientFactory(HttpMessageHandler handler) : IHttpClientFactory
 {
+    public TimeSpan? Timeout { get; init; }
+
     /// <summary>
     /// Creates an HTTP client using the configured handler.
     /// </summary>
@@ -16,6 +18,12 @@ internal sealed class MockHttpClientFactory(HttpMessageHandler handler) : IHttpC
     /// <returns>An HTTP client configured with the mock handler.</returns>
     public HttpClient CreateClient(string name)
     {
-        return new HttpClient(handler, disposeHandler: false);
+        var client = new HttpClient(handler, disposeHandler: false);
+        if (Timeout is { } timeout)
+        {
+            client.Timeout = timeout;
+        }
+
+        return client;
     }
 }

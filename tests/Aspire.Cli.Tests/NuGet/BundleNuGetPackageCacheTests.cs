@@ -71,6 +71,35 @@ public class BundleNuGetPackageCacheTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task DefaultSearchReportsTruncationWhenEveryReturnedPackageIsFiltered()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var observedTake = -1;
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.NuGetClientFactory = _ => new FakeNuGetClient
+            {
+                SearchLimitReached = true,
+                SearchCallback = (_, _, take, _, _, _, _) =>
+                {
+                    observedTake = take;
+                    return Task.FromResult<IReadOnlyList<NuGetSearchResult>>(
+                        [new("Contoso.Aspire.Hosting.Unofficial", "1.0.0", "feed", ["1.0.0"])]);
+                }
+            };
+        });
+        using var provider = services.BuildServiceProvider();
+
+        var packages = await CreateCache(provider).GetPackagesAsync(
+            workspace.WorkspaceRoot, "Aspire.Hosting", filter: null,
+            prerelease: false, nugetConfigFile: null, useCache: true, TestContext.Current.CancellationToken);
+
+        Assert.Equal(int.MaxValue, observedTake);
+        Assert.Empty(packages.Packages);
+        Assert.True(packages.LimitReached);
+    }
+
+    [Fact]
     public async Task NonAspireCliPackagesWillNotBeConsidered()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
@@ -331,7 +360,7 @@ public class BundleNuGetPackageCacheTests(ITestOutputHelper outputHelper)
         Assert.Equal("Aspire.Hosting.Redis", observedQuery);
         Assert.Equal(1000, observedTake);
         Assert.Collection(
-            packages,
+            packages.Packages,
             package =>
             {
                 Assert.Equal("Aspire.Hosting.Redis", package.Id);
@@ -375,7 +404,7 @@ public class BundleNuGetPackageCacheTests(ITestOutputHelper outputHelper)
             useCache: true,
             CancellationToken.None);
 
-        Assert.Empty(packages);
+        Assert.Empty(packages.Packages);
     }
 
     [Fact]
@@ -400,13 +429,13 @@ public class BundleNuGetPackageCacheTests(ITestOutputHelper outputHelper)
         using var provider = services.BuildServiceProvider();
 
         var nuGetPackageCache = CreateCache(provider);
-        var package = Assert.Single(await nuGetPackageCache.GetPackageVersionsAsync(
+        var package = Assert.Single((await nuGetPackageCache.GetPackageVersionsAsync(
             workspace.WorkspaceRoot,
             "Aspire.Hosting.Dapr",
             prerelease: false,
             nugetConfigFile: null,
             useCache: true,
-            CancellationToken.None));
+            CancellationToken.None)).Packages);
 
         Assert.Equal("Aspire.Hosting.Dapr", package.Id);
     }

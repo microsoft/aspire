@@ -3,69 +3,69 @@
   <file datatype="xml" source-language="en" target-language="it" original="../TrayCommandStrings.resx">
     <body>
       <trans-unit id="BundleRequired">
-        <source>The Aspire tray requires a leased, versioned CLI bundle. No usable bundle was found. Install an Aspire bundle that includes the tray companion for your desktop.</source>
-        <target state="translated">L'area di Aspire richiede un pacchetto CLI concesso in licenza e con versione. Non è stato trovato alcun pacchetto utilizzabile. Installare un pacchetto di Aspire che includa il componente complementare dell'area per il desktop.</target>
-        <note />
+        <source>The Aspire tray requires a CLI bundle. No usable bundle was found. Install an Aspire bundle that includes the tray companion for your desktop.</source>
+        <target state="needs-review-translation">L'area di notifica di Aspire richiede un pacchetto CLI. Non è stato trovato alcun pacchetto utilizzabile. Installare un pacchetto di Aspire che includa il componente complementare dell'area per il desktop.</target>
+        <note>Error from aspire tray when it cannot find a usable Aspire CLI bundle containing the companion. Bundle refers to the CLI's install distribution, not an AppHost artifact.</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>Manage the desktop tray companion (Preview)</source>
-        <target state="translated">Gestisci il componente complementare dell'area del desktop (anteprima)</target>
-        <note />
+        <target state="needs-review-translation">Gestisci il componente complementare dell'area del desktop (anteprima)</target>
+        <note>Help summary for aspire tray, the command group for controlling Aspire's desktop notification-area companion. Preview indicates the feature's release status.</note>
       </trans-unit>
       <trans-unit id="HelperFailed">
         <source>The Aspire tray '{0}' helper failed with exit code {1}.</source>
-        <target state="translated">Errore dell'helper '{0}' del cassetto Aspire. Codice di uscita {1}.</target>
-        <note>{0} is the start or stop subcommand name. {1} is the helper exit code.</note>
+        <target state="needs-review-translation">Errore dell'helper '{0}' del cassetto Aspire. Codice di uscita {1}.</target>
+        <note>Error from aspire tray when the companion helper exits unsuccessfully. {0} is the literal subcommand name (for example, start or stop); keep it unchanged. {1} is the helper process exit code (for example, 1).</note>
       </trans-unit>
       <trans-unit id="HelperTimedOut">
         <source>The Aspire tray '{0}' helper did not acknowledge completion within 30 seconds.</source>
-        <target state="translated">L'helper '{0}' del vassoio Aspire non ha confermato il completamento entro 30 secondi.</target>
-        <note>{0} is the start or stop subcommand name.</note>
+        <target state="needs-review-translation">L'helper '{0}' del vassoio Aspire non ha confermato il completamento entro 30 secondi.</target>
+        <note>Error from aspire tray when the companion helper does not acknowledge the operation in time. {0} is the literal subcommand name (for example, start or stop); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="NativeCliRequired">
         <source>Starting the tray requires an installed native Aspire CLI executable. Managed development builds and 'dotnet aspire.dll' are not supported.</source>
-        <target state="translated">Per avviare l'area è necessario che sia installato un eseguibile nativo della CLI di Aspire. Le compilazioni di sviluppo gestite e 'dotnet aspire.dll' non sono supportate.</target>
-        <note />
+        <target state="needs-review-translation">Per avviare l'area è necessario che sia installato un eseguibile nativo della CLI di Aspire. Le compilazioni di sviluppo gestite e 'dotnet aspire.dll' non sono supportate.</target>
+        <note>Error from aspire tray start when the current CLI is not an installed native executable. Keep the command dotnet aspire.dll unchanged.</note>
       </trans-unit>
       <trans-unit id="NoTrayHost">
         <source>The desktop has no tray host, so the tray icon won't appear yet. Enable an AppIndicator extension on GNOME or your desktop's tray module. The icon appears as soon as tray support is available.</source>
-        <target state="translated">Il desktop non dispone di un host per l'area, quindi per il momento l'icona non verrà visualizzata. Abilitare un'estensione AppIndicator in GNOME o il modulo dell'area del desktop. L'icona verrà visualizzata non appena sarà disponibile il supporto per l'area.</target>
-        <note />
+        <target state="needs-review-translation">Il desktop non dispone di un host per l'area, quindi per il momento l'icona non verrà visualizzata. Abilitare un'estensione AppIndicator in GNOME o il modulo dell'area del desktop. L'icona verrà visualizzata non appena sarà disponibile il supporto per l'area.</target>
+        <note>Warning from aspire tray start on a Linux desktop without a service to show the icon. Keep the names AppIndicator and GNOME unchanged.</note>
       </trans-unit>
       <trans-unit id="OperationFailed">
         <source>Could not complete Aspire tray '{0}': {1}</source>
-        <target state="translated">Non è stato possibile completare l'area di Aspire '{0}': {1}</target>
-        <note>{0} is the start or stop subcommand name. {1} is the underlying error message.</note>
+        <target state="needs-review-translation">Non è stato possibile completare l'area di Aspire '{0}': {1}</target>
+        <note>Error from aspire tray when a companion operation fails. {0} is the literal subcommand name (for example, start or stop); keep it unchanged. {1} is the underlying error (for example, Permission denied.).</note>
       </trans-unit>
       <trans-unit id="PayloadMissing">
         <source>The CLI bundle does not contain the tray companion for this platform (Windows: tray/aspire-tray.exe and tray/Aspire.ico; macOS: tray/Aspire Tray.app; Linux: tray/aspire-tray and tray/Aspire.png). Install a matching native Aspire bundle, or run 'aspire setup --force' to repair an incomplete extraction.</source>
-        <target state="translated">Il pacchetto CLI non contiene il componente complementare per la piattaforma (Windows: tray/aspire-tray.exe and tray/Aspire.ico; macOS: tray/Aspire Tray.app; Linux: tray/aspire-tray e tray/Aspire.png). Installare un pacchetto nativo e compatibile di Aspire, oppure eseguire 'aspire setup --force' per correggere un'estrazione incompleta.</target>
-        <note />
+        <target state="needs-review-translation">Il pacchetto CLI non contiene il componente complementare per la piattaforma (Windows: tray/aspire-tray.exe and tray/Aspire.ico; macOS: tray/Aspire Tray.app; Linux: tray/aspire-tray e tray/Aspire.png). Installare un pacchetto nativo e compatibile di Aspire, oppure eseguire 'aspire setup --force' per correggere un'estrazione incompleta.</target>
+        <note>Error from aspire tray when the installed bundle is missing the companion for this OS. Keep all five tray/... paths unchanged, including capitalization, slashes, extensions, and the space in tray/Aspire Tray.app. Keep the repair command aspire setup --force unchanged.</note>
       </trans-unit>
       <trans-unit id="StartDescription">
         <source>Start or restore the tray icon (Preview)</source>
-        <target state="translated">Avviare o ripristinare l'icona nell'area (anteprima)</target>
-        <note />
+        <target state="needs-review-translation">Avviare o ripristinare l'icona nell'area (anteprima)</target>
+        <note>Help summary for aspire tray start, the action to launch the companion or restore its icon if already running. Preview indicates the feature's release status.</note>
       </trans-unit>
       <trans-unit id="Started">
         <source>The Aspire Tray is starting.</source>
-        <target state="translated">È in corso l'avvio dell'interfaccia di Aspire.</target>
-        <note />
+        <target state="needs-review-translation">È in corso l'avvio dell'interfaccia di Aspire.</target>
+        <note>Success message after aspire tray start requests launch or restoration of the icon. It does not claim the icon is already visible.</note>
       </trans-unit>
       <trans-unit id="StopDescription">
         <source>Stop the tray without stopping AppHosts (Preview)</source>
-        <target state="translated">Arrestare l'area senza arrestare gli AppHost (anteprima)</target>
-        <note />
+        <target state="needs-review-translation">Arrestare l'area senza arrestare gli AppHost (anteprima)</target>
+        <note>Help summary for aspire tray stop, which closes the desktop companion but leaves running AppHosts alone. Preview indicates the feature's release status.</note>
       </trans-unit>
       <trans-unit id="Stopped">
         <source>The Aspire tray is stopped. AppHosts were not stopped.</source>
-        <target state="translated">L'area di Aspire è arrestata. Gli AppHost non sono stati arrestati.</target>
-        <note />
+        <target state="needs-review-translation">L'area di Aspire è arrestata. Gli AppHost non sono stati arrestati.</target>
+        <note>Success message after aspire tray stop. Only the desktop companion was stopped; any running AppHosts remain running.</note>
       </trans-unit>
       <trans-unit id="UnsupportedPlatform">
         <source>The Aspire tray supports Windows, macOS, and glibc Linux x64/ARM64 installations. Linux requires a graphical desktop with StatusNotifierItem support, GTK 3, and an AppIndicator library.</source>
-        <target state="translated">L'area di Aspire supporta le installazioni Windows, macOS, e glibc Linux x64/ARM64. Linux richiede un desktop grafico con supporto per StatusNotifierItem, GTK 3 e una libreria AppIndicator.</target>
-        <note />
+        <target state="needs-review-translation">L'area di Aspire supporta le installazioni Windows, macOS, e glibc Linux x64/ARM64. Linux richiede un desktop grafico con supporto per StatusNotifierItem, GTK 3 e una libreria AppIndicator.</target>
+        <note>Error from aspire tray when the OS, architecture, or desktop environment is unsupported. Keep Windows, macOS, glibc, Linux, x64, ARM64, StatusNotifierItem, GTK 3, and AppIndicator unchanged.</note>
       </trans-unit>
     </body>
   </file>

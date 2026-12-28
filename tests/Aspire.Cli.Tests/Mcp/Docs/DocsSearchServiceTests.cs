@@ -89,6 +89,55 @@ public class DocsSearchServiceTests
     }
 
     [Fact]
+    public async Task SearchAsync_WithSourceUrls_MapsAndFormatsSourceLines()
+    {
+        var content = """
+            # Redis Integration
+            > Connect to Redis.
+
+            Redis content.
+
+            Source: <https://aspire.dev/redis/>
+
+            # Redis Partial
+            Redis partial content.
+            """;
+
+        var searchService = CreateService(CreateIndexService(new MockDocsFetcher(content)));
+
+        var response = await searchService.SearchAsync("redis integration");
+
+        Assert.NotNull(response);
+        Assert.Collection(response.Results,
+            r => Assert.Equal("https://aspire.dev/redis/", r.SourceUrl),
+            r => Assert.Null(r.SourceUrl));
+        Assert.Equal(
+            """
+            # Results
+
+            Found 2 relevant documentation snippets:
+
+            ## Redis Integration
+            **Slug:** `redis-integration`
+            **Source:** <https://aspire.dev/redis/>
+
+            Connect to Redis.
+
+            ---
+            ## Redis Partial
+            **Slug:** `redis-partial`
+
+            Redis Partial
+
+            ---
+            Use `get_doc` with the slug to retrieve the full content of this page.
+
+
+            """.ReplaceLineEndings("\n"),
+            response.FormatAsMarkdown("Results").ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
     public async Task FormatAsMarkdown_WithScores_IncludesScores()
     {
         var content = """

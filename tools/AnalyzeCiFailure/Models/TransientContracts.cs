@@ -184,6 +184,9 @@ internal sealed record AnalysisProposal
     public required ImmutableArray<ProposedJobDecision> Jobs { get; init; }
     public required ImmutableArray<ProposedTestDecision> Tests { get; init; }
     public required ImmutableArray<ProposedCause> Causes { get; init; }
+    /// <summary>Optional single-line description of what failed, shown in pull-request retry and report comments.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Summary { get; init; }
 }
 
 /// <summary>Binds an agent proposal to the exact repository, run and attempt being analyzed.</summary>
@@ -200,6 +203,9 @@ internal sealed record ProposedJobDecision
     public required long JobId { get; init; }
     public required JobClassification Classification { get; init; }
     public required string Reason { get; init; }
+    /// <summary>Optional log or annotation lines that show the failure; publication keeps it only when every line occurs in the job's captured diagnostics.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ErrorExcerpt { get; init; }
 }
 
 /// <summary>Classifies one opaque collected test reference without copying its identity or diagnostics.</summary>

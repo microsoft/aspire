@@ -62,5 +62,6 @@
   </resheader>
   <data name="ApplicatorDescription" xml:space="preserve">
     <value>Configure Claude Code to use the Aspire MCP server</value>
+    <comment>Action label for applying Aspire MCP configuration to Claude Code by writing the repository's .mcp.json, not a detection status. Keep the product name Claude Code unchanged.</comment>
   </data>
 </root>

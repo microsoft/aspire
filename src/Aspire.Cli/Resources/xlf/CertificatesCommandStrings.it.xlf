@@ -4,18 +4,18 @@
     <body>
       <trans-unit id="CleanCancelled">
         <source>Certificate clean operation was cancelled by the user.</source>
-        <target state="translated">L'operazione di pulizia del certificato è stata annullata dall'utente.</target>
-        <note />
+        <target state="needs-review-translation">L'operazione di pulizia del certificato è stata annullata dall'utente.</target>
+        <note>Warning when the user cancels or declines the development certificate cleanup requested by aspire certs clean.</note>
       </trans-unit>
       <trans-unit id="CleanDescription">
         <source>Remove all HTTPS development certificates</source>
-        <target state="translated">Rimuovere tutti i certificati di sviluppo HTTPS</target>
-        <note />
+        <target state="needs-review-translation">Rimuovere tutti i certificati di sviluppo HTTPS</target>
+        <note>CLI help for aspire certs clean; the action removes development certificates rather than revoking an external certificate.</note>
       </trans-unit>
       <trans-unit id="CleanFailure">
         <source>Failed to clean HTTPS development certificates.</source>
-        <target state="translated">Non è possibile pulire i certificati di sviluppo HTTPS.</target>
-        <note />
+        <target state="needs-review-translation">Non è possibile pulire i certificati di sviluppo HTTPS.</target>
+        <note>Error heading from aspire certs clean when it cannot remove the development certificates; details are displayed separately.</note>
       </trans-unit>
       <trans-unit id="CleanFailureDetailsFormat">
         <source>Certificate clean operation failed: {0}</source>
@@ -24,33 +24,33 @@
       </trans-unit>
       <trans-unit id="CleanProgress">
         <source>Cleaning development certificates (may require elevated permissions)...</source>
-        <target state="translated">È in corso la pulizia dei certificati di sviluppo (potrebbe richiedere autorizzazioni elevate)...</target>
-        <note />
+        <target state="needs-review-translation">È in corso la pulizia dei certificati di sviluppo (potrebbe richiedere autorizzazioni elevate)...</target>
+        <note>Status displayed before aspire certs clean starts removing certificates; the operating system may ask for elevated permissions.</note>
       </trans-unit>
       <trans-unit id="CleanSuccess">
         <source>All HTTPS development certificates cleaned successfully.</source>
-        <target state="translated">Tutti i certificati di sviluppo HTTPS sono stati puliti.</target>
-        <note />
+        <target state="needs-review-translation">Tutti i certificati di sviluppo HTTPS sono stati puliti.</target>
+        <note>Confirmation after aspire certs clean finishes removing HTTPS development certificates.</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>Manage HTTPS development certificates</source>
-        <target state="translated">Gestire i certificati di sviluppo HTTPS</target>
-        <note />
+        <target state="needs-review-translation">Gestire i certificati di sviluppo HTTPS</target>
+        <note>CLI help for the aspire certs command group; these certificates are for local HTTPS development.</note>
       </trans-unit>
       <trans-unit id="TrustCancelled">
         <source>Certificate trust operation was cancelled by the user.</source>
-        <target state="translated">L'operazione di impostazione dell'attendibilità del certificato è stata annullata dall'utente.</target>
-        <note />
+        <target state="needs-review-translation">L'operazione di impostazione dell'attendibilità del certificato è stata annullata dall'utente.</target>
+        <note>Warning when the user cancels or declines the CLI's request to trust the HTTPS development certificate.</note>
       </trans-unit>
       <trans-unit id="TrustDescription">
         <source>Trust the HTTPS development certificate, creating one if necessary</source>
-        <target state="translated">Considerare attendibile il certificato di sviluppo HTTPS, creandone uno, se necessario</target>
-        <note />
+        <target state="needs-review-translation">Considerare attendibile il certificato di sviluppo HTTPS, creandone uno, se necessario</target>
+        <note>CLI help for aspire certs trust; the command establishes local trust and can create a development certificate first.</note>
       </trans-unit>
       <trans-unit id="TrustFailure">
         <source>Failed to trust HTTPS development certificate.</source>
-        <target state="translated">Non è possibile considerare attendibile il certificato di sviluppo HTTPS.</target>
-        <note />
+        <target state="needs-review-translation">Non è possibile considerare attendibile il certificato di sviluppo HTTPS.</target>
+        <note>Error from aspire certs trust when trust is unsuccessful; a separate result-code message is appended.</note>
       </trans-unit>
       <trans-unit id="TrustFailureDetailsFormat">
         <source>Certificate trust operation returned: {0}</source>
@@ -59,18 +59,18 @@
       </trans-unit>
       <trans-unit id="TrustPartialSuccess">
         <source>HTTPS development certificate was partially trusted. Continuing because partial trust is usable for CLI HTTPS diagnostics on Linux; browser trust may still be incomplete.</source>
-        <target state="translated">Il certificato di sviluppo HTTPS era parzialmente attendibile. L’operazione continua perché l’attendibilità parziale è sufficiente per la diagnostica HTTPS tramite la CLI in Linux; l’attendibilità nel browser potrebbe non essere ancora completa.</target>
-        <note />
+        <target state="needs-review-translation">Il certificato di sviluppo HTTPS era parzialmente attendibile. L’operazione continua perché l’attendibilità parziale è sufficiente per la diagnostica HTTPS tramite la CLI in Linux; l’attendibilità nel browser potrebbe non essere ancora completa.</target>
+        <note>Warning from aspire certs trust on Linux when the certificate is trusted enough for CLI diagnostics but may not yet be trusted by browsers.</note>
       </trans-unit>
       <trans-unit id="TrustProgress">
         <source>Trusting development certificate (may require elevated permissions)...</source>
-        <target state="translated">È in corso l'impostazione dell'attendibilità del certificato di sviluppo (potrebbe richiedere autorizzazioni elevate)...</target>
-        <note />
+        <target state="needs-review-translation">È in corso l'impostazione dell'attendibilità del certificato di sviluppo (potrebbe richiedere autorizzazioni elevate)...</target>
+        <note>Status displayed before aspire certs trust starts establishing trust; the operating system may ask for elevated permissions.</note>
       </trans-unit>
       <trans-unit id="TrustSuccess">
         <source>HTTPS development certificate trusted successfully.</source>
-        <target state="translated">Il certificato di sviluppo HTTPS è attendibile.</target>
-        <note />
+        <target state="needs-review-translation">Il certificato di sviluppo HTTPS è attendibile.</target>
+        <note>Confirmation after aspire certs trust fully establishes local trust for the HTTPS development certificate.</note>
       </trans-unit>
     </body>
   </file>

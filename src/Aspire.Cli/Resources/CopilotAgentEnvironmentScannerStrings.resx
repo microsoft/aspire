@@ -63,5 +63,6 @@
   <!-- Shared by the GitHub Copilot App and CLI environment scanner. -->
   <data name="ApplicatorDescription" xml:space="preserve">
     <value>Configure GitHub Copilot to use the Aspire MCP server</value>
+    <comment>Action label for applying Aspire MCP configuration in GitHub Copilot's global mcp-config.json, not a detection status. Keep the product name GitHub Copilot unchanged.</comment>
   </data>
 </root>

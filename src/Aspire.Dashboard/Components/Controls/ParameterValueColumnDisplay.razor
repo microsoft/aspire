@@ -1,0 +1,26 @@
+@using Aspire.Dashboard.Resources
+
+@{
+    var parameter = GetParameterValue(Resource);
+}
+@if (parameter.Value is { } value)
+{
+    <GridValue Value="@value"
+               ValueDescription="@Loc[nameof(ControlsStrings.PropertyGridValueColumnHeader)]"
+               EnableMasking="@parameter.IsSensitive"
+               IsMasked="@parameter.IsSensitive"
+               ContainsSecret="@parameter.IsSensitive"
+               StopClickPropagation="true" />
+}
+else if (parameter.IsUnresolved)
+{
+    <span class="cellText" @onclick:stopPropagation="true" @onkeydown:stopPropagation="true">
+        <ParameterValueDisplay Resource="@Resource"
+                               OnExecuteCommandAsync="@OnExecuteCommandAsync"
+                               IsCommandExecuting="@IsCommandExecuting" />
+    </span>
+}
+else
+{
+    <span class="empty-data"></span>
+}

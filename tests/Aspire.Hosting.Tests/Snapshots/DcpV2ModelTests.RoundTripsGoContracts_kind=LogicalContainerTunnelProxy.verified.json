@@ -1,0 +1,61 @@
+﻿{
+  "spec": {
+    "networkRef": "app/network",
+    "aliases": [
+      "host"
+    ],
+    "baseImage": "example.invalid/base:latest",
+    "tunnels": [
+      {
+        "name": "api",
+        "serverServiceRef": "app/api-host",
+        "clientServiceRef": "app/api-container"
+      }
+    ]
+  },
+  "status": {
+    "phase": "Running",
+    "physicalContainerRef": "app/proxy-container",
+    "physicalImageRef": "app/proxy-image",
+    "containerID": "proxy-id",
+    "image": "proxy:latest",
+    "pid": 4294967295,
+    "tunnelStatuses": [
+      {
+        "name": "api",
+        "tunnelID": 4294967295,
+        "state": "Ready",
+        "clientProxyAddresses": [
+          {
+            "address": "172.20.0.2",
+            "port": 8080
+          }
+        ],
+        "timestamp": "2026-12-22T12:00:00.123456Z"
+      },
+      {
+        "name": "pending",
+        "state": "NotReady",
+        "errorMessage": "Waiting for service",
+        "timestamp": null
+      }
+    ],
+    "tunnelConfigurationVersion": 2,
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-22T12:00:00Z",
+        "message": "Ready",
+        "observedGeneration": 2,
+        "reason": "Running",
+        "status": "True",
+        "type": "Ready"
+      }
+    ]
+  },
+  "metadata": {
+    "name": "resource",
+    "namespace": "app"
+  },
+  "apiVersion": "usvc-dev.developer.microsoft.com/v2",
+  "kind": "LogicalContainerTunnelProxy"
+}

@@ -12,7 +12,31 @@ When the resource list is collapsed, click the resource name or **All resources*
 the list below it. Selecting a resource closes the popup without expanding the sidebar.
 Shift-click and Ctrl-click (Cmd-click on macOS) keep the popup open for multi-selection, including on resource groups.
 Selecting **Select all** (or **All sources** in a standalone dashboard) always closes the popup.
-The popup includes search; filter and grouping buttons are available only in the sidebar or mobile drawer.
+The popup includes search, and a **Reset filters** button while any filter is set. Filter and grouping buttons are
+available only in the sidebar or mobile drawer.
+
+In **All resources > Overview**, select a status count such as **2 Not started** to filter the
+resource list to that status. The selected count stays pressed. If the resource list is collapsed, it stays
+closed; open it from the toolbar to see the matching resources.
+The selection is reflected under **Filters > State**. The **Running** count includes running
+resources that do not report **Unhealthy**. Under **State**, degraded resources have their own
+**Running (Degraded)** checkbox, which the **Running** count also selects.
+**Running (Degraded)** and **Running (Unhealthy)** appear only when there are matching running
+resources. **Exited (Non-zero)** and **Finished (Non-zero)** also appear only when matching
+resources exist. The picker and Status card use the same labels for these states.
+Degraded and unhealthy running resources have a warning-colored status dot in the resource list.
+Both non-zero states have a red one; plain **Exited** and
+**Finished** cover zero or unreported exit codes.
+**Need attention** selects these unhealthy and non-zero states along with **FailedToStart**,
+**RuntimeUnhealthy**, **UnresolvedParameters**, and **ValueMissing** (including parameters that
+need a value). Unread error logs do not affect status counts.
+Custom states styled as success count as **Running**, and those styled as warning or error, such as
+**Failed to Provision**, count as **Need attention**. Other custom states count as **Pending** when
+marked in progress, and as **Unknown** otherwise. If the same state label is listed under
+different Overview statuses, **State** shows a separate checkbox for each.
+Select the count again or select **(All)** under **State** to clear the state filter without
+changing your search or other filters. **(All)** clears an active status preset even if every
+listed state is already checked. Counts can also be activated with Enter or Space.
 
 ## Grouping resources
 
@@ -28,8 +52,8 @@ Grouping adds no extra indentation; nested resources still indent under their pa
 Search matches group names as well as resources, and the grouping preference is remembered across navigation and reloads.
 Tag grouping replaces the separate Tags navigation entry; resources with multiple tags appear under each tag,
 with untagged resources initially listed last. Telemetry sources keep their ungrouped list.
-The **...** menu on each group header lists commands for that group's resources. Parameter commands are
-available on individual parameter rows, not as bulk actions.
+The **...** menu on a group header lists commands for that group's resources. Telemetry sources do not
+have an actions menu. Parameter commands are available on individual parameter rows, not as bulk actions.
 
 When search and filters are clear, drag a group's header handle to move the entire group, or focus its
 handle and press **Alt+Up** or **Alt+Down**. Group moves are saved per grouping mode in protected browser local storage.
@@ -57,6 +81,9 @@ updates as telemetry arrives, is cleared, or leaves the retention window, withou
 sends its first telemetry after its view is opened, that view stays scoped to the selected resource.
 Trace availability includes client spans targeting a resource, even if that resource reports only
 logs or metrics rather than spans of its own.
+
+Selecting a parameter or telemetry source on Console logs keeps that view open and explains
+that the selection does not produce console logs.
 
 When all resources are selected, **Select all** has a filled accent background instead of
 highlighting every row. Selecting individual resources restores their row highlights and clears
@@ -147,12 +174,14 @@ The AppHost automatically configures the dashboard, but you can override values 
 
 ### Standalone dashboard
 
-The **Telemetry sources** navigation icon opens a dedicated sidebar for services sending OpenTelemetry data
-that aren't part of the AppHost model. This view is available in both standalone and AppHost mode; these services
-are not listed under **Resources**. AppHost resources keep their own logs, traces, and metrics tabs.
-Select one or more telemetry sources to view their logs, traces, and metrics, or select **All sources**
-for logs and traces from every telemetry-only source. AppHost-only views and actions,
-such as resource configuration, console logs, parameters, and terminals, are not shown.
+Services that send OpenTelemetry data but aren't part of the AppHost model are telemetry sources. With an AppHost,
+they're listed under **Resources** in a **Telemetry sources** section after the app's resources, and the resource type
+filter can hide them. Without an AppHost, the **Telemetry sources** navigation icon opens a sidebar that lists only
+telemetry sources. The standalone dashboard opens on the **Overview** of all sources: how many sources there are and the telemetry they
+send, live activity, insights, and recent problems. Select a telemetry source to view its overview, with the resource
+attributes it reports and a summary of its logs, traces, and metrics, or select one or more sources to view their logs,
+traces, and metrics. Select **All sources** for the telemetry of every telemetry-only source. AppHost-only views and
+actions, such as resource configuration, console logs, parameters, terminals, and the resource graph, are not shown.
 
 There are many ways to provide configuration:
 
@@ -180,11 +209,13 @@ Example JSON configuration file:
 |--------|-------------|
 | `ASPNETCORE_URLS`<br/>Default: `http://localhost:18888` | One or more HTTP endpoints through which the dashboard frontend is served. When the dashboard is launched by the Aspire AppHost this address is secured with HTTPS. Securing the dashboard with HTTPS is recommended. |
 | `ASPIRE_DASHBOARD_OTLP_ENDPOINT_URL`<br/>Default: `http://localhost:18889` | The [OTLP/gRPC](https://opentelemetry.io/docs/specs/otlp/#otlpgrpc) endpoint. This endpoint hosts an OTLP service and receives telemetry using gRPC. When the dashboard is launched by the Aspire AppHost this address is secured with HTTPS. |
-| `ASPIRE_DASHBOARD_OTLP_HTTP_ENDPOINT_URL`<br/>Default: `http://localhost:18890` | The [OTLP/HTTP](https://opentelemetry.io/docs/specs/otlp/#otlphttp) endpoint. This endpoint hosts an OTLP service and receives telemetry using Protobuf over HTTP. When the dashboard is launched by the Aspire AppHost the OTLP/HTTP endpoint isn't configured by default. |
+| `ASPIRE_DASHBOARD_OTLP_HTTP_ENDPOINT_URL`<br/>Default: `http://localhost:18890` | The [OTLP/HTTP](https://opentelemetry.io/docs/specs/otlp/#otlphttp) endpoint. This endpoint receives telemetry using Protobuf or JSON over HTTP. When the dashboard is launched by the Aspire AppHost the OTLP/HTTP endpoint isn't configured by default. |
 | `ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS`<br/>Default: `false` | Configures the dashboard to not use authentication and accept anonymous access. This is a shortcut to configuring `Dashboard:Frontend:AuthMode`, `Dashboard:Otlp:AuthMode`, and `Dashboard:Api:AuthMode` to `Unsecured`. See [Dashboard security considerations](https://aspire.dev/dashboard/security-considerations/#anonymous-access) for the security implications. |
 | `ASPIRE_DASHBOARD_CONFIG_FILE_PATH`<br/>Default: `null` | The path for an optional JSON configuration file. If the dashboard is run in a Docker container, this is the path to the configuration file in a mounted volume. |
 | `ASPIRE_DASHBOARD_FILE_CONFIG_DIRECTORY`<br/>Default: `null` | The directory where the dashboard looks for key-per-file configuration. This value is optional. |
 | `ASPIRE_RESOURCE_SERVICE_ENDPOINT_URL`<br/>Default: `null` | The gRPC endpoint to which the dashboard connects for its app model data. If this value is unspecified, the resource list is populated from telemetry and console logs are unavailable. This is a shortcut to `Dashboard:ResourceServiceClient:Url`. |
+
+Dashboard HTTP endpoints accept gzip, Brotli (`br`), deflate, and Zstandard (`zstd`) request bodies through the `Content-Encoding` header. OTLP/HTTP applies a 4 MiB limit to the decoded body and returns HTTP 413 if it is exceeded. OTLP/gRPC uses its own message compression.
 
 ### Frontend
 

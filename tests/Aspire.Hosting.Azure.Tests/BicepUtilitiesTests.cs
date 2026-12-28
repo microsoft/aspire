@@ -26,13 +26,13 @@ public class BicepUtilitiesTests(ITestOutputHelper testOutputHelper)
                 .AsExistingInResourceGroup("existing-env", "existing-rg", "existing-subscription").Resource;
 
         var scope = new JsonObject();
-        await BicepUtilities.SetScopeAsync(scope, resource);
+        await BicepUtilities.SetScopeAsync(scope, resource, builder.ExecutionContext);
 
         Assert.Single(scope);
         Assert.Null(scope["resourceGroup"]);
 
         resource.Scope = new AzureBicepResourceScope("module-rg", "module-subscription");
-        await BicepUtilities.SetScopeAsync(scope, resource);
+        await BicepUtilities.SetScopeAsync(scope, resource, builder.ExecutionContext);
 
         Assert.Equal("module-rg", scope["resourceGroup"]?.GetValue<string>());
         Assert.Equal("module-subscription", scope["subscription"]?.GetValue<string>());
@@ -54,8 +54,8 @@ public class BicepUtilitiesTests(ITestOutputHelper testOutputHelper)
         environment.Resource.RegisterRoleAssignmentScope(roles);
 
         var moduleScope = new JsonObject();
-        await BicepUtilities.SetScopeAsync(moduleScope, environment.Resource);
-        await BicepUtilities.SetScopeAsync(moduleScope, environment.Resource);
+        await BicepUtilities.SetScopeAsync(moduleScope, environment.Resource, builder.ExecutionContext);
+        await BicepUtilities.SetScopeAsync(moduleScope, environment.Resource, builder.ExecutionContext);
 
         Assert.Equal(1, configurationCount);
         Assert.Single(moduleScope);
@@ -75,7 +75,7 @@ public class BicepUtilitiesTests(ITestOutputHelper testOutputHelper)
             .AsExistingInResourceGroup("existing-storage", "existing-rg", "existing-subscription").Resource;
 
         var scope = new JsonObject();
-        await BicepUtilities.SetScopeAsync(scope, resource);
+        await BicepUtilities.SetScopeAsync(scope, resource, builder.ExecutionContext);
 
         Assert.Equal("existing-rg", scope["resourceGroup"]?.GetValue<string>());
         Assert.Equal("existing-subscription", scope["subscription"]?.GetValue<string>());
@@ -105,7 +105,7 @@ public class BicepUtilitiesTests(ITestOutputHelper testOutputHelper)
         }
 
         var scope = new JsonObject();
-        await BicepUtilities.SetScopeAsync(scope, resource);
+        await BicepUtilities.SetScopeAsync(scope, resource, builder.ExecutionContext);
 
         Assert.Equal("existing-rg", scope["resourceGroup"]?.GetValue<string>());
         Assert.Equal("existing-subscription", scope["subscription"]?.GetValue<string>());
@@ -134,7 +134,7 @@ public class BicepUtilitiesTests(ITestOutputHelper testOutputHelper)
         // Generate the consumer first so the reference cannot depend on prior source materialization.
         var consumerBicep = consumer.GetBicepTemplateString();
         var scope = new JsonObject();
-        await BicepUtilities.SetScopeAsync(scope, resource);
+        await BicepUtilities.SetScopeAsync(scope, resource, builder.ExecutionContext);
 
         Assert.Equal("module-rg", scope["resourceGroup"]?.GetValue<string>());
         Assert.Equal("module-subscription", scope["subscription"]?.GetValue<string>());
@@ -389,13 +389,13 @@ public class BicepUtilitiesTests(ITestOutputHelper testOutputHelper)
         var parameters0 = new JsonObject();
         var scope0 = new JsonObject();
         await BicepUtilities.SetParametersAsync(parameters0, bicep0.Resource, builder.ExecutionContext);
-        await BicepUtilities.SetScopeAsync(scope0, bicep0.Resource);
+        await BicepUtilities.SetScopeAsync(scope0, bicep0.Resource, builder.ExecutionContext);
         var checkSum0 = BicepUtilities.GetChecksum(bicep0.Resource, parameters0, scope0);
 
         var parameters1 = new JsonObject();
         var scope1 = new JsonObject();
         await BicepUtilities.SetParametersAsync(parameters1, bicep1.Resource, builder.ExecutionContext);
-        await BicepUtilities.SetScopeAsync(scope1, bicep1.Resource);
+        await BicepUtilities.SetScopeAsync(scope1, bicep1.Resource, builder.ExecutionContext);
         var checkSum1 = BicepUtilities.GetChecksum(bicep1.Resource, parameters1, scope1);
 
         Assert.NotEqual(checkSum0, checkSum1);
@@ -417,13 +417,13 @@ public class BicepUtilitiesTests(ITestOutputHelper testOutputHelper)
         var parameters0 = new JsonObject();
         var scope0 = new JsonObject();
         await BicepUtilities.SetParametersAsync(parameters0, bicep0.Resource, builder.ExecutionContext);
-        await BicepUtilities.SetScopeAsync(scope0, bicep0.Resource);
+        await BicepUtilities.SetScopeAsync(scope0, bicep0.Resource, builder.ExecutionContext);
         var checkSum0 = BicepUtilities.GetChecksum(bicep0.Resource, parameters0, scope0);
 
         var parameters1 = new JsonObject();
         var scope1 = new JsonObject();
         await BicepUtilities.SetParametersAsync(parameters1, bicep1.Resource, builder.ExecutionContext);
-        await BicepUtilities.SetScopeAsync(scope1, bicep1.Resource);
+        await BicepUtilities.SetScopeAsync(scope1, bicep1.Resource, builder.ExecutionContext);
         var checkSum1 = BicepUtilities.GetChecksum(bicep1.Resource, parameters1, scope1);
 
         Assert.Equal(checkSum0, checkSum1);
@@ -566,7 +566,7 @@ public class BicepUtilitiesTests(ITestOutputHelper testOutputHelper)
 
         var scope = new JsonObject();
 
-        await BicepUtilities.SetScopeAsync(scope, bicep);
+        await BicepUtilities.SetScopeAsync(scope, bicep, builder.ExecutionContext);
 
         Assert.Single(scope);
         Assert.Equal("test-rg", scope["resourceGroup"]?.ToString());
@@ -581,7 +581,7 @@ public class BicepUtilitiesTests(ITestOutputHelper testOutputHelper)
 
         var scope = new JsonObject();
 
-        await BicepUtilities.SetScopeAsync(scope, bicep);
+        await BicepUtilities.SetScopeAsync(scope, bicep, builder.ExecutionContext);
 
         Assert.Equal(2, scope.Count);
         Assert.Equal("test-rg", scope["resourceGroup"]?.ToString());
@@ -597,7 +597,7 @@ public class BicepUtilitiesTests(ITestOutputHelper testOutputHelper)
 
         var scope = new JsonObject();
 
-        await BicepUtilities.SetScopeAsync(scope, bicep);
+        await BicepUtilities.SetScopeAsync(scope, bicep, builder.ExecutionContext);
 
         Assert.Single(scope);
         Assert.Equal("12345678-1234-1234-1234-123456789012", scope["subscription"]?.ToString());
@@ -616,7 +616,7 @@ public class BicepUtilitiesTests(ITestOutputHelper testOutputHelper)
             ["tenant"] = "current"
         };
 
-        await BicepUtilities.SetScopeAsync(scope, bicep);
+        await BicepUtilities.SetScopeAsync(scope, bicep, builder.ExecutionContext);
 
         Assert.Single(scope);
         Assert.Equal("12345678-1234-1234-1234-123456789012", scope["subscription"]?.ToString());
@@ -631,7 +631,7 @@ public class BicepUtilitiesTests(ITestOutputHelper testOutputHelper)
 
         var scope = new JsonObject();
 
-        await BicepUtilities.SetScopeAsync(scope, bicep);
+        await BicepUtilities.SetScopeAsync(scope, bicep, builder.ExecutionContext);
 
         Assert.Single(scope);
         Assert.Equal("current", scope["tenant"]?.ToString());
@@ -645,7 +645,7 @@ public class BicepUtilitiesTests(ITestOutputHelper testOutputHelper)
 
         var scope = new JsonObject();
 
-        await BicepUtilities.SetScopeAsync(scope, bicep);
+        await BicepUtilities.SetScopeAsync(scope, bicep, builder.ExecutionContext);
 
         Assert.Single(scope);
         Assert.Null(scope["resourceGroup"]?.AsValue().GetValue<object>());
@@ -726,7 +726,7 @@ public class BicepUtilitiesTests(ITestOutputHelper testOutputHelper)
         var currentParameters = new JsonObject();
         var currentScope = new JsonObject();
         await BicepUtilities.SetParametersAsync(currentParameters, bicep, builder.ExecutionContext, skipKnownValues: true);
-        await BicepUtilities.SetScopeAsync(currentScope, bicep);
+        await BicepUtilities.SetScopeAsync(currentScope, bicep, builder.ExecutionContext);
         var expected = BicepUtilities.GetChecksum(bicep, currentParameters, currentScope);
 
         Assert.Equal(expected, result);

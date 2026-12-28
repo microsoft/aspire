@@ -137,8 +137,8 @@ internal sealed class AgentMcpCommand : BaseCommand
                     return CommandResult.Failure(
                         CliExitCodes.FailedToFindProject,
                         appHostOptionSpecifiedAsDirectory
-                            ? InteractionServiceStrings.ProjectOptionSpecifiedDirectoryContainsNoAppHosts
-                            : InteractionServiceStrings.ProjectOptionDoesntExist);
+                            ? string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.ProjectOptionSpecifiedDirectoryContainsNoAppHosts, "--apphost")
+                            : string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.ProjectOptionDoesntExist, "--apphost"));
                 }
 
                 var selectedPath = Path.GetFullPath(selectedProjectFile.FullName);
@@ -146,7 +146,7 @@ internal sealed class AgentMcpCommand : BaseCommand
                 {
                     return CommandResult.Failure(
                         CliExitCodes.FailedToFindProject,
-                        InteractionServiceStrings.ProjectOptionDoesntExist);
+                        string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.ProjectOptionDoesntExist, "--apphost"));
                 }
                 _pinnedAppHostPath = PathNormalizer.ResolveToFilesystemPath(symlinkResolvedPath);
             }

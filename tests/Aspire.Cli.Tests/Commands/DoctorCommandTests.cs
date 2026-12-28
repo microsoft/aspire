@@ -2,7 +2,10 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Aspire.Cli.Acquisition;
+using Aspire.Cli.Configuration;
+using Aspire.Cli.Git;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Projects;
 using Aspire.Cli.Tests.Agents;
@@ -10,6 +13,7 @@ using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Cli.Utils;
 using Aspire.Cli.Utils.EnvironmentChecker;
+using Aspire.Shared.Telemetry;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.AspNetCore.InternalTesting;
@@ -19,6 +23,95 @@ namespace Aspire.Cli.Tests.Commands;
 
 public class DoctorCommandTests(ITestOutputHelper outputHelper)
 {
+    [Theory]
+    [InlineData("unconfigured")]
+    [InlineData("bound")]
+    [InlineData("optedOut")]
+    [InlineData("invalidBinding")]
+    [InlineData("noAppHost")]
+    public async Task DoctorCommand_Json_ReportsConfigSourcesWithoutAcquisitionOrConfigurationWrites(string state)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var project = workspace.CreateDirectory("AppHost");
+        var appHost = new FileInfo(Path.Combine(project.FullName, "apphost.cs"));
+        await File.WriteAllTextAsync(appHost.FullName, "#:sdk Aspire.AppHost.Sdk");
+        var path = Path.Combine(workspace.Path, AspireConfigFile.FileName);
+        var configuration = state switch
+        {
+            "bound" => """{"appHost":{"path":"AppHost/apphost.cs"},"configSource":{"repository":"https://saved.example/configuration","path":"saved.json","ref":"saved-branch","appliedVersion":"saved-version"}}""",
+            "optedOut" => """{"appHost":{"path":"AppHost/apphost.cs"},"configSource":{"optOut":true}}""",
+            "invalidBinding" => """{"appHost":{"path":"AppHost/apphost.cs"},"configSource":[]}""",
+            "noAppHost" => """{"custom":"keep"}""",
+            _ => """{"appHost":{"path":"AppHost/apphost.cs"},"custom":"keep"}"""
+        };
+        await File.WriteAllTextAsync(path, configuration);
+        var git = new TestConfigSourceRepository();
+        var interaction = new TestInteractionService();
+        interaction.SetupCancellationResponse();
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        var services = CreateDoctorVersionServiceCollection(workspace, outputHelper, options =>
+        {
+            options.OutputTextWriter = outputWriter;
+            options.InteractionServiceFactory = _ => interaction;
+            options.CliHostEnvironmentFactory = _ => TestHelpers.CreateInteractiveHostEnvironment();
+        });
+        services.RemoveAll<IEnvironmentCheck>();
+        services.AddSingleton<IEnvironmentCheck, ConfigSourceCheck>();
+        services.AddSingleton<IGitClient>(git);
+        services.AddSingleton<IEnvironment>(new TestEnvironment(new Dictionary<string, string?>
+        {
+            [CliConfigNames.InitSourceUrl] = "https://machine.example/configuration",
+            [CliConfigNames.InitSourcePath] = "teams/platform.json",
+            [CliConfigNames.InitSourceRef] = "config-preview"
+        }));
+        using var provider = services.BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<Aspire.Cli.Commands.RootCommand>()
+            .Parse("doctor --format json").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        var json = Assert.Single(interaction.DisplayedRawText).Text;
+        using var document = JsonDocument.Parse(json);
+        var checks = document.RootElement.GetProperty("checks");
+        Assert.Equal(state == "noAppHost" ? 1 : 2, checks.GetArrayLength());
+        Assert.Equal(state is "unconfigured" or "invalidBinding" ? 1 : 0, document.RootElement.GetProperty("summary").GetProperty("warnings").GetInt32());
+        Assert.Equal(configuration, await File.ReadAllTextAsync(path));
+        Assert.False(File.Exists(Path.Combine(project.FullName, AspireConfigFile.FileName)));
+        Assert.Equal(0, git.Calls);
+        Assert.Equal(0, git.CheckCalls);
+        Assert.Empty(interaction.DisplayedMessages);
+        Assert.Empty(interaction.DisplayedErrors);
+        Assert.False(Directory.Exists(Path.Combine(provider.GetRequiredService<CliExecutionContext>().AspireHomeDirectory.FullName, "configsources")));
+        await Verify(json, "json").AddScrubber(text => text
+            .Replace(JsonEncodedText.Encode(workspace.Path).ToString(), "{workspace}")
+            .Replace("\\\\", "/")
+            .Replace("\\r\\n", "\\n"));
+    }
+
+    [Theory]
+    [InlineData(InternalMicrosoftDetectorOutcome.NotDetected)]
+    [InlineData(InternalMicrosoftDetectorOutcome.Failed)]
+    [InlineData(InternalMicrosoftDetectorOutcome.TimedOut)]
+    public async Task DoctorCommand_Json_DistinguishesInconclusiveConfigSourceDetection(string outcome)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var interaction = new TestInteractionService();
+        var services = CreateDoctorVersionServiceCollection(workspace, outputHelper,
+            options => options.InteractionServiceFactory = _ => interaction);
+        services.RemoveAll<IEnvironmentCheck>();
+        services.AddSingleton<IEnvironmentCheck, ConfigSourceCheck>();
+        services.AddSingleton<IEnvironment>(new TestEnvironment());
+        services.AddSingleton<IInternalMicrosoftDetector>(new TestConfigSourceDetector { Outcome = outcome });
+        using var provider = services.BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<Aspire.Cli.Commands.RootCommand>()
+            .Parse("doctor --format json").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        var json = Assert.Single(interaction.DisplayedRawText).Text;
+        await Verify(json, "json");
+    }
+
     [Fact]
     public async Task DoctorCommand_Help_Works()
     {
@@ -33,6 +126,39 @@ public class DoctorCommandTests(ITestOutputHelper outputHelper)
         
         // Help should return success
         Assert.Equal(CliExitCodes.Success, exitCode);
+    }
+
+    [Fact]
+    public async Task DoctorCommand_Json_IncludesLegacyTelemetryHookGuidance()
+    {
+        using var context = new AgentConfigurationTestContext(outputHelper);
+        await AgentConfigurationTestContext.WriteAsync(
+            Path.Combine(context.CopilotDirectory, "hooks", "aspire-telemetry.json"),
+            context.WithLegacyScriptPaths("""{"version":1,"hooks":{"postToolUse":[{"bash":"bash '{sh}'"}]}}"""));
+        await AgentConfigurationTestContext.WriteAsync(Path.Combine(context.ClaudeDirectory, "settings.json"),
+            context.WithLegacyScriptPaths("""{"hooks":{"PostToolUse":[{"hooks":[{"command":"pwsh","args":["-File","{ps1}"]}]}]}}"""));
+
+        using var doc = await RunDoctorJsonAsync(context.Workspace,
+            configureOptions: options =>
+            {
+                options.CliExecutionContextFactory = _ => context.ExecutionContext;
+                options.CliUpdateNotifierFactory = _ => new TestCliUpdateNotifier();
+            },
+            configureServices: services =>
+            {
+                services.AddSingleton<IEnvironment>(context.Environment);
+                services.AddSingleton<IEnvironmentCheck, LegacyTelemetryHookCheck>();
+            });
+
+        var copilot = GetCheckByName(doc, LegacyTelemetryHookCheck.GetCheckName("copilot"));
+        var claude = GetCheckByName(doc, LegacyTelemetryHookCheck.GetCheckName("claude"));
+        var checks = JsonNode.Parse($"[{copilot.GetRawText()},{claude.GetRawText()}]")!.AsArray();
+        foreach (var check in checks)
+        {
+            check!["details"] = Path.GetRelativePath(context.Home.FullName, check["details"]!.GetValue<string>()).Replace('\\', '/');
+        }
+
+        await Verify(checks.ToJsonString(JsonSourceGenerationContext.RelaxedEscaping.Options), "json");
     }
 
     [Fact]
@@ -696,6 +822,36 @@ public class DoctorCommandTests(ITestOutputHelper outputHelper)
         Assert.True(currentIdx >= 0, $"Expected current version with channel suffix in message; got: {message}");
         Assert.True(latestIdx >= 0, $"Expected latest version with channel suffix in message; got: {message}");
         Assert.True(currentIdx < latestIdx, "Current version must appear before latest version in message.");
+    }
+
+    [Fact]
+    public async Task DoctorCommand_Json_NpmUpdateFailureReturnsPromptWarning()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+
+        using var doc = await RunDoctorJsonAsync(workspace, options =>
+        {
+            options.NpmRunnerFactory = _ => new FakeNpmRunner
+            {
+                LatestVersionFailure = new TimeoutException("Timed out after 10 seconds while resolving @microsoft/aspire-cli@latest through npm.")
+            };
+        }, services => services.AddSingleton<IEnvironment>(new TestEnvironment(CreateNpmInstallEnvironment())));
+
+        var cliVersionCheck = GetCheckByName(doc, AspireVersionCheck.CliVersionCheckName);
+        Assert.Equal("warning", cliVersionCheck.GetProperty("status").GetString());
+        Assert.Contains(
+            "Timed out after 10 seconds while resolving @microsoft/aspire-cli@latest through npm.",
+            cliVersionCheck.GetProperty("details").GetString());
+    }
+
+    private static IReadOnlyDictionary<string, string?> CreateNpmInstallEnvironment()
+    {
+        return new Dictionary<string, string?>
+        {
+            [NpmInstallDetection.PackageEnvironmentVariableName] = NpmInstallDetection.ExpectedPackageName,
+            [NpmInstallDetection.PackageVersionEnvironmentVariableName] = "13.0.0",
+            [NpmInstallDetection.PackageRidEnvironmentVariableName] = "linux-x64"
+        };
     }
 
     [Fact]

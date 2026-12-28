@@ -59,33 +59,6 @@ namespace Aspire.Dashboard.Resources {
                 resourceCulture = value;
             }
         }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Incoming requests · last 15 min of this run.
-        /// </summary>
-        public static string HomeActivityHistoricalCaption {
-            get {
-                return ResourceManager.GetString("HomeActivityHistoricalCaption", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Activity.
-        /// </summary>
-        public static string HomeActivityHistoricalTitle {
-            get {
-                return ResourceManager.GetString("HomeActivityHistoricalTitle", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to No requests were recorded in this run..
-        /// </summary>
-        public static string HomeActivityNoRecordedRequests {
-            get {
-                return ResourceManager.GetString("HomeActivityNoRecordedRequests", resourceCulture);
-            }
-        }
         
         /// <summary>
         ///   Looks up a localized string similar to Graph.
@@ -124,6 +97,15 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to View traces with error spans that started in this interval..
+        /// </summary>
+        public static string HomeActivityBucketErrorTraceHint {
+            get {
+                return ResourceManager.GetString("HomeActivityBucketErrorTraceHint", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to {0} · {1} requests, {2} failed.
         /// </summary>
         public static string HomeActivityBucketTooltip {
@@ -131,7 +113,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("HomeActivityBucketTooltip", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Some traces may not include a request counted in this bar..
         /// </summary>
@@ -140,16 +122,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("HomeActivityBucketTraceCaveat", resourceCulture);
             }
         }
-
-        /// <summary>
-        ///   Looks up a localized string similar to View traces with error spans that started in this interval..
-        /// </summary>
-        public static string HomeActivityBucketErrorTraceHint {
-            get {
-                return ResourceManager.GetString("HomeActivityBucketErrorTraceHint", resourceCulture);
-            }
-        }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to View traces with spans that started in this interval..
         /// </summary>
@@ -169,11 +142,38 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Incoming requests · last 15 min of this run.
+        /// </summary>
+        public static string HomeActivityHistoricalCaption {
+            get {
+                return ResourceManager.GetString("HomeActivityHistoricalCaption", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Activity.
+        /// </summary>
+        public static string HomeActivityHistoricalTitle {
+            get {
+                return ResourceManager.GetString("HomeActivityHistoricalTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Loading activity….
         /// </summary>
         public static string HomeActivityLoading {
             get {
                 return ResourceManager.GetString("HomeActivityLoading", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to No requests were recorded in this run..
+        /// </summary>
+        public static string HomeActivityNoRecordedRequests {
+            get {
+                return ResourceManager.GetString("HomeActivityNoRecordedRequests", resourceCulture);
             }
         }
         
@@ -421,6 +421,15 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to No telemetry.
+        /// </summary>
+        public static string HomeNoTelemetry {
+            get {
+                return ResourceManager.GetString("HomeNoTelemetry", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Not started.
         /// </summary>
         public static string HomeNotStartedLabel {
@@ -545,7 +554,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("HomeSingleRequestCount", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Slowest endpoints.
         /// </summary>
@@ -561,6 +570,15 @@ namespace Aspire.Dashboard.Resources {
         public static string HomeStartedAt {
             get {
                 return ResourceManager.GetString("HomeStartedAt", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Filter resources by status.
+        /// </summary>
+        public static string HomeStatusFilterLabel {
+            get {
+                return ResourceManager.GetString("HomeStatusFilterLabel", resourceCulture);
             }
         }
         
@@ -691,15 +709,6 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Parameters.
-        /// </summary>
-        public static string ParametersPageTitle {
-            get {
-                return ResourceManager.GetString("ParametersPageTitle", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to Value required.
         /// </summary>
         public static string ParameterValueRequired {
@@ -714,6 +723,96 @@ namespace Aspire.Dashboard.Resources {
         public static string ParameterValueSet {
             get {
                 return ResourceManager.GetString("ParameterValueSet", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Code.
+        /// </summary>
+        public static string ParameterValueSourceCode {
+            get {
+                return ResourceManager.GetString("ParameterValueSourceCode", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Command line.
+        /// </summary>
+        public static string ParameterValueSourceCommandLine {
+            get {
+                return ResourceManager.GetString("ParameterValueSourceCommandLine", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Configuration file.
+        /// </summary>
+        public static string ParameterValueSourceConfigurationFile {
+            get {
+                return ResourceManager.GetString("ParameterValueSourceConfigurationFile", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Default value.
+        /// </summary>
+        public static string ParameterValueSourceDefaultValue {
+            get {
+                return ResourceManager.GetString("ParameterValueSourceDefaultValue", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Environment variable.
+        /// </summary>
+        public static string ParameterValueSourceEnvironmentVariable {
+            get {
+                return ResourceManager.GetString("ParameterValueSourceEnvironmentVariable", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Generated.
+        /// </summary>
+        public static string ParameterValueSourceGenerated {
+            get {
+                return ResourceManager.GetString("ParameterValueSourceGenerated", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to In-memory configuration.
+        /// </summary>
+        public static string ParameterValueSourceInMemoryConfiguration {
+            get {
+                return ResourceManager.GetString("ParameterValueSourceInMemoryConfiguration", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Other configuration provider.
+        /// </summary>
+        public static string ParameterValueSourceOtherConfigurationProvider {
+            get {
+                return ResourceManager.GetString("ParameterValueSourceOtherConfigurationProvider", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to User input.
+        /// </summary>
+        public static string ParameterValueSourceUserInput {
+            get {
+                return ResourceManager.GetString("ParameterValueSourceUserInput", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to User secrets.
+        /// </summary>
+        public static string ParameterValueSourceUserSecrets {
+            get {
+                return ResourceManager.GetString("ParameterValueSourceUserSecrets", resourceCulture);
             }
         }
         
@@ -871,6 +970,15 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Display order.
+        /// </summary>
+        public static string ResourceDisplayOrder {
+            get {
+                return ResourceManager.GetString("ResourceDisplayOrder", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Expand child resources.
         /// </summary>
         public static string ResourceExpandAllChildren {
@@ -880,11 +988,29 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Reported a non-zero exit code..
+        /// </summary>
+        public static string ResourceFilterNonZeroExitCodeTooltip {
+            get {
+                return ResourceManager.GetString("ResourceFilterNonZeroExitCodeTooltip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to (Unset).
         /// </summary>
         public static string ResourceFilterOptionEmpty {
             get {
                 return ResourceManager.GetString("ResourceFilterOptionEmpty", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} ({1}).
+        /// </summary>
+        public static string ResourceFilterStateWithOverviewStatus {
+            get {
+                return ResourceManager.GetString("ResourceFilterStateWithOverviewStatus", resourceCulture);
             }
         }
         
@@ -1006,15 +1132,6 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to {0}, also at {1}.
-        /// </summary>
-        public static string ResourceOverviewEndpointAlsoAt {
-            get {
-                return ResourceManager.GetString("ResourceOverviewEndpointAlsoAt", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to Endpoints.
         /// </summary>
         public static string ResourceOverviewEndpointsTitle {
@@ -1083,6 +1200,15 @@ namespace Aspire.Dashboard.Resources {
         public static string ResourceOverviewInternalEndpoint {
             get {
                 return ResourceManager.GetString("ResourceOverviewInternalEndpoint", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to A secondary URL, such as a management, health check, or alternate address. Marking a URL as internal doesn&apos;t restrict access to it..
+        /// </summary>
+        public static string ResourceOverviewInternalEndpointTooltip {
+            get {
+                return ResourceManager.GetString("ResourceOverviewInternalEndpointTooltip", resourceCulture);
             }
         }
         
@@ -1418,15 +1544,6 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("ResourcePersistentType", resourceCulture);
             }
         }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Display order.
-        /// </summary>
-        public static string ResourceDisplayOrder {
-            get {
-                return ResourceManager.GetString("ResourceDisplayOrder", resourceCulture);
-            }
-        }
         
         /// <summary>
         ///   Looks up a localized string similar to Actions.
@@ -1654,7 +1771,7 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Mermaid is a text-based format for defining diagrams. [Learn more about Mermaid](https://aka.ms/aspire/about-mermaid)..
+        ///   Looks up a localized string similar to Mermaid is a text-based format for defining diagrams. [Learn more about Mermaid]({0})..
         /// </summary>
         public static string ResourcesGraphExportMermaidDescription {
             get {
@@ -1688,7 +1805,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("ResourcesGraphTagActionsButton", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to No commands for this group.
         /// </summary>
@@ -1697,7 +1814,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("ResourcesGraphTagNoCommands", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Zoom in.
         /// </summary>
@@ -1825,6 +1942,42 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Exited (Non-zero).
+        /// </summary>
+        public static string ResourceStateExitedNonZero {
+            get {
+                return ResourceManager.GetString("ResourceStateExitedNonZero", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Finished (Non-zero).
+        /// </summary>
+        public static string ResourceStateFinishedNonZero {
+            get {
+                return ResourceManager.GetString("ResourceStateFinishedNonZero", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Running (Degraded).
+        /// </summary>
+        public static string ResourceStateRunningDegraded {
+            get {
+                return ResourceManager.GetString("ResourceStateRunningDegraded", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Running (Unhealthy).
+        /// </summary>
+        public static string ResourceStateRunningUnhealthy {
+            get {
+                return ResourceManager.GetString("ResourceStateRunningUnhealthy", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Type.
         /// </summary>
         public static string ResourcesTypeColumnHeader {
@@ -1848,12 +2001,6 @@ namespace Aspire.Dashboard.Resources {
         public static string ResourceTagsAdd {
             get {
                 return ResourceManager.GetString("ResourceTagsAdd", resourceCulture);
-            }
-        }
-
-        public static string ResourceTagsLimitReached {
-            get {
-                return ResourceManager.GetString("ResourceTagsLimitReached", resourceCulture);
             }
         }
         
@@ -1903,6 +2050,15 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Can&apos;t add this tag. The limit is {0} tag assignments per application. Remove an existing tag assignment first..
+        /// </summary>
+        public static string ResourceTagsLimitReached {
+            get {
+                return ResourceManager.GetString("ResourceTagsLimitReached", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Remove tag {0}.
         /// </summary>
         public static string ResourceTagsRemove {
@@ -1920,13 +2076,30 @@ namespace Aspire.Dashboard.Resources {
             }
         }
         
-        
         /// <summary>
         ///   Looks up a localized string similar to Dashboard tags.
         /// </summary>
         public static string ResourceTraitDashboardTags {
             get {
                 return ResourceManager.GetString("ResourceTraitDashboardTags", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Resource attributes.
+        /// </summary>
+        public static string TelemetrySourceOverviewAttributesTitle {
+            get {
+                return ResourceManager.GetString("TelemetrySourceOverviewAttributesTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Telemetry source.
+        /// </summary>
+        public static string TelemetrySourceOverviewType {
+            get {
+                return ResourceManager.GetString("TelemetrySourceOverviewType", resourceCulture);
             }
         }
         

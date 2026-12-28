@@ -914,6 +914,20 @@ async function handle(req, res, log, instanceId) {
       broadcastPreferences(prefs);
       return send(res, 200, { prefs });
     }
+    if (req.method === "POST" && path === "/api/layout") {
+      const { layout } = await readBody(req);
+      if (layout !== "grid" && layout !== "rows") {
+        return send(res, 400, { error: "layout must be grid or rows" });
+      }
+      const prefs = await updatePrefs((latest) => {
+        if (latest.layoutRevision === Number.MAX_SAFE_INTEGER) throw new Error("Layout revision limit reached");
+        latest.layout = layout;
+        latest.layoutRevision++;
+      });
+      if (cache) cache = { ...cache, prefs };
+      broadcastPreferences(prefs);
+      return send(res, 200, { prefs });
+    }
     if (req.method === "POST" && path === "/api/mode") {
       const { mode } = await readBody(req);
       const next = ["review", "issues", "ship", "health"].includes(mode)

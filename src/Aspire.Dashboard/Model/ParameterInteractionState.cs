@@ -12,10 +12,9 @@ namespace Aspire.Dashboard.Model;
 /// </summary>
 /// <remarks>
 /// The AppHost first shows a notification, and prompts for the values with an inputs interaction once the
-/// notification is accepted. A form accepts the notification when it can show every parameter the notification is
-/// about, and the inputs interaction is shown in a form only while a mounted form shows the parameters of all of its
-/// inputs. Otherwise
-/// the interaction is shown as the usual dialog, so the AppHost is never left waiting on a prompt nobody can see.
+/// notification is accepted. A form accepts the notification only after the user clicks its primary action and
+/// the form can show every related parameter. The inputs interaction is shown inline only while a mounted form
+/// shows all of its parameters; otherwise the interaction is shown as the usual dialog.
 /// All members are called from the circuit's renderer dispatcher.
 /// </remarks>
 public sealed class ParameterInteractionState
@@ -59,22 +58,36 @@ public sealed class ParameterInteractionState
     public void SetNotification(int interactionId, IReadOnlyCollection<string> parameterNames, Func<Task> accept)
     {
         _notification = new PendingNotification(interactionId, parameterNames, accept);
-        Changed?.Invoke();
+    }
+
+    public bool TryRequestPrompt(int interactionId)
+    {
+        if (_notification is not { } notification || notification.InteractionId != interactionId)
+        {
+            return false;
+        }
+
+        if (!notification.PromptRequested)
+        {
+            notification.PromptRequested = true;
+            Changed?.Invoke();
+        }
+
+        return true;
     }
 
     /// <summary>
-    /// Accepts the unresolved parameters notification, so the AppHost prompts for the values, when the given form can
-    /// show all of the notification's parameters. A form that shows only some of them doesn't, because the prompt
-    /// would ask for parameters the form can't show.
+    /// Accepts the unresolved parameters notification after its primary action was clicked and only if the given form
+    /// can show all of the notification's parameters.
     /// </summary>
     public async Task BeginInteractionAsync(PanelRegistration panel)
     {
-        if (Current is not null || _notification is not { AcceptRequested: false } notification || !panel.Shows(notification.ParameterNames))
+        if (Current is not null || _notification is not { PromptRequested: true, AcceptSent: false } notification || !panel.Shows(notification.ParameterNames))
         {
             return;
         }
 
-        notification.AcceptRequested = true;
+        notification.AcceptSent = true;
         await notification.Accept().ConfigureAwait(false);
     }
 
@@ -287,6 +300,7 @@ public sealed class ParameterInteractionState
         public int InteractionId { get; } = interactionId;
         public IReadOnlyCollection<string> ParameterNames { get; } = parameterNames;
         public Func<Task> Accept { get; } = accept;
-        public bool AcceptRequested { get; set; }
+        public bool PromptRequested { get; set; }
+        public bool AcceptSent { get; set; }
     }
 }

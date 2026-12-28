@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
+using System.Web;
 using Aspire.Dashboard.Components.Resize;
 using Aspire.Dashboard.Components.Tests.Shared;
 using Aspire.Dashboard.Configuration;
@@ -8,8 +10,12 @@ using Aspire.Dashboard.Extensions;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Otlp.Model.MetricValues;
+using Aspire.Dashboard.Resources;
+using Aspire.Dashboard.Tests;
 using Aspire.Dashboard.Utils;
 using Bunit;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging.Abstractions;
 using OpenTelemetry.Proto.Metrics.V1;
 using Xunit;
@@ -23,12 +29,23 @@ public class PlotlyChartTests : DashboardTestContext
 {
     private static string GetContainerHtml(string divId) => $"""<div id="{divId}" class="plotly-chart-container"></div>""";
 
-    [Fact]
-    public async Task Render_HistogramExemplars_PreservesBrowserLocalPositionsAndTooltips()
+    [Theory]
+    [InlineData(false, "Value: 1 ms", "Time: 0:59:57")]
+    [InlineData(true, "1 ms [Value]", "0:59:57 [Time]")]
+    public async Task Render_HistogramExemplars_PreservesBrowserLocalPositionsAndTooltips(bool reorderFields, string expectedValueField, string expectedTimeField)
     {
         var timeProvider = new TestTimeProvider { ConfiguredTimeFormat = TimeFormat.TwentyFourHour };
         FluentUISetupHelpers.AddCommonDashboardServices(this, browserTimeProvider: timeProvider);
         MetricsSetupHelpers.SetupPlotlyChart(this);
+        if (reorderFields)
+        {
+            var localizer = new TestStringLocalizer<ControlsStrings>();
+            localizer.Overrides[nameof(ControlsStrings.PlotlyChartTooltipFieldFormat)] = "{1} [{0}]";
+            localizer.Overrides[nameof(ControlsStrings.PlotlyChartTime)] = "Time";
+            localizer.Overrides[nameof(ControlsStrings.PlotlyChartValue)] = "Value";
+            localizer.Overrides[nameof(ControlsStrings.PlotlyChartTrace)] = "Trace";
+            Services.AddSingleton<IStringLocalizer<ControlsStrings>>(localizer);
+        }
         var context = new OtlpContext { Options = new TelemetryLimitOptions(), Logger = NullLogger.Instance };
         var resource = new OtlpResource("resource", instanceId: null, uninstrumentedPeer: false, context);
         var summary = new OtlpInstrumentSummary
@@ -73,8 +90,8 @@ public class PlotlyChartTests : DashboardTestContext
             Assert.All(trace.Tooltips, tooltip => Assert.Equal(
                 $"""
                 <b>Trace: {OtlpHelpers.ToShortenedId(first.TraceId.ToHexString())}</b><br />
-                Value: 1 ms<br />
-                Time: 0:59:57
+                {expectedValueField}<br />
+                {expectedTimeField}
                 """,
                 tooltip, ignoreLineEndingDifferences: true));
         });
@@ -174,6 +191,123 @@ public class PlotlyChartTests : DashboardTestContext
                 });
                 Assert.Equal(expectedPlotlyTimeFormat, Assert.IsType<PlotlyUserLocale>(i.Arguments[5]).Time);
             });
+    }
+
+    [Fact]
+    public async Task Render_DimensionlessInstrument_UsesLocalizedValueLegend()
+    {
+        FluentUISetupHelpers.AddCommonDashboardServices(this);
+        MetricsSetupHelpers.SetupPlotlyChart(this);
+        // The real resolver gives "1" no display text, which is the case being tested.
+        Services.AddSingleton<IInstrumentUnitResolver, DefaultInstrumentUnitResolver>();
+
+        var context = new OtlpContext { Options = new TelemetryLimitOptions(), Logger = NullLogger.Instance };
+        var resource = new OtlpResource("resource", instanceId: null, uninstrumentedPeer: false, context);
+        var instrumentSummary = new OtlpInstrumentSummary
+        {
+            Name = "Name",
+            // OpenTelemetry's unit for dimensionless values. It has no display text.
+            Unit = "1",
+            Description = "Description",
+            Parent = new OtlpScope("Parent-Name", string.Empty, []),
+            Type = OtlpInstrumentType.Gauge,
+            AggregationTemporality = OtlpAggregationTemporality.Unspecified,
+            IsMonotonic = false,
+            ResourceView = new OtlpResourceView(resource, Array.Empty<KeyValuePair<string, string>>())
+        };
+
+        var model = new InstrumentViewModel();
+        var dimension = new DimensionScope(capacity: 100, []);
+        dimension.AddPointValue(new NumberDataPoint { AsInt = 1, StartTimeUnixNano = 0, TimeUnixNano = long.MaxValue }, context);
+        await model.UpdateDataAsync(instrumentSummary, [dimension], hasOverflow: false);
+
+        Render<PlotlyChart>(builder =>
+        {
+            builder.Add(p => p.InstrumentViewModel, model);
+            builder.Add(p => p.Duration, TimeSpan.FromSeconds(1));
+            builder.Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
+        });
+
+        var invocation = Assert.Single(JSInterop.Invocations, i => i.Identifier == "initializeChart");
+        var trace = Assert.Single((IEnumerable<PlotlyTrace>)invocation.Arguments[1]!);
+        Assert.Equal(ControlsStrings.PlotlyChartValue, trace.Name);
+    }
+
+    [Theory]
+    [MemberData(nameof(DashboardLocalizationTestHelpers.DashboardCultures), MemberType = typeof(DashboardLocalizationTestHelpers))]
+    [InlineData("fr-FR")]
+    public Task Render_HasInstrument_InitializeChartSendsCultureLocale(string cultureName) =>
+        DashboardLocalizationTestHelpers.WithCultureAsync(cultureName, AssertChartCultureLocaleAsync);
+
+    private async Task AssertChartCultureLocaleAsync()
+    {
+        var timeProvider = new TestTimeProvider();
+        FluentUISetupHelpers.AddCommonDashboardServices(this, browserTimeProvider: timeProvider);
+        MetricsSetupHelpers.SetupPlotlyChart(this);
+
+        var context = new OtlpContext { Options = new TelemetryLimitOptions(), Logger = NullLogger.Instance };
+        var resource = new OtlpResource("resource", instanceId: null, uninstrumentedPeer: false, context);
+        var instrumentSummary = new OtlpInstrumentSummary
+        {
+            Name = "Name",
+            Unit = "Unit",
+            Description = "Description",
+            Parent = new OtlpScope("Parent-Name", string.Empty, []),
+            Type = OtlpInstrumentType.Gauge,
+            AggregationTemporality = OtlpAggregationTemporality.Unspecified,
+            IsMonotonic = false,
+            ResourceView = new OtlpResourceView(resource, Array.Empty<KeyValuePair<string, string>>())
+        };
+
+        var model = new InstrumentViewModel();
+        var dimension = new DimensionScope(capacity: 100, []);
+        dimension.AddPointValue(new NumberDataPoint { AsInt = 1, StartTimeUnixNano = 0, TimeUnixNano = long.MaxValue }, context);
+        await model.UpdateDataAsync(instrumentSummary, [dimension], hasOverflow: false);
+
+        Render<PlotlyChart>(builder =>
+        {
+            builder.Add(p => p.InstrumentViewModel, model);
+            builder.Add(p => p.Duration, TimeSpan.FromSeconds(1));
+            builder.Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
+        });
+
+        var invocation = Assert.Single(JSInterop.Invocations, i => i.Identifier == "initializeChart");
+        var trace = Assert.Single(Assert.IsType<PlotlyTrace[]>(invocation.Arguments[1]));
+        Assert.NotEmpty(trace.Tooltips);
+        Assert.Equal(trace.X.Count, trace.Tooltips.Count);
+        Assert.All(trace.X.Zip(trace.Tooltips), pair =>
+        {
+            var (time, tooltip) = pair;
+            var timeField = string.Format(CultureInfo.CurrentCulture, ControlsStrings.PlotlyChartTooltipFieldFormat,
+                ControlsStrings.PlotlyChartTime, FormatHelpers.FormatTime(timeProvider, time));
+            Assert.EndsWith($"<br />{HttpUtility.HtmlEncode(timeField)}", tooltip, StringComparison.Ordinal);
+        });
+        var locale = Assert.IsType<PlotlyUserLocale>(invocation.Arguments[5]);
+        var formatInfo = PlotlyChart.GetGregorianFormatInfo(CultureInfo.CurrentCulture);
+        var numberFormat = NumberFormatInfo.CurrentInfo;
+        Assert.Equal(formatInfo.DayNames, locale.Days);
+        Assert.Equal(formatInfo.AbbreviatedDayNames, locale.ShortDays);
+        Assert.Equal(formatInfo.MonthNames.Take(12), locale.Months);
+        Assert.Equal(formatInfo.AbbreviatedMonthNames.Take(12), locale.ShortMonths);
+        Assert.Equal(numberFormat.NumberDecimalSeparator, locale.Decimal);
+        Assert.Equal(numberFormat.NumberGroupSeparator, locale.Thousands);
+    }
+
+    [Fact]
+    public void GetGregorianFormatInfo_NonGregorianCalendar_UsesGregorianMonthNames()
+    {
+        // Plotly labels Gregorian JavaScript dates. Set the calendar explicitly because the default
+        // calendar for a culture like ar-SA differs between ICU versions.
+        var culture = (CultureInfo)CultureInfo.GetCultureInfo("ar-SA").Clone();
+        culture.DateTimeFormat.Calendar = culture.OptionalCalendars.First(c => c is HijriCalendar or UmAlQuraCalendar);
+        var gregorianFormat = (DateTimeFormatInfo)culture.DateTimeFormat.Clone();
+        gregorianFormat.Calendar = culture.OptionalCalendars.OfType<GregorianCalendar>().First();
+
+        var formatInfo = PlotlyChart.GetGregorianFormatInfo(culture);
+
+        Assert.IsType<GregorianCalendar>(formatInfo.Calendar);
+        Assert.Equal(gregorianFormat.MonthNames, formatInfo.MonthNames);
+        Assert.NotEqual(culture.DateTimeFormat.MonthNames[0], formatInfo.MonthNames[0]);
     }
 
     [Theory]

@@ -125,7 +125,7 @@ internal sealed class BrowserLogsConfigurationManager(
             Name = SaveToUserSecretsInputName,
             Label = BrowserCommandStrings.ConfigureTrackedBrowserSaveToUserSecretsLabel,
             Description = userSecretsAvailable
-                ? BrowserCommandStrings.ConfigureTrackedBrowserSaveToUserSecretsDescriptionConfigured
+                ? string.Format(CultureInfo.CurrentCulture, BrowserCommandStrings.ConfigureTrackedBrowserSaveToUserSecretsDescriptionConfigured, "https://aka.ms/aspire/user-secrets")
                 : BrowserCommandStrings.ConfigureTrackedBrowserSaveToUserSecretsDescriptionNotConfigured,
             EnableDescriptionMarkdown = true,
             InputType = InputType.Boolean,

@@ -693,17 +693,18 @@ internal class PackageChannel(string name, PackageChannelQuality quality, Packag
             Mappings,
             cancellationToken);
 
-        return await GetPackagesAsync(packageId, searchConfiguration, cancellationToken);
+        var result = await SearchPackagesAsync(packageId, searchConfiguration, cancellationToken);
+        return result.Packages;
     }
 
-    public async Task<IEnumerable<NuGetPackage>> GetPackagesAsync(
+    public async Task<PackageSearchResult<NuGetPackage>> SearchPackagesAsync(
         string packageId,
         NuGetPackageOperationConfiguration searchConfiguration,
         CancellationToken cancellationToken)
     {
         if (PinnedVersion is not null)
         {
-            return [new NuGetPackage { Id = packageId, Version = PinnedVersion, Source = SourceDetails }];
+            return new([new NuGetPackage { Id = packageId, Version = PinnedVersion, Source = SourceDetails }], LimitReached: false, FailedSources: []);
         }
 
         var tasks = new List<Task<PackageSearchResult<NuGetPackage>>>();
@@ -735,21 +736,27 @@ internal class PackageChannel(string name, PackageChannelQuality quality, Packag
         var packages = packageResults
             .SelectMany(result => result.Packages)
             .DistinctBy(p => $"{p.Id}-{p.Version}");
+        var limitReached = packageResults.Any(result => result.LimitReached);
+        var failedSources = packageResults.SelectMany(result => result.FailedSources);
 
         // In the event that we have no stable packages we fallback to
         // returning prerelease packages. Example a package that is currently
         // in preview (Aspire.Hosting.Docker circa 9.4).
         if (Quality is PackageChannelQuality.Stable && !packages.Any())
         {
-            packages = (await nuGetPackageCache.GetPackagesAsync(
+            var prereleaseResult = await nuGetPackageCache.GetPackagesAsync(
                 configuration: searchConfiguration,
                 packageId: packageId,
                 filter: id => id.Equals(packageId, StringComparisons.NuGetPackageId),
                 prerelease: true,
                 useCache: true, // Enable caching for package channel resolution
-                cancellationToken: cancellationToken)).Packages;
+                cancellationToken: cancellationToken);
 
-            return packages;
+            // An empty fallback cannot establish that the package is missing if the stable search failed.
+            return new(
+                prereleaseResult.Packages,
+                limitReached || prereleaseResult.LimitReached,
+                failedSources.Concat(prereleaseResult.FailedSources).Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
         }
 
         // When doing a `dotnet package search` the results may include stable packages even when searching for
@@ -762,7 +769,7 @@ internal class PackageChannel(string name, PackageChannelQuality quality, Packag
             _ => false
         });
 
-        return filteredPackages;
+        return new(filteredPackages.ToArray(), limitReached, failedSources.Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
     }
 
     public async Task<NuGetPackage?> GetLatestGuestAppHostSdkPackageAsync(DirectoryInfo workingDirectory, CancellationToken cancellationToken)
@@ -790,7 +797,7 @@ internal class PackageChannel(string name, PackageChannelQuality quality, Packag
         return latestPackage;
     }
 
-    public Task<IEnumerable<NuGetPackage>> GetPackageVersionsAsync(
+    public Task<PackageSearchResult<NuGetPackage>> GetPackageVersionsAsync(
         string packageId,
         DirectoryInfo workingDirectory,
         CancellationToken cancellationToken)
@@ -803,7 +810,7 @@ internal class PackageChannel(string name, PackageChannelQuality quality, Packag
             cancellationToken);
     }
 
-    private async Task<IEnumerable<NuGetPackage>> GetPackageVersionsAsync(
+    private async Task<PackageSearchResult<NuGetPackage>> GetPackageVersionsAsync(
         string packageId,
         DirectoryInfo workingDirectory,
         PackageMapping[]? mappings,
@@ -812,18 +819,20 @@ internal class PackageChannel(string name, PackageChannelQuality quality, Packag
     {
         if (IntegrationSource is { } source && !source.AllowsPackage(packageId))
         {
-            return [];
+            return new([], LimitReached: false, FailedSources: []);
         }
         if (GetLocalIntegrationPackageSource(mappings) is { } localPackageSource)
         {
-            return GetPackageVersionsFromLocalPackageSource(
-                localPackageSource.Source,
-                localPackageSource.PackageSource,
-                packageId,
+            return SearchLocalSourceSafely(
+                () => GetPackageVersionsFromLocalPackageSource(
+                    localPackageSource.Source,
+                    localPackageSource.PackageSource,
+                    packageId,
+                    cancellationToken),
                 cancellationToken);
         }
 
-        var tasks = new List<Task<IEnumerable<NuGetPackage>>>();
+        var tasks = new List<Task<PackageSearchResult<NuGetPackage>>>();
 
         using var searchConfiguration = await CreatePackageOperationConfigurationAsync(
             workingDirectory,
@@ -854,22 +863,28 @@ internal class PackageChannel(string name, PackageChannelQuality quality, Packag
         var packageResults = await Task.WhenAll(tasks);
 
         var packages = packageResults
-            .SelectMany(p => p)
-            .DistinctBy(p => $"{p.Id}-{p.Version}");
+            .SelectMany(p => p.Packages)
+            .DistinctBy(p => $"{p.Id}-{p.Version}")
+            .ToArray();
+        var limitReached = packageResults.Any(result => result.LimitReached);
+        var failedSources = packageResults.SelectMany(result => result.FailedSources);
 
         // In the event that we have no stable packages we fallback to
         // returning prerelease packages. Example a package that is currently
         // in preview (Aspire.Hosting.Docker circa 9.4).
-        if (Quality is PackageChannelQuality.Stable && !packages.Any())
+        if (Quality is PackageChannelQuality.Stable && packages.Length == 0)
         {
-            packages = await nuGetPackageCache.GetPackageVersionsAsync(
+            var prereleaseResult = await nuGetPackageCache.GetPackageVersionsAsync(
                 configuration: searchConfiguration,
                 exactPackageId: packageId,
                 prerelease: true,
                 useCache: true, // Enable caching for package channel resolution
                 cancellationToken: cancellationToken);
 
-            return packages;
+            return new(
+                prereleaseResult.Packages,
+                limitReached || prereleaseResult.LimitReached,
+                failedSources.Concat(prereleaseResult.FailedSources).Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
         }
 
         // When doing a `dotnet package search` the results may include stable packages even when searching for
@@ -880,12 +895,12 @@ internal class PackageChannel(string name, PackageChannelQuality quality, Packag
             { Quality: PackageChannelQuality.Stable, SemVer: { IsPrerelease: false } } => true,
             { Quality: PackageChannelQuality.Prerelease, SemVer: { IsPrerelease: true } } => true,
             _ => false
-        });
+        }).ToArray();
 
-        return filteredPackages;
+        return new(filteredPackages, limitReached, failedSources.Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
     }
 
-    public Task<IEnumerable<NuGetPackage>> GetPackageVersionsAsync(
+    public Task<PackageSearchResult<NuGetPackage>> GetPackageVersionsAsync(
         string packageId,
         DirectoryInfo workingDirectory,
         PackageMapping[]? mappings,

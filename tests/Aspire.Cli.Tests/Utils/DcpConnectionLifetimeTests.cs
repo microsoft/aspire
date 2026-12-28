@@ -65,14 +65,14 @@ public class DcpConnectionLifetimeTests(ITestOutputHelper outputHelper)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         using var storage = new PrivateTemporaryStorage(Path.Combine(workspace.Path, ".aspire"), new ConfigurationBuilder().Build());
-        var factory = new ProcessExecutionFactory(new HostEnvironment(), storage, NullLogger<ProcessExecutionFactory>.Instance);
+        var factory = new CliChildProcessFactory(new HostEnvironment(), storage, NullLogger<CliChildProcessFactory>.Instance);
         ProcessTestIdentity? identity = null;
         string? sessionDirectory = null;
-        var recordingFactory = new TestProcessExecutionFactory
+        var recordingFactory = new TestChildProcessFactory
         {
             CreateExecutionWithFileNameCallback = (fileName, arguments, environment, directory, options) =>
             {
-                var execution = factory.CreateExecution(fileName, arguments, environment, directory, options);
+                var execution = factory.Create(fileName, arguments, environment, directory, options);
                 return new DcpConnectionTestProcess(execution, (process, _) =>
                 {
                     identity = ProcessTestIdentity.Capture(process.ProcessId);

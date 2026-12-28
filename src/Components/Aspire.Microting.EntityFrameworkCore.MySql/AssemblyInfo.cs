@@ -5,6 +5,7 @@ using Aspire;
 using Aspire.Microting.EntityFrameworkCore.MySql;
 
 [assembly: ConfigurationSchema("Aspire:Microting:EntityFrameworkCore:MySql", typeof(MicrotingEntityFrameworkCoreMySqlSettings))]
+[assembly: ConfigurationSchema("Aspire:Microting:EntityFrameworkCore:MySql:*", typeof(MicrotingEntityFrameworkCoreMySqlSettings))]
 
 [assembly: LoggingCategories(
     "Microsoft.EntityFrameworkCore",

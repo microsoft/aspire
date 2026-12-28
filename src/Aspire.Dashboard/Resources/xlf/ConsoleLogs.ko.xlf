@@ -4,128 +4,138 @@
     <body>
       <trans-unit id="ConsoleLogsErrorWatchingLogs">
         <source>Error watching logs</source>
-        <target state="translated">로그를 보는 동안 오류 발생</target>
-        <note />
+        <target state="needs-review-translation">로그를 보는 동안 오류 발생</target>
+        <note>Console logs status when watching the output stream fails. This is a streaming error, not an error message emitted by the resource.</note>
       </trans-unit>
       <trans-unit id="ConsoleLogsFinishedWatchingLogs">
         <source>Finished watching logs</source>
-        <target state="translated">로그 보기 완료</target>
-        <note />
+        <target state="needs-review-translation">로그 보기 완료</target>
+        <note>Console logs status after the output stream ends normally; no more live lines are being received.</note>
       </trans-unit>
       <trans-unit id="ConsoleLogsHeader">
         <source>Console logs</source>
-        <target state="translated">콘솔 로그</target>
-        <note />
+        <target state="needs-review-translation">콘솔 로그</target>
+        <note>Page heading for live console output from resources (standard output and standard error). Also supplies the capture type in a pause warning.</note>
       </trans-unit>
       <trans-unit id="ConsoleLogsLoadingResources">
         <source>Loading resources ...</source>
-        <target state="translated">리소스를 로드하는 중...</target>
-        <note />
+        <target state="needs-review-translation">리소스를 로드하는 중...</target>
+        <note>Console logs status while the dashboard loads the resources whose output can be selected.</note>
       </trans-unit>
       <trans-unit id="ConsoleLogsLogsNotYetAvailable">
         <source>Logs not yet available</source>
-        <target state="translated">로그를 아직 사용할 수 없음</target>
-        <note />
+        <target state="needs-review-translation">로그를 아직 사용할 수 없음</target>
+        <note>Console logs status while the selected resource's output is not available yet. It can become available later; this is not a permanent empty result.</note>
+      </trans-unit>
+      <trans-unit id="ConsoleLogsNoLogsForSelectedResource">
+        <source>No logs for the selected resource</source>
+        <target state="translated">선택한 리소스에 대한 로그가 없습니다.</target>
+        <note>Empty-state message on the Console logs page when one resource is selected and it has no console log output.</note>
+      </trans-unit>
+      <trans-unit id="ConsoleLogsNoLogsForSelectedResources">
+        <source>No logs for the selected resources</source>
+        <target state="translated">선택한 리소스에 대한 로그가 없습니다.</target>
+        <note>Empty-state message on the Console logs page when multiple resources are selected and none of them have console log output.</note>
       </trans-unit>
       <trans-unit id="ConsoleLogsNoLogsFound">
         <source>No logs found</source>
-        <target state="translated">로그를 찾을 수 없음</target>
-        <note />
+        <target state="needs-review-translation">로그를 찾을 수 없음</target>
+        <note>Empty state in the console-log viewer when the run has no console output to show. This is not a text filter result.</note>
       </trans-unit>
       <trans-unit id="ConsoleLogsNoLogsMatchFilter">
         <source>No logs match the filter</source>
-        <target state="translated">필터와 일치하는 로그가 없음</target>
-        <note />
+        <target state="needs-review-translation">필터와 일치하는 로그가 없음</target>
+        <note>Empty state in the console-log viewer when log output exists but none of it matches the current text filter.</note>
       </trans-unit>
       <trans-unit id="ConsoleLogsNoResourceSelected">
         <source>No resource selected</source>
-        <target state="translated">리소스를 선택하지 않음</target>
-        <note />
+        <target state="needs-review-translation">리소스를 선택하지 않음</target>
+        <note>Console logs selection status indicating no resource has been chosen. This is not the option for viewing all resources.</note>
       </trans-unit>
       <trans-unit id="ConsoleLogsNoWrapLogs">
         <source>Don't wrap log lines</source>
-        <target state="translated">로그 줄 래핑 안 함</target>
-        <note />
+        <target state="needs-review-translation">로그 줄 래핑 안 함</target>
+        <note>Action in the Console logs settings menu to keep each log entry on one screen line, using horizontal scrolling for long lines.</note>
       </trans-unit>
       <trans-unit id="ConsoleLogsNotCapturedForRun">
         <source>Console logs weren't captured for this run. Console logs are only captured if this page is visited while the AppHost is running.</source>
-        <target state="translated">이 실행에 대한 콘솔 로그가 캡처되지 않았습니다. 콘솔 로그는 AppHost가 실행되는 동안 이 페이지를 방문한 경우에만 캡처됩니다.</target>
-        <note />
+        <target state="needs-review-translation">이 실행에 대한 콘솔 로그가 캡처되지 않았습니다. 콘솔 로그는 AppHost가 실행되는 동안 이 페이지를 방문한 경우에만 캡처됩니다.</target>
+        <note>Empty state when viewing a past AppHost run that has no saved console output. Visiting the Console logs page during a run enables capture. AppHost is an Aspire term.</note>
       </trans-unit>
       <trans-unit id="ConsoleLogsPageTitle">
         <source>{0} console logs</source>
-        <target state="translated">{0} 콘솔 로그</target>
-        <note>{0} is an application name</note>
+        <target state="needs-review-translation">{0} 콘솔 로그</target>
+        <note>Browser tab title for the Console logs page. {0} is the application name (for example, TestShop); keep the supplied name unchanged.</note>
       </trans-unit>
       <trans-unit id="ConsoleLogsPauseActive">
         <source>&lt;Log capture paused at {0}, {1} log(s) filtered out&gt;</source>
-        <target state="translated">&lt;로그 캡처가 {0}에 일시 중지되었습니다. {1} 로그에서 필터링되었습니다&gt;</target>
-        <note>{0} is a date, {1} is a number</note>
+        <target state="needs-review-translation">&lt;로그 캡처가 {0}에 일시 중지되었습니다. {1} 로그에서 필터링되었습니다&gt;</target>
+        <note>Plain-text marker in the log output for a pause that is still in effect. {0} is the localized start time, with a date if needed (for example, 10:15:30 AM); {1} is the number of log lines skipped so far (for example, 12). The surrounding angle brackets are literal display punctuation, not HTML; keep them.</note>
       </trans-unit>
       <trans-unit id="ConsoleLogsPauseDetails">
         <source>&lt;Log capture paused between {0} and {1}, {2} log(s) filtered out&gt;</source>
-        <target state="translated">&lt;로그 캡처가 {0} 및 {1}간에 일시 중지되었습니다. {2} 로그가 필터링되었습니다&gt;</target>
-        <note>{0} is a date, {1} is a date, {2} is a number.</note>
+        <target state="needs-review-translation">&lt;로그 캡처가 {0} 및 {1}간에 일시 중지되었습니다. {2} 로그가 필터링되었습니다&gt;</target>
+        <note>Plain-text marker in the log output for a completed pause. {0} is the localized start time (for example, 10:15:30 AM); {1} is the localized end time (for example, 10:17:45 AM); either can include a date. {2} is the total number of skipped log lines (for example, 12). Keep the surrounding literal angle brackets; they are not HTML.</note>
       </trans-unit>
       <trans-unit id="ConsoleLogsSelectResourceToolbar">
         <source>Select resource</source>
-        <target state="translated">리소스 선택</target>
-        <note />
+        <target state="needs-review-translation">리소스 선택</target>
+        <note>Button label in the compact Console logs toolbar. Opens the controls for choosing which resource's output to display.</note>
       </trans-unit>
       <trans-unit id="ConsoleLogsSettings">
         <source>Settings</source>
-        <target state="translated">설정</target>
-        <note />
+        <target state="needs-review-translation">설정</target>
+        <note>Label for the Console logs menu that contains download and display actions such as showing timestamps and wrapping lines.</note>
       </trans-unit>
       <trans-unit id="ConsoleLogsTextFilter">
         <source>Console logs filter</source>
-        <target state="translated">콘솔 로그 필터</target>
-        <note />
+        <target state="needs-review-translation">콘솔 로그 필터</target>
+        <note>Accessible label and tooltip for the Console logs search field, which filters the displayed output by text.</note>
       </trans-unit>
       <trans-unit id="ConsoleLogsTimestampHide">
         <source>Hide timestamps</source>
-        <target state="translated">타임스탬프 숨기기</target>
-        <note />
+        <target state="needs-review-translation">타임스탬프 숨기기</target>
+        <note>Action in the Console logs settings menu to remove timestamps from the display without changing the saved log output.</note>
       </trans-unit>
       <trans-unit id="ConsoleLogsTimestampShow">
         <source>Show timestamps</source>
-        <target state="translated">타임스탬프 표시</target>
-        <note />
+        <target state="needs-review-translation">타임스탬프 표시</target>
+        <note>Action in the Console logs settings menu to display a timestamp next to each log line.</note>
       </trans-unit>
       <trans-unit id="ConsoleLogsTimestampShowUtc">
         <source>UTC timestamps</source>
-        <target state="translated">UTC 타임스탬프</target>
-        <note />
+        <target state="needs-review-translation">UTC 타임스탬프</target>
+        <note>Checkable Console logs setting to display timestamps in Coordinated Universal Time instead of local time. UTC is the standard abbreviation.</note>
       </trans-unit>
       <trans-unit id="ConsoleLogsUnknownState">
         <source>Unknown state</source>
-        <target state="translated">알 수 없는 상태</target>
-        <note />
+        <target state="needs-review-translation">알 수 없는 상태</target>
+        <note>Fallback resource-state label in the Console logs and Terminals resource pickers when the dashboard does not know the resource's state.</note>
       </trans-unit>
       <trans-unit id="ConsoleLogsWatchingLogs">
         <source>Watching logs...</source>
-        <target state="translated">로그를 보는 중...</target>
-        <note />
+        <target state="needs-review-translation">로그를 보는 중...</target>
+        <note>Console logs status while the page is actively following incoming output from the selected resource or resources.</note>
       </trans-unit>
       <trans-unit id="ConsoleLogsWrapLogs">
         <source>Wrap log lines</source>
-        <target state="translated">로그 줄 래핑</target>
-        <note />
+        <target state="needs-review-translation">로그 줄 래핑</target>
+        <note>Action in the Console logs settings menu to display long log lines across multiple screen lines without changing their text.</note>
       </trans-unit>
       <trans-unit id="DownloadLogs">
         <source>Download logs</source>
-        <target state="translated">로그 다운로드</target>
-        <note />
+        <target state="needs-review-translation">로그 다운로드</target>
+        <note>Action in the Console logs settings menu that saves console output to a local file.</note>
       </trans-unit>
       <trans-unit id="LogStatusLabel">
         <source>Service log status</source>
-        <target state="translated">서비스 로그 상태</target>
-        <note />
+        <target state="needs-review-translation">서비스 로그 상태</target>
+        <note>Accessible label for the live region that announces the current Console logs streaming status, such as loading, watching, or finished.</note>
       </trans-unit>
       <trans-unit id="PauseInProgressText">
         <source>Console logs capture paused at {0}</source>
-        <target state="translated">{0}에 콘솔 로그 캡처가 일시 중지됨</target>
-        <note>{0} is a time</note>
+        <target state="needs-review-translation">{0}에 콘솔 로그 캡처가 일시 중지됨</target>
+        <note>Status in a resource overview's console-log preview while capture is paused. {0} is the localized time capture was paused, with a date if needed (for example, 10:15:30 AM).</note>
       </trans-unit>
     </body>
   </file>

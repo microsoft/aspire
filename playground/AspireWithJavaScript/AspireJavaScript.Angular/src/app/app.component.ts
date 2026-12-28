@@ -1,24 +1,22 @@
-import { Component, Injectable } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, signal } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { WeatherForecasts } from '../types/weatherForecast';
 
-@Injectable()
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [CommonModule, RouterOutlet],
+  imports: [RouterOutlet],
   templateUrl: './app.component.html',
   styleUrl: './app.component.css'
 })
 export class AppComponent {
   title = 'weather';
-  forecasts: WeatherForecasts = [];
+  protected readonly forecasts = signal<WeatherForecasts>([]);
 
   constructor(private http: HttpClient) {
     http.get<WeatherForecasts>('api/weatherforecast').subscribe({
-      next: result => this.forecasts = result,
+      next: result => this.forecasts.set(result),
       error: console.error
     });
   }

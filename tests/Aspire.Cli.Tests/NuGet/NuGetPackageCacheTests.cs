@@ -181,7 +181,7 @@ public class NuGetPackageCacheTests(ITestOutputHelper outputHelper)
             prerelease: true,
             useCache: false,
             TestContext.Current.CancellationToken);
-        var selected = Assert.Single(versions);
+        var selected = Assert.Single(versions.Packages);
         Assert.Equal("1.0.0", selected.Version);
         Assert.Equal(selectedFeed, selected.Source);
     }
@@ -376,7 +376,7 @@ public class NuGetPackageCacheTests(ITestOutputHelper outputHelper)
             prerelease: false,
             nugetConfigFile: null,
             useCache: true,
-            CancellationToken.None).DefaultTimeout()).ToArray();
+            CancellationToken.None).DefaultTimeout()).Packages.ToArray();
 
         string[] expectedVersions = showDeprecatedPackages || !deprecated ? ["13.3.0", "13.2.0"] : [];
         Assert.Equal(expectedVersions, packages.Select(package => package.Version));
@@ -539,7 +539,7 @@ public class NuGetPackageCacheTests(ITestOutputHelper outputHelper)
             prerelease: false,
             nugetConfigFile: null,
             useCache: true,
-            CancellationToken.None)).OrderBy(package => package.Version).ToArray();
+            CancellationToken.None)).Packages.OrderBy(package => package.Version).ToArray();
 
         Assert.True(observedExactMatch);
         Assert.Equal(0, observedTake);

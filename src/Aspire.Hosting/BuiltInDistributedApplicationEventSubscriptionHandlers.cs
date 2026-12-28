@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using Aspire;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
@@ -98,7 +99,9 @@ internal static class BuiltInDistributedApplicationEventSubscriptionHandlers
             {
                 if (logger.IsEnabled(LogLevel.Warning))
                 {
-                    logger.LogWarning(MessageStrings.PersistentContainerWithoutUserSecrets, resource.Name);
+                    // Keep the resource name structured after inserting the untranslated command.
+                    var message = string.Format(CultureInfo.CurrentCulture, MessageStrings.PersistentContainerWithoutUserSecrets, "{0}", "aspire secret set");
+                    logger.LogWarning(message, resource.Name);
                 }
             }
         }

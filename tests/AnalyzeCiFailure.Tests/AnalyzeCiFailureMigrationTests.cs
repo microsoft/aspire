@@ -12,7 +12,7 @@ using Xunit;
 namespace Infrastructure.Tests;
 
 /// <summary>Checks legacy history compatibility, replay recovery and preservation of established failure facts.</summary>
-public sealed partial class AnalyzeCiFailureWorkflowTests
+public sealed partial class AnalyzeCiFailureMigrationTests(ITestOutputHelper output) : AnalyzeCiFailureScenario(output)
 {
     [Fact]
     public void ExecutionIdProjectionBoundsDurableMetadataWithoutChangingRawIdentity()
@@ -91,8 +91,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         Assert.True(index >= 0);
         bytes[index] = 0xff;
         await File.WriteAllBytesAsync(path, bytes);
-        var result = await RunValidatorCommandAsync(["validate", "--repo", "microsoft/aspire", "--working-dir", _workspace.Path,
-            "--analysis-dir", Path.Combine(_workspace.Path, "ci-analysis-output")]);
+        var result = await RunValidationAsync();
         Assert.Equal(1, result.ExitCode);
         Assert.Contains("UTF-8", result.Output, StringComparison.Ordinal);
         Assert.Equal(bytes, await File.ReadAllBytesAsync(path));
@@ -123,15 +122,12 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         Assert.Equal(
             readableUtf16 ? new[] { "evidence", "keyless-infra", "opaque-test" } : ["keyless-infra", "opaque-test"],
             bundle.PriorCauseIdentities.Select(cause => cause.Id));
-        var regenerated = await RunValidatorCommandAsync(["replay", "--working-dir", _workspace.Path]);
+        var regenerated = await RunCommandAsync(["replay", "--evidence-dir", root]);
         Assert.True(regenerated.ExitCode == 0, regenerated.Output);
         Assert.Equal(HistoricalAttachmentBytes(readableUtf16), await File.ReadAllBytesAsync(path));
         var regeneratedIndex = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(root, "history/cause-index.json")))!.AsArray();
         Assert.Single(regeneratedIndex, item => item!["file"]!.GetValue<string>() == "history/causes/" + name);
     }
-
-    private static byte[] HistoricalAttachmentBytes(bool utf16) => !utf16 ? [0xff, 0x7b, 0x7d] :
-        Encoding.Unicode.GetPreamble().Concat(Encoding.Unicode.GetBytes("""{"id":"evidence","type":"infra-failure","title":"Legacy UTF-16","error_pattern":"HTTP 504","custom":{"keep":true}}""")).ToArray();
 
     [Theory]
     [InlineData(null)]
@@ -333,9 +329,8 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             }).ToJsonString());
         var result = await RunSuccessfulGroupedPublicationAsync();
         Assert.True(result.ExitCode == 0, result.Output);
-        var calls = await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "gh-calls.log"));
-        Assert.Contains($"api repos/microsoft/aspire/issues/{id}", calls);
-        Assert.Contains(calls, call => call.StartsWith($"issue edit {id} --repo microsoft/aspire ", StringComparison.Ordinal));
+        Assert.Contains($"GET /repos/microsoft/aspire/issues/{id}", PublicationCalls);
+        Assert.Contains($"PATCH /repos/microsoft/aspire/issues/{id}", PublicationCalls);
         var history = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "memory-repo", "causes", "debugger-timeout.json")))!;
         Assert.Equal($"https://github.com/microsoft/aspire/issues/{id}", history["issue_url"]!.GetValue<string>());
     }
@@ -358,9 +353,12 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             }).ToJsonString());
         var result = await RunSuccessfulGroupedPublicationAsync();
         Assert.Equal(1, result.ExitCode);
-        Assert.All(
-            await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "gh-calls.log")),
-            call => Assert.Contains("--paginate --slurp", call, StringComparison.Ordinal));
+        Assert.Contains("GitHub metadata must contain a positive 64-bit integer ID.", result.Output, StringComparison.Ordinal);
+        Assert.Equal(
+            ["GET /repos/microsoft/aspire/actions/runs/123",
+             "GET /repos/microsoft/aspire/issues?state=open&labels=ci-failure-cause&per_page=100",
+             "GET /repos/microsoft/aspire/issues?state=closed&labels=ci-failure-cause&per_page=100"],
+            PublicationCalls);
         Assert.False(Directory.Exists(Path.Combine(_workspace.Path, "memory-repo", "runs")));
     }
 
@@ -401,7 +399,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         }
         var result = await RunSuccessfulGroupedPublicationAsync(history, useTypedProposal: true);
         Assert.Equal(1, result.ExitCode);
-        Assert.False(File.Exists(Path.Combine(_workspace.Path, "gh-calls.log")));
+        Assert.Equal(["GET /repos/microsoft/aspire/actions/runs/123"], PublicationCalls);
         Assert.False(Directory.Exists(Path.Combine(_workspace.Path, "memory-repo", "runs")));
         var pushed = await RunProcessAsync("git", ["--no-pager", "--git-dir", "remote.git", "show-ref", "--verify", "refs/heads/memory/ci-failure-analysis"]);
         Assert.Equal(_publicationHistoryBefore, pushed);
@@ -434,8 +432,8 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         };
         await File.WriteAllTextAsync(Path.Combine(EvidenceDirectory, "evidence.json"), TransientJson.Write(evidence));
         await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "ci-analysis-output", "proposal.json"), TransientJson.Write(proposal));
-        var fakeGh = Assert.Single(Directory.GetFiles(_workspace.Path, "gh", SearchOption.AllDirectories));
-        var retry = await RunTypedPublicationCommandAsync(fakeGh, "2026-10-23T12:00:00Z");
+        await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "main-run-attempt"), "2");
+        var retry = await RunTypedPublicationCommandAsync("2026-10-23T12:00:00Z");
         Assert.True(retry.ExitCode == 0, retry.Output);
         var stored = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "memory-repo", "causes", "debugger-timeout.json")))!;
         Assert.Equal("Debugger timeout", stored["title"]!.GetValue<string>());
@@ -444,7 +442,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         Assert.Equal(
             new[] { "job", "observed_at", "pr_number", "run_id", "run_url", "tests" },
             occurrence.AsObject().Select(property => property.Key).Order(StringComparer.Ordinal));
-        Assert.Equal(42, occurrence["pr_number"]!.GetValue<int>());
+        Assert.Equal(0, occurrence["pr_number"]!.GetValue<int>());
         Assert.Equal(
             new[] { "error", "job", "job_id", "name", "result_file", "result_format", "stack_trace", "standard_error", "standard_output" },
             occurrence["tests"]![0]!.AsObject().Select(property => property.Key).Order(StringComparer.Ordinal));
@@ -452,7 +450,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         Assert.Equal("2026-10-23T12:00:00Z", summary["analyzed_at"]!.GetValue<string>());
         Assert.Equal(2, summary["run_attempt"]!.GetValue<int>());
         Assert.Null(summary["pr"]);
-        Assert.True(File.Exists(Path.Combine(_workspace.Path, "pr-comment.md")));
+        Assert.False(File.Exists(Path.Combine(_workspace.Path, "pr-comment.md")));
     }
 
     [Theory]
@@ -467,8 +465,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         var agent = Path.Combine(_workspace.Path, "ci-analysis-output");
         await File.WriteAllTextAsync(Path.Combine(agent, "evidence.json"), "not trusted evidence");
         await File.WriteAllTextAsync(Path.Combine(agent, "ci-validation-result.json"), """{"verdict":"transient-infra"}""");
-        var arguments = new[] { "validate", "--repo", "microsoft/aspire", "--working-dir", _workspace.Path, "--analysis-dir", agent };
-        var accepted = await RunValidatorCommandAsync(arguments);
+        var accepted = await RunValidationAsync();
         Assert.Equal(0, accepted.ExitCode);
         if (rejection == "unavailable")
         {
@@ -479,7 +476,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         var rejectedText = rejection == "malformed" ? "not JSON" : TransientJson.Write(rejection == "identity"
             ? proposal with { Run = proposal.Run with { Attempt = proposal.Run.Attempt + 1 } } : proposal);
         await File.WriteAllTextAsync(Path.Combine(agent, "proposal.json"), rejectedText);
-        var rejected = await RunValidatorCommandAsync(arguments);
+        var rejected = await RunValidationAsync();
         Assert.Equal(1, rejected.ExitCode);
         Assert.Equal(rejectedText, await File.ReadAllTextAsync(Path.Combine(agent, "proposal.json")));
     }
@@ -492,7 +489,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         var agent = Path.Combine(_workspace.Path, "ci-analysis-output");
         var inside = Path.Combine(agent, "planted-result.json");
         await File.WriteAllTextAsync(inside, "agent-owned bytes");
-        var result = await RunValidatorCommandAsync(["validate", "--repo", "microsoft/aspire", "--working-dir", _workspace.Path,
+        var result = await RunCommandAsync(["validate", "--repo", "microsoft/aspire", "--evidence-dir", EvidenceDirectory,
             "--analysis-dir", agent, "--result-file", inside]);
         Assert.Equal(2, result.ExitCode);
         Assert.Contains("--result-file", result.Output, StringComparison.Ordinal);
@@ -502,7 +499,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     [Fact]
     public async Task CollectedArtifactAloneSupportsValidationAndPublicationInAnotherWorkspace()
     {
-        var collection = await RunCollectionAsync(useWorkflowAdapter: true);
+        var collection = await RunCollectionAsync(scenario: "main", useWorkflowAdapter: true);
         Assert.True(collection.ExitCode == 0, collection.Output);
         var transferred = Directory.CreateDirectory(Path.Combine(_workspace.Path, "transferred")).FullName;
         var data = Directory.CreateDirectory(Path.Combine(transferred, "ci-failure-analysis/evidence")).FullName;
@@ -532,7 +529,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         };
         var agent = Directory.CreateDirectory(Path.Combine(_workspace.Path, "agent-artifact")).FullName;
         await File.WriteAllTextAsync(Path.Combine(agent, "proposal.json"), TransientJson.Write(proposal));
-        var validation = await RunValidatorCommandAsync(["validate", "--repo", "microsoft/aspire", "--working-dir", transferred, "--analysis-dir", agent]);
+        var validation = await RunCommandAsync(["validate", "--repo", "microsoft/aspire", "--evidence-dir", data, "--analysis-dir", agent]);
         Assert.True(validation.ExitCode == 0, validation.Output);
         var remote = Path.Combine(transferred, "remote.git");
         var memory = Path.Combine(transferred, "history-checkout");
@@ -546,28 +543,13 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             var setup = await RunProcessAsync("git", arguments);
             Assert.True(setup.ExitCode == 0, setup.Output);
         }
-        var fakeGh = await CreateFakeGhAsync("""
-            #!/usr/bin/env bash
-            set -eu
-            if [ "$1" = api ]; then
-              case "$*" in
-                *pulls/42*) printf '{"state":"open","locked":false}' ;;
-                *) printf '[]' ;;
-              esac
-            elif [ "$1 $2" = "issue create" ]; then
-              printf 'https://github.com/microsoft/aspire/issues/77\n'
-            elif [ "$1 $2" = "pr comment" ]; then
-              printf 'https://github.com/microsoft/aspire/pull/42#issuecomment-123\n'
-            else
-              exit 99
-            fi
-            """);
-        var publish = await RunProcessAsync(
-            Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet",
-            ["exec", "--runtimeconfig", Path.ChangeExtension(typeof(AnalyzeCiFailureWorkflowTests).Assembly.Location, ".runtimeconfig.json"),
-                typeof(AnalyzeCiFailure.Program).Assembly.Location, "publish", "--repo", "microsoft/aspire", "--working-dir", transferred,
+        await File.WriteAllTextAsync(
+            Path.Combine(_workspace.Path, "main-run-attempt"),
+            evidence.Run.Attempt.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        var publish = await RunCommandAsync(
+            ["publish", "--repo", "microsoft/aspire", "--working-dir", transferred,
                 "--evidence-dir", data, "--analysis-dir", agent, "--history-dir", memory, "--observed-at", "2026-10-21T01:00:00Z"],
-            new Dictionary<string, string> { ["PATH"] = $"{Path.GetDirectoryName(fakeGh)}{Path.PathSeparator}{Environment.GetEnvironmentVariable("PATH")}" });
+            createGitHubClient: () => CreatePublicationGitHubClient());
         Assert.True(publish.ExitCode == 0, publish.Output);
         var stored = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(memory, "causes", "transferred-timeout.json")))!;
         var test = Assert.Single(stored["occurrences"]![0]!["tests"]!.AsArray())!;

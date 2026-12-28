@@ -65,13 +65,22 @@ internal sealed class SetupCommand : BaseCommand
 
         // Extract with spinner
         BundleExtractResult result = BundleExtractResult.NoPayload;
-        var exitCode = await InteractionService.ShowStatusAsync(
-            "Extracting Aspire bundle...",
-            async () =>
-            {
-                result = await _bundleService.ExtractAsync(installPath, force, cancellationToken);
-                return CommandResult.Success();
-            }, emoji: KnownEmojis.Package);
+        CommandResult exitCode;
+        try
+        {
+            exitCode = await InteractionService.ShowStatusAsync(
+                "Extracting Aspire bundle...",
+                async () =>
+                {
+                    result = await _bundleService.ExtractAsync(installPath, force, cancellationToken);
+                    return CommandResult.Success();
+                }, emoji: KnownEmojis.Package);
+        }
+        catch (BundleExtractionException ex)
+        {
+            Telemetry.RecordError(ex.Message, ex);
+            return CommandResult.Failure(CliExitCodes.FailedToBuildArtifacts, ex.Message);
+        }
 
         switch (result)
         {
@@ -86,9 +95,6 @@ internal sealed class SetupCommand : BaseCommand
             case BundleExtractResult.Extracted:
                 InteractionService.DisplayMessage(KnownEmojis.CheckMarkButton, $"Bundle extracted to {installPath}");
                 break;
-
-            case BundleExtractResult.ExtractionFailed:
-                return CommandResult.Failure(CliExitCodes.FailedToBuildArtifacts, $"Bundle was extracted to {installPath} but layout validation failed.");
         }
 
         return exitCode;

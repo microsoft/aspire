@@ -4,8 +4,8 @@
     <body>
       <trans-unit id="ApplicatorDescription">
         <source>Configure Claude Code to use the Aspire MCP server</source>
-        <target state="translated">Настройка Claude Code для использования сервера MCP Aspire</target>
-        <note />
+        <target state="needs-review-translation">Настройка Claude Code для использования сервера MCP Aspire</target>
+        <note>Action label for applying Aspire MCP configuration to Claude Code by writing the repository's .mcp.json, not a detection status. Keep the product name Claude Code unchanged.</note>
       </trans-unit>
     </body>
   </file>

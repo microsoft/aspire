@@ -29,13 +29,43 @@ internal sealed class AzureKeyVaultSecretReference(string secretName, AzureKeyVa
 
     string IManifestExpressionProvider.ValueExpression => $"{{{azureKeyVaultResource.Name}.secrets.{SecretName}}}";
 
-    async ValueTask<string?> IValueProvider.GetValueAsync(CancellationToken cancellationToken)
+    ValueTask<string?> IValueProvider.GetValueAsync(CancellationToken cancellationToken) =>
+        GetValueAsync(caller: null, cancellationToken);
+
+    ValueTask<string?> IValueProvider.GetValueAsync(ValueProviderContext context, CancellationToken cancellationToken) =>
+        GetValueAsync(context.Caller, cancellationToken);
+
+    private async ValueTask<string?> GetValueAsync(IResource? caller, CancellationToken cancellationToken)
     {
+        if (caller is IAzureResource { ProvisioningTaskCompletionSource.Task.IsCompleted: false } azureCaller &&
+            (ReferenceEquals(azureCaller, azureKeyVaultResource) || ReferenceEquals(azureCaller, SecretOwner)))
+        {
+            throw new InvalidOperationException($"Cannot read secret '{SecretName}' from Key Vault '{azureKeyVaultResource.Name}' while provisioning '{azureCaller.Name}' because the read depends on that resource finishing provisioning. Use an independent value, such as a secret parameter, or read the secret after provisioning.");
+        }
+
+        // The secret resolver is configured when the vault finishes provisioning, and a secret written by
+        // another resource only exists once that resource has been provisioned. Wait for both, like
+        // BicepOutputReference does, so the read doesn't fail when it starts alongside other values that
+        // are still waiting for provisioning.
+        await WaitForProvisioningAsync(azureKeyVaultResource, cancellationToken).ConfigureAwait(false);
+        if (SecretOwner is IAzureResource owner)
+        {
+            await WaitForProvisioningAsync(owner, cancellationToken).ConfigureAwait(false);
+        }
+
         if (azureKeyVaultResource.SecretResolver is { } secretResolver)
         {
             return await secretResolver(this, cancellationToken).ConfigureAwait(false);
         }
 
         throw new InvalidOperationException($"Secret '{secretName}' not found in Key Vault '{azureKeyVaultResource.Name}'.");
+    }
+
+    private static async Task WaitForProvisioningAsync(IAzureResource resource, CancellationToken cancellationToken)
+    {
+        if (resource.ProvisioningTaskCompletionSource is { } provisioning)
+        {
+            await provisioning.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
     }
 }

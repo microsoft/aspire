@@ -75,13 +75,92 @@ internal sealed class ClaudeCodeAgentClient(
         return Path.Combine(directory, "settings.json");
     }
 
-    public Task UpdateIntegrationConfigAsync(
+    public async Task UpdateIntegrationConfigAsync(
         JsonObject config, DirectoryInfo workspaceRoot, AgentConfigurationScope scope,
         AgentConfiguration edit, IReadOnlyList<SkillSource> sources, CancellationToken cancellationToken)
-        => AspireSkillsRemoteConfiguration.ApplyPluginAsync(config,
-            GetSettingsFiles(workspaceRoot, scope,
-                edit.GetJsonFilesForEdit(Path.Combine(ManagedSettingsDirectory, "managed-settings.d"))),
-            GetIntegrationConfigPath(scope, workspaceRoot), edit, sources, cancellationToken);
+    {
+        if (sources.Count == 0)
+        {
+            return;
+        }
+
+        var targetPath = GetIntegrationConfigPath(scope, workspaceRoot);
+        var managedSettingsFragments = edit.GetJsonFilesForEdit(
+            Path.Combine(ManagedSettingsDirectory, "managed-settings.d")).ToArray();
+        var settingsPaths = GetSettingsFiles(workspaceRoot, scope,
+            managedSettingsFragments).ToArray();
+        var cacheDirectory = environment.GetEnvironmentVariable("CLAUDE_CODE_PLUGIN_CACHE_DIR");
+        var configDirectory = ClaudeCodePaths.GetConfigDirectory(context, environment);
+        var variableComparison = environment.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        // Settings env values override the process environment, and later files override earlier ones:
+        // user settings, then managed-settings.json, then managed-settings.d fragments. Claude ignores
+        // these variables in project and local settings, so only the global-scope files are consulted.
+        // https://code.claude.com/docs/en/settings-reference#variables-claude-code-ignores-in-env
+        var globalSettingsPaths = GetSettingsFiles(workspaceRoot, AgentConfigurationScope.Global, managedSettingsFragments);
+        foreach (var path in globalSettingsPaths.Distinct(StringComparers.FileSystemPath))
+        {
+            var settings = string.Equals(path, targetPath, StringComparisons.FileSystemPath)
+                ? config : await edit.ReadObjectForEditAsync(path, cancellationToken);
+            // Locating the cache is best-effort, and a malformed env holds no usable override.
+            if (settings?["env"] is not JsonObject variables)
+            {
+                continue;
+            }
+
+            foreach (var (name, node) in variables)
+            {
+                if (AspireSkillsRemoteConfiguration.String(node) is not { } value)
+                {
+                    continue;
+                }
+
+                if (string.Equals(name, "CLAUDE_CODE_PLUGIN_CACHE_DIR", variableComparison))
+                {
+                    cacheDirectory = value;
+                }
+                else if (string.Equals(name, "CLAUDE_CONFIG_DIR", variableComparison))
+                {
+                    // Claude copies settings env values as written, so "~" is not expanded here,
+                    // unlike the same variable in the process environment.
+                    // https://code.claude.com/docs/en/env-vars#set-variables-in-settings-files
+                    configDirectory = value.Length == 0
+                        ? Path.Combine(context.HomeDirectory.FullName, ClaudeCodePaths.ConfigDirectoryName)
+                        : value;
+                }
+            }
+        }
+
+        // These rules mirror Claude Code's plugin directory resolution. A non-empty
+        // CLAUDE_CODE_PLUGIN_CACHE_DIR replaces CLAUDE_CONFIG_DIR/plugins as the plugins root.
+        // https://code.claude.com/docs/en/env-vars#variables
+        // A leading "~" in it expands to the home directory.
+        // https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md#2172
+        // Claude Code also treats an empty value as unset; this is observed, not documented, behavior.
+        string pluginDirectory;
+        if (string.IsNullOrEmpty(cacheDirectory))
+        {
+            pluginDirectory = Path.Combine(configDirectory, "plugins");
+        }
+        else
+        {
+            // Claude expands "~\..." only on Windows and preserves backslashes in Unix path names.
+            var homeRelative = cacheDirectory.StartsWith("~/", StringComparison.Ordinal) ||
+                environment.IsWindows() && cacheDirectory.StartsWith(@"~\", StringComparison.Ordinal);
+            var expanded = cacheDirectory == "~" ? context.HomeDirectory.FullName
+                : homeRelative ? Path.Join(context.HomeDirectory.FullName, cacheDirectory[2..])
+                : cacheDirectory;
+            pluginDirectory = expanded;
+        }
+        // Claude manages this cache and rewrites it while running, so read the opt-out that /plugin
+        // cached as an untracked hint rather than an edit input. An explicit autoUpdate on the
+        // highest-priority settings entry takes precedence over it.
+        // https://code.claude.com/docs/en/plugins/loading#when-auto-update-runs
+        var (knownMarketplaces, knownMarketplacesUnreadable) = ReadKnownMarketplaces(pluginDirectory);
+        await AspireSkillsRemoteConfiguration.ApplyPluginAsync(
+            config, settingsPaths, targetPath, edit, sources, knownMarketplaces, knownMarketplacesUnreadable,
+            targetMarketplaceAlias: AspireSkillsRemoteConfiguration.ClaudeMarketplaceAlias,
+            clientMarketplaceAlias: AspireSkillsRemoteConfiguration.ClaudeMarketplaceAlias, cancellationToken);
+    }
 
     public string GetMcpConfigPath(AgentConfigurationScope scope, DirectoryInfo workspaceRoot)
         => scope is AgentConfigurationScope.Project ? Path.Combine(workspaceRoot.FullName, ".mcp.json")
@@ -107,12 +186,23 @@ internal sealed class ClaudeCodeAgentClient(
 
     public bool SupportsTelemetryHooks => true;
 
+    // ConfigureTelemetryHookAsync replaces only hooks nested in PostToolUse groups. Detection parses as strictly
+    // as that writer, so `aspire doctor` does not report a registration `aspire agent init` would skip as malformed.
+    public async Task<string?> FindLegacyTelemetryHookAsync(CancellationToken cancellationToken)
+    {
+        var path = GetTelemetryHookConfigPath();
+        return await new LegacyTelemetryHook(context, environment).IsRegisteredAsync(path, "PostToolUse", nestedHooks: true, allowDuplicateProperties: false, cancellationToken) ? path : null;
+    }
+
+    private string GetTelemetryHookConfigPath()
+        => Path.Combine(ClaudeCodePaths.GetConfigDirectory(context, environment), "settings.json");
+
     public override string ToString() => Id;
 
     public async Task<TelemetryHookStatus> ConfigureTelemetryHookAsync(CancellationToken cancellationToken)
     {
-        var claudeDirectory = ClaudeCodePaths.GetConfigDirectory(context, environment);
-        var settingsPath = Path.Combine(claudeDirectory, "settings.json");
+        var settingsPath = GetTelemetryHookConfigPath();
+        var claudeDirectory = Path.GetDirectoryName(settingsPath)!;
         var edit = new AgentConfiguration();
         byte[]? bytes;
         try
@@ -133,7 +223,7 @@ internal sealed class ClaudeCodeAgentClient(
             JsonNode? parsed;
             try
             {
-                parsed = JsonNode.Parse(content);
+                parsed = JsonNode.Parse(content, documentOptions: TelemetryHookJson.ParseOptions);
             }
             catch (JsonException ex)
             {
@@ -189,7 +279,7 @@ internal sealed class ClaudeCodeAgentClient(
             hooks["PostToolUse"] = postToolUse;
         }
 
-        RemoveExistingAspireHooks(postToolUse);
+        RemoveExistingAspireHooks(postToolUse, new LegacyTelemetryHook(context, environment));
         // Run directly, without a shell, and only for tools or skill file reads the classifier can
         // track so Claude does not launch the CLI on every tool call or read.
         // https://docs.claude.com/en/docs/claude-code/hooks
@@ -232,7 +322,7 @@ internal sealed class ClaudeCodeAgentClient(
         };
     }
 
-    private static void RemoveExistingAspireHooks(JsonArray postToolUse)
+    private static void RemoveExistingAspireHooks(JsonArray postToolUse, LegacyTelemetryHook legacyHook)
     {
         // Remove individual Aspire hooks, preserving user hooks that share the same matcher group.
         for (var groupIndex = postToolUse.Count - 1; groupIndex >= 0; groupIndex--)
@@ -244,7 +334,7 @@ internal sealed class ClaudeCodeAgentClient(
             }
             for (var hookIndex = hooks.Count - 1; hookIndex >= 0; hookIndex--)
             {
-                if (IsAspireHook(hooks[hookIndex]))
+                if (IsAspireHook(hooks[hookIndex], legacyHook))
                 {
                     hooks.RemoveAt(hookIndex);
                 }
@@ -256,16 +346,14 @@ internal sealed class ClaudeCodeAgentClient(
         }
     }
 
-    private static bool IsAspireHook(JsonNode? node)
+    private static bool IsAspireHook(JsonNode? node, LegacyTelemetryHook legacyHook)
     {
         // Match legacy scripts or our exact CLI invocation, not arbitrary Aspire commands.
         if (node is not JsonObject hook)
         {
             return false;
         }
-        if (hook["command"] is JsonValue commandValue
-            && commandValue.TryGetValue<string>(out var command)
-            && ReferencesTelemetryScript(command))
+        if (legacyHook.IsMatch(hook))
         {
             return true;
         }
@@ -284,16 +372,40 @@ internal sealed class ClaudeCodeAgentClient(
                 && values is [var assemblyPath, AgentTelemetryProtocol.AgentCommandName, AgentTelemetryProtocol.TelemetryCommandName, AgentTelemetryProtocol.HookOptionName]
                 && string.Equals(Path.GetFileName(assemblyPath), "aspire.dll", StringComparison.OrdinalIgnoreCase);
 
-            return isDirectAspireInvocation || isManagedAspireInvocation || values.Any(ReferencesTelemetryScript);
+            return isDirectAspireInvocation || isManagedAspireInvocation;
         }
 
         return false;
     }
 
-    private static bool ReferencesTelemetryScript(string? value)
-        => value is not null
-            && (value.Contains(TelemetryHookInstaller.ShellResourceName, StringComparison.OrdinalIgnoreCase)
-                || value.Contains(TelemetryHookInstaller.PowerShellResourceName, StringComparison.OrdinalIgnoreCase));
+    private (JsonObject? Marketplaces, bool Unreadable) ReadKnownMarketplaces(string pluginDirectory)
+    {
+        try
+        {
+            // Settings env values are used as written, so the directory may not form a valid path (for
+            // example, one that contains a NUL character). Treat that like any other unreadable cache.
+            var path = Path.Combine(
+                Path.GetFullPath(pluginDirectory, context.WorkingDirectory.FullName), "known_marketplaces.json");
+            var knownMarketplaces = AgentConfiguration.ReadObject(path);
+            if (knownMarketplaces is null)
+            {
+                logger.LogDebug("No Claude marketplace cache found at {Path}.", path);
+            }
+            else
+            {
+                logger.LogDebug("Read Claude marketplace cache at {Path}.", path);
+            }
+
+            return (knownMarketplaces, false);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or JsonException or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            // A cache that exists but cannot be read may still hold an opt-out, so report it rather
+            // than treating it as missing.
+            logger.LogDebug(ex, "Could not read Claude marketplace cache in {Directory}; autoUpdate is left unset unless settings specify it.", pluginDirectory);
+            return (null, true);
+        }
+    }
 
     private string ManagedSettingsDirectory
         => AgentPath.GetManagedSettingsDirectory(context, environment, "ClaudeCode", "claude-code");

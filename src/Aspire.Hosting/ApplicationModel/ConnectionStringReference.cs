@@ -50,6 +50,11 @@ public class ConnectionStringReference(IResourceWithConnectionString resource, b
     // Alias equivalence must not depend on mutable expression text or last-wins optionality.
     internal string ValueName { get; } = nameof(IResourceWithConnectionString.ConnectionStringExpression);
 
+    // A resource can build a fresh expression on each read. Use the resource identity for its default
+    // expression, except for a parameter whose expression intentionally reads the parameter itself.
+    internal IValueProvider ResolutionIdentity =>
+        _connectionStringExpression is null && Resource is not ConnectionStringParameterResource ? Resource : this;
+
     string IManifestExpressionProvider.ValueExpression => _connectionStringExpression?.ValueExpression ?? Resource.ValueExpression;
 
     IEnumerable<object> IValueWithReferences.References => _connectionStringExpression is { } expression ? [Resource, expression] : [Resource];

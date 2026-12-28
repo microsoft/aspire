@@ -1,0 +1,17 @@
+// Licensed to the .NET Foundation under one or more agreements.
+// The .NET Foundation licenses this file to you under the MIT license.
+
+syntax = "proto3";
+
+package google.rpc;
+
+import "google/protobuf/any.proto";
+
+option csharp_namespace = "Aspire.Dashboard.Otlp.Http";
+
+// Wire format for OTLP/HTTP errors: https://github.com/googleapis/googleapis/blob/master/google/rpc/status.proto
+message Status {
+  int32 code = 1;
+  string message = 2;
+  repeated google.protobuf.Any details = 3;
+}

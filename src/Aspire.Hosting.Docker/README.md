@@ -39,6 +39,17 @@ External HTTP endpoints with an explicit published port default to `http://local
 External HTTP(S) endpoints without a known published port require an explicit input. Internal and non-HTTP(S) endpoint references are rejected.
 Generated input names include a stable suffix for hyphenated endpoint names so different resource/endpoint combinations cannot share an input.
 
+### Dashboard login after deployment
+
+After `aspire deploy`, the deployment summary shows the dashboard's mapped host URL and a login entry based on the dashboard's configured frontend authentication:
+
+- **Browser token** (the default): if the runtime exposes the dashboard logs and token output is enabled, run the Compose command from the output directory. It follows logs for the deployed dashboard service. When a login URL such as `http://localhost:18888/login?t=<token>` appears, copy the `t` query value into the login page at the mapped URL, then press Ctrl+C to stop following logs. The URL in the logs uses the container port, which can differ from the host port. If Compose doesn't specify a logging driver, the runtime's default decides whether logs are readable. If token output or container logging is disabled, configure `DASHBOARD__FRONTEND__BROWSERTOKEN` with a known token and redeploy instead.
+- **OpenID Connect**: sign in with your identity provider at the mapped URL.
+- **Unsecured or anonymous access**: open the mapped URL; no token is needed.
+- **Unknown** (for example, values interpolated by Compose, dashboard config files, or env files): open the mapped URL and use the configured authentication method. The Compose command can retrieve a token if browser-token authentication, token output, and container logging are enabled.
+
+Login entries appear only when the dashboard's browser container port is published over TCP, including through Compose customization, not for UDP bindings or telemetry-only endpoints. Links use the published host binding; wildcard bindings use `localhost`. Authentication guidance reflects the final serialized Compose settings. The deployment summary does not print the token or change dashboard authentication.
+
 ### Volumes
 
 Use an environment variable so projects and executables can use a local Aspire store directory while Docker Compose mounts the published named volume:

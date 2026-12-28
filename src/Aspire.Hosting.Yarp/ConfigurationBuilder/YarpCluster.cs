@@ -14,14 +14,13 @@ namespace Aspire.Hosting.Yarp;
 [AspireExport]
 public class YarpCluster
 {
-    // Testing only
+    private readonly object? _syncRoot;
+
     internal YarpCluster(ClusterConfig config, params object[] targets)
     {
         ClusterConfig = config;
-        _targets = targets;
+        TargetSources = targets;
     }
-
-    private readonly object[] _targets;
 
     /// <summary>
     /// Construct a new YarpCluster targeting the endpoint in parameter.
@@ -70,28 +69,46 @@ public class YarpCluster
     /// <param name="resourceName">The name of the resource.</param>
     /// <param name="targets">The target objects for the cluster (e.g., addresses, URIs, or other endpoint representations).</param>
     internal YarpCluster(string resourceName, params object[] targets)
+        : this($"cluster_{resourceName}", targets, syncRoot: null)
     {
-        ClusterConfig = new()
+    }
+
+    internal YarpCluster(string clusterId, object[] targets, object? syncRoot)
+        : this(new ClusterConfig
         {
-            ClusterId = $"cluster_{resourceName}",
+            ClusterId = clusterId,
             Destinations = new Dictionary<string, DestinationConfig>(StringComparer.OrdinalIgnoreCase)
-        };
-        _targets = targets;
+        }, targets)
+    {
+        _syncRoot = syncRoot;
     }
 
     internal ClusterConfig ClusterConfig { get; private set; }
 
     internal object[] Targets => GetResolvedTargets();
 
+    internal object[] TargetSources { get; }
+
+    internal bool IsProjectHosted => _syncRoot is not null;
+
     internal void Configure(Func<ClusterConfig, ClusterConfig> configure)
     {
-        ClusterConfig = configure(ClusterConfig);
+        if (_syncRoot is null)
+        {
+            ClusterConfig = configure(ClusterConfig);
+            return;
+        }
+
+        lock (_syncRoot)
+        {
+            ClusterConfig = configure(ClusterConfig);
+        }
     }
 
     internal object[] GetResolvedTargets()
     {
-        var targets = new List<object>(_targets.Length);
-        foreach (var target in _targets)
+        var targets = new List<object>(TargetSources.Length);
+        foreach (var target in TargetSources)
         {
             targets.AddRange(ResolveTargets(target));
         }
@@ -218,7 +235,8 @@ public static class YarpClusterExtensions
     {
         ArgumentNullException.ThrowIfNull(config);
 
-        cluster.Configure(c => c with { HttpClient = ToHttpClientConfig(config) });
+        var httpClientConfig = cluster.IsProjectHosted ? ToHttpClientConfig(config) : null;
+        cluster.Configure(c => c with { HttpClient = httpClientConfig ?? ToHttpClientConfig(config) });
         return cluster;
     }
 
@@ -284,7 +302,8 @@ public static class YarpClusterExtensions
     [AspireExport("withClusterMetadata", MethodName = "withMetadata")]
     public static YarpCluster WithMetadata(this YarpCluster cluster, IReadOnlyDictionary<string, string> metadata)
     {
-        cluster.Configure(c => c with { Metadata = metadata });
+        var clusterMetadata = cluster.IsProjectHosted ? YarpConfigurationBuilder.CopyMetadata(metadata) : metadata;
+        cluster.Configure(c => c with { Metadata = clusterMetadata });
         return cluster;
     }
 

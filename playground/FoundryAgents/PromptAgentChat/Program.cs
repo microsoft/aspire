@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable OPENAI001 // Responses API is experimental
+#pragma warning disable AAIP002 // Agent-scoped Responses clients are evaluation-only in Azure.AI.Extensions.OpenAI 3.0.0
 
 using Azure.AI.Extensions.OpenAI;
 using Azure.AI.Projects;

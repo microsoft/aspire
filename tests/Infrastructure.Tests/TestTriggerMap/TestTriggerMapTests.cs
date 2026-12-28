@@ -147,16 +147,10 @@ public sealed class TestTriggerMapTests
         Assert.Equal(["Aspire.Templates.Tests"], result.TestProjects);
     }
 
-    [Theory]
-    [InlineData(".github/workflows/auto-rerun-transient-ci-failures.js")]
-    [InlineData(".github/workflows/auto-rerun-transient-ci-failures.yml")]
-    [InlineData(".github/workflows/auto-rerun/common.js")]
-    [InlineData(".github/workflows/auto-rerun/github.js")]
-    [InlineData(".github/workflows/auto-rerun/rerun-main.js")]
-    [InlineData(".github/workflows/auto-rerun/rerun-pull-request.js")]
-    public void AutoRerunWorkflowInputsReachInfrastructureTests(string path)
+    [Fact]
+    public void AutoRerunWorkflowReachesInfrastructureTests()
     {
-        var result = SelectWithRealMap(path);
+        var result = SelectWithRealMap(".github/workflows/auto-rerun-transient-ci-failures.yml");
 
         Assert.False(result.SelectsAll);
         Assert.Empty(result.UnmatchedFiles);
@@ -178,6 +172,59 @@ public sealed class TestTriggerMapTests
         Assert.False(result.SelectsAll);
         Assert.Empty(result.UnmatchedFiles);
         Assert.Contains("job:extension-e2e", result.Jobs);
+    }
+
+    [Theory]
+    [InlineData("src/Aspire.Cli/Resources/xlf/InteractionServiceStrings.es.xlf", true)]
+    [InlineData("src/Aspire.Hosting.NewIntegration/Resources/xlf/Messages.ja.xlf", true)]
+    [InlineData("extension/loc/xlf/aspire-vscode.pl.xlf", true)]
+    [InlineData("src/Aspire.Cli/Resources/InteractionServiceStrings.Designer.cs", false)]
+    public void XlfHandbacksSelectionCoversTranslationOnlyChanges(string path, bool expected)
+    {
+        var result = SelectWithRealMap(path);
+
+        Assert.False(result.SelectsAll);
+        Assert.Empty(result.UnmatchedFiles);
+        Assert.Equal(expected, result.Jobs.Contains("job:xlf-handbacks"));
+    }
+
+    [Fact]
+    public void XlfHandbacksJobScriptsAreValidatedWhenTheyChange()
+    {
+        var workflow = new YamlStream();
+        using (var reader = new StringReader(File.ReadAllText(Path.Combine(RepoRoot.Path, ".github", "workflows", "tests.yml"))))
+        {
+            workflow.Load(reader);
+        }
+
+        var root = Assert.IsType<YamlMappingNode>(workflow.Documents[0].RootNode);
+        var jobs = Assert.IsType<YamlMappingNode>(root.Children[new YamlScalarNode("jobs")]);
+        var job = Assert.IsType<YamlMappingNode>(jobs.Children[new YamlScalarNode("xlf_handbacks")]);
+        var steps = Assert.IsType<YamlSequenceNode>(job.Children[new YamlScalarNode("steps")]);
+        // Collect every repository script the job runs, for example:
+        //   ./dotnet.sh run eng/scripts/check-xlf-handbacks.cs -- --base ...
+        //   comparison_base=$(bash eng/github-ci/resolve-comparison-base.sh ...)
+        var scripts = steps.Children
+            .OfType<YamlMappingNode>()
+            .Where(step => step.Children.ContainsKey(new YamlScalarNode("run")))
+            .SelectMany(step => System.Text.RegularExpressions.Regex.Matches(
+                step.Children[new YamlScalarNode("run")].ToString(),
+                @"(?<![\w./-])(?:eng|tools|\.github)/[\w./-]+\.(?:cs|sh|ps1|py|js|ts)\b"))
+            .Select(match => match.Value)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Contains("eng/scripts/check-xlf-handbacks.cs", scripts);
+        Assert.Contains("job:xlf-handbacks", SelectWithRealMap("eng/scripts/check-xlf-handbacks.cs").Jobs);
+        // The report-only job doesn't rerun for shared helpers such as resolve-comparison-base.sh;
+        // Infrastructure.Tests covers them, so a change to any script the job runs is still tested.
+        Assert.All(scripts, script =>
+        {
+            Assert.True(File.Exists(Path.Combine(RepoRoot.Path, script)), $"{script} does not exist.");
+            var result = SelectWithRealMap(script);
+            Assert.False(result.SelectsAll, $"{script} unexpectedly selected ALL: {result.EscalationReason}");
+            Assert.Contains("Infrastructure.Tests", result.TestProjects);
+        });
     }
 
     // Repo-relative '/'-separated project paths listed in Aspire.slnx (the Layer 1 graph root).
@@ -246,7 +293,7 @@ public sealed class TestTriggerMapTests
         },
         {
             "eng/test-retry-patterns.json",
-            ["test:AnalyzeCiFailure.Tests", "test:Infrastructure.Tests"]
+            ["test:AnalyzeCiFailure.Tests"]
         },
         {
             "eng/scripts/smoke-installed-cli.ps1",
@@ -309,6 +356,7 @@ public sealed class TestTriggerMapTests
                 "job:cli-starter-validation",
                 "job:extension-e2e",
                 "job:homebrew-installer",
+                "job:nix-package",
                 "job:winget-installer"
             ]
         },
@@ -378,7 +426,7 @@ public sealed class TestTriggerMapTests
         },
         {
             "eng/scripts/verify-native-dashboard-warnings.ps1",
-            ["test:Aspire.Cli.EndToEnd.Tests", "test:Aspire.Templates.Tests", "test:Infrastructure.Tests", "job:cli-starter-validation", "job:native-dashboard-validation", "job:extension-e2e", "job:homebrew-installer", "job:polyglot", "job:winget-installer"]
+            ["test:Aspire.Cli.EndToEnd.Tests", "test:Aspire.Templates.Tests", "test:Infrastructure.Tests", "job:cli-starter-validation", "job:native-dashboard-validation", "job:extension-e2e", "job:homebrew-installer", "job:nix-package", "job:polyglot", "job:winget-installer"]
         },
         {
             ".github/workflows/native-dashboard-validation.yml",
@@ -433,27 +481,27 @@ public sealed class TestTriggerMapTests
         },
         {
             "eng/clipack/Aspire.Cli.linux-x64.csproj",
-            ["test:Aspire.Cli.Tests", "test:Aspire.Cli.EndToEnd.Tests", "test:Infrastructure.Tests", "job:cli-starter-validation", "job:extension-e2e", "job:winget-installer", "job:homebrew-installer"]
+            ["test:Aspire.Cli.Tests", "test:Aspire.Cli.EndToEnd.Tests", "test:Infrastructure.Tests", "job:cli-starter-validation", "job:extension-e2e", "job:winget-installer", "job:homebrew-installer", "job:nix-package"]
         },
         {
             "tools/CreateLayout/Program.cs",
-            ["test:Aspire.Cli.EndToEnd.Tests", "test:Infrastructure.Tests", "job:cli-starter-validation", "job:extension-e2e", "job:winget-installer", "job:homebrew-installer"]
+            ["test:Aspire.Cli.EndToEnd.Tests", "test:Infrastructure.Tests", "job:cli-starter-validation", "job:extension-e2e", "job:winget-installer", "job:homebrew-installer", "job:nix-package"]
         },
         {
             "eng/Bundle.proj",
-            ["test:Aspire.Cli.EndToEnd.Tests", "test:Aspire.Templates.Tests", "test:Infrastructure.Tests", "job:cli-starter-validation", "job:native-dashboard-validation", "job:extension-e2e", "job:homebrew-installer", "job:polyglot", "job:winget-installer"]
+            ["test:Aspire.Cli.EndToEnd.Tests", "test:Aspire.Templates.Tests", "test:Infrastructure.Tests", "job:cli-starter-validation", "job:native-dashboard-validation", "job:extension-e2e", "job:homebrew-installer", "job:nix-package", "job:polyglot", "job:winget-installer"]
         },
         {
             "tools/CreateLayout/verify-tray-payload.sh",
-            ["test:Aspire.Cli.EndToEnd.Tests", "test:Infrastructure.Tests", "job:cli-starter-validation", "job:extension-e2e", "job:winget-installer", "job:homebrew-installer"]
+            ["test:Aspire.Cli.EndToEnd.Tests", "test:Infrastructure.Tests", "job:cli-starter-validation", "job:extension-e2e", "job:winget-installer", "job:homebrew-installer", "job:nix-package"]
         },
         {
             "tools/CreateLayout/verify-windows-tray-payload.ps1",
-            ["test:Aspire.Cli.EndToEnd.Tests", "test:Infrastructure.Tests", "job:cli-starter-validation", "job:extension-e2e", "job:winget-installer", "job:homebrew-installer"]
+            ["test:Aspire.Cli.EndToEnd.Tests", "test:Infrastructure.Tests", "job:cli-starter-validation", "job:extension-e2e", "job:winget-installer", "job:homebrew-installer", "job:nix-package"]
         },
         {
             "tools/CreateLayout/verify-linux-tray-payload.sh",
-            ["test:Aspire.Cli.EndToEnd.Tests", "test:Infrastructure.Tests", "job:cli-starter-validation", "job:extension-e2e", "job:winget-installer", "job:homebrew-installer"]
+            ["test:Aspire.Cli.EndToEnd.Tests", "test:Infrastructure.Tests", "job:cli-starter-validation", "job:extension-e2e", "job:winget-installer", "job:homebrew-installer", "job:nix-package"]
         },
         {
             "src/Aspire.Tray/Windows/publish.ps1",
@@ -634,6 +682,7 @@ public sealed class TestTriggerMapTests
     [InlineData("eng/scripts/split-test-projects-for-ci.ps1")]
     [InlineData("tools/ExtractTestPartitions/Program.cs")]
     [InlineData("NuGet.config")]
+    [InlineData("Directory.Solution.props")]
     public void BroadCiInputHasAnExplicitRunAllRule(string path)
     {
         var result = SelectWithRealMap(path);
@@ -800,6 +849,81 @@ public sealed class TestTriggerMapTests
     }
 
     [Fact]
+    public void NixPackageDoesNotRunForCliTestOnlyChange()
+    {
+        var result = SelectWithRealMap(
+            "tests/Aspire.Cli.Tests/BundleServiceIntegrationTests.cs",
+            "Aspire.Cli.Tests");
+
+        Assert.False(result.SelectsAll);
+        Assert.Empty(result.Jobs);
+    }
+
+    [Theory]
+    [InlineData("Aspire.Cli")]
+    [InlineData("Aspire.Managed")]
+    [InlineData("Aspire.Dashboard")]
+    [InlineData("Aspire.TerminalHost")]
+    [InlineData("CreateLayout")]
+    [InlineData("Aspire.Tray.Linux")]
+    [InlineData("Aspire.Hosting.Native.Server")]
+    [InlineData("Aspire.Hosting.AppHost")]
+    [InlineData("Aspire.Hosting.Dotnet")]
+    [InlineData("Aspire.ProjectTemplates")]
+    public void NixPackageRunsWhenBundleRuntimeProjectIsAffected(string project)
+    {
+        var result = SelectWithRealMap(
+            project switch
+            {
+                "CreateLayout" => "tools/CreateLayout/Program.cs",
+                "Aspire.Tray.Linux" => "src/Aspire.Tray/Linux/Program.cs",
+                _ => $"src/{project}/Program.cs"
+            },
+            project);
+
+        Assert.False(result.SelectsAll);
+        Assert.Contains("job:nix-package", result.Jobs);
+        Assert.Contains(result.JobCauses["job:nix-package"], cause => cause.Kind == CauseKind.AffectedProject);
+    }
+
+    [Theory]
+    [InlineData("flake.nix")]
+    [InlineData("flake.lock")]
+    [InlineData("eng/nix/package.nix")]
+    [InlineData("eng/nix/versions.json")]
+    [InlineData("eng/nix/runtime-image.nix")]
+    [InlineData("eng/nix/runtime-smoke/run.sh")]
+    public void NixPackageInputsSelectTheirConsumers(string path)
+    {
+        var result = SelectWithRealMap(path);
+
+        Assert.False(result.SelectsAll);
+        Assert.Equal(["Infrastructure.Tests"], result.TestProjects);
+        Assert.Equal(["job:nix-package"], result.Jobs);
+    }
+
+    [Fact]
+    public void NixRuntimeSmokeRunsForItsEmptyTemplateInput()
+    {
+        var result = SelectWithRealMap(
+            "src/Aspire.ProjectTemplates/templates/aspire-empty/AspireApplication.1.AppHost/AppHost.cs");
+
+        Assert.False(result.SelectsAll);
+        Assert.Contains("job:nix-package", result.Jobs);
+    }
+
+    [Fact]
+    public void NixRuntimeSmokeDoesNotRequireTheLegacyAppHostSdk()
+    {
+        var result = SelectWithRealMap(
+            "src/Aspire.AppHost.Sdk/SDK/Sdk.in.targets",
+            "Aspire.AppHost.Sdk");
+
+        Assert.Contains("job:cli-starter-validation", result.Jobs);
+        Assert.All(result.Jobs, job => Assert.NotEqual("job:nix-package", job));
+    }
+
+    [Fact]
     public void CliBundleConsumersRunWhenCreateLayoutIsAffected()
     {
         var result = SelectWithRealMap("tools/CreateLayout/Program.cs", "CreateLayout");
@@ -810,7 +934,7 @@ public sealed class TestTriggerMapTests
             result.TestCauses["Aspire.Cli.EndToEnd.Tests"],
             cause => cause.Kind == CauseKind.AffectedProject);
         Assert.Equal(
-            ["job:cli-starter-validation", "job:extension-e2e", "job:homebrew-installer", "job:winget-installer"],
+            ["job:cli-starter-validation", "job:extension-e2e", "job:homebrew-installer", "job:nix-package", "job:winget-installer"],
             result.Jobs.Order(StringComparer.Ordinal));
     }
 
@@ -830,7 +954,7 @@ public sealed class TestTriggerMapTests
         Assert.Contains(result.TestCauses["Aspire.Templates.Tests"],
             cause => cause.Kind == CauseKind.PathRule && cause.Trigger == path);
         Assert.Equal(
-            ["job:cli-starter-validation", "job:extension-e2e", "job:homebrew-installer", "job:native-dashboard-validation", "job:polyglot", "job:winget-installer"],
+            ["job:cli-starter-validation", "job:extension-e2e", "job:homebrew-installer", "job:native-dashboard-validation", "job:nix-package", "job:polyglot", "job:winget-installer"],
             result.Jobs.Order(StringComparer.Ordinal));
     }
 
@@ -842,7 +966,7 @@ public sealed class TestTriggerMapTests
         Assert.False(result.SelectsAll);
         Assert.Contains("Aspire.Cli.EndToEnd.Tests", result.TestProjects);
         Assert.Equal(
-            ["job:cli-starter-validation", "job:extension-e2e", "job:homebrew-installer", "job:winget-installer"],
+            ["job:cli-starter-validation", "job:extension-e2e", "job:homebrew-installer", "job:nix-package", "job:winget-installer"],
             result.Jobs.Order(StringComparer.Ordinal));
     }
 
@@ -1038,7 +1162,7 @@ public sealed class TestTriggerMapTests
             ["Aspire.Cli.EndToEnd.Tests", "Aspire.Templates.Tests", "Infrastructure.Tests"],
             result.TestProjects.Order(StringComparer.Ordinal));
         Assert.Equal(
-            ["job:cli-starter-validation", "job:extension-e2e", "job:homebrew-installer", "job:polyglot", "job:winget-installer"],
+            ["job:cli-starter-validation", "job:extension-e2e", "job:homebrew-installer", "job:nix-package", "job:polyglot", "job:winget-installer"],
             result.Jobs.Order(StringComparer.Ordinal));
     }
 
@@ -1053,7 +1177,7 @@ public sealed class TestTriggerMapTests
             ["Aspire.Cli.EndToEnd.Tests", "Aspire.Templates.Tests", "Infrastructure.Tests"],
             result.TestProjects.Order(StringComparer.Ordinal));
         Assert.Equal(
-            ["job:cli-starter-validation", "job:extension-e2e", "job:homebrew-installer", "job:native-dashboard-validation", "job:polyglot", "job:winget-installer"],
+            ["job:cli-starter-validation", "job:extension-e2e", "job:homebrew-installer", "job:native-dashboard-validation", "job:nix-package", "job:polyglot", "job:winget-installer"],
             result.Jobs.Order(StringComparer.Ordinal));
     }
 
@@ -1080,6 +1204,23 @@ public sealed class TestTriggerMapTests
         {
             Assert.Contains(consumer, result.TestProjects, StringComparer.Ordinal);
         }
+    }
+
+    [Fact]
+    public void WindowsBuildLauncherSelectsWindowsArchiveConsumingTestProjects()
+    {
+        GraphAffectedProjects.EnsureMSBuildRegistered();
+        // The Windows package-test bucket depends on the Windows archive. The
+        // separate RequiresCliArchive bucket depends on the Linux archive.
+        var consumers = LoadArtifactConsumingTestProjectMetadata(Path.Combine(RepoRoot.Path, "Aspire.slnx"))
+            .Where(project => !project.SkipTests && project.RunsOnWindows && project.RequiresNugets && !project.RequiresCliArchive)
+            .Select(project => project.Name)
+            .ToArray();
+        Assert.NotEmpty(consumers);
+
+        var result = SelectWithRealMap("build.cmd");
+
+        Assert.Equal(consumers.Append("Infrastructure.Tests").Order(StringComparer.Ordinal), result.TestProjects.Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -1117,13 +1258,16 @@ public sealed class TestTriggerMapTests
         var jobs = Assert.IsType<YamlMappingNode>(root.Children[new YamlScalarNode("jobs")]);
         var packageSelectedJobs = SelectWithRealMap(".github/workflows/build-packages.yml").Jobs.ToHashSet(StringComparer.Ordinal);
         var cliArchiveSelectedJobs = SelectWithRealMap(".github/workflows/build-cli-native-archives.yml").Jobs.ToHashSet(StringComparer.Ordinal);
+        var windowsArchiveSelectedJobs = SelectWithRealMap("build.cmd").Jobs.ToHashSet(StringComparer.Ordinal);
 
         var packageConsumerTargets = ArtifactConsumingWorkflowJobTargets(jobs, "build_packages").ToList();
         var cliArchiveConsumerTargets = ArtifactConsumingWorkflowJobTargets(jobs, "build_cli_archive_").ToList();
+        var windowsArchiveConsumerTargets = ArtifactConsumingWorkflowJobTargets(jobs, "build_cli_archive_windows").ToList();
         Assert.Contains(packageConsumerTargets, target => target.WorkflowJobId == "polyglot_validation");
         Assert.Contains(packageConsumerTargets, target => target.WorkflowJobId == "extension_e2e_tests");
         Assert.Contains(packageConsumerTargets, target => target.WorkflowJobId == "prepare_winget_installer_artifacts");
         Assert.Contains(cliArchiveConsumerTargets, target => target.WorkflowJobId == "native_dashboard_validation_linux_x64");
+        Assert.Contains(windowsArchiveConsumerTargets, target => target.WorkflowJobId == "prepare_winget_installer_artifacts");
         Assert.DoesNotContain(packageSelectedJobs, job => job == "job:native-dashboard-validation");
 
         foreach (var (workflowJobId, target) in packageConsumerTargets)
@@ -1139,6 +1283,10 @@ public sealed class TestTriggerMapTests
                 cliArchiveSelectedJobs.Contains(target),
                 $"{workflowJobId} consumes build_cli_archive_* artifacts, so {target} must be selected.");
         }
+
+        Assert.Equal(
+            windowsArchiveConsumerTargets.Select(target => target.Target).Distinct().Order(StringComparer.Ordinal),
+            windowsArchiveSelectedJobs.Order(StringComparer.Ordinal));
     }
 
     [Theory]
@@ -1298,12 +1446,14 @@ public sealed class TestTriggerMapTests
             .Select(node => new ArtifactConsumingTestProject(
                 Path.GetFileNameWithoutExtension(node.ProjectInstance.FullPath)!,
                 IsTrue(node.ProjectInstance.GetPropertyValue("SkipTests")),
-                IsTrue(node.ProjectInstance.GetPropertyValue("RequiresNugets"))))
+                IsTrue(node.ProjectInstance.GetPropertyValue("RequiresNugets")),
+                IsTrue(node.ProjectInstance.GetPropertyValue("RequiresCliArchive")),
+                IsTrue(node.ProjectInstance.GetPropertyValue("RunOnGithubActionsWindows"))))
             .GroupBy(project => project.Name, StringComparer.Ordinal)
             .Select(group => group.First());
     }
 
-    private sealed record ArtifactConsumingTestProject(string Name, bool SkipTests, bool RequiresNugets);
+    private sealed record ArtifactConsumingTestProject(string Name, bool SkipTests, bool RequiresNugets, bool RequiresCliArchive, bool RunsOnWindows);
 
     private static bool IsMatrixTestProject(string projectPath)
     {

@@ -1,0 +1,61 @@
+﻿{
+  "summary": {
+    "run_id": 123,
+    "run_attempt": 1,
+    "run_url": "https://github.com/microsoft/aspire/actions/runs/123",
+    "run_scope": "main",
+    "analyzed_at": "2026-10-21T01:00:00Z",
+    "verdict": "flaky-test",
+    "pr": null,
+    "triggering_merge_pr": null,
+    "main_context": {
+      "last_successful_main_sha": null,
+      "failed_sha": "",
+      "candidate_merge_history_state": "unavailable",
+      "candidate_merges": null
+    },
+    "failed_jobs": [
+      {
+        "name": "Tests",
+        "id": 123,
+        "conclusion": null,
+        "url": "",
+        "classification": "flaky-test",
+        "reason": "",
+        "failed_steps": []
+      }
+    ],
+    "failed_tests": [
+      {
+        "name": "Tests.Method(value: 1/2)",
+        "job": "Tests",
+        "error": "Trusted debugger timeout",
+        "stack_trace": "",
+        "standard_output": "",
+        "standard_error": "",
+        "classification": "flaky",
+        "reason": "Timeout",
+        "job_id": 123,
+        "result_file": "results.trx",
+        "result_format": "trx"
+      },
+      {
+        "name": "Tests.Other",
+        "job": "Tests",
+        "error": "Trusted debugger timeout",
+        "stack_trace": "",
+        "standard_output": "",
+        "standard_error": "",
+        "classification": "flaky",
+        "reason": "Timeout",
+        "job_id": 123,
+        "result_file": "results.trx",
+        "result_format": "trx"
+      }
+    ],
+    "causes": [
+      "debugger-timeout"
+    ]
+  },
+  "issue": "<!-- ci-failure-cause:debugger-timeout -->\n<!-- ci-failure-cause-type:flaky-test -->\n\n## Build Information\n\nBuild: https://github.com/microsoft/aspire/actions/runs/123\nBuild error leg: ` Tests `\n\n## Error Message\n\n    Connection timed out\n\n## Description\n\n` Debugger timeout `\n\n**Type**: flaky-test\n\n<!-- ci-failure-tests:start -->\n## Observed tests\n\n- ` Tests.Method(value: 1/2) ` — job 123 (` Tests `)\n- ` Tests.Other ` — job 123 (` Tests `)\n<!-- ci-failure-tests:end -->\n\n<!-- ci-failure-occurrences:start -->\n## Occurrences\n\nShowing 1 most recent of 1 occurrences.\n\n| Date | Build | Job | Context |\n|------|-------|-----|----|\n| 2026-10-21 | [123](https://github.com/microsoft/aspire/actions/runs/123) | ` Tests ` | main |\n<!-- ci-failure-occurrences:end -->\n"
+}

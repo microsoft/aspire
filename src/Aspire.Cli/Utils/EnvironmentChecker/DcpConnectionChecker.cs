@@ -8,7 +8,6 @@ using System.Net.Security;
 using System.Security.Authentication;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
-using Aspire.Cli.DotNet;
 using Aspire.Cli.Resources;
 using Aspire.Shared;
 using Microsoft.AspNetCore.Certificates.Generation;
@@ -23,7 +22,7 @@ internal interface IDcpConnectionChecker
 
 internal sealed class DcpConnectionChecker(
     CertificateManager certificateManager,
-    IProcessExecutionFactory processExecutionFactory,
+    IChildProcessFactory childProcessFactory,
     CliExecutionContext executionContext,
     IEnvironment environment,
     ITemporaryStorage temporaryStorage,
@@ -49,7 +48,7 @@ internal sealed class DcpConnectionChecker(
                     dcpDirectory,
                     useDeveloperCertificate,
                     certificateManager,
-                    processExecutionFactory,
+                    childProcessFactory,
                     executionContext,
                     environment,
                     temporaryStorage,
@@ -218,14 +217,14 @@ internal sealed class DcpConnectionChecker(
 
     internal sealed class DcpConnectionTestSession : IAsyncDisposable
     {
-        private readonly IProcessExecution _process;
+        private readonly IChildProcess _process;
         private readonly string _sessionDirectory;
         private readonly string _kubeconfigPath;
         private readonly OutputCollector _output;
         private readonly ILogger _logger;
         private DcpKubeconfig? _kubeconfig;
 
-        private DcpConnectionTestSession(IProcessExecution process, string sessionDirectory, string kubeconfigPath, OutputCollector output, ILogger logger)
+        private DcpConnectionTestSession(IChildProcess process, string sessionDirectory, string kubeconfigPath, OutputCollector output, ILogger logger)
         {
             _process = process;
             _sessionDirectory = sessionDirectory;
@@ -238,7 +237,7 @@ internal sealed class DcpConnectionChecker(
             string dcpDirectory,
             bool useDeveloperCertificate,
             CertificateManager certificateManager,
-            IProcessExecutionFactory processExecutionFactory,
+            IChildProcessFactory childProcessFactory,
             CliExecutionContext executionContext,
             IEnvironment environment,
             ITemporaryStorage temporaryStorage,
@@ -249,7 +248,7 @@ internal sealed class DcpConnectionChecker(
             var kubeconfigPath = Path.Combine(sessionDirectory, "kubeconfig");
             var dcpExecutablePath = BundleDiscovery.GetDcpExecutablePath(dcpDirectory);
             var output = new OutputCollector();
-            IProcessExecution? process = null;
+            IChildProcess? process = null;
             var processStarted = false;
 
             try
@@ -287,18 +286,14 @@ internal sealed class DcpConnectionChecker(
                 // https://github.com/microsoft/dcp/blob/v0.27.5/internal/dcp/bootstrap/dcp_run.go#L243-L253
                 environmentVariables["DCP_SESSION_FOLDER"] = sessionDirectory;
 
-                var options = new ProcessInvocationOptions
-                {
-                    StandardOutputCallback = output.AppendOutput,
-                    StandardErrorCallback = output.AppendError
-                };
-
-                process = processExecutionFactory.CreateExecution(
-                    dcpExecutablePath,
-                    arguments.ToArray(),
-                    environmentVariables,
-                    executionContext.WorkingDirectory,
-                    options);
+                process = childProcessFactory.Create(
+                    new ProcessStartInfo(dcpExecutablePath, arguments) { WorkingDirectory = executionContext.WorkingDirectory.FullName },
+                    new ChildProcessOptions
+                    {
+                        StandardOutputCallback = output.AppendOutput,
+                        StandardErrorCallback = output.AppendError,
+                        EnvironmentVariables = environmentVariables
+                    });
 
                 if (!await process.StartAsync(cancellationToken).ConfigureAwait(false))
                 {
@@ -473,7 +468,7 @@ internal sealed class DcpConnectionChecker(
 
         private async Task<bool> WaitForExitAsync()
         {
-            // Poll instead of calling IProcessExecution.WaitForExitAsync with a timeout token: a cancelled
+            // Poll instead of calling IChildProcess.WaitForExitAsync with a timeout token: a cancelled
             // wait terminates the child itself, whereas this teardown must first give DCP a chance to stop
             // gracefully and only then decide explicitly (in ForceStopAsync) whether to kill it.
             var stopwatch = Stopwatch.StartNew();

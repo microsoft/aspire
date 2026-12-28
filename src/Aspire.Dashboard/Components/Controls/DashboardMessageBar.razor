@@ -2,7 +2,6 @@
 @using Aspire.Dashboard.Resources
 @inject Microsoft.FluentUI.AspNetCore.Components.INotificationService NotificationService
 @inject IStringLocalizer<Dialogs> Loc
-@inject NavigationManager NavigationManager
 
 <div role="alert" class="dashboard-message-bar @IntentClass">
     <div class="dashboard-message-bar-icon">
@@ -91,9 +90,9 @@
 
     private Task OnPrimaryActionAsync()
     {
-        if (Content.PrimaryActionUrl is { } url)
+        if (Content.OnPrimaryAction is { } action)
         {
-            NavigationManager.NavigateTo(url);
+            action();
             return Task.CompletedTask;
         }
 

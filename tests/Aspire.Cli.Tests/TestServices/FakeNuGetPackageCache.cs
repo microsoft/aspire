@@ -16,6 +16,7 @@ internal sealed class FakeNuGetPackageCache : INuGetPackageCache
     public bool PolyglotSearchLimitReached { get; init; }
     public Func<DirectoryInfo, bool, FileInfo?, CancellationToken, Task<IEnumerable<NuGetPackage>>>? GetCliPackagesAsyncCallback { get; set; }
     public Func<DirectoryInfo, string, bool, FileInfo?, bool, CancellationToken, Task<IEnumerable<NuGetPackage>>>? GetPackageVersionsAsyncCallback { get; set; }
+    public IReadOnlyList<string> VersionSearchFailedSources { get; init; } = [];
 
     public Task<NuGetPackageOperationConfiguration> CreateChannelConfigurationAsync(
         DirectoryInfo workingDirectory,
@@ -76,7 +77,12 @@ internal sealed class FakeNuGetPackageCache : INuGetPackageCache
         return new([], limitReached, SearchFailedSources);
     }
 
-    public Task<IEnumerable<NuGetPackage>> GetPackageVersionsAsync(NuGetPackageOperationConfiguration configuration, string exactPackageId, bool prerelease, bool useCache, CancellationToken cancellationToken)
-        => GetPackageVersionsAsyncCallback?.Invoke(configuration.OriginalWorkingDirectory, exactPackageId, prerelease, configuration.ConfigurationFile, useCache, cancellationToken)
-           ?? Task.FromResult<IEnumerable<NuGetPackage>>([]);
+    public async Task<PackageSearchResult<NuGetPackage>> GetPackageVersionsAsync(NuGetPackageOperationConfiguration configuration, string exactPackageId, bool prerelease, bool useCache, CancellationToken cancellationToken)
+    {
+        var packages = GetPackageVersionsAsyncCallback is not null
+            ? await GetPackageVersionsAsyncCallback.Invoke(configuration.OriginalWorkingDirectory, exactPackageId, prerelease, configuration.ConfigurationFile, useCache, cancellationToken)
+            : [];
+
+        return new(packages.ToArray(), LimitReached: false, VersionSearchFailedSources);
+    }
 }

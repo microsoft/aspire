@@ -1,4 +1,4 @@
-from aspire_app import AzureResourceInfrastructure, create_builder
+from aspire_app import AzureResourceInfrastructure, AzureServiceTags, create_builder
 
 
 def configure_network(infrastructure: AzureResourceInfrastructure) -> None:
@@ -98,6 +98,11 @@ with create_builder() as builder:
         "name": "allow-corp-network",
         "direction": "Inbound",
         "addressPrefixes": ["203.0.113.0/24"],
+    })
+    perimeter.with_access_rule({
+        "name": "allow-azure-monitor",
+        "direction": "Inbound",
+        "serviceTags": [AzureServiceTags.AzureMonitor],
     })
 
     builder.run()

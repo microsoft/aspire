@@ -1,0 +1,8 @@
+﻿15:00:00.000 frontend: GET /orders 0af7651 1.2s 4 spans ERR
+  Resources: frontend, api
+  Root:      1000000 frontend: GET /orders ERR 1.2s 500 Internal Server Error
+  Slowest:   2000000 api: postgres OK 0.9s
+               SELECT * FROM orders WHERE customer_id = $1
+  Failed:    2000000 api: postgres ERR 70ms permission denied
+               UPDATE orders SET status = 'seen'
+               Npgsql.PostgresException: 25006: cannot execute UPDATE in a read-only transaction

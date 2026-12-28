@@ -1,4 +1,5 @@
 ﻿{
   "type": "azure.bicep.v0",
+  "connectionString": "{env-acr.outputs.loginServer}",
   "path": "env-acr.module.bicep"
 }

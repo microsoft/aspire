@@ -31,8 +31,20 @@ fluentDropdownStyleSheet.replaceSync(`
     }
 `);
 
+// Edge adds a native reveal button to password inputs once the user types. Secret text inputs
+// with an Aspire reveal button hide the native one to avoid two eye icons. The input lives in the
+// component's shadow root, where page-level CSS can't reach ::-ms-reveal.
+// See https://developer.mozilla.org/docs/Web/CSS/::-ms-reveal
+const fluentTextInputStyleSheet = new CSSStyleSheet();
+fluentTextInputStyleSheet.replaceSync(`
+    :host([data-aspire-secret-input]) input::-ms-reveal {
+        display: none;
+    }
+`);
+
 let isDropdownCustomized = false;
 let isMenuItemCustomized = false;
+let isTextInputCustomized = false;
 
 customElements.define = function (name, constructor, options) {
     if (name === "fluent-dropdown") {
@@ -85,9 +97,23 @@ customElements.define = function (name, constructor, options) {
         isMenuItemCustomized = true;
     }
 
+    if (name === "fluent-text-input") {
+        const connectedCallback = constructor.prototype.connectedCallback;
+
+        constructor.prototype.connectedCallback = function () {
+            connectedCallback.call(this);
+
+            if (!this.shadowRoot.adoptedStyleSheets.includes(fluentTextInputStyleSheet)) {
+                this.shadowRoot.adoptedStyleSheets.push(fluentTextInputStyleSheet);
+            }
+        };
+
+        isTextInputCustomized = true;
+    }
+
     customElementsDefine(name, constructor, options);
 
-    if (isDropdownCustomized && isMenuItemCustomized) {
+    if (isDropdownCustomized && isMenuItemCustomized && isTextInputCustomized) {
         delete customElements.define;
     }
 };
@@ -287,10 +313,11 @@ window.copyTextToClipboard = function (id, text, precopy, postcopy) {
                 return;
             }
             if (copyStatus) {
-                copyStatus.textContent = button.getAttribute('data-copyfailed');
+                copyStatus.textContent = button.getAttribute('data-copyfailed') ?? '';
             }
             if (tooltipDiv) {
-                tooltipDiv.innerText = button.getAttribute('data-copyfailed') || 'Could not access clipboard';
+                // FluentUIExtensions.GetClipboardCopyAdditionalAttributes always sets the localized text.
+                tooltipDiv.innerText = button.getAttribute('data-copyfailed') ?? '';
             } else {
                 console.warn("Dashboard clipboard copy failed.", error);
             }
@@ -469,8 +496,6 @@ window.registerGlobalKeydownListener = function (shortcutManager) {
                     return 280;
                 case "x": // go to extensions
                     return 290;
-                case "o": // go to telemetry sources (observability)
-                    return 295;
             }
         }
 
@@ -677,6 +702,11 @@ window.listenToWindowResize = function(dotnetHelper) {
 
     window.addEventListener('resize', throttledResizeListener);
 }
+
+window.initializeWindowDimensions = function (dotnetHelper) {
+    window.listenToWindowResize(dotnetHelper);
+    return window.getWindowDimensions();
+};
 
 window.setCellTextClickHandler = function (id) {
     var cellTextElement = document.getElementById(id);

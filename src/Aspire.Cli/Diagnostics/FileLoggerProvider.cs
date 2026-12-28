@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Globalization;
+using System.Runtime.ExceptionServices;
 using System.Text;
 using System.Threading.Channels;
 using Aspire.Cli.Interaction;
@@ -21,11 +22,24 @@ internal sealed class FileLoggerProvider : ILoggerProvider
 {
     private const int MaxQueuedMessages = 1024;
 
-    private readonly string _logFilePath;
-    private readonly StreamWriter? _writer;
-    private readonly Channel<string>? _channel;
-    private readonly Task? _writerTask;
+    private string _logFilePath;
+    private string? _logsDirectory;
+    private IStartupErrorWriter? _errorWriter;
+    private StreamWriter? _writer;
+    private Channel<string>? _channel;
+    private Task? _writerTask;
+    private readonly object _startupLock = new();
+    private volatile List<string>? _startupMessages;
+    private int _droppedStartupMessages;
+
+    // True only when this instance created a new automatic log file. Only that file may be deleted by
+    // CompleteLogFile; custom --log-file targets and files this instance did not create are never deleted.
+    private bool _ownsAutomaticLogFile;
     private bool _disposed;
+    private bool _writerClosed;
+
+    // Set once anything worth keeping is recorded. It is never cleared.
+    private volatile bool _retainLogFile;
 
     private FileLoggerProvider(string logFilePath)
     {
@@ -35,26 +49,22 @@ internal sealed class FileLoggerProvider : ILoggerProvider
     // Completion builds the command model but must not create a log file for every Tab press.
     internal static FileLoggerProvider CreateDisabled(string logFilePath) => new(logFilePath);
 
+    // The command tree is built with DI and can log before the parser has selected a safe destination.
+    internal static FileLoggerProvider CreateDeferred(string defaultLogFilePath) => new(defaultLogFilePath) { _startupMessages = [] };
+
     /// <summary>
     /// Gets the path to the log file.
     /// </summary>
     public string LogFilePath => _logFilePath;
 
-    /// <summary>
-    /// Generates a unique, chronologically-sortable log file name.
-    /// </summary>
-    /// <param name="logsDirectory">The directory where log files will be written.</param>
-    /// <param name="timeProvider">The time provider for timestamp generation.</param>
-    /// <param name="suffix">An optional suffix appended before the extension (e.g. "detach-child").</param>
-    internal static string GenerateLogFilePath(string logsDirectory, TimeProvider timeProvider, string? suffix = null)
-    {
-        var timestamp = timeProvider.GetUtcNow().ToString("yyyyMMdd'T'HHmmss", CultureInfo.InvariantCulture);
-        var id = Guid.NewGuid().ToString("N")[..8];
-        var name = suffix is null
-            ? $"cli_{timestamp}_{id}.log"
-            : $"cli_{timestamp}_{id}_{suffix}.log";
-        return Path.Combine(logsDirectory, name);
-    }
+    internal bool CanWrite => !_disposed && _writerTask is { IsCompleted: false };
+    internal bool IsAutomaticLogFile { get; private set; }
+    internal bool OwnsAutomaticLogFile => _ownsAutomaticLogFile;
+    internal bool HasRetentionReason => _retainLogFile;
+
+    // Set after parsing and before starting hosted services. This describes eligibility, not the
+    // final outcome: failed or cancelled commands still keep their logs.
+    internal bool MayDiscardLogOnSuccess { get; set; }
 
     /// <summary>
     /// Creates a new FileLoggerProvider that writes to the specified directory.
@@ -63,7 +73,7 @@ internal sealed class FileLoggerProvider : ILoggerProvider
     /// <param name="timeProvider">The time provider for timestamp generation.</param>
     /// <param name="errorWriter">Error writer for startup error messages.</param>
     public FileLoggerProvider(string logsDirectory, TimeProvider timeProvider, IStartupErrorWriter errorWriter)
-        : this(GenerateLogFilePath(logsDirectory, timeProvider), logsDirectory, errorWriter)
+        : this(AutomaticLogFiles.GenerateLogFilePath(logsDirectory, timeProvider), logsDirectory, errorWriter, isAutomaticLog: true)
     {
     }
 
@@ -73,16 +83,50 @@ internal sealed class FileLoggerProvider : ILoggerProvider
     /// <param name="logFilePath">The full path to the log file.</param>
     /// <param name="errorWriter">Error writer for startup error messages.</param>
     internal FileLoggerProvider(string logFilePath, IStartupErrorWriter errorWriter)
-        : this(logFilePath, logsDirectory: null, errorWriter)
+        : this(logFilePath, logsDirectory: null, errorWriter, isAutomaticLog: false)
     {
     }
 
     /// <summary>
-    /// Creates a file logger and repairs permissions when its parent is the dedicated logs directory.
+    /// Creates a file logger. When its parent is the dedicated logs directory, repairs the directory's permissions.
     /// </summary>
-    internal FileLoggerProvider(string logFilePath, string? logsDirectory, IStartupErrorWriter errorWriter)
+    internal FileLoggerProvider(string logFilePath, string? logsDirectory, IStartupErrorWriter errorWriter, bool isAutomaticLog)
+        : this(logFilePath)
+    {
+        OpenWriter(logFilePath, logsDirectory, errorWriter, isAutomaticLog);
+    }
+
+    internal void StartWriting(string logFilePath, string logsDirectory, IStartupErrorWriter errorWriter, bool isAutomaticLog)
+    {
+        lock (_startupLock)
+        {
+            if (_startupMessages is not { } messages || _disposed)
+            {
+                throw new InvalidOperationException("The CLI log destination can only be set once, during startup.");
+            }
+
+            OpenWriter(logFilePath, logsDirectory, errorWriter, isAutomaticLog);
+            foreach (var message in messages)
+            {
+                EnqueueLog(message);
+            }
+
+            if (_droppedStartupMessages > 0)
+            {
+                EnqueueLog($"Startup log buffer was full; {_droppedStartupMessages} messages were dropped.");
+            }
+
+            // Publish the writer only after buffered messages have been queued in order.
+            _startupMessages = null;
+        }
+    }
+
+    private void OpenWriter(string logFilePath, string? logsDirectory, IStartupErrorWriter errorWriter, bool isAutomaticLog)
     {
         _logFilePath = logFilePath;
+        _logsDirectory = logsDirectory;
+        _errorWriter = errorWriter;
+        IsAutomaticLogFile = isAutomaticLog;
 
         try
         {
@@ -105,7 +149,8 @@ internal sealed class FileLoggerProvider : ILoggerProvider
                 }
             }
 
-            _writer = CreateWriter(logFilePath);
+            _writer = CreateWriter(logFilePath, _logsDirectory, isAutomaticLog);
+            _ownsAutomaticLogFile = isAutomaticLog;
 
             _channel = CreateChannel();
             _writerTask = Task.Run(ProcessLogQueueAsync);
@@ -118,11 +163,11 @@ internal sealed class FileLoggerProvider : ILoggerProvider
         }
     }
 
-    private static StreamWriter CreateWriter(string logFilePath)
+    private static StreamWriter CreateWriter(string logFilePath, string? logsDirectory, bool isAutomaticLog)
     {
         var options = new FileStreamOptions
         {
-            Mode = OperatingSystem.IsWindows() ? FileMode.Create : FileMode.OpenOrCreate,
+            Mode = isAutomaticLog ? FileMode.CreateNew : OperatingSystem.IsWindows() ? FileMode.Create : FileMode.OpenOrCreate,
             Access = FileAccess.Write,
             Share = FileShare.Read
         };
@@ -143,15 +188,55 @@ internal sealed class FileLoggerProvider : ILoggerProvider
                 stream.SetLength(0);
             }
 
-            return new StreamWriter(stream, Encoding.UTF8)
+            if (isAutomaticLog && logsDirectory is not null)
+            {
+                AutomaticLogFiles.ClearCompletionMarker(logsDirectory, logFilePath);
+            }
+
+            var writer = new StreamWriter(stream, Encoding.UTF8)
             {
                 AutoFlush = true
             };
+            return writer;
         }
         catch
         {
-            stream.Dispose();
+            // CreateNew succeeded above, so an automatic log file at this path is one this call created.
+            if (isAutomaticLog)
+            {
+                DisposeAndDeleteCreatedLogFile(stream, logFilePath);
+            }
+            else
+            {
+                stream.Dispose();
+            }
+
             throw;
+        }
+    }
+
+    // Remove failed setup files promptly rather than leaving them unmarked until the one-week cutoff.
+    private static void DisposeAndDeleteCreatedLogFile(FileStream stream, string logFilePath)
+    {
+        try
+        {
+            // Disposing flushes buffered bytes and can fail again, but FileStream still closes the handle.
+            // Windows cannot delete the file while that handle is open, because it was opened without
+            // FileShare.Delete.
+            stream.Dispose();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Ignored so the caller rethrows the original setup error.
+        }
+
+        try
+        {
+            File.Delete(logFilePath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Best effort. The caller still reports the original setup error.
         }
     }
 
@@ -190,6 +275,11 @@ internal sealed class FileLoggerProvider : ILoggerProvider
         {
             // Writer was disposed while writing - expected during shutdown
         }
+        finally
+        {
+            // Unblock producers if the file writer exits before the queue drains. Dispose observes the writer failure.
+            _channel.Writer.TryComplete();
+        }
     }
 
     public ILogger CreateLogger(string categoryName)
@@ -198,6 +288,31 @@ internal sealed class FileLoggerProvider : ILoggerProvider
     }
 
     internal void WriteLog(string message)
+    {
+        if (_startupMessages is not null)
+        {
+            lock (_startupLock)
+            {
+                if (_startupMessages is { } messages)
+                {
+                    if (messages.Count < MaxQueuedMessages)
+                    {
+                        messages.Add(message);
+                    }
+                    else
+                    {
+                        _droppedStartupMessages++;
+                    }
+
+                    return;
+                }
+            }
+        }
+
+        EnqueueLog(message);
+    }
+
+    private void EnqueueLog(string message)
     {
         if (_channel is null || _disposed)
         {
@@ -238,6 +353,13 @@ internal sealed class FileLoggerProvider : ILoggerProvider
 
     internal void WriteLog(DateTimeOffset timestamp, LogLevel level, string category, string message, Exception? exception = null)
     {
+        // Best-effort operations often log handled exceptions at Debug, so an exception at any level
+        // is kept along with warnings and errors.
+        if ((level >= LogLevel.Warning && level != LogLevel.None) || exception is not null)
+        {
+            _retainLogFile = true;
+        }
+
         var ts = timestamp.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture);
         var lvl = GetLogLevelString(level);
 
@@ -263,15 +385,92 @@ internal sealed class FileLoggerProvider : ILoggerProvider
         }
 
         _disposed = true;
+        _startupMessages = null;
 
         // Complete the channel to signal the writer task to finish
         // Any messages already in the channel will be drained by the writer task
         _channel?.Writer.TryComplete();
 
-        // Wait for the writer task to finish processing ALL remaining messages
-        _writerTask?.GetAwaiter().GetResult();
+        Exception? writerTaskException = null;
+        try
+        {
+            _writerTask?.GetAwaiter().GetResult();
+        }
+        catch (Exception ex)
+        {
+            writerTaskException = ex;
+        }
 
-        _writer?.Dispose();
+        try
+        {
+            _writer?.Dispose();
+        }
+        catch (Exception ex) when (writerTaskException is not null)
+        {
+            throw new AggregateException(writerTaskException, ex);
+        }
+        finally
+        {
+            _writerClosed = true;
+        }
+
+        if (writerTaskException is not null)
+        {
+            ExceptionDispatchInfo.Throw(writerTaskException);
+        }
+    }
+
+    /// <summary>
+    /// Finalizes a closed, owned automatic log according to the caller's decision.
+    /// </summary>
+    /// <remarks>
+    /// A kept log gets a completion marker. Disposing the provider alone never deletes the file.
+    /// </remarks>
+    internal bool CompleteLogFile(bool discard)
+    {
+        if (!_ownsAutomaticLogFile || !_writerClosed)
+        {
+            return false;
+        }
+
+        if (discard)
+        {
+            try
+            {
+                File.Delete(_logFilePath);
+                return false;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // A completion marker makes a log whose discard failed immediately eligible for pruning
+                // instead of waiting for the unmarked-log age cutoff.
+                _errorWriter?.WriteLine($"Could not discard CLI log file '{_logFilePath}': {ex.Message}");
+            }
+        }
+
+        if (_logsDirectory is not null)
+        {
+            try
+            {
+                AutomaticLogFiles.WriteCompletionMarker(_logsDirectory, _logFilePath);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // An unmarked log remains eligible after the one-week cutoff.
+                _errorWriter?.WriteLine($"Could not write CLI log retention marker: {ex.Message}");
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Keeps the log file even if the command opts into deletion on success, for runs that show or record something
+    /// worth diagnosing without logging a warning, such as displaying an error or stopping processes.
+    /// </summary>
+    internal void RetainLogFile()
+    {
+        _retainLogFile = true;
     }
 }
 

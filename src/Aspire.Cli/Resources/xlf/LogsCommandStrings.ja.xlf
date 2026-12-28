@@ -4,83 +4,103 @@
     <body>
       <trans-unit id="Description">
         <source>Display logs from resources in a running AppHost</source>
-        <target state="translated">実行中の AppHost のリソースからのログを表示します</target>
-        <note />
+        <target state="needs-review-translation">実行中の AppHost のリソースからのログを表示します</target>
+        <note>Command summary in Aspire CLI help for aspire logs; these are application resource logs, not the CLI's own diagnostic log.</note>
       </trans-unit>
       <trans-unit id="FollowOptionDescription">
         <source>Stream logs in real-time as they are written</source>
-        <target state="translated">ログが書き込まれると、リアルタイムでストリームします</target>
-        <note />
+        <target state="needs-review-translation">ログが書き込まれると、リアルタイムでストリームします</target>
+        <note>Help for aspire logs --follow. This option keeps the command open to display newly written lines instead of returning a snapshot.</note>
+      </trans-unit>
+      <trans-unit id="HeadAndTailCannotBeCombined">
+        <source>The --head and --tail options can't be combined.</source>
+        <target state="translated">--head オプションと --tail オプションは同時に指定できません。</target>
+        <note>Error from 'aspire logs' when both options are used. Do not translate --head or --tail; they are command-line options.</note>
+      </trans-unit>
+      <trans-unit id="HeadCannotBeCombinedWithFollow">
+        <source>The --head option can't be combined with --follow.</source>
+        <target state="translated">--head オプションと --follow は同時に指定できません。</target>
+        <note>Error from 'aspire logs' when both options are used. Do not translate --head or --follow; they are command-line options.</note>
+      </trans-unit>
+      <trans-unit id="HeadMustBePositive">
+        <source>The --head value must be a positive number.</source>
+        <target state="translated">--head の値は、正の数値である必要があります。</target>
+        <note>Error from 'aspire logs' when the number given to --head is zero or negative. Do not translate --head; it is a command-line option.</note>
+      </trans-unit>
+      <trans-unit id="HeadOptionDescription">
+        <source>Number of lines to show from the start of logs (default: all)</source>
+        <target state="translated">ログの先頭から表示する行数 (既定値: すべて)</target>
+        <note>Description of the --head option in the help of 'aspire logs'. "Start" means the beginning of the logs (the oldest lines), not an action.</note>
       </trans-unit>
       <trans-unit id="IncludeHiddenOptionDescription">
         <source>Include hidden resources in the output</source>
-        <target state="translated">出力に非表示のリソースを含める</target>
-        <note />
+        <target state="needs-review-translation">出力に非表示のリソースを含める</target>
+        <note>Help for aspire logs --include-hidden; hidden refers to AppHost resources omitted from ordinary listings, not to suppressed log lines.</note>
       </trans-unit>
       <trans-unit id="JsonOptionDescription">
         <source>Output format (Table or Json)</source>
-        <target state="translated">出力形式 (テーブルまたは JSON)</target>
-        <note />
+        <target state="needs-review-translation">出力形式 (テーブルまたは JSON)</target>
+        <note>Help for aspire logs --format. Table and Json are accepted format values; keep both unchanged.</note>
       </trans-unit>
       <trans-unit id="NoLogsFound">
         <source>No logs found.</source>
-        <target state="translated">ログが見つかりません。</target>
-        <note />
+        <target state="needs-review-translation">ログが見つかりません。</target>
+        <note>Informational message when a one-time human-readable aspire logs request yields no matching log lines.</note>
       </trans-unit>
       <trans-unit id="NoResourcesFound">
         <source>No resources found.</source>
-        <target state="translated">リソースが見つかりませんでした。</target>
-        <note />
+        <target state="needs-review-translation">リソースが見つかりませんでした。</target>
+        <note>Informational CLI message when the selected running AppHost has no resources eligible for log output; this is distinct from a resource having no log lines.</note>
       </trans-unit>
       <trans-unit id="ResourceArgumentDescription">
         <source>The name of the resource to get logs for. If not specified, logs from all resources are shown.</source>
-        <target state="translated">ログ取得の対象とするリソースの名前。指定しない場合は、すべてのリソースのログが表示されます。</target>
-        <note />
+        <target state="needs-review-translation">ログ取得の対象とするリソースの名前。指定しない場合は、すべてのリソースのログが表示されます。</target>
+        <note>Help for the optional resource argument of aspire logs; this is the name assigned to a service or other resource in the AppHost, not a file path.</note>
       </trans-unit>
       <trans-unit id="ResourceNotFound">
         <source>Resource '{0}' was not found.</source>
-        <target state="translated">リソース '{0}' が見つかりませんでした。</target>
-        <note />
+        <target state="needs-review-translation">リソース '{0}' が見つかりませんでした。</target>
+        <note>Error from aspire logs when the named resource could not be found in the chosen AppHost. {0} is the resource name from the command line (for example, api); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="ResourceRequiredWithoutFollow">
         <source>A resource name is required when not using --follow. Use --follow to stream logs from all resources.</source>
-        <target state="translated">--follow を使わない場合はリソース名の指定が必須です。--follow を使う場合、すべてのリソースのログがストリーミングされます。</target>
-        <note />
+        <target state="needs-review-translation">--follow を使わない場合はリソース名の指定が必須です。--follow を使う場合、すべてのリソースのログがストリーミングされます。</target>
+        <note>Former aspire logs validation error when no resource name was given for a one-time read. Keep --follow unchanged as a CLI option.</note>
       </trans-unit>
       <trans-unit id="SearchOptionDescription">
         <source>Full-text search to filter log content. See https://aka.ms/aspire/cli-search for more details</source>
-        <target state="translated">ログ コンテンツをフィルター処理するためのフルテキスト検索。詳細については、https://aka.ms/aspire/cli-search を参照してください</target>
-        <note />
+        <target state="needs-review-translation">ログ コンテンツをフィルター処理するためのフルテキスト検索。詳細については、https://aka.ms/aspire/cli-search を参照してください</target>
+        <note>Help for aspire logs --search, which filters the text of log lines. Keep the documentation URL https://aka.ms/aspire/cli-search unchanged.</note>
       </trans-unit>
       <trans-unit id="SelectAppHostAction">
         <source>stream logs from</source>
-        <target state="translated">次からログをストリーミングする</target>
-        <note />
+        <target state="needs-review-translation">次からログをストリーミングする</target>
+        <note>Action fragment inserted into the interactive AppHost selection prompt, giving the full English prompt 'Select an AppHost to stream logs from:'. Translate as a continuation of that prompt, not a standalone instruction.</note>
       </trans-unit>
       <trans-unit id="TailMustBePositive">
         <source>The --tail value must be a positive number.</source>
-        <target state="translated">--tail の値は正の数値である必要があります。</target>
-        <note />
+        <target state="needs-review-translation">--tail の値は正の数値である必要があります。</target>
+        <note>Validation error from aspire logs when --tail was set to zero or a negative number. Keep --tail unchanged as a CLI option.</note>
       </trans-unit>
       <trans-unit id="TailOptionDescription">
         <source>Number of lines to show from the end of logs (default: all)</source>
-        <target state="translated">表示するログの行数を、ログの末尾から数えた行数で指定します (既定値: すべて)</target>
-        <note />
+        <target state="needs-review-translation">表示するログの行数を、ログの末尾から数えた行数で指定します (既定値: すべて)</target>
+        <note>Help for aspire logs --tail. The end means the newest log lines; all means no line limit when the option is omitted.</note>
       </trans-unit>
       <trans-unit id="TailRequiresResource">
         <source>The --tail option requires a resource name to be specified.</source>
-        <target state="translated">--tail オプションにはリソース名の指定が必須です。</target>
-        <note />
+        <target state="needs-review-translation">--tail オプションにはリソース名の指定が必須です。</target>
+        <note>Former aspire logs validation error when --tail was specified without naming a resource. Keep --tail unchanged as a CLI option.</note>
       </trans-unit>
       <trans-unit id="TimestampsOptionDescription">
         <source>Show timestamps for each log line</source>
-        <target state="translated">各ログ行のタイムスタンプを表示します</target>
-        <note />
+        <target state="needs-review-translation">各ログ行のタイムスタンプを表示します</target>
+        <note>Help for aspire logs --timestamps; this controls whether each log entry displays its recorded time.</note>
       </trans-unit>
       <trans-unit id="GettingLogs">
         <source>Getting logs...</source>
-        <target state="translated">ログを取得しています...</target>
-        <note />
+        <target state="needs-review-translation">ログを取得しています...</target>
+        <note>Progress label while aspire logs collects existing lines, both for a one-time read and before following when a tail limit was requested.</note>
       </trans-unit>
     </body>
   </file>

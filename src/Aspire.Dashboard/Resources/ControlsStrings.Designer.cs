@@ -511,6 +511,15 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Could not copy to clipboard..
+        /// </summary>
+        public static string GridValueCopyFailed {
+            get {
+                return ResourceManager.GetString("GridValueCopyFailed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Copy to clipboard.
         /// </summary>
         public static string GridValueCopyToClipboard {
@@ -727,6 +736,15 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Edit value.
+        /// </summary>
+        public static string ParameterEditValueAction {
+            get {
+                return ResourceManager.GetString("ParameterEditValueAction", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Click to set parameter value.
         /// </summary>
         public static string ParameterSetValueAction {
@@ -804,6 +822,15 @@ namespace Aspire.Dashboard.Resources {
         public static string PlotlyChartTime {
             get {
                 return ResourceManager.GetString("PlotlyChartTime", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to {0}: {1}.
+        /// </summary>
+        public static string PlotlyChartTooltipFieldFormat {
+            get {
+                return ResourceManager.GetString("PlotlyChartTooltipFieldFormat", resourceCulture);
             }
         }
         

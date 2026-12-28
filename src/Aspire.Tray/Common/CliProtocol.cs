@@ -33,7 +33,9 @@ internal static class CliProtocol
         {
             throw new CliProtocolException();
         }
-        var processes = new HashSet<int>();
+        // One process can host AppHosts for several paths, so only a repeated path and PID pair
+        // is ambiguous. Process lifetime is excluded because it cannot distinguish that pair.
+        var instances = new HashSet<AppHostId>();
         var hosts = new List<AppHostInfo>(message.AppHosts.Count);
         foreach (var item in message.AppHosts)
         {
@@ -55,7 +57,7 @@ internal static class CliProtocol
                     _ => AppHostHealth.Unknown
                 }
             };
-            if (!processes.Add(host.AppHostPid))
+            if (!instances.Add(host.Id with { ProcessStartTimeUnixMilliseconds = null }))
             {
                 throw new CliProtocolException();
             }

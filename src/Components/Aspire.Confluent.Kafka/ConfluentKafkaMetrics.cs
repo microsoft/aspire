@@ -54,6 +54,9 @@ internal sealed class ConfluentKafkaMetrics
         public const string TxBytes = "messaging.kafka.network.transmitted";
         public const string Rx = "messaging.kafka.network.rx";
         public const string RxBytes = "messaging.kafka.network.received";
+        // Preserve the opt-in Aspire 8 names. Librdkafka counts messages transferred to/from
+        // brokers, not send attempts or deliveries to application code.
+        // https://github.com/confluentinc/librdkafka/blob/master/STATISTICS.md
         public const string TxMessages = "messaging.publish.messages";
         public const string TxMessageBytes = "messaging.kafka.message.transmitted";
         public const string RxMessages = "messaging.receive.messages";

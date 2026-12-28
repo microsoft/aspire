@@ -52,6 +52,7 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
     private AspirePageContentLayout? _contentLayout;
     private string _filter = string.Empty;
     private AspireFluentDataGrid<LogSummary>? _dataGrid;
+    private readonly GridLiveRefresh _liveRefresh = new();
     private GridColumnManager _manager = null!;
     private IList<GridColumn> _gridColumns = null!;
 
@@ -142,6 +143,8 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
 
     private async ValueTask<GridItemsProviderResult<LogSummary>> GetData(GridItemsProviderRequest<LogSummary> request)
     {
+        using var load = _liveRefresh.BeginLoad();
+
         // While the page is being replaced, the resource list's selection is the destination page's (see
         // IsLeavingPage). Keep querying the keys the page was showing rather than the destination's.
         if (!IsLeavingPage)
@@ -383,6 +386,16 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
         await this.AfterViewModelChangedAsync(_contentLayout, waitToApplyMobileChange: true);
     }
 
+    private async Task HandleSelectedLogLevelsChangedAsync(IReadOnlySet<LogLevel> selectedLogLevels)
+    {
+        var (minimumLogLevel, exclusions) = StructuredLogsViewModel.CreateLogLevelFilters(selectedLogLevels);
+        PageViewModel.SelectedLogLevel = _logLevels.Single(level => level.Id == minimumLogLevel);
+
+        ViewModel.ReplaceActiveLogLevelFilters(exclusions);
+
+        await HandleSelectedLogLevelChangedAsync();
+    }
+
     private void UpdateSubscription()
     {
         if (IsLeavingPage)
@@ -421,12 +434,20 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
         if (_logsSubscription is null || _logsSubscription.ResourceKey != resourceKey || _logsSubscription.SubscriptionType != subscriptionType)
         {
             _logsSubscription?.Dispose();
-            _logsSubscription = TelemetryRepository.OnNewLogs(resourceKey, subscriptionType, async () =>
-            {
-                ViewModel.ClearData();
-                await InvokeAsync(_dataGrid.SafeRefreshDataAsync);
-            });
+            _logsSubscription = TelemetryRepository.OnNewLogs(resourceKey, subscriptionType,
+                () => InvokeAsync(() => _liveRefresh.RequestRefreshAsync(RefreshLogsAsync)));
         }
+    }
+
+    private Task RefreshLogsAsync()
+    {
+        if (_cts.IsCancellationRequested || IsLeavingPage)
+        {
+            return Task.CompletedTask;
+        }
+
+        ViewModel.ClearData();
+        return _dataGrid.SafeRefreshDataAsync();
     }
 
     private async Task OnShowPropertiesAsync(OtlpLogEntry entry, string? focusElementId)

@@ -3,9 +3,9 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { setResourcePickerOpen } from "../../../src/Aspire.Dashboard/Components/Layout/ResourcesLayout.razor.js";
+import { registerPaneInteractions, setResourcePickerOpen } from "../../../src/Aspire.Dashboard/Components/Layout/ResourcesLayout.razor.js";
 
-function createPicker(row) {
+function createPicker(row, overviewHeight = 0) {
     let open = false;
     const scrolls = [];
     const picker = Object.assign(new EventTarget(), {
@@ -17,12 +17,17 @@ function createPicker(row) {
         clientTop: 0,
         clientHeight: 100,
         getBoundingClientRect: () => ({ top: 100 }),
-        querySelector: selector => selector === ".resource-row.selected" && row ? {
-            getBoundingClientRect() {
-                assert.equal(open, true, "Measure the selection after opening the popover");
-                return row;
-            },
-        } : null,
+        querySelector(selector) {
+            if (selector === ".resource-row-all") {
+                return { getBoundingClientRect: () => ({ height: overviewHeight }) };
+            }
+            return selector === ".resource-row.selected" && row ? {
+                getBoundingClientRect() {
+                    assert.equal(open, true, "Measure the selection after opening the popover");
+                    return row;
+                },
+            } : null;
+        },
         scrollBy: options => scrolls.push(options),
     };
     const layout = { querySelector: selector => selector === ":scope > .resource-picker-popover" ? picker : null };
@@ -46,10 +51,23 @@ test("opening the picker reveals a selection above the viewport", () => {
     assert.deepEqual(scrolls, [{ top: -25, behavior: "instant" }]);
 });
 
+test("opening the picker reserves room for the delayed shortcut only when it fits", () => {
+    for (const [overviewHeight, expected] of [[30, -55], [60, -25]]) {
+        const { setOpen, scrolls } = createPicker({ top: 75, bottom: 105 }, overviewHeight);
+        setOpen(true);
+        assert.deepEqual(scrolls, [{ top: expected, behavior: "instant" }]);
+    }
+});
+
 test("opening the picker keeps the scroll position for a visible or missing selection", () => {
     for (const row of [{ top: 105, bottom: 135 }, null]) {
         const { setOpen, scrolls } = createPicker(row);
         setOpen(true);
         assert.deepEqual(scrolls, []);
     }
+});
+
+test("pane interaction registration ignores a removed layout", () => {
+    registerPaneInteractions(null);
+    registerPaneInteractions({ isConnected: false });
 });

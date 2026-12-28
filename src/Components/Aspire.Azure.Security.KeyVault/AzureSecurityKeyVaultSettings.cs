@@ -40,6 +40,29 @@ public sealed class AzureSecurityKeyVaultSettings : IConnectionStringSettings
     /// </value>
     public bool DisableTracing { get; set; }
 
+    /// <summary>
+    /// Gets or sets the name of the secret fetched by the Key Vault secrets health check.
+    /// If not specified, the default secret name is <c>AzureKeyVaultSecretsHealthCheck</c>.
+    /// </summary>
+    /// <remarks>
+    /// When the secret is not found and <see cref="HealthCheckCreateSecretWhenNotFound"/> is <see langword="false"/>,
+    /// the health check reports the vault as healthy.
+    /// </remarks>
+    /// <value>
+    /// The default value is <see langword="null"/>, which uses the health check's default secret name.
+    /// </value>
+    public string? HealthCheckSecretName { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the health check creates the secret when it is not found.
+    /// Enabling this requires permission to set secrets.
+    /// </summary>
+    /// <remarks>
+    /// The created secret's value is the secret name.
+    /// </remarks>
+    /// <value>The default value is <see langword="false"/>.</value>
+    public bool HealthCheckCreateSecretWhenNotFound { get; set; }
+
     void IConnectionStringSettings.ParseConnectionString(string? connectionString)
     {
         if (!string.IsNullOrEmpty(connectionString) &&

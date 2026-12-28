@@ -186,11 +186,12 @@ public class ReferenceExpression : IExpressionValue, IManifestExpressionProvider
     /// </summary>
     /// <param name="context">A context for resolving the value.</param>
     /// <param name="cancellationToken">A <see cref="CancellationToken"/>.</param>
+    /// <exception cref="InvalidOperationException">Resolving a value in the expression encounters a cycle.</exception>
     public async ValueTask<string?> GetValueAsync(ValueProviderContext context, CancellationToken cancellationToken)
     {
         if (IsConditional)
         {
-            var conditionValue = await _condition!.GetValueAsync(context, cancellationToken).ConfigureAwait(false);
+            var conditionValue = await ResolveValueProviderAsync(_condition!, context, cancellationToken).ConfigureAwait(false);
             var branch = string.Equals(conditionValue, _matchValue, StringComparison.OrdinalIgnoreCase) ? _whenTrue! : _whenFalse!;
             return await branch.GetValueAsync(context, cancellationToken).ConfigureAwait(false);
         }
@@ -201,26 +202,30 @@ public class ReferenceExpression : IExpressionValue, IManifestExpressionProvider
             return null;
         }
 
-        var args = new object?[ValueProviders.Count];
-        for (var i = 0; i < ValueProviders.Count; i++)
+        var values = await ConcurrentValueResolver.ResolveAllAsync(
+            ValueProviders.Count,
+            ResolveFormattedValueAsync,
+            cancellationToken).ConfigureAwait(false);
+
+        return string.Format(CultureInfo.InvariantCulture, Format, values);
+
+        async ValueTask<string?> ResolveFormattedValueAsync(int index, CancellationToken ct)
         {
-            args[i] = await ValueProviders[i].GetValueAsync(context, cancellationToken).ConfigureAwait(false);
-
-            // Apply string format if needed
-            var stringFormat = _stringFormats[i];
-            if (stringFormat is not null && args[i] is string s)
-            {
-                args[i] = FormattingHelpers.FormatValue(s, stringFormat);
-            }
+            var value = await ResolveValueProviderAsync(ValueProviders[index], context, ct).ConfigureAwait(false);
+            return value is not null && _stringFormats[index] is { } format
+                ? FormattingHelpers.FormatValue(value, format)
+                : value;
         }
-
-        return string.Format(CultureInfo.InvariantCulture, Format, args);
     }
+
+    private static ValueTask<string?> ResolveValueProviderAsync(IValueProvider provider, ValueProviderContext context, CancellationToken cancellationToken) =>
+        provider.GetValueAsync(context.EnterResolution(provider), cancellationToken);
 
     /// <summary>
     /// Gets the value of the expression. The final string value after evaluating the format string and its parameters.
     /// </summary>
     /// <param name="cancellationToken">A <see cref="CancellationToken"/>.</param>
+    /// <exception cref="InvalidOperationException">Resolving a value in the expression encounters a cycle.</exception>
     [AspireExport]
     public ValueTask<string?> GetValueAsync(CancellationToken cancellationToken)
     {

@@ -37,6 +37,8 @@ public class SecretClientConformanceTests : ConformanceTests<SecretClient, Azure
                   "VaultUri": "http://YOUR_URI",
                   "DisableHealthChecks": true,
                   "DisableTracing": false,
+                  "HealthCheckSecretName": "health-probe",
+                  "HealthCheckCreateSecretWhenNotFound": true,
                   "ClientOptions": {
                     "DisableChallengeResourceVerification": true,
                     "Retry": {
@@ -55,6 +57,7 @@ public class SecretClientConformanceTests : ConformanceTests<SecretClient, Azure
         {
             ("""{"Aspire": { "Azure": { "Security":{ "KeyVault": { "VaultUri": "YOUR_URI"}}}}}""", "Value does not match format \"uri\""),
             ("""{"Aspire": { "Azure": { "Security":{ "KeyVault": { "VaultUri": "http://YOUR_URI", "DisableHealthChecks": "true"}}}}}""", "Value is \"string\" but should be \"boolean\""),
+            ("""{"Aspire": { "Azure": { "Security":{ "KeyVault": { "VaultUri": "http://YOUR_URI", "HealthCheckCreateSecretWhenNotFound": "true"}}}}}""", "Value is \"string\" but should be \"boolean\""),
             ("""{"Aspire": { "Azure": { "Security":{ "KeyVault": { "VaultUri": "http://YOUR_URI", "ClientOptions": {"Retry": {"Mode": "Fast"}}}}}}}""", "Value should match one of the values specified by the enum"),
             ("""{"Aspire": { "Azure": { "Security":{ "KeyVault": { "VaultUri": "http://YOUR_URI", "ClientOptions": {"Retry": {"NetworkTimeout": "3S"}}}}}}}""", "The string value is not a match for the indicated regular expression")
         };

@@ -219,6 +219,9 @@ does not support detached execution, profile capture, or extension-managed debug
 sessions. Unannotated services remain available until annotated resources and
 collectors finish.
 
+If `run` or `test` needs to display an AppHost picker but the terminal cannot
+show it, the command exits with `21` and asks the caller to pass `--apphost <path>`.
+
 The aggregate passes only when resource execution and collection pass. Collector
 exceptions and unsuccessful published results cannot be overridden by a zero
 process exit code. No annotated resources is an explicit error. Normal completion

@@ -269,6 +269,29 @@ public class AppHostCandidateFinderTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task FindCandidateFilesAsync_ContinuesWhenChildDirectoryDisappears()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var root = workspace.WorkspaceRoot.CreateSubdirectory("search");
+        var removed = root.CreateSubdirectory("removed");
+        var remaining = await WriteFileAsync(root, "remaining/AppHost.csproj");
+
+        var result = await CreateFinder().FindCandidateFilesAsync(root, ["*.csproj"], nugetCachePath: null,
+            AppHostDiscoveryScope.DefaultFiltered, CancellationToken.None, onDirectoryEnumerated: count =>
+            {
+                // The matcher lists both children before descending into either of them.
+                if (count == 2)
+                {
+                    removed.Delete();
+                }
+            }).DefaultTimeout();
+
+        Assert.False(Directory.Exists(removed.FullName));
+        Assert.Equal(remaining.FullName, Assert.Single(result.Files).FullName);
+        Assert.Equal(1, result.CountsByPattern["*.csproj"]);
+    }
+
+    [Fact]
     public async Task FindCandidateFilesAsync_FilesystemWalk_EmitsProfilingActivities()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);

@@ -119,24 +119,30 @@
   </resheader>
   <data name="ConditionContains" xml:space="preserve">
     <value>contains</value>
+    <comment>Text matching operator in the structured filter dialog and displayed filter expression on log and trace pages. It matches when the field includes the entered text, as in message contains timeout.</comment>
   </data>
   <data name="ConditionNotContains" xml:space="preserve">
     <value>not contains</value>
-    <comment>corresponds to A !contains B</comment>
+    <comment>Text matching operator in the structured filter dialog and displayed filter expression on log and trace pages. It matches when the field does not include the entered text, as in message not contains timeout.</comment>
   </data>
   <data name="AddFilter" xml:space="preserve">
     <value>Add filter</value>
+    <comment>Toolbar button on Structured logs, Traces, and Trace detail that opens the dialog to create a structured filter.</comment>
   </data>
   <data name="Filters" xml:space="preserve">
     <value>Filters</value>
+    <comment>Toolbar menu button on log and trace pages that lists the structured filters currently applied to the results.</comment>
   </data>
   <data name="NoFilters" xml:space="preserve">
     <value>No filters</value>
+    <comment>Text in the structured filter toolbar when there are no structured filters. A separate free-text search can still be active.</comment>
   </data>
   <data name="DialogTitleAddFilter" xml:space="preserve">
     <value>Add filter</value>
+    <comment>Title of the dialog for creating a structured filter on log and trace pages.</comment>
   </data>
   <data name="DialogTitleEditFilter" xml:space="preserve">
     <value>Edit filter</value>
+    <comment>Title of the dialog for changing an existing structured filter on log and trace pages.</comment>
   </data>
 </root>

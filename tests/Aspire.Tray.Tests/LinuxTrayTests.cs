@@ -99,7 +99,7 @@ public class LinuxTrayTests
     {
         var bounds = LinuxTrayPanel.Place(new(0, 30, 1000, 770), anchorX, anchorY, 180, 1);
 
-        Assert.Equal(new PanelRect(x, y, TrayPanel.Width, 180), bounds);
+        Assert.Equal(new PanelRect(x, y, TrayPanelLayout.Width, 180), bounds);
     }
 
     [Fact]
@@ -107,7 +107,7 @@ public class LinuxTrayTests
     {
         var bounds = LinuxTrayPanel.Place(new(-1920, 30, 1920, 1050), -900, 15, 300, 1);
 
-        Assert.Equal(new PanelRect(-1080, 34, TrayPanel.Width, 300), bounds);
+        Assert.Equal(new PanelRect(-1080, 34, TrayPanelLayout.Width, 300), bounds);
     }
 
     [Theory]
@@ -143,7 +143,7 @@ public class LinuxTrayTests
         var workarea = new PanelRect(-1920, 30, 1920, 1050);
         var bounds = LinuxTrayPanel.Place(workarea, -20, workarea.Bottom, 300, scale);
 
-        Assert.Equal(TrayPanel.Width * scale, bounds.Width);
+        Assert.Equal(TrayPanelLayout.Width * scale, bounds.Width);
         Assert.Equal(300 * scale, bounds.Height);
         Assert.Equal(workarea.Right - 4 * scale, bounds.Right, precision: 10);
         Assert.Equal(workarea.Bottom - 4 * scale, bounds.Bottom, precision: 10);

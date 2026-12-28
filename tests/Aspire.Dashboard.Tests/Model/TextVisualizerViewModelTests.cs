@@ -101,6 +101,19 @@ public sealed class TextVisualizerViewModelTests
     }
 
     [Theory]
+    [InlineData("""["a\ud83d"]""")] // High half only
+    [InlineData("""["\uDE00a"]""")] // Low half only
+    [InlineData("""["\ud83d\ud83d\ude00"]""")] // Half followed by a complete emoji
+    [InlineData("""{"\ud83d":1,"\ud83e":2}""")] // Property names that only differ by their half
+    public void Create_JsonWithIncompleteSurrogatePair_PreservesText(string text)
+    {
+        var vm = new TextVisualizerViewModel(text, indentText: true);
+
+        Assert.Equal(DashboardUIHelpers.JsonFormat, vm.FormatKind);
+        Assert.Equal(text, vm.FormattedText);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void Create_KnownJsonFormat_RespectsIndentText(bool indentText)

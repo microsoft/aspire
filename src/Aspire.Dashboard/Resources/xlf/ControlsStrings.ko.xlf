@@ -4,203 +4,218 @@
     <body>
       <trans-unit id="ActionStructuredLogsText">
         <source>Structured logs</source>
-        <target state="translated">구조화된 로그</target>
-        <note />
+        <target state="needs-review-translation">구조화된 로그</target>
+        <note>Trace or span menu option that opens the structured logs associated with that trace or span. Use the same wording as the Structured logs page title.</note>
       </trans-unit>
       <trans-unit id="ActionViewDetailsText">
         <source>View details</source>
-        <target state="translated">세부 정보 보기</target>
-        <note />
+        <target state="needs-review-translation">세부 정보 보기</target>
+        <note>Item in a row's action menu that opens the selected resource, trace, span, or log entry in a details view.</note>
       </trans-unit>
       <trans-unit id="ActionsButtonText">
         <source>Actions</source>
-        <target state="translated">작업</target>
-        <note />
+        <target state="needs-review-translation">작업</target>
+        <note>Label or accessible name for a button that opens a menu of available actions, not a command that immediately changes data.</note>
       </trans-unit>
       <trans-unit id="ActionsColumnHeader">
         <source>Actions</source>
-        <target state="translated">작업</target>
-        <note />
+        <target state="needs-review-translation">작업</target>
+        <note>Heading of the table column containing action menus for rows such as logs, traces, and spans.</note>
       </trans-unit>
       <trans-unit id="ApplicationLower">
         <source>application</source>
-        <target state="translated">애플리케이션</target>
-        <note />
+        <target state="needs-review-translation">애플리케이션</target>
+        <note>Lowercase descriptor shown in parentheses after a name in the resource picker if the item is an application grouping rather than a single instance.</note>
       </trans-unit>
       <trans-unit id="ChartContainerAllTags">
         <source>All tags</source>
-        <target state="translated">모든 태그</target>
-        <note />
+        <target state="needs-review-translation">모든 태그</target>
+        <note>Accessible label for the metric dimension filter button when all tag values for that dimension are selected. Describes the current state.</note>
       </trans-unit>
       <trans-unit id="ChartContainerFilteredTags">
         <source>Filtered tags</source>
-        <target state="translated">필터링된 태그</target>
-        <note />
+        <target state="needs-review-translation">필터링된 태그</target>
+        <note>Accessible label for the metric dimension filter button when only some tag values for that dimension are selected. Describes the current state.</note>
       </trans-unit>
       <trans-unit id="ChartContainerFiltersHeader">
         <source>Filters</source>
-        <target state="translated">필터</target>
-        <note />
+        <target state="needs-review-translation">필터</target>
+        <note>Heading above metric dimension filters, also used as the label for opening the filters in the compact page toolbar.</note>
       </trans-unit>
       <trans-unit id="ChartContainerGraphAccessibleLabel">
         <source>Graph. For an accessible view please navigate to the Table tab</source>
-        <target state="translated">그래프. 액세스 가능한 보기를 보려면 표 탭으로 이동하세요.</target>
-        <note />
+        <target state="needs-review-translation">그래프. 액세스 가능한 보기를 보려면 표 탭으로 이동하세요.</target>
+        <note>Screen-reader label for a graph region (a Metrics chart or the resource graph in the legacy Resources view), directing users to its accessible tabular view.</note>
       </trans-unit>
       <trans-unit id="ChartContainerGraphTab">
         <source>Graph</source>
-        <target state="translated">그래프</target>
-        <note />
+        <target state="needs-review-translation">그래프</target>
+        <note>Metrics chart tab that displays a plotted time series instead of the data table. "Graph" is a noun.</note>
       </trans-unit>
       <trans-unit id="ChartContainerIncompatibleHistogramBounds">
         <source>Some histograms have no shared bucket boundaries. Percentiles cannot be calculated for those intervals. Use Show count to view observation counts.</source>
-        <target state="translated">일부 히스토그램에는 공유 버킷 경계가 없습니다. 이러한 구간의 백분위수는 계산할 수 없습니다. 관측 수를 보려면 ‘개수 표시’를 사용하세요.</target>
-        <note />
+        <target state="needs-review-translation">일부 히스토그램에는 공유 버킷 경계가 없습니다. 이러한 구간의 백분위수는 계산할 수 없습니다. 관측 수를 보려면 ‘개수 표시’를 사용하세요.</target>
+        <note>Warning above a metric chart when histogram bucket boundaries do not align and percentiles are unavailable for some intervals. "Show count" names the switch; match ChartContainerShowCountLabel.</note>
       </trans-unit>
       <trans-unit id="ChartContainerOptionsHeader">
         <source>Options</source>
-        <target state="translated">옵션</target>
-        <note />
+        <target state="needs-review-translation">옵션</target>
+        <note>Heading in the Metrics chart filter area for switches that control how measurements are displayed.</note>
       </trans-unit>
       <trans-unit id="ChartContainerOverflowDescription">
         <source>Some dimensions for the metric have been dropped by the OpenTelemetry SDK.</source>
-        <target state="translated">메트릭의 일부 차원이 OpenTelemetry SDK에 의해 삭제되었습니다.</target>
-        <note>OpenTelemetry is the name of the standard.</note>
+        <target state="needs-review-translation">메트릭의 일부 차원이 OpenTelemetry SDK에 의해 삭제되었습니다.</target>
+        <note>Explanation in the Metrics chart when limiting the number of metric dimension combinations caused some dimensions to be dropped. OpenTelemetry is the name of the standard; keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="ChartContainerOverflowLink">
         <source>For more information, see &lt;a href="{0}" target="_blank"&gt;OpenTelemetry specification cardinality limits&lt;/a&gt;.</source>
-        <target state="translated">자세한 내용은 &lt;a href="{0}" target="_blank"&gt;OpenTelemetry 사양 카디널리티 한도&lt;/a&gt;를 참조하세요.</target>
-        <note>OpenTelemetry is the name of the standard.</note>
+        <target state="needs-review-translation">자세한 내용은 &lt;a href="{0}" target="_blank"&gt;OpenTelemetry 사양 카디널리티 한도&lt;/a&gt;를 참조하세요.</target>
+        <note>Help text accompanying the Metrics cardinality warning. {0} is the documentation URL (https://aka.ms/aspire/cardinality-limits); keep it in the HTML href attribute. Keep the &lt;a&gt; and &lt;/a&gt; tags and target="_blank" unchanged. Translate the visible link text except for OpenTelemetry, the name of the standard.</note>
       </trans-unit>
       <trans-unit id="ChartContainerOverflowTitle">
         <source>Cardinality capping has been detected</source>
-        <target state="translated">카디널리티 상한이 감지되었습니다.</target>
-        <note />
+        <target state="needs-review-translation">카디널리티 상한이 감지되었습니다.</target>
+        <note>Warning heading above a metric chart when the SDK limited how many distinct dimension combinations were recorded. "Cardinality" is the number of distinct combinations.</note>
       </trans-unit>
       <trans-unit id="ChartContainerShowChangePerIntervalLabel">
         <source>Show change per interval</source>
-        <target state="translated">간격별 변경 내용 표시</target>
-        <note />
+        <target state="needs-review-translation">간격별 변경 내용 표시</target>
+        <note>Metrics counter switch that displays the change within each interval instead of a cumulative running total.</note>
       </trans-unit>
       <trans-unit id="ChartContainerShowCountLabel">
         <source>Show count</source>
-        <target state="translated">개수 표시</target>
-        <note />
+        <target state="needs-review-translation">개수 표시</target>
+        <note>Metrics histogram switch that shows the number of observations instead of percentile values. Match this label in the incompatible bucket boundaries message.</note>
       </trans-unit>
       <trans-unit id="ChartContainerTableTab">
         <source>Table</source>
-        <target state="translated">표</target>
-        <note />
+        <target state="needs-review-translation">표</target>
+        <note>Metrics chart tab that displays the measurements as rows rather than a graph. "Table" is a noun.</note>
       </trans-unit>
       <trans-unit id="ChartContainerUnableToDisplay">
         <source>Unable to display chart</source>
-        <target state="translated">차트를 표시할 수 없음</target>
-        <note />
+        <target state="needs-review-translation">차트를 표시할 수 없음</target>
+        <note>Message shown in place of a metric chart when it cannot be rendered.</note>
       </trans-unit>
       <trans-unit id="ChartContainerUnitPerInterval">
         <source>{0} per interval</source>
-        <target state="translated">간격당 {0}</target>
-        <note>{0} is the instrument's unit, e.g. "Requests"</note>
+        <target state="needs-review-translation">간격당 {0}</target>
+        <note>Unit label for a Metrics counter chart legend and table header when showing changes instead of totals. {0} is the instrument's displayed unit (for example, Requests), which may be supplied by the app; do not translate the inserted unit.</note>
       </trans-unit>
       <trans-unit id="ClearAllResources">
         <source>Remove all telemetry</source>
-        <target state="translated">모든 원격 분석 데이터 제거</target>
-        <note />
+        <target state="needs-review-translation">모든 원격 분석 데이터 제거</target>
+        <note>Remove data menu action that clears dashboard telemetry for all resources, not the resources themselves.</note>
       </trans-unit>
       <trans-unit id="ClearPendingSelectedResource">
         <source>Remove telemetry for resource</source>
-        <target state="translated">리소스에 대한 원격 분석 데이터 제거</target>
-        <note />
+        <target state="needs-review-translation">리소스에 대한 원격 분석 데이터 제거</target>
+        <note>Disabled item in the Remove data menu when no specific resource is selected; only that resource's telemetry would be removed.</note>
       </trans-unit>
       <trans-unit id="ClearSelectedResource">
         <source>Remove telemetry for {0}</source>
-        <target state="translated">{0}에 대한 원격 분석 데이터 제거</target>
-        <note />
+        <target state="needs-review-translation">{0}에 대한 원격 분석 데이터 제거</target>
+        <note>Remove data menu action that clears dashboard telemetry for one selected resource. {0} is that resource's name (for example, api); keep the supplied name unchanged.</note>
       </trans-unit>
       <trans-unit id="ClearSignalsButtonTitle">
         <source>Remove data</source>
-        <target state="translated">데이터 제거</target>
-        <note />
+        <target state="needs-review-translation">데이터 제거</target>
+        <note>Label for the telemetry toolbar button that opens the menu for removing captured telemetry data.</note>
       </trans-unit>
       <trans-unit id="CollapseAllSpansText">
         <source>Collapse all</source>
-        <target state="translated">모두 축소</target>
-        <note />
+        <target state="needs-review-translation">모두 축소</target>
+        <note>Trace details toolbar action that closes all expanded span rows in the trace waterfall.</note>
       </trans-unit>
       <trans-unit id="DetailsColumnHeader">
         <source>Details</source>
-        <target state="translated">세부 정보</target>
-        <note />
+        <target state="needs-review-translation">세부 정보</target>
+        <note>Heading of the resource health-check results column containing the check's description or diagnostic details.</note>
       </trans-unit>
       <trans-unit id="Download">
         <source>Download</source>
-        <target state="translated">다운로드</target>
-        <note />
+        <target state="needs-review-translation">다운로드</target>
+        <note>Button and accessible name in the text visualizer that saves the displayed content as a file.</note>
       </trans-unit>
       <trans-unit id="DurationColumnHeader">
         <source>Duration</source>
-        <target state="translated">기간</target>
-        <note />
+        <target state="needs-review-translation">기간</target>
+        <note>Traces table heading for elapsed trace duration; also labels the Metrics toolbar selector for the time range to display.</note>
       </trans-unit>
       <trans-unit id="EndpointNameColumnHeader">
         <source>Endpoint name</source>
-        <target state="translated">엔드포인트 이름</target>
-        <note />
+        <target state="needs-review-translation">엔드포인트 이름</target>
+        <note>Heading for the named endpoint associated with each link in the resource details URLs table, not the link text or address.</note>
       </trans-unit>
       <trans-unit id="EventColumnHeader">
         <source>Event</source>
-        <target state="translated">이벤트</target>
-        <note />
+        <target state="needs-review-translation">이벤트</target>
+        <note>Heading for the column containing each event recorded on a span, including its name and any attributes.</note>
       </trans-unit>
       <trans-unit id="ExceptionDetailsTitle">
         <source>Exception details</source>
-        <target state="translated">예외 세부 정보</target>
-        <note />
+        <target state="needs-review-translation">예외 세부 정보</target>
+        <note>Title for the exception details dialog and tooltip for the control that opens it. It shows the captured exception text.</note>
       </trans-unit>
       <trans-unit id="ExpandAllSpansText">
         <source>Expand all</source>
-        <target state="translated">모두 확장</target>
-        <note />
+        <target state="needs-review-translation">모두 확장</target>
+        <note>Trace details toolbar action that opens all nested span rows in the trace waterfall.</note>
       </trans-unit>
       <trans-unit id="ExportEnv">
         <source>Export .env</source>
-        <target state="translated">.env 내보내기</target>
-        <note />
+        <target state="needs-review-translation">.env 내보내기</target>
+        <note>Resource menu action that exports environment variables to a file in dotenv format. Keep the literal filename .env unchanged.</note>
+      </trans-unit>
+      <trans-unit id="GridValueCopyFailed">
+        <source>Could not copy to clipboard.</source>
+        <target state="new">Could not copy to clipboard.</target>
+        <note>Tooltip and status text shown on a copy button when the browser denies or fails the clipboard write.</note>
       </trans-unit>
       <trans-unit id="OverviewGraphAccessibleLabel">
         <source>Resource graph. The resource list shows the same resources in an accessible format</source>
-        <target state="translated">리소스 그래프입니다. 리소스 목록에는 동일한 리소스가 접근 가능한 형식으로 표시됩니다.</target>
-        <note />
+        <target state="needs-review-translation">리소스 그래프입니다. 리소스 목록에는 동일한 리소스가 접근 가능한 형식으로 표시됩니다.</target>
+        <note>Screen-reader label for the application overview's resource relationship graph. It points to the resource list as the accessible alternative.</note>
       </trans-unit>
       <trans-unit id="ParameterDeleteValueAction">
         <source>Delete value</source>
-        <target state="translated">값 삭제</target>
-        <note />
+        <target state="needs-review-translation">값 삭제</target>
+        <note>Resource parameter action to remove its saved value, leaving the parameter itself in place.</note>
+      </trans-unit>
+      <trans-unit id="ParameterEditValueAction">
+        <source>Edit value</source>
+        <target state="needs-review-translation">값 편집</target>
+        <note>Resource parameter action to open the editor for an existing value.</note>
       </trans-unit>
       <trans-unit id="PauseWarningText">
         <source>{0} capture paused</source>
-        <target state="translated">{0} 캡처 일시 중지됨</target>
-        <note>{0} is the type of captured data.</note>
+        <target state="needs-review-translation">{0} 캡처 일시 중지됨</target>
+        <note>Banner title and tooltip text while data capture is paused. {0} is the localized type of captured data (for example, Console logs or Metrics).</note>
+      </trans-unit>
+      <trans-unit id="PlotlyChartTooltipFieldFormat">
+        <source>{0}: {1}</source>
+        <target state="new">{0}: {1}</target>
+        <note>Label and value on a line of a Metrics chart tooltip. {0} is the field label or the series name (for example, "Time" or "Value"). {1} is the formatted timestamp or measurement (for example, "14:30:25" or "5 bytes per second"). Use punctuation and spacing appropriate for your language.</note>
       </trans-unit>
       <trans-unit id="ResourcesContainerGraphAccessibleLabel">
         <source>Graph. For an accessible view please navigate to the Resources tab</source>
-        <target state="translated">그래프. 액세스 가능한 보기를 보려면 리소스 탭으로 이동하세요.</target>
-        <note />
+        <target state="needs-review-translation">그래프. 액세스 가능한 보기를 보려면 리소스 탭으로 이동하세요.</target>
+        <note>Screen-reader label for the resource graph tab panel, pointing to the accessible Resources table tab. Match the translation of ResourcesContainerTableTab.</note>
       </trans-unit>
       <trans-unit id="ResourcesContainerGraphTab">
         <source>Graph</source>
-        <target state="translated">그래프</target>
-        <note />
+        <target state="needs-review-translation">그래프</target>
+        <note>Tab on the Resources page that shows a visual graph of resources and their relationships. "Graph" is a noun.</note>
       </trans-unit>
       <trans-unit id="ResourcesContainerParametersTab">
         <source>Parameters</source>
-        <target state="translated">매개 변수</target>
-        <note />
+        <target state="needs-review-translation">매개 변수</target>
+        <note>Tab on the Resources page that lists the application's configurable parameters and their values.</note>
       </trans-unit>
       <trans-unit id="ResourcesContainerTableTab">
         <source>Resources</source>
-        <target state="translated">리소스</target>
-        <note />
+        <target state="needs-review-translation">리소스</target>
+        <note>Tab on the Resources page that shows resources in a table rather than as a relationship graph.</note>
       </trans-unit>
       <trans-unit id="ScrollToBottom">
         <source>Scroll to bottom</source>
@@ -209,8 +224,8 @@
       </trans-unit>
       <trans-unit id="SummaryDetailsViewCloseViewWithShortcut">
         <source>Close (Esc)</source>
-        <target state="translated">닫기(Esc)</target>
-        <note>Tooltip of a close button that the Escape key also triggers. Esc is the label of the Escape key on keyboards.</note>
+        <target state="needs-review-translation">닫기(Esc)</target>
+        <note>Tooltip of a close button that the Escape key also triggers. Esc is the keyboard key name; use its familiar localized equivalent if applicable.</note>
       </trans-unit>
       <trans-unit id="TextVisualizerContentLabel">
         <source>Text content</source>
@@ -219,218 +234,218 @@
       </trans-unit>
       <trans-unit id="ViewJson">
         <source>View JSON</source>
-        <target state="translated">JSON 보기</target>
-        <note />
+        <target state="needs-review-translation">JSON 보기</target>
+        <note>Item in a telemetry or resource action menu that opens its JSON representation. Keep the data format name JSON unchanged.</note>
       </trans-unit>
       <trans-unit id="FilterPlaceholder">
         <source>Filter...</source>
-        <target state="translated">필터...</target>
-        <note />
+        <target state="needs-review-translation">필터...</target>
+        <note>Placeholder in dashboard search boxes for narrowing a list or details panel by the typed text. "Filter" is a verb.</note>
       </trans-unit>
       <trans-unit id="EnvironmentVariablesFilterToggleShowAll">
         <source>Show all properties</source>
-        <target state="translated">모든 속성 표시</target>
-        <note />
+        <target state="needs-review-translation">모든 속성 표시</target>
+        <note>Resource properties menu action that expands the list to include additional properties beyond the core set.</note>
       </trans-unit>
       <trans-unit id="EnvironmentVariablesFilterToggleShowSpecOnly">
         <source>Show core properties</source>
-        <target state="translated">핵심 속성 표시</target>
-        <note />
+        <target state="needs-review-translation">핵심 속성 표시</target>
+        <note>Resource properties menu action that narrows the list to core properties, hiding additional internal details.</note>
       </trans-unit>
       <trans-unit id="EnvironmentVariablesHideVariableValues">
         <source>Hide sensitive values</source>
-        <target state="translated">민감한 값 숨기기</target>
-        <note />
+        <target state="needs-review-translation">민감한 값 숨기기</target>
+        <note>Resource details menu action that masks sensitive data in the properties or environment variables list; it does not delete the values.</note>
       </trans-unit>
       <trans-unit id="EnvironmentVariablesShowVariableValues">
         <source>Show sensitive values</source>
-        <target state="translated">민감한 값 표시</target>
-        <note />
+        <target state="needs-review-translation">민감한 값 표시</target>
+        <note>Resource details menu action that reveals currently masked sensitive data in the properties or environment variables list.</note>
       </trans-unit>
       <trans-unit id="FluentDataGridHeaderCellGrowAriaLabelText">
         <source>Grow column width</source>
-        <target state="translated">열 너비 증가</target>
-        <note />
+        <target state="needs-review-translation">열 너비 증가</target>
+        <note>Accessible name for the button that increases a data grid column's width by one step.</note>
       </trans-unit>
       <trans-unit id="FluentDataGridHeaderCellResetAriaLabelText">
         <source>Reset column widths</source>
-        <target state="translated">열 너비 다시 설정</target>
-        <note />
+        <target state="needs-review-translation">열 너비 다시 설정</target>
+        <note>Accessible name for the button that restores the data grid's column widths to their defaults.</note>
       </trans-unit>
       <trans-unit id="FluentDataGridHeaderCellResizeButtonText">
         <source>Resize</source>
-        <target state="translated">크기 조정</target>
-        <note />
+        <target state="needs-review-translation">크기 조정</target>
+        <note>Action in a data grid's column header menu that opens the column-width controls.</note>
       </trans-unit>
       <trans-unit id="FluentDataGridHeaderCellResizeDiscreteLabel">
         <source>Column width</source>
-        <target state="translated">열 너비</target>
-        <note />
+        <target state="needs-review-translation">열 너비</target>
+        <note>Label for the column width controls in a data grid's header menu when resizing in steps.</note>
       </trans-unit>
       <trans-unit id="FluentDataGridHeaderCellResizeLabel">
         <source>Column width (in pixels)</source>
-        <target state="translated">열 너비(픽셀)</target>
-        <note />
+        <target state="needs-review-translation">열 너비(픽셀)</target>
+        <note>Label for the numeric column width input in a data grid's header menu. Width is measured in pixels.</note>
       </trans-unit>
       <trans-unit id="FluentDataGridHeaderCellShrinkAriaLabelText">
         <source>Shrink column width</source>
-        <target state="translated">열 너비 축소</target>
-        <note />
+        <target state="needs-review-translation">열 너비 축소</target>
+        <note>Accessible name for the button that decreases a data grid column's width by one step.</note>
       </trans-unit>
       <trans-unit id="FluentDataGridHeaderCellSortAscendingButtonText">
         <source>Sort (ascending)</source>
-        <target state="translated">정렬(오름차순)</target>
-        <note />
+        <target state="needs-review-translation">정렬(오름차순)</target>
+        <note>Action in a data grid's column header menu to sort from smallest to largest, such as A to Z.</note>
       </trans-unit>
       <trans-unit id="FluentDataGridHeaderCellSortButtonText">
         <source>Sort</source>
-        <target state="translated">정렬</target>
-        <note />
+        <target state="needs-review-translation">정렬</target>
+        <note>Action in a data grid's column header menu to sort rows by that column. "Sort" is a verb.</note>
       </trans-unit>
       <trans-unit id="FluentDataGridHeaderCellSortDescendingButtonText">
         <source>Sort (descending)</source>
-        <target state="translated">정렬(내림차순)</target>
-        <note />
+        <target state="needs-review-translation">정렬(내림차순)</target>
+        <note>Action in a data grid's column header menu to sort from largest to smallest, such as Z to A.</note>
       </trans-unit>
       <trans-unit id="FluentDataGridHeaderCellSubmitAriaLabelText">
         <source>Set column widths</source>
-        <target state="translated">열 너비 설정</target>
-        <note />
+        <target state="needs-review-translation">열 너비 설정</target>
+        <note>Accessible name for the button that applies edited column widths in a data grid.</note>
       </trans-unit>
       <trans-unit id="GenAIDetailsTitle">
         <source>GenAI details</source>
-        <target state="translated">GenAI 세부 정보</target>
-        <note />
+        <target state="needs-review-translation">GenAI 세부 정보</target>
+        <note>Title or action label for the generative AI details visualizer opened from telemetry such as a log or span. GenAI means generative artificial intelligence.</note>
       </trans-unit>
       <trans-unit id="GridValueCopied">
         <source>Copied!</source>
-        <target state="translated">복사됨!</target>
-        <note />
+        <target state="needs-review-translation">복사됨!</target>
+        <note>Brief button feedback confirming that content has been copied to the system clipboard.</note>
       </trans-unit>
       <trans-unit id="GridValueCopyToClipboard">
         <source>Copy to clipboard</source>
-        <target state="translated">클립보드로 복사</target>
-        <note />
+        <target state="needs-review-translation">클립보드로 복사</target>
+        <note>Label or tooltip for a copy action in dashboard grids, dialogs, and terminals. It copies the associated displayed content to the system clipboard.</note>
       </trans-unit>
       <trans-unit id="GridValueMaskHideValue">
         <source>Hide value</source>
-        <target state="translated">값 숨기기</target>
-        <note />
+        <target state="needs-review-translation">값 숨기기</target>
+        <note>Tooltip and accessible label for the eye button that masks a single visible sensitive value without clearing it.</note>
       </trans-unit>
       <trans-unit id="GridValueMaskShowValue">
         <source>Show value</source>
-        <target state="translated">값 표시</target>
-        <note />
+        <target state="needs-review-translation">값 표시</target>
+        <note>Tooltip and accessible label for the eye button that reveals a single masked value, such as a secret parameter or environment variable.</note>
       </trans-unit>
       <trans-unit id="HideHiddenResources">
         <source>Hide hidden resources</source>
-        <target state="translated">숨겨진 리소스 숨기기</target>
-        <note />
+        <target state="needs-review-translation">숨겨진 리소스 숨기기</target>
+        <note>Menu action that excludes resources marked hidden, restoring the default visibility without removing resources.</note>
       </trans-unit>
       <trans-unit id="LabelAll">
         <source>(All)</source>
-        <target state="translated">(모두)</target>
-        <note />
+        <target state="needs-review-translation">(모두)</target>
+        <note>Special dashboard filter option, such as a resource, log severity, or span type selector, that includes every value. Parentheses distinguish it from a literal item name.</note>
       </trans-unit>
       <trans-unit id="LabelEmpty">
         <source>(Empty)</source>
-        <target state="translated">(비어 있음)</target>
-        <note />
+        <target state="needs-review-translation">(비어 있음)</target>
+        <note>Special Metrics dimension filter label for a tag value that is present but is an empty string. Distinct from "(Unset)", where no tag value was supplied.</note>
       </trans-unit>
       <trans-unit id="LabelNone">
         <source>(None)</source>
-        <target state="translated">(없음)</target>
-        <note />
+        <target state="needs-review-translation">(없음)</target>
+        <note>Special option in a dashboard picker when no resource or terminal is selected. Parentheses distinguish the option from an item's actual name.</note>
       </trans-unit>
       <trans-unit id="LabelOther">
         <source>(Other)</source>
-        <target state="translated">(기타)</target>
-        <note />
+        <target state="needs-review-translation">(기타)</target>
+        <note>Special span-type filter option for spans not classified under one of the named types such as HTTP or Database. Parentheses mark it as a catch-all category.</note>
       </trans-unit>
       <trans-unit id="LabelValueUnset">
         <source>(Unset)</source>
-        <target state="translated">(설정 해제)</target>
-        <note>Unset is a noun, not a verb, to indicate that the value has not been set.</note>
+        <target state="needs-review-translation">(설정 해제)</target>
+        <note>Special Metrics dimension filter label for a tag that was not supplied. "Unset" indicates the value has not been set, not an action. Distinct from "(Empty)".</note>
       </trans-unit>
       <trans-unit id="LinkAddressColumnHeader">
         <source>Address</source>
-        <target state="translated">주소</target>
-        <note />
+        <target state="needs-review-translation">주소</target>
+        <note>Heading for the actual destination URL in the resource details URLs table, distinct from the user-visible link label.</note>
       </trans-unit>
       <trans-unit id="LinkTextColumnHeader">
         <source>Text</source>
-        <target state="translated">텍스트</target>
-        <note />
+        <target state="needs-review-translation">텍스트</target>
+        <note>Heading for the visible display label of a hyperlink in the resource details URLs table, not the destination URL.</note>
       </trans-unit>
       <trans-unit id="Loading">
         <source>Loading...</source>
-        <target state="translated">로드 중...</target>
-        <note />
+        <target state="needs-review-translation">로드 중...</target>
+        <note>Temporary status shown while dashboard data or a dialog's content is loading. Do not phrase as an action the user should take.</note>
       </trans-unit>
       <trans-unit id="MetricTableExemplarsColumnHeader">
         <source>Exemplars</source>
-        <target state="translated">예시</target>
-        <note />
+        <target state="needs-review-translation">예시</target>
+        <note>Heading in the Metrics data table for exemplars: sampled metric measurements that can be associated with individual traces.</note>
       </trans-unit>
       <trans-unit id="MetricTableNoMetricsFound">
         <source>No metrics data found</source>
-        <target state="translated">메트릭 데이터를 찾을 수 없음</target>
-        <note />
+        <target state="needs-review-translation">메트릭 데이터를 찾을 수 없음</target>
+        <note>Empty-state message in the Metrics data table or exemplar dialog when no data is available for the displayed selection.</note>
       </trans-unit>
       <trans-unit id="MetricTableShowOnlyValueChanges">
         <source>Only show value updates</source>
-        <target state="translated">값 업데이트만 표시</target>
-        <note />
+        <target state="needs-review-translation">값 업데이트만 표시</target>
+        <note>Switch in the Metrics table to hide rows whose measured value has not changed since the preceding measurement.</note>
       </trans-unit>
       <trans-unit id="MetricTableStartColumnHeader">
         <source>Time</source>
-        <target state="translated">시간</target>
-        <note />
+        <target state="needs-review-translation">시간</target>
+        <note>Heading for the time column in the Metrics table; it shows the end time of each plotted measurement interval.</note>
       </trans-unit>
       <trans-unit id="MetricTableValueDecreased">
         <source>Value decreased</source>
-        <target state="translated">값 감소됨</target>
-        <note />
+        <target state="needs-review-translation">값 감소됨</target>
+        <note>Accessible description of the downward-change indicator beside a Metrics table value that is lower than the preceding value.</note>
       </trans-unit>
       <trans-unit id="MetricTableValueIncreased">
         <source>Value increased</source>
-        <target state="translated">값 증가됨</target>
-        <note />
+        <target state="needs-review-translation">값 증가됨</target>
+        <note>Accessible description of the upward-change indicator beside a Metrics table value that is higher than the preceding value.</note>
       </trans-unit>
       <trans-unit id="MetricTableValueNoChange">
         <source>Value did not change</source>
-        <target state="translated">값이 변경되지 않음</target>
-        <note />
+        <target state="needs-review-translation">값이 변경되지 않음</target>
+        <note>Accessible description of the indicator beside a Metrics table value that is unchanged from the preceding value.</note>
       </trans-unit>
       <trans-unit id="MetricTableViewExemplarsLabel">
         <source>View exemplars</source>
-        <target state="translated">예시 보기</target>
-        <note />
+        <target state="needs-review-translation">예시 보기</target>
+        <note>Accessible label for the Metrics table button that opens the exemplars dialog for a measurement interval. "View" is an action.</note>
       </trans-unit>
       <trans-unit id="NameColumnHeader">
         <source>Name</source>
-        <target state="translated">이름</target>
-        <note />
+        <target state="needs-review-translation">이름</target>
+        <note>Table column heading for item names, such as property, resource, trace, or health-check names. "Name" is a noun.</note>
       </trans-unit>
       <trans-unit id="PageToolbarLandmark">
         <source>Page toolbar</source>
-        <target state="translated">페이지 도구 모음</target>
-        <note />
+        <target state="needs-review-translation">페이지 도구 모음</target>
+        <note>Accessible name of the page's main toolbar landmark, containing filters and actions above the page content. Not a visible button label.</note>
       </trans-unit>
       <trans-unit id="ParameterSetValueAction">
         <source>Click to set parameter value</source>
-        <target state="translated">매개 변수 값을 설정하려면 클릭하세요.</target>
-        <note />
+        <target state="needs-review-translation">매개 변수 값을 설정하려면 클릭하세요.</target>
+        <note>Tooltip for the control on an unset resource parameter that opens the editor to enter a value.</note>
       </trans-unit>
       <trans-unit id="ParameterValueNotSet">
         <source>Value not set</source>
-        <target state="translated">값이 설정되지 않음</target>
-        <note />
+        <target state="needs-review-translation">값이 설정되지 않음</target>
+        <note>Status displayed in place of a resource parameter value that has not been configured; this is not an edit action.</note>
       </trans-unit>
       <trans-unit id="PauseButtonTitle">
         <source>Pause incoming data</source>
-        <target state="translated">들어오는 데이터 일시 중지</target>
-        <note />
+        <target state="needs-review-translation">들어오는 데이터 일시 중지</target>
+        <note>Tooltip for the data-capture control in a resource overview. It pauses incoming data capture; it does not stop the resource.</note>
       </trans-unit>
       <trans-unit id="PlotlyChartCount">
         <source>Count</source>
@@ -439,13 +454,13 @@
       </trans-unit>
       <trans-unit id="PlotlyChartExemplar">
         <source>Exemplar</source>
-        <target state="translated">모범</target>
-        <note />
+        <target state="needs-review-translation">모범</target>
+        <note>Fallback tooltip title for a metric exemplar marker when no trace or span information is available. An exemplar is a sampled measurement.</note>
       </trans-unit>
       <trans-unit id="PlotlyChartExemplars">
         <source>Exemplars</source>
-        <target state="translated">예시</target>
-        <note />
+        <target state="needs-review-translation">예시</target>
+        <note>Name of the Metrics plot series that marks exemplars, sampled measurements that can link to traces.</note>
       </trans-unit>
       <trans-unit id="PlotlyChartLength">
         <source>Length</source>
@@ -454,13 +469,13 @@
       </trans-unit>
       <trans-unit id="PlotlyChartTime">
         <source>Time</source>
-        <target state="translated">시간</target>
-        <note />
+        <target state="needs-review-translation">시간</target>
+        <note>Label for the time of a measurement in a Metrics chart tooltip. The punctuation and timestamp come from PlotlyChartTooltipFieldFormat.</note>
       </trans-unit>
       <trans-unit id="PlotlyChartTrace">
         <source>Trace</source>
-        <target state="translated">추적</target>
-        <note />
+        <target state="needs-review-translation">추적</target>
+        <note>Tooltip prefix followed by a shortened trace ID when an exemplar references a trace but the corresponding span is unavailable.</note>
       </trans-unit>
       <trans-unit id="PlotlyChartValue">
         <source>Value</source>
@@ -469,283 +484,283 @@
       </trans-unit>
       <trans-unit id="PropertyGridValueColumnHeader">
         <source>Value</source>
-        <target state="translated">값</target>
-        <note />
+        <target state="needs-review-translation">값</target>
+        <note>Heading for the column holding the value paired with each property or parameter name.</note>
       </trans-unit>
       <trans-unit id="ResourceActions">
         <source>Resource actions</source>
-        <target state="translated">리소스 작업</target>
-        <note />
+        <target state="needs-review-translation">리소스 작업</target>
+        <note>Title for the menu of commands applicable to the selected resource, such as in Console logs or Terminals.</note>
       </trans-unit>
       <trans-unit id="ResourceDetailsBackReferences">
         <source>Back references</source>
-        <target state="translated">참조 뒤로</target>
-        <note />
+        <target state="needs-review-translation">참조 뒤로</target>
+        <note>Heading for incoming relationships in resource details: other resources that reference the selected resource.</note>
       </trans-unit>
       <trans-unit id="ResourceDetailsEnvironmentVariablesHeader">
         <source>Environment variables</source>
-        <target state="translated">환경 변수</target>
-        <note />
+        <target state="needs-review-translation">환경 변수</target>
+        <note>Heading for the resource details or overview section listing environment variable names and values.</note>
       </trans-unit>
       <trans-unit id="ResourceDetailsReferences">
         <source>References</source>
-        <target state="translated">참조</target>
-        <note />
+        <target state="needs-review-translation">참조</target>
+        <note>Heading for outgoing relationships in resource details: resources that the selected resource references.</note>
       </trans-unit>
       <trans-unit id="ResourceDetailsResourceHeader">
         <source>Resource</source>
-        <target state="translated">리소스</target>
-        <note />
+        <target state="needs-review-translation">리소스</target>
+        <note>Heading for resource properties in the details pane; also the table column label for the resource at either end of a listed relationship.</note>
       </trans-unit>
       <trans-unit id="ResourceDetailsStateDescriptionHeader">
         <source>State details</source>
-        <target state="translated">상태 세부 정보</target>
-        <note />
+        <target state="needs-review-translation">상태 세부 정보</target>
+        <note>Label for the resource details field that explains its current state, such as why the resource is waiting or stopped.</note>
       </trans-unit>
       <trans-unit id="ResourceDetailsTypeHeader">
         <source>Type</source>
-        <target state="translated">유형</target>
-        <note />
+        <target state="needs-review-translation">유형</target>
+        <note>Heading for the kind of resource relationship in the References and Back references tables, rather than the resource's own type.</note>
       </trans-unit>
       <trans-unit id="ResourceDetailsUrlsHeader">
         <source>URLs</source>
-        <target state="translated">URL</target>
-        <note />
+        <target state="needs-review-translation">URL</target>
+        <note>Heading for the expandable list of links and endpoint addresses in resource details. URL is the web address abbreviation.</note>
       </trans-unit>
       <trans-unit id="ResourceDetailsVolumesHeader">
         <source>Volumes</source>
-        <target state="translated">볼륨</target>
-        <note />
+        <target state="needs-review-translation">볼륨</target>
+        <note>Heading for the resource details or overview section listing the container's mounted volumes and bind mounts.</note>
       </trans-unit>
       <trans-unit id="ResourceDropdownReplicaAccessibleTitle">
         <source>{0} (replica of {1})</source>
-        <target state="translated">{0}({1}의 복제본)</target>
-        <note>{0} is a resource name, {1} is a replica set name</note>
+        <target state="needs-review-translation">{0}({1}의 복제본)</target>
+        <note>Screen-reader label for a replica option in the resource picker. {0} is the individual replica's name (for example, api-1); {1} is the replica set name (for example, api). Keep the supplied resource names unchanged.</note>
       </trans-unit>
       <trans-unit id="ResourceGraphNoEndpoints">
         <source>No endpoints</source>
-        <target state="translated">엔드포인트 없음</target>
-        <note />
+        <target state="needs-review-translation">엔드포인트 없음</target>
+        <note>Message in the resource graph when a resource has no network endpoints to list.</note>
       </trans-unit>
       <trans-unit id="ResourceHealthChecksHeader">
         <source>Health checks</source>
-        <target state="translated">상태 검사</target>
-        <note />
+        <target state="needs-review-translation">상태 검사</target>
+        <note>Heading for the resource details or overview section listing configured health checks and their results.</note>
       </trans-unit>
       <trans-unit id="ResourceLabel">
         <source>Resource</source>
-        <target state="translated">리소스</target>
-        <note />
+        <target state="needs-review-translation">리소스</target>
+        <note>Label for the resource picker in Console logs and Terminals. A resource is an app component such as a service or container.</note>
       </trans-unit>
       <trans-unit id="ResumeButtonTitle">
         <source>Resume incoming data</source>
-        <target state="translated">들어오는 데이터 다시 시작</target>
-        <note />
+        <target state="needs-review-translation">들어오는 데이터 다시 시작</target>
+        <note>Label or tooltip for resuming incoming data capture after a pause. It does not restart the resource.</note>
       </trans-unit>
       <trans-unit id="SelectAResource">
         <source>Select a resource</source>
-        <target state="translated">리소스 선택</target>
-        <note />
+        <target state="needs-review-translation">리소스 선택</target>
+        <note>Accessible label that prompts the user to choose a resource from the trace, metrics, or structured logs picker.</note>
       </trans-unit>
       <trans-unit id="ShowHiddenResources">
         <source>Show hidden resources</source>
-        <target state="translated">숨겨진 리소스 표시</target>
-        <note />
+        <target state="needs-review-translation">숨겨진 리소스 표시</target>
+        <note>Filter or menu action that includes resources normally hidden by default. Use the same wording in Columns.HiddenResourceIconTooltip.</note>
       </trans-unit>
       <trans-unit id="SpanDetailsBacklinksHeader">
         <source>Backlinks</source>
-        <target state="translated">백링크</target>
-        <note />
+        <target state="needs-review-translation">백링크</target>
+        <note>Heading in the span details pane for incoming links from other spans to this span.</note>
       </trans-unit>
       <trans-unit id="SpanDetailsContextHeader">
         <source>Context</source>
-        <target state="translated">컨텍스트</target>
-        <note />
+        <target state="needs-review-translation">컨텍스트</target>
+        <note>Heading for the expandable section containing trace context properties associated with the selected span.</note>
       </trans-unit>
       <trans-unit id="SpanDetailsDetailsColumnHeader">
         <source>Details</source>
-        <target state="translated">세부 정보</target>
-        <note />
+        <target state="needs-review-translation">세부 정보</target>
+        <note>Heading of the column with a control for opening the linked span's details in the span links and backlinks tables.</note>
       </trans-unit>
       <trans-unit id="SpanDetailsDurationLabel">
         <source>Duration</source>
-        <target state="translated">기간</target>
-        <note />
+        <target state="needs-review-translation">기간</target>
+        <note>Label preceding the elapsed duration of the selected span in the span details toolbar.</note>
       </trans-unit>
       <trans-unit id="SpanDetailsEventsHeader">
         <source>Events</source>
-        <target state="translated">이벤트</target>
-        <note />
+        <target state="needs-review-translation">이벤트</target>
+        <note>Heading for the expandable section listing events recorded during the selected span.</note>
       </trans-unit>
       <trans-unit id="SpanDetailsLinksHeader">
         <source>Links</source>
-        <target state="translated">링크</target>
-        <note />
+        <target state="needs-review-translation">링크</target>
+        <note>Heading in the span details pane for outgoing links from this span to other spans.</note>
       </trans-unit>
       <trans-unit id="SpanDetailsResourceHeader">
         <source>Resource</source>
-        <target state="translated">리소스</target>
-        <note />
+        <target state="needs-review-translation">리소스</target>
+        <note>Heading for the expandable section of span details containing attributes of the resource that emitted the span.</note>
       </trans-unit>
       <trans-unit id="SpanDetailsResourceLabel">
         <source>Resource</source>
-        <target state="translated">리소스</target>
-        <note />
+        <target state="needs-review-translation">리소스</target>
+        <note>Label preceding the name of the resource that emitted the span in the span details toolbar.</note>
       </trans-unit>
       <trans-unit id="SpanDetailsSpanColumnHeader">
         <source>Span</source>
-        <target state="translated">범위</target>
-        <note />
+        <target state="needs-review-translation">범위</target>
+        <note>Heading of the column showing the linked span's name or ID in the span links and backlinks tables.</note>
       </trans-unit>
       <trans-unit id="SpanDetailsSpanHeader">
         <source>Span</source>
-        <target state="translated">범위</target>
-        <note />
+        <target state="needs-review-translation">범위</target>
+        <note>Heading for the expandable section of span details containing the selected span's own properties and attributes.</note>
       </trans-unit>
       <trans-unit id="SpanDetailsSpanPrefix">
         <source>Span</source>
-        <target state="translated">범위</target>
-        <note />
+        <target state="needs-review-translation">범위</target>
+        <note>Prefix before a shortened span ID in the span links table when no span title is available, as in "Span: abc123". "Span" is a noun.</note>
       </trans-unit>
       <trans-unit id="SpanDetailsStartTimeLabel">
         <source>Start time</source>
-        <target state="translated">시작 시간</target>
-        <note />
+        <target state="needs-review-translation">시작 시간</target>
+        <note>Label in the span details toolbar before the span's start offset relative to the beginning of the trace, not an absolute clock time.</note>
       </trans-unit>
       <trans-unit id="SpanTypeCloud">
         <source>Cloud</source>
-        <target state="translated">클라우드</target>
-        <note />
+        <target state="needs-review-translation">클라우드</target>
+        <note>Span-type filter category for operations against cloud services. "Cloud" means cloud computing, not weather.</note>
       </trans-unit>
       <trans-unit id="SpanTypeDatabase">
         <source>Database</source>
-        <target state="translated">데이터베이스</target>
-        <note />
+        <target state="needs-review-translation">데이터베이스</target>
+        <note>Span-type filter category for operations against a database, such as executing a query.</note>
       </trans-unit>
       <trans-unit id="SpanTypeGenAI">
         <source>Gen AI</source>
-        <target state="translated">Gen AI</target>
-        <note />
+        <target state="needs-review-translation">Gen AI</target>
+        <note>Span-type filter category for generative artificial intelligence operations, such as calling a language model. Gen AI means generative AI.</note>
       </trans-unit>
       <trans-unit id="SpanTypeHttp">
         <source>HTTP</source>
-        <target state="translated">HTTP</target>
-        <note />
+        <target state="needs-review-translation">HTTP</target>
+        <note>Span-type filter category for HTTP request spans. Keep the protocol abbreviation HTTP unchanged.</note>
       </trans-unit>
       <trans-unit id="SpanTypeMessaging">
         <source>Messaging</source>
-        <target state="translated">메시지</target>
-        <note />
+        <target state="needs-review-translation">메시지</target>
+        <note>Span-type filter category for operations involving messages, such as producing to or receiving from a queue.</note>
       </trans-unit>
       <trans-unit id="SpanTypeRpc">
         <source>RPC</source>
-        <target state="translated">RPC</target>
-        <note />
+        <target state="needs-review-translation">RPC</target>
+        <note>Span-type filter category for remote procedure calls. RPC is the technical abbreviation for remote procedure call.</note>
       </trans-unit>
       <trans-unit id="StateColumnHeader">
         <source>State</source>
-        <target state="translated">상태</target>
-        <note />
+        <target state="needs-review-translation">상태</target>
+        <note>Heading for the health-check results column in resource details. It shows the check's current status, such as healthy or unhealthy.</note>
       </trans-unit>
       <trans-unit id="StructuredLogsDetailsContextHeader">
         <source>Context</source>
-        <target state="translated">컨텍스트</target>
-        <note />
+        <target state="needs-review-translation">컨텍스트</target>
+        <note>Heading for the expandable section containing contextual properties attached to the selected structured log entry.</note>
       </trans-unit>
       <trans-unit id="StructuredLogsDetailsExceptionHeader">
         <source>Exception</source>
-        <target state="translated">예외</target>
-        <note />
+        <target state="needs-review-translation">예외</target>
+        <note>Heading for the expandable section containing exception information attached to a structured log entry.</note>
       </trans-unit>
       <trans-unit id="StructuredLogsDetailsLogEntryHeader">
         <source>Log entry</source>
-        <target state="translated">로그 항목</target>
-        <note />
+        <target state="needs-review-translation">로그 항목</target>
+        <note>Heading for the expandable section containing the selected structured log entry's own fields and attributes.</note>
       </trans-unit>
       <trans-unit id="StructuredLogsDetailsResourceHeader">
         <source>Resource</source>
-        <target state="translated">리소스</target>
-        <note />
+        <target state="needs-review-translation">리소스</target>
+        <note>Heading for the expandable section listing attributes of the resource that emitted the structured log entry.</note>
       </trans-unit>
       <trans-unit id="StructuredLogsDetailsResourceLabel">
         <source>Resource</source>
-        <target state="translated">리소스</target>
-        <note />
+        <target state="needs-review-translation">리소스</target>
+        <note>Label before the name of the emitting resource in the structured log entry details toolbar.</note>
       </trans-unit>
       <trans-unit id="StructuredLogsDetailsTimestampLabel">
         <source>Timestamp</source>
-        <target state="translated">타임스탬프</target>
-        <note />
+        <target state="needs-review-translation">타임스탬프</target>
+        <note>Label before the selected structured log entry's timestamp in the details toolbar.</note>
       </trans-unit>
       <trans-unit id="TimeOffsetColumnHeader">
         <source>Time offset</source>
-        <target state="translated">시간 오프셋</target>
-        <note />
+        <target state="needs-review-translation">시간 오프셋</target>
+        <note>Heading for the time column in the span events table. It shows elapsed time from the start of the selected span, not a clock timestamp.</note>
       </trans-unit>
       <trans-unit id="TimestampColumnHeader">
         <source>Timestamp</source>
-        <target state="translated">타임스탬프</target>
-        <note />
+        <target state="needs-review-translation">타임스탬프</target>
+        <note>Heading of the timestamp column in the Traces list, showing when each trace's first span started.</note>
       </trans-unit>
       <trans-unit id="ToggleNesting">
         <source>Toggle nesting</source>
-        <target state="translated">중첩 토글</target>
-        <note />
+        <target state="needs-review-translation">중첩 토글</target>
+        <note>Accessible name for a row button that expands or collapses its nested entries, such as child resources, child spans, or telemetry data in Manage data.</note>
       </trans-unit>
       <trans-unit id="ViewAction">
         <source>View</source>
-        <target state="translated">보기</target>
-        <note />
+        <target state="needs-review-translation">보기</target>
+        <note>Action button or action-column label for opening a related resource or an exemplar's trace. "View" is a verb.</note>
       </trans-unit>
       <trans-unit id="ViewLogsLink">
         <source>View logs</source>
-        <target state="translated">로그 보기</target>
-        <note />
+        <target state="needs-review-translation">로그 보기</target>
+        <note>Link label that invites the user to open the corresponding logs view. "View" is an action.</note>
       </trans-unit>
       <trans-unit id="SummaryDetailsViewCloseView">
         <source>Close</source>
-        <target state="translated">닫기</target>
-        <note />
+        <target state="needs-review-translation">닫기</target>
+        <note>Tooltip and accessible name for the button that dismisses the details pane, not the browser window.</note>
       </trans-unit>
       <trans-unit id="SummaryDetailsViewSplitHorizontal">
         <source>Split horizontal</source>
-        <target state="translated">가로 분할</target>
-        <note />
+        <target state="needs-review-translation">가로 분할</target>
+        <note>Tooltip and accessible name for the split-orientation toggle when the summary and details panes currently use a horizontal split.</note>
       </trans-unit>
       <trans-unit id="SummaryDetailsViewSplitVertical">
         <source>Split vertical</source>
-        <target state="translated">세로 분할</target>
-        <note />
+        <target state="needs-review-translation">세로 분할</target>
+        <note>Tooltip and accessible name for the split-orientation toggle when the summary and details panes currently use a vertical split.</note>
       </trans-unit>
       <trans-unit id="ViewStructuredLogsText">
         <source>View structured logs</source>
-        <target state="translated">구조화된 로그 보기</target>
-        <note />
+        <target state="needs-review-translation">구조화된 로그 보기</target>
+        <note>Action label for opening structured log entries, as distinct from the raw Console logs view.</note>
       </trans-unit>
       <trans-unit id="VolumeMountTypeColumnHeader">
         <source>Mount type</source>
-        <target state="translated">탑재 유형</target>
-        <note />
+        <target state="needs-review-translation">탑재 유형</target>
+        <note>Heading for the mount kind in the resource details Volumes table, for example a bind mount or volume.</note>
       </trans-unit>
       <trans-unit id="VolumeMountTypeReadOnlyTitle">
         <source>Read-only</source>
-        <target state="translated">읽기 전용</target>
-        <note />
+        <target state="needs-review-translation">읽기 전용</target>
+        <note>Tooltip and accessible label on the lock icon indicating that writes are not allowed on this container mount.</note>
       </trans-unit>
       <trans-unit id="VolumePathColumnHeader">
         <source>Path</source>
-        <target state="translated">경로</target>
-        <note />
+        <target state="needs-review-translation">경로</target>
+        <note>Heading for the target path inside the container in the resource details Volumes table, not the path on the host machine.</note>
       </trans-unit>
       <trans-unit id="VolumeRevealFailed">
         <source>Couldn't open '{0}'. It may not exist on this machine.</source>
-        <target state="translated">'{0}' 열 수 없습니다. 이 컴퓨터에 없을 수 있습니다.</target>
-        <note />
+        <target state="needs-review-translation">'{0}' 열 수 없습니다. 이 컴퓨터에 없을 수 있습니다.</target>
+        <note>Error toast after opening a bind mount's source in the file browser fails. {0} is the unchanged host file path (for example, C:\data\cache).</note>
       </trans-unit>
       <trans-unit id="VolumeRevealInFileExplorer">
         <source>Reveal in file explorer</source>
-        <target state="translated">파일 탐색기에 표시</target>
-        <note />
+        <target state="needs-review-translation">파일 탐색기에 표시</target>
+        <note>Tooltip and accessible name for the button that opens the bind mount's source location in the operating system's file browser.</note>
       </trans-unit>
     </body>
   </file>

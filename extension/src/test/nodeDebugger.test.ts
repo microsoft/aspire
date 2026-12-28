@@ -3,7 +3,7 @@ import * as vscode from 'vscode';
 import { getSupportedCapabilities } from '../capabilities';
 import { AspireDebugSession } from '../debugger/AspireDebugSession';
 import { denoAppHostInspectorAttachTimeoutMs, findInspectorWaitingProcessIds, getDenoAppHostLaunchFailureMessage, hasCommandLineArgument, inspectorWaitingProcessSettleTimeoutMs, nodeDebuggerExtension, stopInspectorWaitingProcesses } from '../debugger/languages/node';
-import { LaunchedChildProcess, LaunchedChildProcessClock } from '../debugger/launchedChildProcessDiscovery';
+import { LaunchedChildProcess, LaunchedChildProcessClock, LaunchedChildProcessQuery } from '../debugger/launchedChildProcessDiscovery';
 import { launchMethodDirect, launchMethodPackageManager } from '../debugger/languages/javascriptRuntime';
 import { AspireResourceExtendedDebugConfiguration, NodeLaunchConfiguration } from '../dcp/types';
 
@@ -246,6 +246,87 @@ suite('Node Debugger Tests', () => {
             { matches: [11], unidentified: [13] });
     });
 
+    test('recomputes the process lookup timeout and leaves unqueried processes unidentified', async () => {
+        const argument = '--inspect-wait=127.0.0.1:1234';
+        let now = 0;
+        const queryTimeouts: number[] = [];
+        const clock: LaunchedChildProcessClock = {
+            now: () => now,
+            sleep: async milliseconds => { now += milliseconds; },
+        };
+        const query: LaunchedChildProcessQuery = {
+            listProcesses: async (_cancellationToken, timeoutMs) => {
+                queryTimeouts.push(timeoutMs!);
+                now += 20;
+                return [
+                    { pid: 10, parentPid: 1, executable: '', command: '' },
+                    { pid: 21, parentPid: 10, executable: '', command: '' },
+                    { pid: 22, parentPid: 10, executable: '', command: '' },
+                    { pid: 23, parentPid: 10, executable: '', command: '' },
+                ];
+            },
+            getProcess: async (pid, _cancellationToken, timeoutMs) => {
+                queryTimeouts.push(timeoutMs!);
+                if (pid === 21) {
+                    now += 30;
+                    return { pid, parentPid: 10, executable: 'deno', command: '', commandLineArguments: ['deno', 'run', argument] };
+                }
+
+                now += timeoutMs!;
+                throw new Error('timed out');
+            },
+        };
+
+        const result = await stopInspectorWaitingProcesses(argument, query, clock, {
+            launcherPid: 10,
+            settleTimeoutMs: 100,
+            kill: () => { },
+            isSpawnSettled: () => true,
+        });
+
+        assert.deepStrictEqual(queryTimeouts, [100, 80, 50]);
+        assert.deepStrictEqual(result, { stopped: [], running: [21], unidentified: [22, 23] });
+    });
+
+    test('bounds the confirmation listing by the remaining cleanup deadline', async () => {
+        const argument = '--inspect-wait=127.0.0.1:1234';
+        let now = 0;
+        const queryTimeouts: number[] = [];
+        let listingCount = 0;
+        const query: LaunchedChildProcessQuery = {
+            listProcesses: async (_cancellationToken, timeoutMs) => {
+                queryTimeouts.push(timeoutMs!);
+                listingCount++;
+                now += listingCount === 1 ? 20 : 5;
+                return [
+                    { pid: 10, parentPid: 1, executable: '', command: '' },
+                    { pid: 21, parentPid: 10, executable: '', command: '' },
+                    { pid: 22, parentPid: 10, executable: '', command: '' },
+                ];
+            },
+            getProcess: async (pid, _cancellationToken, timeoutMs) => {
+                queryTimeouts.push(timeoutMs!);
+                now += pid === 21 ? 30 : 10;
+                if (pid === 22) {
+                    throw new Error('timed out');
+                }
+
+                return { pid, parentPid: 10, executable: 'deno', command: '', commandLineArguments: ['deno', 'run', argument] };
+            },
+        };
+
+        const result = await findInspectorWaitingProcessIds(
+            argument,
+            query,
+            10,
+            [],
+            100,
+            () => 100 - now);
+
+        assert.deepStrictEqual(queryTimeouts, [100, 80, 50, 40]);
+        assert.deepStrictEqual(result, { matches: [21], unidentified: [22] });
+    });
+
     function createFakeClock(): LaunchedChildProcessClock & { sleeps: number[] } {
         let now = 0;
         const sleeps: number[] = [];
@@ -289,18 +370,39 @@ suite('Node Debugger Tests', () => {
         assert.deepStrictEqual(clock.sleeps, [100, 200, 400]);
     });
 
-    test('bounds the search for a Deno AppHost that never appears and does not report a stop', async () => {
+    test('times out when the Deno AppHost has not appeared and launch is unsettled', async () => {
         const argument = '--inspect-wait=127.0.0.1:1234';
         const clock = createFakeClock();
         const killed: number[] = [];
-        const result = await stopInspectorWaitingProcesses(argument, createListing([[]], argument), clock, {
-            launcherPid: 10,
-            kill: pid => killed.push(pid),
-        });
+        await assert.rejects(
+            stopInspectorWaitingProcesses(argument, createListing([[]], argument), clock, {
+                launcherPid: 10,
+                kill: pid => killed.push(pid),
+            }),
+            /Timed out while confirming Deno AppHost process cleanup/);
 
         assert.deepStrictEqual(killed, []);
-        assert.deepStrictEqual(result, { stopped: [], running: [], unidentified: [] });
         assert.strictEqual(clock.now(), inspectorWaitingProcessSettleTimeoutMs);
+    });
+
+    test('limits Windows process queries to the remaining cleanup window', async () => {
+        const argument = '--inspect-wait=127.0.0.1:1234';
+        const queryTimeouts: number[] = [];
+        const query: LaunchedChildProcessQuery = {
+            canTrustListedProcessIdentity: true,
+            listProcesses: async (_cancellationToken, timeoutMs) => {
+                queryTimeouts.push(timeoutMs ?? 0);
+                return [{ pid: 10, parentPid: 1, executable: 'Code.exe', command: 'Code.exe --type=extensionHost' }];
+            },
+        };
+
+        await stopInspectorWaitingProcesses(argument, query, createFakeClock(), {
+            launcherPid: 10,
+            settleTimeoutMs: 2_000,
+            isSpawnSettled: () => true,
+        });
+
+        assert.deepStrictEqual(queryTimeouts, [2_000]);
     });
 
     test('reports a Deno AppHost that is still running after cleanup instead of claiming it stopped', async () => {
@@ -321,13 +423,14 @@ suite('Node Debugger Tests', () => {
         const argument = '--inspect-wait=127.0.0.1:1234';
         const clock = createFakeClock();
         let spawnSettled = false;
-        const result = await stopInspectorWaitingProcesses(argument, createListing([[]], argument), clock, {
-            launcherPid: 10,
-            kill: () => { },
-            isSpawnSettled: () => spawnSettled,
-        });
+        await assert.rejects(
+            stopInspectorWaitingProcesses(argument, createListing([[]], argument), clock, {
+                launcherPid: 10,
+                kill: () => { },
+                isSpawnSettled: () => spawnSettled,
+            }),
+            /Timed out while confirming Deno AppHost process cleanup/);
         // Still waiting while js-debug could spawn it: the whole settle window.
-        assert.deepStrictEqual(result, { stopped: [], running: [], unidentified: [] });
         assert.strictEqual(clock.now(), inspectorWaitingProcessSettleTimeoutMs);
 
         // After js-debug answered the launch request (for example a missing executable), one listing is enough.
@@ -337,6 +440,39 @@ suite('Node Debugger Tests', () => {
             await stopInspectorWaitingProcesses(argument, createListing([[]], argument), settledClock, { launcherPid: 10, kill: () => { }, isSpawnSettled: () => spawnSettled }),
             { stopped: [], running: [], unidentified: [] });
         assert.deepStrictEqual(settledClock.sleeps, []);
+    });
+
+    test('retries cleanup when a Deno AppHost appears after the final listing', async () => {
+        const argument = '--inspect-wait=127.0.0.1:1234';
+        const clock = createFakeClock();
+        const killed: number[] = [];
+        let spawnSettled = false;
+        const query: LaunchedChildProcessQuery = {
+            canTrustListedProcessIdentity: true,
+            listProcesses: async () => [
+                { pid: 10, parentPid: 1, executable: 'Code.exe', command: 'Code.exe --type=extensionHost' },
+                ...(clock.now() >= 1_900 && killed.length === 0
+                    ? [{ pid: 21, parentPid: 10, executable: 'deno.exe', command: `deno.exe run ${argument} apphost.mts` }]
+                    : []),
+            ],
+        };
+        const options = {
+            launcherPid: 10,
+            settleTimeoutMs: 2_000,
+            kill: (pid: number) => killed.push(pid),
+            isSpawnSettled: () => spawnSettled,
+        };
+
+        await assert.rejects(
+            stopInspectorWaitingProcesses(argument, query, clock, options),
+            /Timed out while confirming Deno AppHost process cleanup/);
+        assert.deepStrictEqual(killed, []);
+
+        spawnSettled = true;
+        assert.deepStrictEqual(
+            await stopInspectorWaitingProcesses(argument, query, clock, options),
+            { stopped: [21], running: [], unidentified: [] });
+        assert.deepStrictEqual(killed, [21]);
     });
 
     test('a retried cleanup stops a Deno AppHost an earlier attempt could not confirm', async () => {

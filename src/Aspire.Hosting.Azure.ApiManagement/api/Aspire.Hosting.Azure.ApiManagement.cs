@@ -11,10 +11,10 @@ namespace Aspire.Hosting
     public static partial class AzureApiManagementExtensions
     {
         [AspireExport("addApiWithoutTarget")]
-        public static ApplicationModel.IResourceBuilder<Azure.AzureApiManagementApiResource> AddApi(this ApplicationModel.IResourceBuilder<Azure.AzureApiManagementResource> builder, string name, string path, string? displayName = null, bool subscriptionRequired = true, string? apiName = null) { throw null; }
+        public static ApplicationModel.IResourceBuilder<Azure.AzureApiManagementApiResource> AddApi(this ApplicationModel.IResourceBuilder<Azure.AzureApiManagementResource> builder, string name, string path, Azure.AzureApiManagementApiOptions? options = null, string? apiName = null) { throw null; }
 
         [AspireExport]
-        public static ApplicationModel.IResourceBuilder<Azure.AzureApiManagementApiResource> AddApi<T>(this ApplicationModel.IResourceBuilder<Azure.AzureApiManagementResource> builder, string name, ApplicationModel.IResourceBuilder<T> target, string path, string? displayName = null, bool subscriptionRequired = true, string? apiName = null)
+        public static ApplicationModel.IResourceBuilder<Azure.AzureApiManagementApiResource> AddApi<T>(this ApplicationModel.IResourceBuilder<Azure.AzureApiManagementResource> builder, string name, ApplicationModel.IResourceBuilder<T> target, string path, Azure.AzureApiManagementApiOptions? options = null, string? apiName = null)
             where T : ApplicationModel.IComputeResource, ApplicationModel.IResourceWithEndpoints { throw null; }
 
         [AspireExport]
@@ -42,7 +42,7 @@ namespace Aspire.Hosting
         public static ApplicationModel.IResourceBuilder<Azure.AzureApiManagementNamedValueResource> AddNamedValue(this ApplicationModel.IResourceBuilder<Azure.AzureApiManagementResource> builder, string name, string value, string? displayName = null, string? namedValueName = null, string[]? tags = null) { throw null; }
 
         [AspireExport]
-        public static ApplicationModel.IResourceBuilder<Azure.AzureApiManagementApiResource> AddOpenAIApi(this ApplicationModel.IResourceBuilder<Azure.AzureApiManagementResource> builder, string name, string path, string? displayName = null, bool subscriptionRequired = true, string? apiName = null) { throw null; }
+        public static ApplicationModel.IResourceBuilder<Azure.AzureApiManagementApiResource> AddOpenAIApi(this ApplicationModel.IResourceBuilder<Azure.AzureApiManagementResource> builder, string name, string path, Azure.AzureApiManagementApiOptions? options = null, string? apiName = null) { throw null; }
 
         [AspireExport]
         public static ApplicationModel.IResourceBuilder<Azure.AzureApiManagementOperationResource> AddOperation(this ApplicationModel.IResourceBuilder<Azure.AzureApiManagementApiResource> builder, string name, string method, string urlTemplate, string? displayName = null, string? operationName = null) { throw null; }
@@ -129,10 +129,18 @@ namespace Aspire.Hosting
 
 namespace Aspire.Hosting.Azure
 {
+    [AspireDto]
+    public sealed partial class AzureApiManagementApiOptions
+    {
+        public string? DisplayName { get { throw null; } init { } }
+
+        public bool SubscriptionRequired { get { throw null; } init { } }
+    }
+
     [AspireExport]
     public partial class AzureApiManagementApiResource : ApplicationModel.Resource, ApplicationModel.IResourceWithParent<AzureApiManagementResource>, ApplicationModel.IResourceWithParent, ApplicationModel.IResource
     {
-        public AzureApiManagementApiResource(string name, string apiName, string path, string displayName, bool subscriptionRequired, ApplicationModel.IComputeResource target, AzureApiManagementResource parent) : base(default!) { }
+        public AzureApiManagementApiResource(string name, string apiName, string path, AzureApiManagementApiOptions options, ApplicationModel.IComputeResource target, AzureApiManagementResource parent) : base(default!) { }
 
         public string ApiName { get { throw null; } }
 
@@ -202,13 +210,13 @@ namespace Aspire.Hosting.Azure
 
         public int FailureCount { get { throw null; } init { } }
 
-        public int FailureIntervalSeconds { get { throw null; } init { } }
+        public System.TimeSpan FailureInterval { get { throw null; } init { } }
 
         public string Name { get { throw null; } init { } }
 
         public AzureApiManagementStatusCodeRange[] StatusCodeRanges { get { throw null; } init { } }
 
-        public int TripDurationSeconds { get { throw null; } init { } }
+        public System.TimeSpan TripDuration { get { throw null; } init { } }
     }
 
     [AspireDto]

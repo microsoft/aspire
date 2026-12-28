@@ -5,7 +5,8 @@
         "source": "github",
         "repo": "microsoft/aspire-skills",
         "ref": "v0.0.3"
-      }
+      },
+      "autoUpdate": false
     }
   },
   "enabledPlugins": {

@@ -27,7 +27,7 @@ internal static class LinuxTrayMenu
 {
     internal static IReadOnlyList<LinuxTrayMenuItem> Build(TrayViewState state, IReadOnlyList<LinuxFolderApplication> applications)
     {
-        var (summary, _) = TrayPanel.GetHeaderStatus(state, TrayPanelPalette.Dark);
+        var (summary, _) = TrayPanelPresentation.GetHeaderStatus(state, TrayPanelPalette.Dark);
         List<LinuxTrayMenuItem> items = [new($"Aspire \u00b7 {summary}", Enabled: false)];
         var notice = state.Notice ?? (state.Discovery != DiscoveryState.Live || state.AppHosts.Any(host => host.Error is not null)
             ? state.Status : null);

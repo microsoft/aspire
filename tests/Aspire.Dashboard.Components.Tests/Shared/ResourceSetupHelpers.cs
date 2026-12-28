@@ -29,7 +29,7 @@ internal static class ResourceSetupHelpers
 {
     public static async Task ToggleHiddenResourcesAsync(IRenderedComponent<ResourcesLayout> component, bool show)
     {
-        if (component.FindAll(".resource-filter").Count == 0)
+        if (component.FindAll(".filter-popover-content").Count == 0)
         {
             await component.Find("#resourcePaneFilterButton").ClickAsync(new MouseEventArgs());
         }
@@ -53,6 +53,7 @@ internal static class ResourceSetupHelpers
         context.Services.AddSingleton<IInstrumentUnitResolver, TestInstrumentUnitResolver>();
         context.Services.AddSingleton<ConsoleLogsManager>();
         SetupResourcesLayout(context, viewport, dashboardClient, configureServices);
+        context.JSInterop.SetupVoid("scrollToTop", _ => true).SetVoidResult();
         context.JSInterop.Setup<string>("Blazor._internal.PageTitle.getAndRemoveExistingTitle", _ => true).SetResult(string.Empty);
     }
 
@@ -62,6 +63,7 @@ internal static class ResourceSetupHelpers
         SetupResourcesPage(context, viewport, dashboardClient, configureServices: configureServices);
         context.Services.AddLogging();
         FluentUISetupHelpers.SetupFluentTextField(context);
+        FluentUISetupHelpers.SetupFluentList(context);
         context.JSInterop.SetupVoid("Microsoft.FluentUI.Blazor.Utilities.Attributes.observeAttributeChange", _ => true).SetVoidResult();
         context.JSInterop.SetupVoid("Microsoft.FluentUI.Blazor.Components.TextInput.attachImmediateEvent", _ => true).SetVoidResult();
         context.JSInterop.SetupVoid("Microsoft.FluentUI.Blazor.Components.Tabs.ObserveTabsChanged", _ => true).SetVoidResult();
@@ -69,13 +71,11 @@ internal static class ResourceSetupHelpers
         var module = context.JSInterop.SetupModule(invocation => invocation.Arguments[0] is string path && path.Contains(nameof(ResourcesLayout), StringComparison.Ordinal));
         module.SetupVoid("registerPaneResizer", _ => true).SetVoidResult();
         module.SetupVoid("unregisterPaneResizer", _ => true).SetVoidResult();
-        module.SetupVoid("registerResourceOrdering", _ => true).SetVoidResult();
-        module.SetupVoid("unregisterResourceOrdering", _ => true).SetVoidResult();
-        module.SetupVoid("registerResourceContextMenu", _ => true).SetVoidResult();
-        module.SetupVoid("unregisterResourceContextMenu", _ => true).SetVoidResult();
-        module.SetupVoid("registerPaneActivityVisibility", _ => true).SetVoidResult();
-        module.SetupVoid("unregisterPaneActivityVisibility", _ => true).SetVoidResult();
+        module.SetupVoid("registerPaneInteractions", _ => true).SetVoidResult();
+        module.SetupVoid("unregisterPaneInteractions", _ => true).SetVoidResult();
         module.SetupVoid("setResourcePickerOpen", _ => true).SetVoidResult();
+        module.SetupVoid("focusResourcePaneSearch", _ => true).SetVoidResult();
+        module.SetupVoid("scrollSidebarToSelection", _ => true).SetVoidResult();
         module.SetupVoid("unregisterResourcePicker", _ => true).SetVoidResult();
         module.SetupVoid("restoreResourceContextMenuFocus", _ => true).SetVoidResult();
         module.SetupVoid("startPaneSelectionReveal", _ => true).SetVoidResult();
@@ -83,6 +83,8 @@ internal static class ResourceSetupHelpers
         module.SetupVoid("cancelPaneSelectionReveal", _ => true).SetVoidResult();
         module.SetupVoid("registerTabOverflow", _ => true).SetVoidResult();
         module.SetupVoid("unregisterTabOverflow", _ => true).SetVoidResult();
+        module.SetupVoid("registerRouteTransitions", _ => true).SetVoidResult();
+        module.SetupVoid("unregisterRouteTransitions", _ => true).SetVoidResult();
     }
 
     public static void SetupResourceDetails(BunitContext context)

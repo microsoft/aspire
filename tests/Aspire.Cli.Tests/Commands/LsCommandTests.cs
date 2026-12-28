@@ -663,12 +663,19 @@ public class LsCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(CliExitCodes.Success, exitCode);
     }
 
-    [Fact]
-    public async Task LsCommand_WhenCancelled_ReturnsSuccessAndDisplaysCancellation()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LsCommand_WhenCancelled_ReturnsSuccessEvenIfNoticeWriteFails(bool noticeWriteFails)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         using var cancellationTokenSource = new CancellationTokenSource();
         var interactionService = new TestInteractionService();
+        if (noticeWriteFails)
+        {
+            interactionService.DisplayCancellationMessageCallback = (_, _) => throw new IOException("Cancellation notice could not be written.");
+        }
+
         var projectLocator = new TestProjectLocator
         {
             FindAppHostProjectsAsyncCallback = (_, _, cancellationToken) =>
@@ -693,6 +700,7 @@ public class LsCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(CliExitCodes.Success, exitCode);
         var cancellation = Assert.Single(interactionService.DisplayedCancellations);
         Assert.Null(cancellation.Message);
+        Assert.Empty(interactionService.DisplayedErrors);
     }
 
     [Fact]

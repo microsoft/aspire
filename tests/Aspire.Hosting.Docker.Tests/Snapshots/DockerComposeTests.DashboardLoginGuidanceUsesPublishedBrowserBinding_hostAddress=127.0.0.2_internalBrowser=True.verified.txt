@@ -1,0 +1,12 @@
+﻿[
+  {
+    Key: env-dashboard,
+    Value: http://127.0.0.2:51324,
+    EnableMarkdown: false
+  },
+  {
+    Key: env-dashboard login,
+    Value: The dashboard uses browser-token authentication. Run `docker compose --file docker-compose.yaml --project-name aspire-env-abc123de logs --follow env-dashboard` from `<compose-output>`, wait for the login URL, copy its login token (the `t` query value), and paste it into the login page at [http://127.0.0.2:51324](http://127.0.0.2:51324). The URL in the logs uses the container port. Press Ctrl+C to stop following logs.,
+    EnableMarkdown: true
+  }
+]

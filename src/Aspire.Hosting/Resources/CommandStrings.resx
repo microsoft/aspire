@@ -119,45 +119,59 @@
   </resheader>
   <data name="RestartDescription" xml:space="preserve">
     <value>Restart resource</value>
+    <comment>Tooltip for the Restart command on a resource, shown in the dashboard. Describes the action: restart this resource. Translate as an action, using the form your language normally uses for commands (for example, imperative or infinitive), not a noun or a status.</comment>
   </data>
   <data name="RestartProjectDescription" xml:space="preserve">
     <value>Restart resource. Source code is not recompiled.</value>
+    <comment>Tooltip for the Restart command on a .NET project resource, shown in the dashboard. The first sentence is the action: restart this resource. Translate as an action, using the form your language normally uses for commands (for example, imperative or infinitive), not a noun or a status. The second sentence explains that source code is not rebuilt.</comment>
   </data>
   <data name="RestartName" xml:space="preserve">
     <value>Restart</value>
+    <comment>Button or menu action that restarts a resource, shown in the dashboard. Translate as an action, using the form your language normally uses for commands (for example, imperative or infinitive), not a noun or a status.</comment>
   </data>
   <data name="StartDescription" xml:space="preserve">
     <value>Start resource</value>
+    <comment>Tooltip for the Start command on a resource, shown in the dashboard. Describes the action: start this resource. Translate as an action, using the form your language normally uses for commands (for example, imperative or infinitive), not a noun or a status.</comment>
   </data>
   <data name="StartName" xml:space="preserve">
     <value>Start</value>
+    <comment>Button or menu action that starts a resource, shown in the dashboard. Translate as an action, using the form your language normally uses for commands (for example, imperative or infinitive), not a noun or a status. Don't use a noun meaning "beginning".</comment>
   </data>
   <data name="StopDescription" xml:space="preserve">
     <value>Stop resource</value>
+    <comment>Tooltip for the Stop command on a resource, shown in the dashboard. Describes the action: stop this resource. Translate as an action, using the form your language normally uses for commands (for example, imperative or infinitive), not a noun or a status.</comment>
   </data>
   <data name="StopName" xml:space="preserve">
     <value>Stop</value>
+    <comment>Button or menu action that stops a resource, shown in the dashboard. Translate as an action, using the form your language normally uses for commands (for example, imperative or infinitive), not a noun or a status.</comment>
   </data>
   <data name="SetParameterDescription" xml:space="preserve">
     <value>Set parameter value</value>
+    <comment>Tooltip for the dashboard resource command that opens a form to set a parameter's value.</comment>
   </data>
   <data name="SetParameterName" xml:space="preserve">
     <value>Set parameter</value>
+    <comment>Dashboard command label on a parameter resource. "Set" is an action that opens the parameter entry form.</comment>
   </data>
   <data name="DeleteParameterDescription" xml:space="preserve">
     <value>Delete parameter value</value>
+    <comment>Tooltip for the dashboard resource command that clears a parameter's saved value, not the parameter resource itself.</comment>
   </data>
   <data name="DeleteParameterName" xml:space="preserve">
     <value>Delete parameter</value>
+    <comment>Dashboard command label on a parameter resource. This action opens a confirmation to delete its saved value.</comment>
   </data>
   <data name="RebuildDescription" xml:space="preserve">
     <value>Stop the resource, rebuild the project from source, and restart. Use this to apply source code changes.</value>
+    <comment>Tooltip for the Rebuild command on a .NET project resource, shown in the dashboard. Describes the action and when to use it. Translate as an action, using the form your language normally uses for commands (for example, imperative or infinitive), not a noun or a status.</comment>
   </data>
   <data name="RebuildName" xml:space="preserve">
     <value>Rebuild</value>
+    <comment>Button or menu action on a .NET project resource, shown in the dashboard. It rebuilds the project from source. Translate as an action, using the form your language normally uses for commands (for example, imperative or infinitive), not a noun or a status.</comment>
   </data>
   <data name="RebuilderResourceNotFound" xml:space="preserve">
     <value>Rebuilder resource for '{0}' not found.</value>
+    <comment>Failure shown when a dashboard command cannot find the rebuild helper for a project. {0} is the project resource name, such as frontend.</comment>
   </data>
   <data name="ResourceDeletedParameter" xml:space="preserve">
     <value>Successfully deleted parameter '{0}'.</value>

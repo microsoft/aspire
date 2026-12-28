@@ -147,7 +147,7 @@ internal abstract class IntegrationDiscoveryCommand : BaseCommand
         }
         catch (ProjectLocatorException ex)
         {
-            return HandleProjectLocatorException(ex, InteractionService, Telemetry);
+            return HandleProjectLocatorException(ex);
         }
         catch (OperationCanceledException)
         {

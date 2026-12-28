@@ -60,8 +60,24 @@ suite('Node Debugger Deno AppHost inspector attach (js-debug)', function () {
             pendingStartCancellations.add(disposable);
             return { dispose: () => pendingStartCancellations.delete(disposable) };
         },
-        trackPendingResourceCleanup: (_name: string, cleanup: () => Promise<void>) => { void cleanup().catch(() => { }); },
+        trackPendingResourceCleanup: (name: string, cleanup: () => Promise<void>) => { void recordCleanupOutcome(name, cleanup()); },
     } as unknown as AspireDebugSession;
+    // A cleanup that cannot stop the runtime leaves `fixture.closed` pending until the Mocha timeout, which
+    // reports nothing about why. Keep each cleanup's outcome so a failed test can log it.
+    let cleanupOutcomes: string[] = [];
+
+    function resetCleanupOutcomes(): void {
+        cleanupOutcomes = [];
+    }
+
+    function recordCleanupOutcome(name: string, cleanup: Promise<void>): Promise<void> {
+        const outcomes = cleanupOutcomes;
+        const startedAt = Date.now();
+        const index = outcomes.push(`${name}: pending`) - 1;
+        return cleanup.then(
+            () => { outcomes[index] = `${name}: succeeded after ${Date.now() - startedAt}ms`; },
+            error => { outcomes[index] = `${name}: failed after ${Date.now() - startedAt}ms: ${error instanceof Error ? error.message : String(error)}`; });
+    }
 
     suiteSetup(async () => {
         tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aspire-inspector-attach-'));
@@ -120,7 +136,11 @@ suite('Node Debugger Deno AppHost inspector attach (js-debug)', function () {
         fs.rmSync(tempDir, { recursive: true, force: true });
     });
 
-    teardown(async () => {
+    teardown(async function () {
+        if (this.currentTest?.isFailed()) {
+            logFailureDiagnostics(this.currentTest.title);
+        }
+
         nextFixture = undefined;
         try {
             disposables.splice(0).forEach(d => d.dispose());
@@ -142,7 +162,31 @@ suite('Node Debugger Deno AppHost inspector attach (js-debug)', function () {
                 }
             }
             controlSockets.forEach(socket => socket.destroy());
+            resetCleanupOutcomes();
         }
+    });
+
+    function logFailureDiagnostics(testTitle: string): void {
+        const fixtureStates = fixtures.map(fixture =>
+            `pid ${fixture.pid} control socket ${fixture.isClosed() ? 'closed' : 'open'}, lines [${fixture.lines.join(', ')}]`);
+        console.log([
+            `Deno AppHost inspector attach diagnostics for failed test '${testTitle}':`,
+            `  fixtures: ${fixtureStates.length > 0 ? fixtureStates.join('; ') : 'none started'}`,
+            `  cleanups: ${cleanupOutcomes.length > 0 ? cleanupOutcomes.join('; ') : 'none tracked by the stub session'}`,
+        ].join('\n'));
+    }
+
+    test('keeps late cleanup outcomes isolated from the next test', async () => {
+        let completePreviousCleanup!: () => void;
+        const previousCleanup = new Promise<void>(resolve => { completePreviousCleanup = resolve; });
+        const previousOutcome = recordCleanupOutcome('previous', previousCleanup);
+
+        resetCleanupOutcomes();
+        await recordCleanupOutcome('current', Promise.resolve());
+        completePreviousCleanup();
+        await previousOutcome;
+
+        assert.match(cleanupOutcomes[0], /^current: succeeded after \d+ms$/);
     });
 
     async function createAppHostAttachConfiguration(

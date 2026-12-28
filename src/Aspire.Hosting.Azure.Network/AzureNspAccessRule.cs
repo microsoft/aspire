@@ -11,7 +11,7 @@ namespace Aspire.Hosting.Azure;
 /// </summary>
 /// <remarks>
 /// Access rules control how traffic flows into and out of the network security perimeter.
-/// Inbound rules specify which external sources (IP ranges or subscriptions) can access
+/// Inbound rules specify which external sources (IP ranges, subscriptions, or service tags) can access
 /// resources within the perimeter. Outbound rules specify which external destinations (FQDNs)
 /// resources within the perimeter can communicate with.
 /// </remarks>
@@ -62,6 +62,33 @@ public sealed class AzureNspAccessRule
     /// Values are resolved at deploy time and combined with <see cref="Subscriptions"/>.
     /// </remarks>
     public List<ReferenceExpression> SubscriptionReferences { get; init; } = [];
+
+    /// <summary>
+    /// Gets or initializes the list of Azure service tags allowed by this rule.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Only applicable for <see cref="NetworkSecurityPerimeterAccessRuleDirection.Inbound"/> rules.
+    /// Use the constants in <see cref="AzureServiceTags"/> (for example, <see cref="AzureServiceTags.AzureMonitor"/>)
+    /// or any other service tag name supported by Network Security Perimeter inbound access rules.
+    /// </para>
+    /// <para>
+    /// Not all service tags or associated resource types support service tag inbound rules. Azure Storage generally
+    /// doesn't support them; the documented exception is Azure Storage used by Azure Databricks serverless compute.
+    /// See <see href="https://learn.microsoft.com/azure/private-link/configure-network-security-perimeter-service-tag"/>
+    /// for the current limitations.
+    /// </para>
+    /// </remarks>
+    public List<string> ServiceTags { get; init; } = [];
+
+    /// <summary>
+    /// Gets or initializes the Azure service tag <see cref="ReferenceExpression"/> values allowed by this rule.
+    /// </summary>
+    /// <remarks>
+    /// Only applicable for <see cref="NetworkSecurityPerimeterAccessRuleDirection.Inbound"/> rules.
+    /// Values are resolved at deploy time and combined with <see cref="ServiceTags"/>.
+    /// </remarks>
+    public List<ReferenceExpression> ServiceTagReferences { get; init; } = [];
 
     /// <summary>
     /// Gets or initializes the list of fully qualified domain names (FQDNs) allowed by this rule.
