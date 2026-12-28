@@ -2873,7 +2873,7 @@ class DistributedApplicationBuilder:
             rpc_args
         )
 
-    def get_resources(self) -> typing.Iterable[AbstractResource]:
+    def get_resources(self) -> typing.Sequence[AbstractResource]:
         """Gets all resources added to the application so far."""
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
         result = self._client.invoke_capability(
