@@ -4,47 +4,47 @@
     <body>
       <trans-unit id="Description">
         <source>Generate deployment artifacts for an AppHost</source>
-        <target state="needs-review-translation">Bir AppHost için dağıtım yapıtları oluşturun</target>
+        <target state="translated">Bir AppHost için dağıtım yapıtları oluşturun</target>
         <note>Command summary for aspire publish in CLI help. It creates deployment artifacts; it does not deploy the application.</note>
       </trans-unit>
       <trans-unit id="GeneratingArtifacts">
         <source>Generating artifacts...</source>
-        <target state="needs-review-translation">Yapıtlar oluşturuluyor...</target>
+        <target state="translated">Yapıtlar oluşturuluyor...</target>
         <note>Progress label formerly shown while the Aspire publish or deploy pipeline generated deployment artifacts; not a completion message.</note>
       </trans-unit>
       <trans-unit id="InputPromptLoading">
         <source>Loading...</source>
-        <target state="needs-review-translation">Yükleniyor...</target>
+        <target state="translated">Yükleniyor...</target>
         <note>Progress indicator formerly displayed in publish or deploy while the pipeline prepared a prompt for user input; not a file-opening action.</note>
       </trans-unit>
       <trans-unit id="NoBuildArgumentDescription">
         <source>Do not build or restore the project before running</source>
-        <target state="needs-review-translation">Çalıştırmadan önce projeyi derlemeyin veya geri yüklemeyin</target>
+        <target state="translated">Çalıştırmadan önce projeyi derlemeyin veya geri yüklemeyin</target>
         <note>Help for --no-build in pipeline commands such as aspire publish; it skips the AppHost project build and dependency restore before running the operation.</note>
       </trans-unit>
       <trans-unit id="OperationCompletedPrefix">
         <source>PUBLISHING COMPLETED</source>
-        <target state="needs-review-translation">YAYIMLAMA TAMAMLANDI</target>
+        <target state="translated">YAYIMLAMA TAMAMLANDI</target>
         <note>Uppercase prefix for the publish pipeline's completion debug line; the code adds the status and detail after this label. Translate the words, keeping the heading style.</note>
       </trans-unit>
       <trans-unit id="OperationFailedPrefix">
         <source>PUBLISHING FAILED</source>
-        <target state="needs-review-translation">YAYIMLAMA BAŞARISIZ OLDU</target>
+        <target state="translated">YAYIMLAMA BAŞARISIZ OLDU</target>
         <note>Uppercase failure label for the publish operation's status output. It describes the outcome, not an instruction; translate the words, keeping the heading style.</note>
       </trans-unit>
       <trans-unit id="OutputPathArgumentDescription">
         <source>The output path for the generated artifacts. Defaults to the AppHost directory's 'aspire-output' folder if not specified.</source>
-        <target state="needs-review-translation">Oluşturulan yapıtların çıkış yolu. Belirtilmezse, varsayılan olarak AppHost dizininin 'aspire-output' klasörü kullanılır.</target>
+        <target state="translated">Oluşturulan yapıtların çıkış yolu. Belirtilmezse, varsayılan olarak AppHost dizininin 'aspire-output' klasörü kullanılır.</target>
         <note>Help for aspire publish --output-path, the destination for generated deployment files. Keep the default directory name 'aspire-output' unchanged.</note>
       </trans-unit>
       <trans-unit id="ProjectArgumentDescription">
         <source>The path to the Aspire AppHost project file or a directory to search</source>
-        <target state="needs-review-translation">Aspire AppHost proje dosyasının yolu veya aranacak dizin</target>
+        <target state="translated">Aspire AppHost proje dosyasının yolu veya aranacak dizin</target>
         <note>Help for the --apphost option shared by pipeline commands such as aspire publish. It accepts a specific AppHost file or a directory in which to discover one.</note>
       </trans-unit>
       <trans-unit id="SelectAPublisher">
         <source>Select a publisher:</source>
-        <target state="needs-review-translation">Bir yayımcı seçin:</target>
+        <target state="translated">Bir yayımcı seçin:</target>
         <note>Interactive selection prompt for the publisher that generates the deployment artifacts; publisher refers to a deployment target implementation, not a person.</note>
       </trans-unit>
     </body>
