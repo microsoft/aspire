@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Collections.Concurrent;
 using System.Threading.Channels;
 using Aspire.Hosting.Orchestrator;
 using Aspire.Hosting.Testing;
@@ -206,6 +207,76 @@ public class ResourceCommandServiceTests(ITestOutputHelper testOutputHelper)
         {
             Assert.True(resolvedResourceNames.Remove(resourceName));
         }
+    }
+
+    [Fact]
+    public async Task ExecuteCommandAsync_HasReplicas_RequiredFileHasIndependentOwnership()
+    {
+        using var builder = CreateBuilder();
+
+        const string firstReplica = "myResource-abcdwxyz";
+        const string secondReplica = "myResource-efghwxyz";
+        var contents = "sample"u8.ToArray();
+        var firstReplicaDisposed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var executedReplicas = new ConcurrentQueue<string>();
+        var custom = builder.AddResource(new CustomResource("myResource"));
+        custom.WithAnnotation(new DcpInstancesAnnotation([
+            new DcpInstance(firstReplica, "abcdwxyz", 0),
+            new DcpInstance(secondReplica, "efghwxyz", 1)
+        ]));
+        custom.WithCommand(
+            name: "mycommand",
+            displayName: "My command",
+            executeCommand: async context =>
+            {
+                executedReplicas.Enqueue(context.ResourceName);
+                var isFirstReplica = context.ResourceName == firstReplica;
+                if (!isFirstReplica)
+                {
+                    await firstReplicaDisposed.Task.DefaultTimeout();
+                }
+
+                try
+                {
+                    using var replicaFiles = context.Arguments["file"].GetFiles();
+                    var replicaFile = Assert.Single(replicaFiles);
+                    Assert.Equal("fixture.txt", replicaFile.Name);
+                    Assert.Equal(contents, await replicaFile.ReadAllBytesAsync(context.CancellationToken));
+                    replicaFiles.Dispose();
+                    Assert.Throws<ObjectDisposedException>(() => replicaFile.OpenRead());
+                    return CommandResults.Success();
+                }
+                finally
+                {
+                    if (isFirstReplica)
+                    {
+                        firstReplicaDisposed.TrySetResult();
+                    }
+                }
+            },
+            commandOptions: new CommandOptions
+            {
+                Arguments = [new InteractionInput { Name = "file", InputType = InputType.File, Required = true }]
+            });
+
+        await using var app = builder.Build();
+        await app.StartAsync().DefaultTimeout();
+
+        using var tempFile = app.Services.GetRequiredService<IFileSystemService>().TempDirectory.CreateTempFile();
+        await File.WriteAllBytesAsync(tempFile.Path, contents, TestContext.Current.CancellationToken);
+        var originalFile = new InteractionFile("file-id", "fixture.txt", tempFile.Path);
+        using var files = new InteractionFileCollection([originalFile], tempFile.Dispose);
+        var input = new InteractionInput { Name = "file", InputType = InputType.File };
+        input.SetFiles(files);
+
+        var result = await app.ResourceCommands.ExecuteCommandAsync(
+            custom.Resource, "mycommand", new InteractionInputCollection([input]), TestContext.Current.CancellationToken).DefaultTimeout();
+
+        Assert.Equal([firstReplica, secondReplica], executedReplicas.Order(StringComparer.Ordinal));
+        Assert.True(result.Success, result.Message);
+        Assert.Same(files, input.GetFiles());
+        Assert.True(File.Exists(originalFile.FilePath));
+        Assert.Equal(contents, await originalFile.ReadAllBytesAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
