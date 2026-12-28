@@ -187,6 +187,51 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to &apos;{0}&apos; is not a valid file path..
+        /// </summary>
+        internal static string FileArgumentInvalidPath {
+            get {
+                return ResourceManager.GetString("FileArgumentInvalidPath", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to File &apos;{0}&apos; does not exist..
+        /// </summary>
+        internal static string FileArgumentNotFound {
+            get {
+                return ResourceManager.GetString("FileArgumentNotFound", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to File &apos;{0}&apos; exceeds the maximum size supported by the file transfer protocol..
+        /// </summary>
+        internal static string FileArgumentProtocolLimitExceeded {
+            get {
+                return ResourceManager.GetString("FileArgumentProtocolLimitExceeded", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The running AppHost does not support file arguments for resource commands. Restart it with a compatible Aspire version..
+        /// </summary>
+        internal static string FileArgumentsNotSupported {
+            get {
+                return ResourceManager.GetString("FileArgumentsNotSupported", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Combined file size exceeds the AppHost limit of {0}..
+        /// </summary>
+        internal static string FileArgumentsUploadLimitExceeded {
+            get {
+                return ResourceManager.GetString("FileArgumentsUploadLimitExceeded", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to connect to.
         /// </summary>
         internal static string SelectAppHostAction {

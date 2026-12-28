@@ -72,6 +72,31 @@
         <target state="translated">значение</target>
         <note />
       </trans-unit>
+      <trans-unit id="FileArgumentInvalidPath">
+        <source>'{0}' is not a valid file path.</source>
+        <target state="new">'{0}' is not a valid file path.</target>
+        <note>CLI error when a resource command file argument contains an invalid path. {0} is the path exactly as supplied by the user (for example, bad.json with an embedded NUL character); do not translate it.</note>
+      </trans-unit>
+      <trans-unit id="FileArgumentNotFound">
+        <source>File '{0}' does not exist.</source>
+        <target state="new">File '{0}' does not exist.</target>
+        <note>CLI error when the local file supplied to a resource command cannot be found. {0} is the path as supplied by the user (for example, ./imports/squares.json); do not translate it.</note>
+      </trans-unit>
+      <trans-unit id="FileArgumentProtocolLimitExceeded">
+        <source>File '{0}' exceeds the maximum size supported by the file transfer protocol.</source>
+        <target state="new">File '{0}' exceeds the maximum size supported by the file transfer protocol.</target>
+        <note>CLI error when one local file supplied to a resource command is too large for the file transfer protocol, even though it fits within the AppHost's total upload limit. {0} is the path as supplied by the user (for example, ./imports/archive.zip); do not translate it.</note>
+      </trans-unit>
+      <trans-unit id="FileArgumentsNotSupported">
+        <source>The running AppHost does not support file arguments for resource commands. Restart it with a compatible Aspire version.</source>
+        <target state="new">The running AppHost does not support file arguments for resource commands. Restart it with a compatible Aspire version.</target>
+        <note>CLI error when a user tries to attach a local file to a resource command (for example, importing a JSON file), but the running AppHost does not support file uploads for resource commands.</note>
+      </trans-unit>
+      <trans-unit id="FileArgumentsUploadLimitExceeded">
+        <source>Combined file size exceeds the AppHost limit of {0}.</source>
+        <target state="new">Combined file size exceeds the AppHost limit of {0}.</target>
+        <note>CLI error when the total size of all local files supplied to one resource command exceeds the connected AppHost's upload limit. {0} is the formatted upload limit, including its unit (for example, 100 MB).</note>
+      </trans-unit>
       <trans-unit id="SelectAppHostAction">
         <source>connect to</source>
         <target state="translated">подключить к</target>

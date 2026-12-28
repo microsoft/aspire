@@ -591,7 +591,7 @@ internal sealed class ResourceCommand : BaseCommand
 
             if (!supportsFileArguments || maxUploadFileSize is null)
             {
-                return (null, "The running AppHost does not support file arguments for resource commands. Restart it with a compatible Aspire version.");
+                return (null, ResourceCommandStrings.FileArgumentsNotSupported);
             }
 
             string[] paths = value is JsonArray values
@@ -607,24 +607,24 @@ internal sealed class ResourceCommand : BaseCommand
                 }
                 catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
                 {
-                    return (null, $"'{path}' is not a valid file path.");
+                    return (null, string.Format(CultureInfo.CurrentCulture, ResourceCommandStrings.FileArgumentInvalidPath, path));
                 }
 
                 if (!fileInfo.Exists)
                 {
-                    return (null, $"File '{path}' does not exist.");
+                    return (null, string.Format(CultureInfo.CurrentCulture, ResourceCommandStrings.FileArgumentNotFound, path));
                 }
 
                 await using var stream = fileInfo.OpenRead();
                 var fileSize = stream.Length;
                 if (fileSize > maxUploadFileSize.Value - totalFileSize)
                 {
-                    return (null, $"Combined file size exceeds the AppHost limit of {FormatHelpers.FormatFileSize(maxUploadFileSize.Value)}.");
+                    return (null, string.Format(CultureInfo.CurrentCulture, ResourceCommandStrings.FileArgumentsUploadLimitExceeded, FormatHelpers.FormatFileSize(maxUploadFileSize.Value)));
                 }
 
                 if (fileSize > Array.MaxLength)
                 {
-                    return (null, $"File '{path}' exceeds the maximum size supported by the file transfer protocol.");
+                    return (null, string.Format(CultureInfo.CurrentCulture, ResourceCommandStrings.FileArgumentProtocolLimitExceeded, path));
                 }
 
                 totalFileSize += fileSize;

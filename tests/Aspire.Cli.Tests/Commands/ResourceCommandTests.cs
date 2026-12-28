@@ -13,6 +13,7 @@ using Aspire.Cli.Telemetry;
 using Aspire.Cli.Tests.Telemetry;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
+using Aspire.Dashboard.Utils;
 using Aspire.Hosting.Backchannel;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
@@ -722,8 +723,8 @@ public class ResourceCommandTests(ITestOutputHelper outputHelper)
     public async Task ResourceCommand_FileArgumentRequiresCompatibleAppHost()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        var filePath = Path.Combine(workspace.WorkspaceRoot.FullName, "squares.json");
-        await File.WriteAllTextAsync(filePath, "{}");
+        var interactionService = new TestInteractionService();
+        var filePath = Path.Combine(workspace.WorkspaceRoot.FullName, "missing.json");
 
         var backchannel = new TestAppHostAuxiliaryBackchannel
         {
@@ -737,7 +738,7 @@ public class ResourceCommandTests(ITestOutputHelper outputHelper)
                         CreateArgument("file", inputType: "File", required: true)))
             ]
         };
-        await using var provider = CreateServiceProvider(workspace, outputHelper, backchannel);
+        await using var provider = CreateServiceProvider(workspace, outputHelper, backchannel, interactionService);
 
         var command = provider.GetRequiredService<RootCommand>();
         var result = command.Parse(["resource", "boardadmin", "import-squares", "--file", filePath]);
@@ -746,6 +747,33 @@ public class ResourceCommandTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
         Assert.Equal(0, backchannel.ExecuteResourceCommandCallCount);
+        Assert.Equal(ResourceCommandStrings.FileArgumentsNotSupported, Assert.Single(interactionService.DisplayedErrors));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ResourceCommand_ReportsInvalidOrMissingFilePath(bool invalidPath)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var interactionService = new TestInteractionService();
+        var filePath = invalidPath ? "invalid\0.json" : Path.Combine(workspace.WorkspaceRoot.FullName, "missing.json");
+        var backchannel = new TestAppHostAuxiliaryBackchannel
+        {
+            ResourceSnapshots =
+            [
+                CreateResourceSnapshot("boardadmin", CreateCommand("import-squares", CreateArgument("file", inputType: "File", required: true)))
+            ]
+        };
+        await using var provider = CreateServiceProvider(workspace, outputHelper, backchannel, interactionService);
+        var result = provider.GetRequiredService<RootCommand>().Parse(["resource", "boardadmin", "import-squares", "--file", filePath]);
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        var format = invalidPath ? ResourceCommandStrings.FileArgumentInvalidPath : ResourceCommandStrings.FileArgumentNotFound;
+        Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
+        Assert.Equal(0, backchannel.ExecuteResourceCommandCallCount);
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, format, filePath), Assert.Single(interactionService.DisplayedErrors));
     }
 
     [Theory]
@@ -756,24 +784,44 @@ public class ResourceCommandTests(ITestOutputHelper outputHelper)
     public async Task ResourceCommand_UsesAppHostUploadLimit(long? limit, bool expectedSuccess)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        var filePath = Path.Combine(workspace.WorkspaceRoot.FullName, "squares.json");
-        await File.WriteAllTextAsync(filePath, "{}");
+        var interactionService = new TestInteractionService();
+        var firstFilePath = Path.Combine(workspace.WorkspaceRoot.FullName, "first.json");
+        var secondFilePath = Path.Combine(workspace.WorkspaceRoot.FullName, "second.json");
+        await File.WriteAllTextAsync(firstFilePath, "1");
+        await File.WriteAllTextAsync(secondFilePath, "2");
         var backchannel = new TestAppHostAuxiliaryBackchannel
         {
             MaxResourceCommandFileUploadSize = limit,
             ExecuteResourceCommandResult = new ExecuteResourceCommandResponse { Success = true },
             ResourceSnapshots =
             [
-                CreateResourceSnapshot("boardadmin", CreateCommand("import-squares", CreateArgument("file", inputType: "File", required: true)))
+                CreateResourceSnapshot("boardadmin", CreateCommand("import-squares", CreateArgument("files", inputType: "File", required: true, allowMultipleFiles: true)))
             ]
         };
-        await using var provider = CreateServiceProvider(workspace, outputHelper, backchannel);
-        var result = provider.GetRequiredService<RootCommand>().Parse(["resource", "boardadmin", "import-squares", "--file", filePath]);
+        await using var provider = CreateServiceProvider(workspace, outputHelper, backchannel, interactionService);
+        var result = provider.GetRequiredService<RootCommand>().Parse(
+        [
+            "resource", "boardadmin", "import-squares",
+            "--files", firstFilePath,
+            "--files", secondFilePath
+        ]);
 
         var exitCode = await result.InvokeAsync().DefaultTimeout();
 
         Assert.Equal(expectedSuccess ? CliExitCodes.Success : CliExitCodes.InvalidCommand, exitCode);
         Assert.Equal(expectedSuccess ? 1 : 0, backchannel.ExecuteResourceCommandCallCount);
+
+        if (expectedSuccess)
+        {
+            Assert.Empty(interactionService.DisplayedErrors);
+        }
+        else
+        {
+            var expectedError = limit is long uploadLimit
+                ? string.Format(CultureInfo.CurrentCulture, ResourceCommandStrings.FileArgumentsUploadLimitExceeded, FormatHelpers.FormatFileSize(uploadLimit))
+                : ResourceCommandStrings.FileArgumentsNotSupported;
+            Assert.Equal(expectedError, Assert.Single(interactionService.DisplayedErrors));
+        }
     }
 
     [Fact]
