@@ -14,6 +14,7 @@ using Aspire.Hosting.Tests.Dcp;
 using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
 using Aspire.TestUtilities;
+using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -574,7 +575,7 @@ public class AzureSqlExtensionsTests(ITestOutputHelper testOutputHelper)
         var stopped = false;
 
         using var testDeadline = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        testDeadline.CancelAfter(TimeSpan.FromSeconds(10));
+        testDeadline.CancelAfter(TestConstants.DefaultOrchestratorTestTimeout);
         await RunSqlEmulatorVolumeScenarioAsync(new(
             PrepareVolume: name => preparedVolume = name,
             DeleteVolume: name => Assert.Equal(preparedVolume, name),
