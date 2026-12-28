@@ -5,6 +5,7 @@
 #pragma warning disable ASPIRECONTAINERRUNTIME001
 #pragma warning disable ASPIREPROJECTS001
 
+using System.Runtime.InteropServices;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Dcp;
 using Aspire.Hosting.Dcp.Process;
@@ -13,6 +14,7 @@ using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
 using Aspire.Shared;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Aspire.Hosting.Dotnet.Tests;
 
@@ -42,21 +44,25 @@ public class WslcDotnetPublishingTests(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task DotnetPublishing_RejectsPlatformSelectedContainerFileLayering(bool archive)
+    [InlineData(false, null)]
+    [InlineData(true, null)]
+    [InlineData(false, ContainerTargetPlatform.LinuxAmd64)]
+    [InlineData(true, ContainerTargetPlatform.LinuxAmd64)]
+    public async Task DotnetPublishing_RejectsContainerFileLayeringOnNonX64Host(bool archive, ContainerTargetPlatform? platform)
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
         using var workspace = TemporaryWorkspace.Create(output);
         var runner = new TestProcessRunner();
         builder.Services.AddSingleton<IProcessRunner>(runner);
         builder.Services.Configure<DcpOptions>(options => options.ContainerRuntime = KnownContainerRuntimes.Wslc);
+        builder.Services.AddKeyedSingleton<IContainerRuntime>(KnownContainerRuntimes.Wslc, (services, _) =>
+            new WslcContainerRuntime(services.GetRequiredService<ILogger<WslcContainerRuntime>>(), runner) { HostArchitecture = Architecture.Arm64 });
         var source = builder.AddContainer("assets", "assets-image");
         var resource = builder.AddDotnetProject("program", "program.csproj", options => options.ExcludeLaunchProfile = true)
             .WithAnnotation(new ContainerFilesDestinationAnnotation { Source = source.Resource, DestinationPath = "wwwroot" })
             .WithContainerBuildOptions(options =>
             {
-                options.TargetPlatform = null;
+                options.TargetPlatform = platform;
                 if (archive)
                 {
                     options.Destination = ContainerImageDestination.Archive;
@@ -69,7 +75,11 @@ public class WslcDotnetPublishingTests(ITestOutputHelper output)
         var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
             () => manager.BuildImageAsync(resource.Resource, TestContext.Current.CancellationToken));
 
-        Assert.Contains("WSLc does not support the platform-selected Dockerfile build required by PublishWithContainerFiles", exception.Message);
+        // Layering builds its Dockerfile for linux/amd64 even when the SDK image uses the host default.
+        Assert.StartsWith(
+            "WSLc cannot build the 'linux/amd64' Dockerfile image required by PublishWithContainerFiles for resource 'program'.",
+            exception.Message,
+            StringComparison.Ordinal);
         Assert.Empty(runner.ProcessSpecs);
     }
 
@@ -113,6 +123,43 @@ public class WslcDotnetPublishingTests(ITestOutputHelper output)
                 }
                 Assert.Equal(expectedArguments, spec.ArgumentList);
             });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DotnetPublishing_UnknownWslcLocalRegistryAddsSdkGuidance(bool truncateDiagnostic)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var runner = new TestProcessRunner();
+        var outputEvents = new List<TestProcessOutput>
+        {
+            new(IsError: false, "Microsoft.NET.Build.Containers.targets(255,5): error MSB4018: System.NotSupportedException: CONTAINER2002: Unknown local registry type 'Wslc'. Valid local container registry types are Docker,Podman.")
+        };
+        if (truncateDiagnostic)
+        {
+            // Push the diagnostic out of the retained output tail (ProcessSpec.DefaultRetainedOutputLineCount = 256).
+            outputEvents.AddRange(Enumerable.Range(0, 256)
+                .Select(index => new TestProcessOutput(IsError: false, $"Build output {index}")));
+        }
+        runner.EnqueueResult();
+        runner.EnqueueResult(exitCode: 1, outputEvents: outputEvents);
+        builder.Services.AddSingleton<IProcessRunner>(runner);
+        builder.Services.Configure<DcpOptions>(options => options.ContainerRuntime = KnownContainerRuntimes.Wslc);
+        var resource = builder.AddDotnetProject("program", "program.csproj", options => options.ExcludeLaunchProfile = true);
+        using var app = builder.Build();
+        var manager = app.Services.GetRequiredService<IResourceContainerImageManager>();
+
+        var exception = await Assert.ThrowsAsync<ProcessFailedException>(
+            () => manager.BuildImageAsync(resource.Resource, TestContext.Current.CancellationToken));
+
+        var messageLines = exception.Message.Split(Environment.NewLine);
+        Assert.Equal(
+            "Publishing the .NET image for resource 'program' into the WSLc local image store requires .NET SDK 11.0.101 or later, " +
+            "which recognizes LocalRegistry=Wslc. This is required for PublishWithContainerFiles and for builds that do not write " +
+            "an image archive. Use .NET SDK 11.0.101 or later, or set ASPIRE_CONTAINER_RUNTIME to docker or podman.",
+            messageLines[1]);
+        Assert.Equal(2, runner.ProcessSpecs.Count);
     }
 
     [Theory]

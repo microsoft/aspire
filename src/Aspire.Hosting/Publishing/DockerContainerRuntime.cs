@@ -4,7 +4,6 @@
 #pragma warning disable ASPIREPIPELINES003
 #pragma warning disable ASPIRECONTAINERRUNTIME001
 
-using System.Formats.Tar;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Dcp.Process;
 using Aspire.Shared;
@@ -246,34 +245,8 @@ internal sealed class DockerContainerRuntime : ContainerRuntimeBase<DockerContai
     private static void EnsureOciImageLayout(string archivePath, string imageName)
     {
         // Docker has no separate OCI save format. Docker Engine 25+ writes an OCI image layout
-        // alongside the legacy Docker metadata, so the same archive serves both consumers:
-        //   blobs/sha256/<digest>
-        //   index.json
-        //   manifest.json
-        //   oci-layout
-        //   repositories   (classic image store only)
-        // Older engines write only manifest.json and repositories, which OCI consumers cannot read.
-        // https://docs.docker.com/engine/release-notes/25.0/
-        // https://github.com/opencontainers/image-spec/blob/v1.1.1/image-layout.md
-        var hasLayoutFile = false;
-        var hasIndex = false;
-        using (var archive = new FileStream(archivePath, FileMode.Open, FileAccess.Read, FileShare.Read))
-        using (var reader = new TarReader(archive))
-        {
-            while ((!hasLayoutFile || !hasIndex) && reader.GetNextEntry(copyData: false) is { } entry)
-            {
-                var entryName = entry.Name;
-                while (entryName.StartsWith("./", StringComparison.Ordinal))
-                {
-                    entryName = entryName[2..];
-                }
-
-                hasLayoutFile |= string.Equals(entryName, "oci-layout", StringComparison.Ordinal);
-                hasIndex |= string.Equals(entryName, "index.json", StringComparison.Ordinal);
-            }
-        }
-
-        if (!hasLayoutFile || !hasIndex)
+        // alongside the legacy Docker metadata, so the same archive serves both consumers.
+        if (!ArchiveHasOciImageLayout(archivePath))
         {
             throw new DistributedApplicationException(
                 $"Docker did not write an OCI image layout when saving '{imageName}'. Exporting a ContainerImageFormat.Oci archive " +

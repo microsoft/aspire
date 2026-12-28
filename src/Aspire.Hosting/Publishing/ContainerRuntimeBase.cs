@@ -5,6 +5,7 @@
 #pragma warning disable ASPIRECONTAINERRUNTIME001
 
 using System.Diagnostics.CodeAnalysis;
+using System.Formats.Tar;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
@@ -538,6 +539,98 @@ internal abstract class ContainerRuntimeBase<TLogger> : IContainerRuntime where 
     protected static List<string> BuildStage(string? stage)
     {
         return !string.IsNullOrEmpty(stage) ? ["--target", stage] : [];
+    }
+
+    /// <summary>
+    /// Saves an image built under an invocation-private tag to the requested archive, recording the requested
+    /// name and tag in the archive's metadata.
+    /// </summary>
+    /// <param name="imageName">The requested image reference that names the archive file.</param>
+    /// <param name="privateTag">The invocation-private tag the image was built under.</param>
+    /// <param name="options">The build options whose image name, tag, and output path identify the archive.</param>
+    /// <param name="saveAsync">Saves the given private image reference to the given staging archive path.</param>
+    /// <param name="cancellationToken">A token that cancels the save.</param>
+    protected async Task SavePrivateImageArchiveAsync(
+        string imageName,
+        string privateTag,
+        ContainerImageBuildOptions options,
+        Func<string, string, CancellationToken, Task> saveAsync,
+        CancellationToken cancellationToken)
+    {
+        var archivePath = Path.GetFullPath(ResourceExtensions.GetContainerImageArchivePath(options.OutputPath!, imageName));
+        var archiveDirectory = Path.GetDirectoryName(archivePath)!;
+        Directory.CreateDirectory(archiveDirectory);
+
+        // Stage beside the destination so the final replacement is a same-volume move, and so a failure never
+        // leaves a partially written file at the path consumers read.
+        var stagingPrefix = Path.Combine(archiveDirectory, $".{Path.GetFileName(archivePath)}.{Guid.NewGuid():N}");
+        var savedPath = $"{stagingPrefix}.save.tmp";
+        var rewrittenPath = $"{stagingPrefix}.tmp";
+        try
+        {
+            await saveAsync($"{options.ImageName}:{privateTag}", savedPath, cancellationToken).ConfigureAwait(false);
+            await ContainerImageArchiveRewriter.RewriteImageTagAsync(
+                savedPath,
+                rewrittenPath,
+                options.ImageName!,
+                privateTag,
+                string.IsNullOrEmpty(options.Tag) ? "latest" : options.Tag,
+                cancellationToken).ConfigureAwait(false);
+            File.Move(rewrittenPath, archivePath, overwrite: true);
+        }
+        finally
+        {
+            DeleteStagingFile(savedPath);
+            DeleteStagingFile(rewrittenPath);
+        }
+    }
+
+    private void DeleteStagingFile(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "Failed to delete temporary container archive {ArchivePath}", path);
+        }
+    }
+
+    /// <summary>
+    /// Determines whether a saved image archive is also an OCI image layout.
+    /// </summary>
+    /// <param name="archivePath">The uncompressed image archive to inspect.</param>
+    /// <returns><see langword="true"/> when the archive contains the OCI layout marker and index.</returns>
+    protected static bool ArchiveHasOciImageLayout(string archivePath)
+    {
+        // Docker Engine 25+ and WSLc write an OCI image layout alongside the legacy Docker metadata,
+        // so the same archive serves both consumers:
+        //   blobs/sha256/<digest>
+        //   index.json
+        //   manifest.json
+        //   oci-layout
+        //   repositories   (classic image store only)
+        // Older Docker engines write only manifest.json and repositories, which OCI consumers cannot read.
+        // https://docs.docker.com/engine/release-notes/25.0/
+        // https://github.com/opencontainers/image-spec/blob/v1.1.1/image-layout.md
+        var hasLayoutFile = false;
+        var hasIndex = false;
+        using var archive = new FileStream(archivePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        using var reader = new TarReader(archive);
+        while ((!hasLayoutFile || !hasIndex) && reader.GetNextEntry(copyData: false) is { } entry)
+        {
+            var entryName = entry.Name;
+            while (entryName.StartsWith("./", StringComparison.Ordinal))
+            {
+                entryName = entryName[2..];
+            }
+
+            hasLayoutFile |= string.Equals(entryName, "oci-layout", StringComparison.Ordinal);
+            hasIndex |= string.Equals(entryName, "index.json", StringComparison.Ordinal);
+        }
+
+        return hasLayoutFile && hasIndex;
     }
 
     /// <summary>
