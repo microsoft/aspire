@@ -3011,13 +3011,15 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task ExecuteResourceCommandAsync_RejectsFilesForDisabledFileArgument(bool dynamicLoading)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task ExecuteResourceCommandAsync_RejectsFilesForDisabledFileArgument(bool dynamicLoading, bool supplySource)
     {
         using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
 
         var executed = false;
+        var loadCount = 0;
         var custom = builder.AddResource(new CustomResource("boardadmin"));
         custom.WithCommand(
             name: "import-squares",
@@ -3041,15 +3043,13 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
                         Name = "file",
                         InputType = InputType.File,
                         Disabled = true,
-                        // The dependency is never supplied, so the load callback cannot run and the
-                        // input stays disabled.
                         DynamicLoading = dynamicLoading
                             ? new InputLoadOptions
                             {
                                 DependsOnInputs = ["source"],
-                                LoadCallback = context =>
+                                LoadCallback = _ =>
                                 {
-                                    context.Input.Disabled = false;
+                                    loadCount++;
                                     return Task.CompletedTask;
                                 }
                             }
@@ -3071,7 +3071,7 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
         {
             ResourceName = "boardadmin",
             CommandName = "import-squares",
-            Arguments = new JsonObject(),
+            Arguments = supplySource ? new JsonObject { ["source"] = "local" } : new JsonObject(),
             Files =
             [
                 new ResourceCommandFileArgument
@@ -3083,6 +3083,7 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
             ]
         }).DefaultTimeout();
 
+        Assert.Equal(supplySource ? 1 : 0, loadCount);
         Assert.False(response.Success);
         Assert.False(executed);
         if (dynamicLoading)

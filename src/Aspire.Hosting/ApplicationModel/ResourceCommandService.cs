@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using Aspire.Hosting.Resources;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -591,18 +592,15 @@ public class ResourceCommandService
 
             if (argument.Disabled)
             {
-                // Interactive prompts own disabled-input handling, so loadedDynamicArgumentNames is
-                // null for arguments they accept. For non-interactive requests, reject a value only
-                // when the dynamic callback could not run because its dependencies were incomplete.
-                // A callback that ran may intentionally retain a harmless default while leaving the
-                // input disabled, such as Browser Logs keeping the default profile when Shared mode is off.
-                // File inputs carry their value as attached files rather than in Value.
-                var hasValue = argument.InputType == InputType.File
+                // Unlike attachments, scalar values can be harmless defaults left by the prompt
+                // or by a loader that ran but left the input disabled.
+                var hasDisallowedValue = argument.InputType == InputType.File
                     ? argument.GetFiles().Count > 0
-                    : !string.IsNullOrEmpty(value);
-                if (loadedDynamicArgumentNames is not null && hasValue && argument.DynamicLoading is not null && !loadedDynamicArgumentNames.Contains(argument.Name))
+                    : loadedDynamicArgumentNames is not null && !string.IsNullOrEmpty(value) &&
+                        argument.DynamicLoading is not null && !loadedDynamicArgumentNames.Contains(argument.Name);
+                if (hasDisallowedValue)
                 {
-                    context.AddValidationError(argument, "Argument is disabled.");
+                    context.AddValidationError(argument, InteractionStrings.CommandArgumentDisabled);
                 }
 
                 continue;
@@ -615,13 +613,9 @@ public class ResourceCommandService
                 {
                     context.AddValidationError(argument, "Value is required.");
                 }
-                else
+                else if (files.Count > 0 && ValidateCommandFiles(argument, files) is { } error)
                 {
-                    var maxFileCount = InteractionHelpers.GetMaxFileCount(argument.AllowMultipleFiles);
-                    if (files.Count > maxFileCount)
-                    {
-                        context.AddValidationError(argument, $"File count exceeds the maximum of {maxFileCount}.");
-                    }
+                    context.AddValidationError(argument, error);
                 }
 
                 continue;
@@ -677,6 +671,38 @@ public class ResourceCommandService
         }
 
         return !context.HasErrors;
+    }
+
+    private string? ValidateCommandFiles(InteractionInput argument, InteractionFileCollection files)
+    {
+        var maxFileCount = InteractionHelpers.GetMaxFileCount(argument.AllowMultipleFiles);
+        if (files.Count > maxFileCount)
+        {
+            return $"File count exceeds the maximum of {maxFileCount}.";
+        }
+
+        var uploadLimit = FileUploadHelpers.GetMaxFileUploadSize(_serviceProvider.GetRequiredService<IConfiguration>());
+        var maxFileSize = FileUploadHelpers.GetEffectiveMaxFileSize(argument.MaxFileSize, uploadLimit);
+        foreach (var file in files)
+        {
+            long fileSize;
+            try
+            {
+                using var source = file.OpenRead();
+                fileSize = source.Length;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ObjectDisposedException)
+            {
+                return string.Format(CultureInfo.CurrentCulture, InteractionStrings.CommandArgumentFileUnavailable, file.Name);
+            }
+
+            if (fileSize > maxFileSize)
+            {
+                return string.Format(CultureInfo.CurrentCulture, InteractionStrings.CommandArgumentFileTooLarge, file.Name, maxFileSize);
+            }
+        }
+
+        return null;
     }
 
     private async Task<HashSet<string>> LoadDynamicCommandArgumentsAsync(InteractionInputCollection arguments, CancellationToken cancellationToken)

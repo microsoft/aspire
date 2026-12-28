@@ -11,6 +11,7 @@ using Aspire.Dashboard.Model;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Diagnostics;
 using Aspire.Hosting.Orchestrator;
+using Aspire.Hosting.Resources;
 using Aspire.Shared;
 using Aspire.Shared.ConsoleLogs;
 using Microsoft.Extensions.Configuration;
@@ -499,14 +500,12 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
                 return $"File argument '{group.Key}' accepts at most {maxFileCount} file(s).";
             }
 
-            var maxFileSize = input.MaxFileSize is { } configuredMax
-                ? Math.Min(configuredMax, maxUploadSize)
-                : maxUploadSize;
+            var maxFileSize = FileUploadHelpers.GetEffectiveMaxFileSize(input.MaxFileSize, maxUploadSize);
             foreach (var file in suppliedFiles)
             {
                 if (file.Data.LongLength > maxFileSize)
                 {
-                    return $"File '{file.FileName}' exceeds the maximum size of {maxFileSize} bytes.";
+                    return string.Format(CultureInfo.CurrentCulture, InteractionStrings.CommandArgumentFileTooLarge, file.FileName, maxFileSize);
                 }
 
                 totalFileSize += file.Data.LongLength;

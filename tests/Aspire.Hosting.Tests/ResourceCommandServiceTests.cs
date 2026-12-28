@@ -1209,6 +1209,132 @@ public class ResourceCommandServiceTests(ITestOutputHelper testOutputHelper)
         Assert.Empty(capturedArguments["profile"].ValidationErrors);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task ExecuteCommandAsync_RejectsAttachmentsForDisabledFileInputs(bool dynamicLoading, bool supplySource)
+    {
+        using var builder = CreateBuilder();
+
+        var executed = false;
+        var loadCount = 0;
+        var custom = builder.AddResource(new CustomResource("myResource"));
+        custom.WithCommand(
+            name: "mycommand",
+            displayName: "My command",
+            executeCommand: _ =>
+            {
+                executed = true;
+                return Task.FromResult(CommandResults.Success());
+            },
+            commandOptions: new CommandOptions
+            {
+                Arguments =
+                [
+                    new InteractionInput { Name = "source", InputType = InputType.Text },
+                    new InteractionInput
+                    {
+                        Name = "file",
+                        InputType = InputType.File,
+                        Disabled = true,
+                        DynamicLoading = dynamicLoading
+                            ? new InputLoadOptions
+                            {
+                                DependsOnInputs = ["source"],
+                                LoadCallback = _ =>
+                                {
+                                    loadCount++;
+                                    return Task.CompletedTask;
+                                }
+                            }
+                            : null
+                    }
+                ]
+            });
+
+        await using var app = builder.Build();
+        await app.StartAsync().DefaultTimeout();
+
+        using var tempFile = app.Services.GetRequiredService<IFileSystemService>().TempDirectory.CreateTempFile();
+        await File.WriteAllTextAsync(tempFile.Path, "sample");
+        using var files = new InteractionFileCollection([new InteractionFile("file-id", "fixture.txt", tempFile.Path)], tempFile.Dispose);
+        var input = new InteractionInput { Name = "file", InputType = InputType.File };
+        input.SetFiles(files);
+        var arguments = new InteractionInputCollection(
+        [
+            new InteractionInput { Name = "source", InputType = InputType.Text, Value = supplySource ? "local" : null },
+            input
+        ]);
+
+        var result = await app.ResourceCommands.ExecuteCommandAsync(custom.Resource, "mycommand", arguments).DefaultTimeout();
+
+        Assert.Equal(supplySource ? 1 : 0, loadCount);
+        Assert.False(result.Success);
+        Assert.False(executed);
+        Assert.NotNull(result.InvalidArguments);
+        Assert.Equal("Argument is disabled.", Assert.Single(result.InvalidArguments["file"].ValidationErrors));
+    }
+
+    [Theory]
+    [InlineData(4L, 4, true)]
+    [InlineData(4L, 5, false)]
+    [InlineData(16L, 8, true)]
+    [InlineData(16L, 9, false)]
+    [InlineData(null, 8, true)]
+    [InlineData(null, 9, false)]
+    public async Task ExecuteCommandAsync_EnforcesDestinationFileSizeLimit(long? maxFileSize, int fileSize, bool expectedSuccess)
+    {
+        using var builder = CreateBuilder();
+        builder.Configuration[KnownConfigNames.MaxFileUploadSize] = "8";
+
+        var executed = false;
+        byte[]? capturedContents = null;
+        var custom = builder.AddResource(new CustomResource("myResource"));
+        custom.WithCommand(
+            name: "mycommand",
+            displayName: "My command",
+            executeCommand: async context =>
+            {
+                executed = true;
+                using var commandFiles = context.Arguments["file"].GetFiles();
+                capturedContents = await Assert.Single(commandFiles).ReadAllBytesAsync(context.CancellationToken);
+                return CommandResults.Success();
+            },
+            commandOptions: new CommandOptions
+            {
+                Arguments =
+                [
+                    new InteractionInput { Name = "file", InputType = InputType.File, Required = true, MaxFileSize = maxFileSize }
+                ]
+            });
+
+        await using var app = builder.Build();
+        await app.StartAsync().DefaultTimeout();
+
+        var contents = Enumerable.Repeat((byte)'a', fileSize).ToArray();
+        using var tempFile = app.Services.GetRequiredService<IFileSystemService>().TempDirectory.CreateTempFile();
+        await File.WriteAllBytesAsync(tempFile.Path, contents);
+        using var files = new InteractionFileCollection([new InteractionFile("file-id", "fixture.txt", tempFile.Path)], tempFile.Dispose);
+        var input = new InteractionInput { Name = "file", InputType = InputType.File };
+        input.SetFiles(files);
+
+        var result = await app.ResourceCommands.ExecuteCommandAsync(
+            custom.Resource, "mycommand", new InteractionInputCollection([input])).DefaultTimeout();
+
+        Assert.Equal(expectedSuccess, result.Success);
+        Assert.Equal(expectedSuccess, executed);
+        if (expectedSuccess)
+        {
+            Assert.Equal(contents, capturedContents);
+        }
+        else
+        {
+            Assert.NotNull(result.InvalidArguments);
+            Assert.Contains("size", Assert.Single(result.InvalidArguments["file"].ValidationErrors), StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
     [Fact]
     public async Task ExecuteCommandAsync_UnknownNamedArgumentValues_DoesNotExecuteCommand()
     {
