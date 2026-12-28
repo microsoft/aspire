@@ -263,8 +263,12 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
                 var trace = data.Traces.Single();
                 var (totals, rates) = calculator.CalculateCounterSeries(
                     dimensions, _currentDataStartTime, instrument.AggregationTemporality, trace.Values);
-                // The final point extends the line to the edge of the graph but represents an unfinished bucket.
-                summary = (totals.Take(totals.Count - 1).LastOrDefault(value => value is not null), GetLatestCompletedValue(data, rates));
+                // A cumulative total is a current value, like a level. A delta total comes from the graph, whose final point
+                // extends the line to the edge but represents an unfinished bucket.
+                var total = instrument.AggregationTemporality == OtlpAggregationTemporality.Delta
+                    ? totals.Take(totals.Count - 1).LastOrDefault(value => value is not null)
+                    : calculator.FindLatestLevel(dimensions, GetLatestLevelTime());
+                summary = (total, GetLatestCompletedValue(data, rates));
                 if (showRate || !ReferenceEquals(totals, trace.Values))
                 {
                     ReplaceTraceValues(trace, showRate ? rates : totals);
@@ -462,7 +466,7 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
         return TimeProvider.GetUtcNow().Subtract(TimeSpan.FromSeconds(1));
     }
 
-    // The current level doesn't wait for an interval to finish or allow for delayed metrics, unlike the graph.
+    // The current level or cumulative total doesn't wait for an interval to finish or allow for delayed metrics, unlike the graph.
     private DateTimeOffset GetLatestLevelTime()
     {
         var dataTime = GetCurrentDataTime(out var isTimeFrozen);

@@ -89,9 +89,12 @@ public sealed partial class SqliteTelemetryRepository
 
     // An aggregation identity separates cumulative resets within one rollup. Delta points each
     // have their own identity and retain their interval start, so no delta observations are discarded.
-    // A rollup of a level, such as a gauge, keeps its largest number for the graph and its latest number, which is the
-    // current level. Each keeps its own end, because the latest can be repeated long after the rollup and the largest
-    // would otherwise appear to last as long. A cumulative counter's largest number is also its latest.
+    // A rollup of a numeric snapshot, which is a level such as a gauge or a cumulative counter's total, keeps its largest
+    // number for the graph and its latest number, which is the current value. A counter's latest is lower than its largest
+    // when the app restarted. Each keeps its own end, because the latest can be repeated long after the rollup and the
+    // largest would otherwise appear to last as long.
+    // A cumulative counter also keeps the first number that was read for the series. The rate has nothing earlier to
+    // compare with, so the increase within the first rollup would be lost without it.
     // Delta numbers are changes that the counter charts add up, so the ones in a rollup become their sum, observed
     // once. Each one is observed at its end,
     // and its start is the previous export's end however long ago that was, so delta numbers are grouped by their end:
@@ -142,10 +145,10 @@ public sealed partial class SqliteTelemetryRepository
                         p.integer_value DESC,
                         p.double_value DESC,
                         p.point_id DESC) AS rollup_rank,
-                NOT p.is_monotonic AND p.point_type <> {HistogramPointType} AND p.aggregation_temporality <> {(int)OtlpAggregationTemporality.Delta} AS is_level,
+                p.point_type <> {HistogramPointType} AND p.aggregation_temporality <> {(int)OtlpAggregationTemporality.Delta} AS is_numeric_snapshot,
                 ROW_NUMBER() OVER (
-                    PARTITION BY p.dimension_id, p.point_type, p.rollup_start_time_unix_nano, p.histogram_aggregation_id
-                    ORDER BY p.end_time_unix_nano DESC, p.point_id DESC) AS rollup_latest_rank
+                    PARTITION BY p.dimension_id
+                    ORDER BY p.start_time_unix_nano, p.point_id) AS series_rank
             FROM measured_metric_points p
         ),
         rolled_up_metric_points AS (
@@ -161,10 +164,10 @@ public sealed partial class SqliteTelemetryRepository
                     WHEN p.point_type = {HistogramPointType} THEN p.rollup_source_start_time_unix_nano
                     ELSE p.rollup_start_time_unix_nano
                 END AS start_time_unix_nano,
-                CASE WHEN p.is_level THEN p.end_time_unix_nano ELSE p.rollup_end_time_unix_nano END AS end_time_unix_nano,
+                CASE WHEN p.is_numeric_snapshot THEN p.end_time_unix_nano ELSE p.rollup_end_time_unix_nano END AS end_time_unix_nano,
                 CASE
                     WHEN p.point_type <> {HistogramPointType} AND p.aggregation_temporality = {(int)OtlpAggregationTemporality.Delta} THEN 1
-                    WHEN p.is_level THEN p.repeat_count
+                    WHEN p.is_numeric_snapshot THEN p.repeat_count
                     ELSE p.rollup_repeat_count
                 END AS repeat_count,
                 CASE
@@ -182,7 +185,9 @@ public sealed partial class SqliteTelemetryRepository
                 p.histogram_aggregation_id,
                 p.aggregation_temporality
             FROM ranked_rollup_metric_points p
-            WHERE p.rollup_rank = 1 OR (p.is_level AND p.rollup_latest_rank = 1)
+            WHERE p.rollup_rank = 1
+               OR (p.is_numeric_snapshot AND p.end_time_unix_nano = p.rollup_end_time_unix_nano)
+               OR (p.is_numeric_snapshot AND p.is_monotonic AND p.series_rank = 1)
         )
         """;
     private static readonly string s_fullFidelityMetricPointsCteSql = $"""

@@ -3147,11 +3147,71 @@ public sealed class SqliteMetricsTests : MetricsTests
         }, cancellationToken: CancellationToken.None);
 
         Assert.Equal(0, addContext.FailureCount);
-        var value = Assert.IsType<MetricValue<long>>(Assert.Single(Assert.Single(instrument!.Dimensions).Values));
-        Assert.Equal(2, value.Value);
-        Assert.Equal(s_queryTestTime, value.Start);
-        var exemplar = Assert.Single(value.Exemplars);
+        var values = Assert.Single(instrument!.Dimensions).Values;
+        Assert.Equal([2L, 1L], values.Cast<MetricValue<long>>().Select(value => value.Value));
+        Assert.All(values, value => Assert.Equal(s_queryTestTime, value.Start));
+        var exemplar = Assert.Single(values.SelectMany(value => value.Exemplars));
         Assert.Equal(3, exemplar.Value);
+    }
+
+    [Fact]
+    public async Task GetInstrumentAsync_Rollup_CumulativeCounterKeepsRateAndLatestTotal()
+    {
+        using var repositoryContext = await CreateRepositoryAsync();
+        // The total increases by 2 a second. The app restarts after 10 seconds, and all of the exports are in one rollup.
+        var metric = new Metric
+        {
+            Name = "test",
+            Unit = "widget",
+            Sum = new Sum
+            {
+                AggregationTemporality = AggregationTemporality.Cumulative,
+                IsMonotonic = true,
+                DataPoints =
+                {
+                    Enumerable.Range(1, 13).Select(seconds => new NumberDataPoint
+                    {
+                        AsInt = seconds <= 10 ? 100 + (seconds * 2) : (seconds - 10) * 2,
+                        StartTimeUnixNano = DateTimeToUnixNanoseconds(s_queryTestTime),
+                        TimeUnixNano = DateTimeToUnixNanoseconds(s_queryTestTime.AddSeconds(seconds))
+                    })
+                }
+            }
+        };
+
+        var addContext = new AddContext();
+        await repositoryContext.Repository.AsWriter().AddMetricsAsync(addContext, new RepeatedField<ResourceMetrics>
+        {
+            new ResourceMetrics
+            {
+                Resource = CreateResource(),
+                ScopeMetrics = { new ScopeMetrics { Scope = CreateScope(name: "test-meter"), Metrics = { metric } } }
+            }
+        });
+        Assert.Equal(0, addContext.FailureCount);
+
+        var resource = Assert.Single(repositoryContext.Repository.GetResources());
+        var instrument = await repositoryContext.Repository.GetInstrumentAsync(new GetInstrumentRequest
+        {
+            ResourceKey = resource.ResourceKey,
+            MeterName = "test-meter",
+            InstrumentName = "test",
+            StartTime = s_queryTestTime,
+            EndTime = s_queryTestTime.AddSeconds(20),
+            DataPointInterval = TimeSpan.FromMinutes(1)
+        }, CancellationToken.None);
+
+        // The first total is needed for a rate, the largest is from before the restart, and the latest is the current total.
+        var dimension = Assert.Single(instrument!.Dimensions);
+        Assert.Equal(
+            [(102L, 1), (120L, 10), (6L, 13)],
+            dimension.Values.Cast<MetricValue<long>>().Select(value => (value.Value, (int)(value.End - s_queryTestTime).TotalSeconds)));
+
+        var calculator = new ChartDataCalculator(pointCount: 1, duration: TimeSpan.FromSeconds(20));
+        var end = new DateTimeOffset(s_queryTestTime.AddSeconds(20), TimeSpan.Zero);
+        Assert.Equal(6, calculator.FindLatestLevel(instrument.Dimensions, end));
+        var (_, rates) = calculator.CalculateCounterSeries(instrument.Dimensions, end, OtlpAggregationTemporality.Cumulative, cumulativeTotals: []);
+        Assert.Equal(2, Assert.Single(rates.OfType<double>()), precision: 6);
     }
 
     [Theory]
@@ -3225,20 +3285,19 @@ public sealed class SqliteMetricsTests : MetricsTests
 
         var resource = Assert.Single(repositoryContext.Repository.GetResources());
         var initialInstrument = await GetInstrumentAsync([]);
-        var initialValue = Assert.IsType<MetricValue<long>>(Assert.Single(Assert.Single(initialInstrument.Dimensions).Values));
+        var initialValues = GetValues(initialInstrument);
         var cursors = MetricInstrumentDataCache.CreateCursors(initialInstrument, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1));
         var cursor = Assert.Single(cursors);
 
         Assert.Equal(0, addContext.FailureCount);
-        Assert.Equal(5, initialValue.Value);
+        Assert.Equal([5L, 3L], initialValues.Select(value => value.Value));
         Assert.Equal(s_queryTestTime, cursor.StartTime);
 
         var refreshedInstrument = await GetInstrumentAsync(cursors);
-        var refreshedValue = Assert.IsType<MetricValue<long>>(Assert.Single(Assert.Single(refreshedInstrument.Dimensions).Values));
-        Assert.Equal(initialValue.Value, refreshedValue.Value);
-        Assert.Equal(initialValue.Count, refreshedValue.Count);
-        Assert.Equal(initialValue.Start, refreshedValue.Start);
-        Assert.Equal(initialValue.End, refreshedValue.End);
+        Assert.Equal(initialValues, GetValues(refreshedInstrument));
+
+        static List<(long Value, ulong Count, DateTime Start, DateTime End)> GetValues(OtlpInstrumentData instrument) =>
+            [.. Assert.Single(instrument.Dimensions).Values.Cast<MetricValue<long>>().Select(value => (value.Value, value.Count, value.Start, value.End))];
 
         async Task AddMetric(DateTime startTime, int value)
         {

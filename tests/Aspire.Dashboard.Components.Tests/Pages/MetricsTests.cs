@@ -2708,10 +2708,13 @@ public partial class MetricsTests : DashboardTestContext
     }
 
     [Theory]
-    [InlineData(5, 120)]
+    [InlineData(5, 120, false)]
     // The exports are in one rollup, and the latest is within the second that the sparkline allows for delayed metrics.
-    [InlineData(720, 64.5)]
-    public async Task MeterOverview_LevelDrops_ShowsLatestValue(int durationMinutes, double currentSeconds)
+    [InlineData(720, 64.5, false)]
+    // A counter's total drops when the app restarts.
+    [InlineData(5, 120, true)]
+    [InlineData(720, 64.5, true)]
+    public async Task MeterOverview_SumDrops_ShowsLatestValue(int durationMinutes, double currentSeconds, bool isMonotonic)
     {
         MetricsSetupHelpers.SetupMetricsPage(this);
         var timeProvider = (TestTimeProvider)Services.GetRequiredService<BrowserTimeProvider>();
@@ -2719,9 +2722,9 @@ public partial class MetricsTests : DashboardTestContext
 
         var telemetryRepository = Services.GetRequiredService<SqliteTelemetryRepository>();
         // The drop from 80 to 3 is in one sparkline interval.
-        var upDownCounter = CreateSumMetric(metricName: "queue.length", startTime: s_testTime.AddSeconds(62), value: 5);
-        upDownCounter.Sum.IsMonotonic = false;
-        upDownCounter.Sum.DataPoints.AddRange(new[] { (Seconds: 63, Value: 80), (Seconds: 64, Value: 3) }.Select(export => new NumberDataPoint
+        var sum = CreateSumMetric(metricName: "sum", startTime: s_testTime.AddSeconds(62), value: 5);
+        sum.Sum.IsMonotonic = isMonotonic;
+        sum.Sum.DataPoints.AddRange(new[] { (Seconds: 63, Value: 80), (Seconds: 64, Value: 3) }.Select(export => new NumberDataPoint
         {
             AsInt = export.Value,
             StartTimeUnixNano = DateTimeToUnixNanoseconds(s_testTime.AddSeconds(62)),
@@ -2732,7 +2735,7 @@ public partial class MetricsTests : DashboardTestContext
             new ResourceMetrics
             {
                 Resource = CreateResource(name: "TestApp"),
-                ScopeMetrics = { new ScopeMetrics { Scope = CreateScope(name: "test-meter"), Metrics = { upDownCounter } } }
+                ScopeMetrics = { new ScopeMetrics { Scope = CreateScope(name: "test-meter"), Metrics = { sum } } }
             }
         });
 

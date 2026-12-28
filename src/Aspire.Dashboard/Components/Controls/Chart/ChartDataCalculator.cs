@@ -417,8 +417,9 @@ internal sealed class ChartDataCalculator
     }
 
     /// <summary>
-    /// Gets the most recently exported level of a gauge or up-down counter, added up across the series that are still reporting.
-    /// The chart's points are the largest value in each interval, which can be higher than the current level.
+    /// Gets the most recently exported level of a gauge or up-down counter, or total of a cumulative counter, added up across
+    /// the series that are still reporting. The chart's points are the largest value in each interval, which can be higher
+    /// than the current value. A counter's total is lower after the app restarts.
     /// </summary>
     /// <remarks>
     /// For live data, <paramref name="endTime"/> should be the current time. Each rollup only has its largest and latest

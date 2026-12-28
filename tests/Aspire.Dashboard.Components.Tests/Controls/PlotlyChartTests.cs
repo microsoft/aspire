@@ -646,9 +646,11 @@ public class PlotlyChartTests : DashboardTestContext
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task UpdateDataAsync_LiveOrPausedLevelDropsInUnfinishedInterval_ShowsLatestValue(bool pause)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task UpdateDataAsync_LiveOrPausedValueDropsInUnfinishedInterval_ShowsLatestValue(bool pause, bool cumulativeCounter)
     {
         // Pausing uses the system clock, so the chart opens before it to have time to pass before the pause.
         var openedTime = DateTimeOffset.UtcNow.AddMinutes(-10);
@@ -660,13 +662,13 @@ public class PlotlyChartTests : DashboardTestContext
         var resource = new OtlpResource("resource", instanceId: null, uninstrumentedPeer: false, context);
         var summary = new OtlpInstrumentSummary
         {
-            Name = "gauge",
+            Name = "instrument",
             Unit = "widgets",
             Description = string.Empty,
             Parent = new OtlpScope("meter", string.Empty, []),
-            Type = OtlpInstrumentType.Gauge,
-            AggregationTemporality = OtlpAggregationTemporality.Unspecified,
-            IsMonotonic = false,
+            Type = cumulativeCounter ? OtlpInstrumentType.Sum : OtlpInstrumentType.Gauge,
+            AggregationTemporality = cumulativeCounter ? OtlpAggregationTemporality.Cumulative : OtlpAggregationTemporality.Unspecified,
+            IsMonotonic = cumulativeCounter,
             ResourceView = new OtlpResourceView(resource, Array.Empty<KeyValuePair<string, string>>())
         };
 
