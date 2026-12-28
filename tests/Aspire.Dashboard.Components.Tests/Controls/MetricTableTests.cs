@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Aspire.Dashboard.Components.Controls;
+using Aspire.Dashboard.Components.Controls.Chart;
 using Aspire.Dashboard.Components.Tests.Shared;
 using Aspire.Dashboard.Configuration;
 using Aspire.Dashboard.Model;
@@ -65,9 +66,9 @@ public class MetricTableTests : DashboardTestContext
         });
 
         cut.WaitForAssertion(() => Assert.Equal(["Time", tag, "jobs"], cut.FindAll("th").Select(cell => cell.TextContent.Trim())));
-        var grid = cut.FindComponent<FluentDataGrid<MetricTable.MetricViewBase>>().Instance;
-        var changed = await cut.InvokeAsync(() => grid.ItemsProvider!(new GridItemsProviderRequest<MetricTable.MetricViewBase>()).AsTask());
-        var rows = changed.Items.Cast<MetricTable.MetricValueView>().ToArray();
+        var grid = cut.FindComponent<FluentDataGrid<MetricViewBase>>().Instance;
+        var changed = await cut.InvokeAsync(() => grid.ItemsProvider!(new GridItemsProviderRequest<MetricViewBase>()).AsTask());
+        var rows = changed.Items.Cast<MetricValueView>().ToArray();
         Assert.Equal(workerCount + 1, changed.TotalItemCount);
         Assert.Equal("worker-64", rows[0].TagValue);
         Assert.Equal(62d, rows[0].Value);
@@ -80,12 +81,12 @@ public class MetricTableTests : DashboardTestContext
         await cut.InvokeAsync(() => cut.FindComponent<FluentSwitch>().Instance.ValueChanged.InvokeAsync(false));
         cut.WaitForAssertion(() =>
         {
-            var result = grid.ItemsProvider!(new GridItemsProviderRequest<MetricTable.MetricViewBase> { StartIndex = workerCount - 2, Count = 4 });
+            var result = grid.ItemsProvider!(new GridItemsProviderRequest<MetricViewBase> { StartIndex = workerCount - 2, Count = 4 });
             Assert.True(result.IsCompletedSuccessfully);
             var all = result.Result;
             Assert.Equal(workerCount * 2, all.TotalItemCount);
             Assert.Equal(["worker-63", "worker-64", "worker-01", "worker-02"],
-                all.Items.Cast<MetricTable.MetricValueView>().Select(row => row.TagValue));
+                all.Items.Cast<MetricValueView>().Select(row => row.TagValue));
         });
     }
 

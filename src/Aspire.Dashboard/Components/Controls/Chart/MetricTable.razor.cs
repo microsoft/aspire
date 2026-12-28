@@ -61,7 +61,9 @@ public partial class MetricTable : ChartBase
         _displayedSplitTag = splitTag;
         _unitColumnHeader = unit;
 
-        var metrics = splitTag is null ? UpdateMetrics(traces, xValues, exemplars) : CreateSplitRows(traces, xValues);
+        var metrics = ShowPercentiles()
+            ? MetricTableRows.CreatePercentileRows(traces, xValues, exemplars, OnlyShowValueChangesInTable)
+            : MetricTableRows.CreateValueRows(traces, xValues, isSplit: splitTag is not null, OnlyShowValueChangesInTable);
         _metrics = metrics;
         _exemplars = exemplars;
         // A newly activated table can calculate before its first live tick reaches the current data window.
@@ -119,177 +121,6 @@ public partial class MetricTable : ChartBase
         await DialogService.ShowDialogAsync<ExemplarsDialog>(vm, parameters);
     }
 
-    private List<MetricViewBase> CreateSplitRows(List<ChartTrace> traces, List<DateTimeOffset> xValues)
-    {
-        var rows = new List<MetricViewBase>();
-        var previousValues = new double?[traces.Count];
-
-        // The leading bucket is outside the visible window. Build oldest first so each reading
-        // can be compared to the previous observation of the same series, even across gaps.
-        for (var i = 1; i < xValues.Count; i++)
-        {
-            // Reverse series order here so the newest-first grid shows ascending tag values for ties.
-            for (var series = traces.Count - 1; series >= 0; series--)
-            {
-                var trace = traces[series];
-                if (trace.Values[i] is not { } value)
-                {
-                    continue;
-                }
-
-                var previousValue = previousValues[series];
-                var difference = value - previousValue;
-                previousValues[series] = value;
-                if (OnlyShowValueChangesInTable && DoubleEquals(difference, 0d))
-                {
-                    continue;
-                }
-
-                rows.Add(new MetricValueView
-                {
-                    DateTime = xValues[i],
-                    TagValue = trace.Name,
-                    SplitSeriesIndex = trace.SplitSeriesIndex,
-                    Value = value,
-                    ValueChange = difference is not null ? GetDirectionChange(difference) : null,
-                    Exemplars = []
-                });
-            }
-        }
-
-        return rows;
-    }
-
-    private List<MetricViewBase> UpdateMetrics(List<ChartTrace> traces, List<DateTimeOffset> xValues, List<ChartExemplar> exemplars)
-    {
-        var newMetrics = new List<MetricViewBase>();
-
-        for (var i = 0; i < xValues.Count; i++)
-        {
-            var xValue = xValues[i];
-            var previousMetric = newMetrics.LastOrDefault();
-
-            if (IsHistogramInstrument() && !_showCount)
-            {
-                var iTmp = i;
-                var traceValuesByPercentile = traces.ToDictionary(trace => trace.Percentile!.Value, trace => trace.Values[iTmp]);
-                var valueDiffs = traceValuesByPercentile.Select(kvp =>
-                {
-                    var (percentile, traceValue) = kvp;
-                    if (traceValue is not null
-                        && previousMetric is HistogramMetricView histogramMetricView
-                        && histogramMetricView.Percentiles[percentile].Value is { } previousPercentileValue)
-                    {
-                        return traceValue.Value - previousPercentileValue;
-                    }
-
-                    return traceValue;
-                }).ToList();
-
-                if (traceValuesByPercentile.Values.All(value => value is null))
-                {
-                    // Incompatible bounds can leave valid exemplars without percentile values.
-                    // Keep their interval visible, but still omit empty chart windows.
-                    var startTime = i > 0 ? xValues[i - 1] : (DateTimeOffset?)null;
-                    var endTime = i < xValues.Count - 1 ? xValue : (DateTimeOffset?)null;
-                    if (!exemplars.Exists(exemplar => IsExemplarInInterval(exemplar, startTime, endTime)))
-                    {
-                        continue;
-                    }
-                }
-
-                if (OnlyShowValueChangesInTable && valueDiffs.All(diff => DoubleEquals(diff, 0)))
-                {
-                    continue;
-                }
-
-                newMetrics.Add(CreateHistogramMetricView());
-
-                MetricViewBase CreateHistogramMetricView()
-                {
-                    var percentiles = new SortedDictionary<int, (string Name, double? Value, ValueDirectionChange? Direction)>();
-                    for (var traceIndex = 0; traceIndex < traces.Count; traceIndex++)
-                    {
-                        var trace = traces[traceIndex];
-                        ValueDirectionChange? direction = trace.Values[i] is not null ? GetDirectionChange(valueDiffs[traceIndex]) : null;
-                        percentiles.Add(trace.Percentile!.Value, (trace.Name, trace.Values[i], direction));
-                    }
-
-                    return new HistogramMetricView
-                    {
-                        DateTime = xValue,
-                        Percentiles = percentiles,
-                        Exemplars = []
-                    };
-                }
-            }
-            else
-            {
-                var trace = traces.Single();
-                var yValue = trace.Values[i];
-                var valueDiff = yValue is not null && (previousMetric as MetricValueView)?.Value is { } previousValue ? yValue - previousValue : yValue;
-
-                if (yValue is null)
-                {
-                    continue;
-                }
-
-                if (OnlyShowValueChangesInTable && DoubleEquals(valueDiff, 0d))
-                {
-                    continue;
-                }
-
-                newMetrics.Add(CreateMetricView());
-
-                MetricViewBase CreateMetricView()
-                {
-                    return new MetricValueView
-                    {
-                        DateTime = xValue,
-                        Value = yValue,
-                        ValueChange = GetDirectionChange(valueDiff),
-                        Exemplars = []
-                    };
-                }
-            }
-        }
-
-        // Associate exemplars with rows. Need to happen after rows are calculated because they could be skipped (e.g. unchanged data)
-        for (var i = newMetrics.Count - 1; i >= 0; i--)
-        {
-            var current = newMetrics[i];
-            var endTime = (i != newMetrics.Count - 1) ? current.DateTime : (DateTimeOffset?)null;
-            var startTime = (i > 0) ? newMetrics[i - 1].DateTime : (DateTimeOffset?)null;
-
-            var currentExemplars = exemplars.Where(exemplar => IsExemplarInInterval(exemplar, startTime, endTime)).ToList();
-            current.Exemplars.AddRange(currentExemplars);
-        }
-
-        Debug.Assert(exemplars.Count == newMetrics.Sum(m => m.Exemplars.Count), $"Expected {exemplars.Count} exemplars but got {newMetrics.Sum(m => m.Exemplars.Count)} exemplars.");
-        return newMetrics;
-    }
-
-    private static bool IsExemplarInInterval(ChartExemplar exemplar, DateTimeOffset? startTime, DateTimeOffset? endTime)
-    {
-        return (startTime is null || exemplar.Start >= startTime.Value) &&
-            (endTime is null || exemplar.Start < endTime.Value);
-    }
-
-    private static bool DoubleEquals(double? a, double? b)
-    {
-        if (a is not null && b is not null)
-        {
-            return Math.Abs(a.Value - b.Value) < 0.00002; // arbitrarily small number
-        }
-
-        if ((a is null && b is not null) || (a is not null && b is null))
-        {
-            return false;
-        }
-
-        return true;
-    }
-
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender)
@@ -319,16 +150,6 @@ public partial class MetricTable : ChartBase
         return InvokeAsync(StateHasChanged);
     }
 
-    private static ValueDirectionChange GetDirectionChange(double? comparisonResult)
-    {
-        if (comparisonResult > 0)
-        {
-            return ValueDirectionChange.Up;
-        }
-
-        return comparisonResult < 0 ? ValueDirectionChange.Down : ValueDirectionChange.Constant;
-    }
-
     protected override async ValueTask DisposeAsync(bool disposing)
     {
         await base.DisposeAsync(disposing);
@@ -337,25 +158,6 @@ public partial class MetricTable : ChartBase
         {
             await JSInteropHelpers.SafeDisposeAsync(_jsModule);
         }
-    }
-
-    public abstract record MetricViewBase
-    {
-        public required DateTimeOffset DateTime { get; set; }
-        public int? SplitSeriesIndex { get; init; }
-        public required List<ChartExemplar> Exemplars { get; set; }
-    }
-
-    public record MetricValueView : MetricViewBase
-    {
-        public string? TagValue { get; init; }
-        public required double? Value { get; set; }
-        public required ValueDirectionChange? ValueChange { get; init; }
-    }
-
-    public record HistogramMetricView : MetricViewBase
-    {
-        public required SortedDictionary<int, (string Name, double? Value, ValueDirectionChange? Direction)> Percentiles { get; init; }
     }
 
     private (Icon Icon, string Title)? GetIconAndTitleForDirection(ValueDirectionChange? directionChange)
@@ -369,31 +171,8 @@ public partial class MetricTable : ChartBase
         };
     }
 
-    private static string FormatMetricValue(double? value)
+    private static string FormatMetricValue(double value)
     {
-        return value is null ? string.Empty : value.Value.ToString("F3", CultureInfo.CurrentCulture);
+        return value.ToString("F3", CultureInfo.CurrentCulture);
     }
-}
-
-// Keep this outside the component: Blazor's component preservation includes nested types and
-// would otherwise retain Enum.GetValues(Type), which requires dynamic code under Native AOT.
-/// <summary>
-/// Describes how a metric value changed relative to its previous value.
-/// </summary>
-public enum ValueDirectionChange
-{
-    /// <summary>
-    /// The value increased.
-    /// </summary>
-    Up,
-
-    /// <summary>
-    /// The value decreased.
-    /// </summary>
-    Down,
-
-    /// <summary>
-    /// The value did not change.
-    /// </summary>
-    Constant
 }
