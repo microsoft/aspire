@@ -110,6 +110,29 @@ public class AspireMicrosoftAzureCosmosExtensionsTests
     }
 
     [Fact]
+    public void AddAzureCosmosContainer_ReadsNamesFromConfigSectionConnectionString()
+    {
+        var builder = Host.CreateEmptyApplicationBuilder(null);
+        var expectedEndpoint = "https://localhost:8081/";
+
+        // Azure Functions projects get the connection string in the config section, not in ConnectionStrings.
+        builder.Configuration.AddInMemoryCollection([
+            new KeyValuePair<string, string?>(
+                "Aspire:Microsoft:Azure:Cosmos:cosmos:ConnectionString",
+                $"AccountKey=fake;AccountEndpoint={expectedEndpoint};Database=testdb;Container=testcontainer")
+        ]);
+
+        builder.AddAzureCosmosContainer("cosmos");
+
+        using var host = builder.Build();
+        var container = host.Services.GetRequiredService<Container>();
+
+        Assert.Equal("testcontainer", container.Id);
+        Assert.Equal("testdb", container.Database.Id);
+        Assert.Equal(expectedEndpoint, container.Database.Client.Endpoint.ToString());
+    }
+
+    [Fact]
     public void AddKeyedAzureCosmosDatabase_RegistersDatabaseService()
     {
         var builder = Host.CreateEmptyApplicationBuilder(null);
