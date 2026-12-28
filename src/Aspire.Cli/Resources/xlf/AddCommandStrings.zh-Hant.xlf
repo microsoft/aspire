@@ -4,27 +4,27 @@
     <body>
       <trans-unit id="AddingAspireIntegration">
         <source>Adding Aspire hosting integration...</source>
-        <target state="needs-review-translation">正在新增 Aspire 主機整合...</target>
+        <target state="translated">正在新增 Aspire 主機整合...</target>
         <note>Progress status while aspire add modifies the AppHost to include the selected integration.</note>
       </trans-unit>
       <trans-unit id="AllArgumentDescription">
         <source>Include all integrations, even those not marked compatible with the AppHost language</source>
-        <target state="needs-review-translation">包含所有整合，即使是未標示為與 AppHost 語言相容的整合</target>
+        <target state="translated">包含所有整合，即使是未標示為與 AppHost 語言相容的整合</target>
         <note>Help for --all in aspire add and aspire integration list/search; this bypasses the AppHost-language compatibility filter.</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>Add a hosting integration to the AppHost</source>
-        <target state="needs-review-translation">將主機整合新增至 AppHost</target>
+        <target state="translated">將主機整合新增至 AppHost</target>
         <note>Command description in CLI help for aspire add; a hosting integration is an AppHost package, not a package dependency of an individual service.</note>
       </trans-unit>
       <trans-unit id="ErrorOccurredWhileAddingPackage">
         <source>An error occurred while adding the package: {0}</source>
-        <target state="needs-review-translation">新增套件時發生錯誤: {0}</target>
+        <target state="translated">新增套件時發生錯誤: {0}</target>
         <note>Error in aspire add when the operation throws. {0} is the underlying exception message (for example, Access to the path was denied.).</note>
       </trans-unit>
       <trans-unit id="ErrorOccurredWhileSearchingIntegrations">
         <source>An error occurred while searching integrations: {0}</source>
-        <target state="needs-review-translation">搜尋整合時發生錯誤: {0}</target>
+        <target state="translated">搜尋整合時發生錯誤: {0}</target>
         <note>Error in aspire integration list/search when package discovery throws. {0} is the underlying exception message (for example, The operation timed out.).</note>
       </trans-unit>
       <trans-unit id="ExactPackageMatchSearchIncomplete">
@@ -34,7 +34,7 @@
       </trans-unit>
       <trans-unit id="FormatOptionDescription">
         <source>Output format (Table or Json)</source>
-        <target state="needs-review-translation">輸出格式 (資料表或 Json)</target>
+        <target state="translated">輸出格式 (資料表或 Json)</target>
         <note>Help for --format in aspire integration list/search. Keep the accepted option values Table and Json unchanged.</note>
       </trans-unit>
       <trans-unit id="FoundIntegrationPackages">
@@ -49,32 +49,32 @@
       </trans-unit>
       <trans-unit id="HeaderName">
         <source>Name</source>
-        <target state="needs-review-translation">名稱</target>
+        <target state="translated">名稱</target>
         <note>Column heading in the integration list/search results; the human-friendly integration name, such as redis, not the NuGet package ID.</note>
       </trans-unit>
       <trans-unit id="HeaderPackage">
         <source>Package</source>
-        <target state="needs-review-translation">套件</target>
+        <target state="translated">套件</target>
         <note>Column heading in the integration list/search results; the NuGet package ID, such as Aspire.Hosting.Redis.</note>
       </trans-unit>
       <trans-unit id="HeaderVersion">
         <source>Version</source>
-        <target state="needs-review-translation">版本</target>
+        <target state="translated">版本</target>
         <note>Column heading in the integration list/search results; the version of each NuGet package, not the CLI version.</note>
       </trans-unit>
       <trans-unit id="IntegrationArgumentDescription">
         <source>The name of the integration to add (e.g. redis, postgres)</source>
-        <target state="needs-review-translation">要新增的整合名稱 (例如 redis、postgres)</target>
+        <target state="translated">要新增的整合名稱 (例如 redis、postgres)</target>
         <note>Help for the positional package or friendly name in aspire add. Keep the example integration names redis and postgres unchanged.</note>
       </trans-unit>
       <trans-unit id="IntegrationCommandDescription">
         <source>Manage Aspire hosting integrations</source>
-        <target state="needs-review-translation">管理 Aspire 主機整合</target>
+        <target state="translated">管理 Aspire 主機整合</target>
         <note>CLI help for the aspire integration command group, which contains list and search.</note>
       </trans-unit>
       <trans-unit id="IntegrationListDescription">
         <source>List available Aspire hosting integrations</source>
-        <target state="needs-review-translation">列出可用的 Aspire 主機整合</target>
+        <target state="translated">列出可用的 Aspire 主機整合</target>
         <note>CLI help for aspire integration list, which shows available packages without a search query.</note>
       </trans-unit>
       <trans-unit id="IntegrationNotPolyglotCompatible">
@@ -84,12 +84,12 @@
       </trans-unit>
       <trans-unit id="IntegrationSearchAppHostOptionDescription">
         <source>The Aspire AppHost project file, or a directory to search, for channel-aware integration discovery</source>
-        <target state="needs-review-translation">Aspire AppHost 專案檔案或要搜尋的目錄，以便進行通道感知整合探索</target>
+        <target state="translated">Aspire AppHost 專案檔案或要搜尋的目錄，以便進行通道感知整合探索</target>
         <note>Help for --apphost (also --project) in aspire integration list/search; the path helps select the package channel and language, not an installation target.</note>
       </trans-unit>
       <trans-unit id="IntegrationSearchDescription">
         <source>Search available Aspire hosting integrations</source>
-        <target state="needs-review-translation">搜尋可用的 Aspire 主機整合</target>
+        <target state="translated">搜尋可用的 Aspire 主機整合</target>
         <note>CLI help for aspire integration search, which filters available packages by a search query.</note>
       </trans-unit>
       <trans-unit id="IntegrationSearchIncomplete">
@@ -99,12 +99,12 @@
       </trans-unit>
       <trans-unit id="IntegrationSearchQueryArgumentDescription">
         <source>The integration search query.</source>
-        <target state="needs-review-translation">整合搜尋查詢。</target>
+        <target state="translated">整合搜尋查詢。</target>
         <note>Help for the positional query in aspire integration search; the user can enter a term such as redis.</note>
       </trans-unit>
       <trans-unit id="IntegrationSourceExplanation">
         <source>One or more integration sources are configured. An integration source lets an organization share integrations to customize your development experience.</source>
-        <target state="needs-review-translation">已設定一或多個整合來源。整合來源可讓組織分享整合項目，為您的開發體驗提供自訂內容。</target>
+        <target state="translated">已設定一或多個整合來源。整合來源可讓組織分享整合項目，為您的開發體驗提供自訂內容。</target>
         <note>Information shown with configured integration sources during aspire add; an integration source supplies available hosting integration packages.</note>
       </trans-unit>
       <trans-unit id="NoIntegrationPackagesFound">
@@ -119,7 +119,7 @@
       </trans-unit>
       <trans-unit id="NoPackagesFound">
         <source>No packages found.</source>
-        <target state="needs-review-translation">找不到任何套件。</target>
+        <target state="translated">找不到任何套件。</target>
         <note>Error when the chosen package filters return no packages to add or list.</note>
       </trans-unit>
       <trans-unit id="NoPackagesMatchedSearchTerm">
@@ -129,7 +129,7 @@
       </trans-unit>
       <trans-unit id="NoPolyglotCompatibleIntegrationsFound">
         <source>No integrations compatible with this AppHost language were found. Use --all to list all integrations.</source>
-        <target state="needs-review-translation">找不到與此 AppHost 語言相容的整合。使用 --all 列出所有整合。</target>
+        <target state="translated">找不到與此 AppHost 語言相容的整合。使用 --all 列出所有整合。</target>
         <note>Error in aspire add or aspire integration list/search when the AppHost-language filter leaves no results. Keep --all unchanged.</note>
       </trans-unit>
       <trans-unit id="NonInteractiveRequiresExactPackageMatch">
@@ -139,7 +139,7 @@
       </trans-unit>
       <trans-unit id="NonInteractiveRequiresIntegrationName">
         <source>An integration name is required in non-interactive mode. Specify an exact package ID or friendly name, for example 'aspire add redis'.</source>
-        <target state="needs-review-translation">在非互動模式中必須提供整合名稱。請指定確切的套件識別碼或易記名稱，例如 'aspire add redis'。</target>
+        <target state="translated">在非互動模式中必須提供整合名稱。請指定確切的套件識別碼或易記名稱，例如 'aspire add redis'。</target>
         <note>Error when aspire add cannot ask the user to select an integration because it is running non-interactively. Keep the runnable example aspire add redis unchanged.</note>
       </trans-unit>
       <trans-unit id="PackageAddedSuccessfully">
@@ -159,12 +159,12 @@
       </trans-unit>
       <trans-unit id="ProjectArgumentDescription">
         <source>The Aspire AppHost project file, or a directory to search, to add the integration to</source>
-        <target state="needs-review-translation">Aspire AppHost 專案檔案或要搜尋的目錄，以在其中新增整合</target>
+        <target state="translated">Aspire AppHost 專案檔案或要搜尋的目錄，以在其中新增整合</target>
         <note>Help for --apphost (also --project) in aspire add; the path identifies the AppHost that receives the new package.</note>
       </trans-unit>
       <trans-unit id="SearchingForAspirePackages">
         <source>Searching for Aspire integrations...</source>
-        <target state="needs-review-translation">正在搜尋 Aspire 整合...</target>
+        <target state="translated">正在搜尋 Aspire 整合...</target>
         <note>Progress status during package discovery in aspire add or aspire integration list/search.</note>
       </trans-unit>
       <trans-unit id="SearchingForSpecifiedPackageVersion">
@@ -179,17 +179,17 @@
       </trans-unit>
       <trans-unit id="SelectAnIntegrationToAdd">
         <source>Select an integration to add:</source>
-        <target state="needs-review-translation">請選取要新增的整合:</target>
+        <target state="translated">請選取要新增的整合:</target>
         <note>Interactive aspire add selection prompt above the list of matching integrations.</note>
       </trans-unit>
       <trans-unit id="SourceArgumentDescription">
         <source>The NuGet source to use for the integration</source>
-        <target state="needs-review-translation">用於整合的 NuGet 來源</target>
+        <target state="translated">用於整合的 NuGet 來源</target>
         <note>Help for --source in aspire add; this identifies the NuGet package feed to search.</note>
       </trans-unit>
       <trans-unit id="SourceWithCredentialsNotSupported">
         <source>The --source URL includes credentials, a query string, or a fragment. Configure credentials with NuGet credential providers or user-level NuGet configuration, then pass the feed URL without embedded secrets.</source>
-        <target state="needs-review-translation">--source URL 包含認證、查詢字串或片段。使用 NuGet 認證提供者或使用者層級 NuGet 設定來設定認證，然後傳遞不含內嵌密碼的摘要 URL。</target>
+        <target state="translated">--source URL 包含認證、查詢字串或片段。使用 NuGet 認證提供者或使用者層級 NuGet 設定來設定認證，然後傳遞不含內嵌密碼的摘要 URL。</target>
         <note>Error when aspire add rejects a feed URL with embedded credentials, a query, or a fragment. Keep the --source option name unchanged.</note>
       </trans-unit>
       <trans-unit id="SpecifiedVersionNotFoundForPackage">
@@ -209,26 +209,26 @@
       </trans-unit>
       <trans-unit id="StoppedRunningInstance" translate="yes" xml:space="preserve">
           <source>Stopped a running Aspire AppHost instance to allow package modification.</source>
-          <target state="needs-review-translation">已停止執行中的 Aspire AppHost 執行個體，以便修改套件。</target><note>Information from aspire add after it stops a running AppHost so the package can be changed.</note>
+          <target state="translated">已停止執行中的 Aspire AppHost 執行個體，以便修改套件。</target><note>Information from aspire add after it stops a running AppHost so the package can be changed.</note>
         </trans-unit>
       <trans-unit id="UnableToStopRunningInstances">
         <source>Unable to stop one or more running Aspire AppHost instances. Please stop the application and try again.</source>
-        <target state="needs-review-translation">無法停止一個或多個正在執行的 Aspire AppHost 執行個體。請先停止應用程式，然後再試一次。</target>
+        <target state="translated">無法停止一個或多個正在執行的 Aspire AppHost 執行個體。請先停止應用程式，然後再試一次。</target>
         <note>Error in aspire add when it cannot stop one or more running AppHost instances before modifying the package.</note>
       </trans-unit>
       <trans-unit id="UnexpectedNumberOfPackagesFound">
         <source>Unexpected number of packages found.</source>
-        <target state="needs-review-translation">找到意外的套件數量。</target>
+        <target state="translated">找到意外的套件數量。</target>
         <note>Internal aspire add error when the package selection flow has no distinct candidates to choose from.</note>
       </trans-unit>
       <trans-unit id="UsePrereleasePackages">
         <source>Use pre-release packages</source>
-        <target state="needs-review-translation">使用發行前版本的套件</target>
+        <target state="translated">使用發行前版本的套件</target>
         <note>Action choice in the aspire add package picker that switches to pre-release packages, not a status or a package name.</note>
       </trans-unit>
       <trans-unit id="VersionArgumentDescription">
         <source>The version of the integration to add</source>
-        <target state="needs-review-translation">要新增的整合版本</target>
+        <target state="translated">要新增的整合版本</target>
         <note>Help for --version in aspire add; this refers to the version of the integration package, not the Aspire CLI version.</note>
       </trans-unit>
     </body>
