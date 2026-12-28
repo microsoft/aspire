@@ -4,17 +4,17 @@
     <body>
       <trans-unit id="LaunchSettingsFileDoesNotContainProfileExceptionMessage">
         <source>Launch settings file does not contain '{0}' profile.</source>
-        <target state="needs-review-translation">啟動設定檔案不包含 '{0}' 設定檔。</target>
+        <target state="translated">啟動設定檔案不包含 '{0}' 設定檔。</target>
         <note>Project resource error when a requested profile is not in the launch settings file. {0} is the profile name, such as https.</note>
       </trans-unit>
       <trans-unit id="ProjectDoesNotContainMetadataExceptionMessage">
         <source>Project does not contain project metadata.</source>
-        <target state="needs-review-translation">專案不包含專案中繼資料。</target>
+        <target state="translated">專案不包含專案中繼資料。</target>
         <note>Exception when project launch settings cannot be resolved because the resource has no project metadata.</note>
       </trans-unit>
       <trans-unit id="ProjectFileNotFoundExceptionMessage">
         <source>Project file '{0}' was not found.</source>
-        <target state="needs-review-translation">找不到專案檔 '{0}'。</target>
+        <target state="translated">找不到專案檔 '{0}'。</target>
         <note>Exception when the project file needed to resolve launch settings cannot be found. {0} is the file path, such as ./Api/Api.csproj.</note>
       </trans-unit>
     </body>
