@@ -3,7 +3,6 @@
 
 using System.Collections.Immutable;
 using System.Diagnostics;
-using System.Runtime.InteropServices;
 using Aspire.Dashboard.Components.Controls;
 using Aspire.Dashboard.Components.Controls.Chart;
 using Aspire.Dashboard.Model;
@@ -195,7 +194,7 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
                     // "unable to display" branch, because nothing else renders it.
                     var hasInstrumentIdentityChanged = !IsSameInstrument(previousInstrument, result.Instrument);
                     var shouldUpdateDimensionFilters = result.Instrument is not null &&
-                        (hasInstrumentIdentityChanged || HaveDimensionFilterValuesChanged(result.Instrument));
+                        (hasInstrumentIdentityChanged || MetricDimensionFilters.HaveValuesChanged(DimensionFilters, result.Instrument.KnownAttributeValues));
                     if (hasInstrumentIdentityChanged || shouldUpdateDimensionFilters)
                     {
                         await InvokeAsync(() =>
@@ -258,16 +257,9 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
             InstrumentName = InstrumentName,
             StartTime = endTime.Subtract(Duration),
             EndTime = endTime,
-            DimensionFilters = GetActiveDimensionFilters(excludedDimension: dimensionName)
+            DimensionFilters = MetricDimensionFilters.GetRequestFilters(DimensionFilters, excludedDimension: dimensionName)
         }, dimensionName, cancellationToken);
     }
-
-    private Dictionary<string, IReadOnlyList<string?>> GetActiveDimensionFilters(string? excludedDimension) =>
-        DimensionFilters
-            .Where(filter => filter.Name != excludedDimension && filter.AreAllValuesSelected is not true)
-            .ToDictionary(
-                filter => filter.Name,
-                filter => (IReadOnlyList<string?>)filter.SelectedValues.Select(value => value.Value).ToArray());
 
     private DateTime GetMetricWindowEnd(ResourceKey resourceKey, string meterName, string instrumentName)
     {
@@ -404,7 +396,7 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
         var meterName = MeterName;
         var instrumentName = InstrumentName;
         var duration = Duration;
-        var dimensionFilters = GetActiveDimensionFilters(excludedDimension: null);
+        var dimensionFilters = MetricDimensionFilters.GetRequestFilters(DimensionFilters, excludedDimension: null);
 
         var instrumentSummary = TelemetryRepository.GetInstrumentSummary(resourceKey, meterName, instrumentName);
         if (instrumentSummary is null)
@@ -501,69 +493,7 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
         _dataEndTimeKey = key;
     }
 
-    private List<DimensionFilterViewModel> CreateUpdatedFilters(bool hasInstrumentChanged)
-    {
-        var filters = new List<DimensionFilterViewModel>();
-        if (_instrument != null)
-        {
-            foreach (var item in _instrument.KnownAttributeValues.OrderBy(kvp => kvp.Key))
-            {
-                var dimensionModel = new DimensionFilterViewModel
-                {
-                    Name = item.Key
-                };
-
-                dimensionModel.Values.AddRange(item.Value.Select(v =>
-                {
-                    var text = v switch
-                    {
-                        null => Loc[nameof(ControlsStrings.LabelValueUnset)],
-                        { Length: 0 } => Loc[nameof(ControlsStrings.LabelEmpty)],
-                        _ => v
-                    };
-                    return new DimensionValueViewModel
-                    {
-                        Text = text,
-                        Value = v,
-                    };
-                }));
-
-                filters.Add(dimensionModel);
-            }
-
-            foreach (var item in filters)
-            {
-                if (hasInstrumentChanged)
-                {
-                    // Select all by default.
-                    item.SetSelectedValues(item.Values);
-                }
-                else
-                {
-                    var existing = DimensionFilters.SingleOrDefault(m => m.Name == item.Name);
-                    if (existing != null)
-                    {
-                        // Select previously selected.
-                        // Automatically select new incoming values if existing values are all selected.
-                        var newSelectedValues = (existing.AreAllValuesSelected ?? false)
-                            ? item.Values
-                            : item.Values.Where(newValue => existing.SelectedValues.Any(existingValue => existingValue.Value == newValue.Value));
-
-                        item.SetSelectedValues(newSelectedValues);
-                    }
-                    else
-                    {
-                        // New filter. Select all by default.
-                        item.SetSelectedValues(item.Values);
-                    }
-                }
-            }
-        }
-
-        return filters;
-    }
-
-    private bool UpdateDimensionFilters()
+    private void UpdateDimensionFilters()
     {
         // A selection and a tick can update filters on different threads. Hold the publishing lock throughout so the key
         // and filters describe the same instrument, and an update for a replaced instrument can't overwrite a newer one.
@@ -575,71 +505,9 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
             var hasInstrumentChanged = _dimensionFiltersKey != instrumentKey;
             _dimensionFiltersKey = instrumentKey;
 
-            var updatedFilters = ImmutableList.Create(CollectionsMarshal.AsSpan(CreateUpdatedFilters(hasInstrumentChanged)));
-            if (HaveSameDimensionFilterContent(DimensionFilters, updatedFilters))
-            {
-                return false;
-            }
-
             // Filters can be accessed from a background task, so replace the immutable collection atomically.
-            DimensionFilters = updatedFilters;
-            return true;
+            DimensionFilters = MetricDimensionFilters.Update(DimensionFilters, _instrument?.KnownAttributeValues ?? [], hasInstrumentChanged, Loc);
         }
-    }
-
-    private bool HaveDimensionFilterValuesChanged(OtlpInstrumentData instrument)
-    {
-        if (instrument.KnownAttributeValues.Count != DimensionFilters.Count)
-        {
-            return true;
-        }
-
-        var index = 0;
-        foreach (var attribute in instrument.KnownAttributeValues.OrderBy(attribute => attribute.Key))
-        {
-            var filter = DimensionFilters[index++];
-            if (filter.Name != attribute.Key ||
-                !filter.Values.Select(value => value.Value).SequenceEqual(attribute.Value))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static bool HaveSameDimensionFilterContent(
-        ImmutableList<DimensionFilterViewModel> currentFilters,
-        ImmutableList<DimensionFilterViewModel> updatedFilters)
-    {
-        if (currentFilters.Count != updatedFilters.Count)
-        {
-            return false;
-        }
-
-        for (var filterIndex = 0; filterIndex < currentFilters.Count; filterIndex++)
-        {
-            var currentFilter = currentFilters[filterIndex];
-            var updatedFilter = updatedFilters[filterIndex];
-            if (currentFilter.Name != updatedFilter.Name || currentFilter.Values.Count != updatedFilter.Values.Count)
-            {
-                return false;
-            }
-
-            for (var valueIndex = 0; valueIndex < currentFilter.Values.Count; valueIndex++)
-            {
-                var currentValue = currentFilter.Values[valueIndex];
-                var updatedValue = updatedFilter.Values[valueIndex];
-                if (currentValue.Text != updatedValue.Text ||
-                    currentValue.Value != updatedValue.Value ||
-                    currentFilter.SelectedValues.Contains(currentValue) != updatedFilter.SelectedValues.Contains(updatedValue))
-                {
-                    return false;
-                }
-            }
-        }
-
-        return true;
     }
 
     private Task ChangeViewAsync(Pages.Metrics.MetricViewKind viewKind)

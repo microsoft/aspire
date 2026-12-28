@@ -239,7 +239,7 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
             // Keep the aggregate summary and time axis, replacing just the displayed traces.
             data.Traces.Clear();
             data.Exemplars.Clear();
-            foreach (var (tagValue, trace) in builder.BuildSplitTraces(splitTag, view, GetTagValueText))
+            foreach (var (tagValue, trace) in builder.BuildSplitTraces(splitTag, view, value => MetricDimensionFilters.GetValueText(value, Loc)))
             {
                 trace.SplitSeriesIndex = GetSplitSeriesIndex(tagValue);
                 data.Traces.Add(trace);
@@ -276,13 +276,6 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
 
         await OnChartUpdatedAsync(data.Traces, data.XValues, data.Exemplars, unit, splitTag, tickUpdate, dataTime.GraphEnd, CancellationToken);
     }
-
-    private string GetTagValueText(string? value) => value switch
-    {
-        null => Loc[nameof(ControlsStrings.LabelValueUnset)],
-        { Length: 0 } => Loc[nameof(ControlsStrings.LabelEmpty)],
-        _ => value
-    };
 
     // A series keeps its index, which decides its color, when other series come and go.
     private int GetSplitSeriesIndex(string? tagValue)
