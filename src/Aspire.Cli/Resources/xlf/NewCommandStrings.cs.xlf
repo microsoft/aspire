@@ -4,393 +4,393 @@
     <body>
       <trans-unit id="BuiltInTemplates">
         <source>Built-in templates</source>
-        <target state="translated">Integrované šablony</target>
-        <note />
+        <target state="needs-review-translation">Integrované šablony</target>
+        <note>Group heading in the aspire new interactive template picker for templates shipped by Aspire rather than entries from configured template sources.</note>
       </trans-unit>
       <trans-unit id="ChannelOptionDescription">
         <source>Channel to use for templates (stable, daily)</source>
-        <target state="translated">Kanál, který se má použít pro šablony (stabilní, denní)</target>
-        <note />
+        <target state="needs-review-translation">Kanál, který se má použít pro šablony (stabilní, denní)</target>
+        <note>Help for aspire new --channel when the staging channel is unavailable. Keep the accepted channel IDs stable and daily unchanged.</note>
       </trans-unit>
       <trans-unit id="ChannelOptionDescriptionWithStaging">
         <source>Channel to use for templates (stable, staging, daily)</source>
-        <target state="translated">Kanál, který se má použít pro šablony (stabilní, příprava, denní)</target>
-        <note />
+        <target state="needs-review-translation">Kanál, který se má použít pro šablony (stabilní, příprava, denní)</target>
+        <note>Help for aspire new --channel when staging is available. Keep the accepted channel IDs stable, staging, and daily unchanged.</note>
       </trans-unit>
       <trans-unit id="ConfiguredTemplateConflictingOptions">
         <source>Templates from configured sources cannot be combined with --source, --version, --channel, or --language.</source>
-        <target state="translated">Šablony z nakonfigurovaných zdrojů nelze kombinovat s parametry --source, --version, --channel ani --language.</target>
-        <note />
+        <target state="needs-review-translation">Šablony z nakonfigurovaných zdrojů nelze kombinovat s parametry --source, --version, --channel ani --language.</target>
+        <note>Error when a selected template comes from a configured template source but feed, channel, version, or language overrides were also supplied. Keep --source, --version, --channel, and --language unchanged as CLI options.</note>
       </trans-unit>
       <trans-unit id="CreateProjectDirectlyInSelectedFolderChoice">
         <source>Directly in the selected folder</source>
-        <target state="translated">Přímo ve vybrané složce</target>
-        <note />
+        <target state="needs-review-translation">Přímo ve vybrané složce</target>
+        <note>Option in the VS Code project location prompt that places files directly in the chosen folder rather than creating a project-named child directory.</note>
       </trans-unit>
       <trans-unit id="CreateProjectNameSubdirectoryChoice">
         <source>In a subdirectory named '{0}' in the selected folder</source>
-        <target state="translated">V podadresáři s názvem {0} ve vybrané složce</target>
-        <note />
+        <target state="needs-review-translation">V podadresáři s názvem {0} ve vybrané složce</target>
+        <note>Option in the VS Code project location prompt that creates a child directory. {0} is the project name used verbatim as the new directory name (for example, Shop).</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>Create a new app from an Aspire starter template</source>
-        <target state="translated">Vytvořte novou aplikaci z úvodní šablony Aspire.</target>
-        <note />
+        <target state="needs-review-translation">Vytvořte novou aplikaci z úvodní šablony Aspire.</target>
+        <note>Command summary in Aspire CLI help for aspire new, which creates a project from a starter rather than initializing an existing codebase.</note>
       </trans-unit>
       <trans-unit id="EnterTheOutputPath">
         <source>Enter the output path</source>
-        <target state="translated">Zadejte výstupní cestu.</target>
-        <note />
+        <target state="needs-review-translation">Zadejte výstupní cestu.</target>
+        <note>Interactive directory picker prompt in aspire new for the destination of generated project files.</note>
       </trans-unit>
       <trans-unit id="EnterTheProjectName">
         <source>Enter the project name</source>
-        <target state="translated">Zadejte název projektu.</target>
-        <note />
+        <target state="needs-review-translation">Zadejte název projektu.</target>
+        <note>Interactive text prompt in aspire new for naming the project to generate, before output path selection.</note>
       </trans-unit>
       <trans-unit id="InvalidConfiguredTemplateSource">
-        <source>Expected a source object with an absolute 'path', or a 'repository' and optional 'ref'/'path'. Use 'aspire template source add' to configure a source.</source>
-        <target state="translated">Očekává se objekt zdroje s absolutní cestou path nebo s položkou repository a volitelnými položkami ref/path. Zdroj nakonfigurujete příkazem aspire template source add.</target>
-        <note />
+        <source>Expected a source object with an absolute '{0}', or a '{1}' and optional '{2}'/'{0}'. Use '{3}' to configure a source.</source>
+        <target state="new">Expected a source object with an absolute '{0}', or a '{1}' and optional '{2}'/'{0}'. Use '{3}' to configure a source.</target>
+        <note>Error when a template source configuration is invalid. {0} is the template source path property (path). {1} is the repository property (repository). {2} is the Git ref property (ref). {3} is the source configuration command (aspire template source add).</note>
       </trans-unit>
       <trans-unit id="InvalidProjectName">
         <source>Invalid project name.</source>
-        <target state="translated">Neplatný název projektu</target>
-        <note />
+        <target state="needs-review-translation">Neplatný název projektu</target>
+        <note>Validation error shown at the aspire new project name prompt when the supplied name is not allowed; it is not a template lookup error.</note>
       </trans-unit>
       <trans-unit id="LanguageOptionDescription">
         <source>The programming language for the AppHost</source>
-        <target state="translated">Programovací jazyk hostitele AppHost</target>
-        <note />
+        <target state="needs-review-translation">Programovací jazyk hostitele AppHost</target>
+        <note>Help for aspire new --language. This is the programming language for the generated AppHost, not the display language for Aspire.</note>
       </trans-unit>
       <trans-unit id="LocalTemplateCreationFailed">
         <source>Could not create the local template ({0}): {1}</source>
-        <target state="translated">Nelze vytvořit místní šablonu ({0}): {1}</target>
-        <note />
+        <target state="needs-review-translation">Nelze vytvořit místní šablonu ({0}): {1}</target>
+        <note>Error when the template engine cannot generate the project from a local template. {0} is the engine status name (for example, InvalidParamValues); {1} is the detail, which may be a parameter name (for example, AspireVersion) and may be empty. Keep status identifiers and parameter names unchanged.</note>
       </trans-unit>
       <trans-unit id="LocalTemplateLoadFailed">
         <source>Could not load the local template: {0}</source>
-        <target state="translated">Místní šablonu se nepodařilo načíst: {0}</target>
-        <note />
+        <target state="needs-review-translation">Místní šablonu se nepodařilo načíst: {0}</target>
+        <note>Error in aspire new when the local template engine or file access cannot load templates. {0} is the diagnostic detail (for example, 'Access to the path is denied.'); it can include multiple messages or line breaks.</note>
       </trans-unit>
       <trans-unit id="LocalTemplateSelectionRequiresInteraction">
         <source>The directory contains multiple templates. Run interactively to select one, or point --template-path at a single template directory.</source>
-        <target state="translated">Adresář obsahuje více šablon. Při interaktivním spuštění vyberte jednu z nich, nebo nasměrujte --template-path na adresář s jedinou šablonou.</target>
-        <note />
+        <target state="needs-review-translation">Adresář obsahuje více šablon. Při interaktivním spuštění vyberte jednu z nich, nebo nasměrujte --template-path na adresář s jedinou šablonou.</target>
+        <note>Error from aspire new when more than one template is found and an interactive choice is unavailable. Keep --template-path unchanged as a CLI option.</note>
       </trans-unit>
       <trans-unit id="NameArgumentDescription">
         <source>The name of the project to create</source>
-        <target state="translated">Název projektu, který se má vytvořit</target>
-        <note />
+        <target state="needs-review-translation">Název projektu, který se má vytvořit</target>
+        <note>Help for aspire new --name; this becomes the name of the generated project, not the name of the selected template.</note>
       </trans-unit>
       <trans-unit id="NoChannelFoundMatching">
         <source>No channel found matching '{0}'. Valid options are: {1}.</source>
-        <target state="translated">Nenašel se žádný kanál odpovídající hodnotě {0}. Platné jsou tyto možnosti: {1}.</target>
-        <note />
+        <target state="needs-review-translation">Nenašel se žádný kanál odpovídající hodnotě {0}. Platné jsou tyto možnosti: {1}.</target>
+        <note>Error during template package lookup when a requested channel does not exist. {0} is the requested channel name (for example, preview); {1} is a comma-separated list of valid channel names (for example, stable, daily). Keep channel IDs unchanged.</note>
       </trans-unit>
       <trans-unit id="NoConfiguredTemplateSources">
         <source>No usable template sources are configured. Use 'aspire template source add &lt;name&gt;' with '--path' or '--repository'. Sources are stored globally.</source>
-        <target state="translated">Nejsou nakonfigurované žádné použitelné zdroje šablon. Použijte aspire template source add &lt;name&gt; s parametrem --path nebo --repository. Zdroje se ukládají globálně.</target>
-        <note />
+        <target state="needs-review-translation">Nejsou nakonfigurované žádné použitelné zdroje šablon. Použijte aspire template source add &lt;name&gt; s parametrem --path nebo --repository. Zdroje se ukládají globálně.</target>
+        <note>Informational message when template search has no configured sources to query. Keep 'aspire template source add &lt;name&gt;', --path, and --repository unchanged as CLI syntax, including the argument angle brackets.</note>
       </trans-unit>
       <trans-unit id="NoLocalTemplatesFound">
         <source>No .NET templates were found in '{0}'. Expected a .template.config/template.json file in the directory or one of its subdirectories.</source>
-        <target state="translated">V umístění {0} nebyly nalezeny žádné šablony .NET. Očekával se soubor .template.config/template.json v adresáři nebo v některém z jeho podadresářů.</target>
-        <note />
+        <target state="needs-review-translation">V umístění {0} nebyly nalezeny žádné šablony .NET. Očekával se soubor .template.config/template.json v adresáři nebo v některém z jeho podadresářů.</target>
+        <note>Error when template discovery finds no .NET templates in the directory being searched. {0} is the directory path (for example, C:\Work\Templates). Keep the exact relative file path .template.config/template.json and the technology name .NET unchanged.</note>
       </trans-unit>
       <trans-unit id="NoMatchingLocalTemplatePackage">
         <source>No matching local Aspire.ProjectTemplates package was found for Aspire CLI version '{0}'. Build and stage matching packages with localhive.sh (macOS/Linux) or localhive.ps1 (Windows), set ASPIRE_CLI_PACKAGES to a directory containing the package, or explicitly choose feed-backed templates with --channel, --source, or --version.</source>
-        <target state="translated">Žádný odpovídající místní Aspire. Pro Aspire CLI verze '{0}' se našel balíček ProjectTemplates. Sestavte a připravte odpovídající balíčky pomocí localhive.sh (macOS/Linux) nebo localhive.ps1 (Windows), nastavte ASPIRE_CLI_PACKAGES na adresář obsahující balíček nebo explicitně zvolte šablony zálohované kanálem s --channel, --source nebo --version.</target>
-        <note />
+        <target state="needs-review-translation">Žádný odpovídající místní Aspire. Pro Aspire CLI verze '{0}' se našel balíček ProjectTemplates. Sestavte a připravte odpovídající balíčky pomocí localhive.sh (macOS/Linux) nebo localhive.ps1 (Windows), nastavte ASPIRE_CLI_PACKAGES na adresář obsahující balíček nebo explicitně zvolte šablony zálohované kanálem s --channel, --source nebo --version.</target>
+        <note>Error when a locally built Aspire CLI cannot find its own version of the template package. {0} is the CLI's SDK version (for example, 13.4.0-dev). Keep Aspire.ProjectTemplates, localhive.sh, localhive.ps1, ASPIRE_CLI_PACKAGES, --channel, --source, and --version unchanged.</note>
       </trans-unit>
       <trans-unit id="NoPackageChannelsAvailable">
         <source>No package channels are available.</source>
-        <target state="translated">Nejsou dostupné žádné kanály balíčků.</target>
-        <note />
+        <target state="needs-review-translation">Nejsou dostupné žádné kanály balíčků.</target>
+        <note>Error when aspire new cannot find any configured package feed channels from which to select an Aspire template package.</note>
       </trans-unit>
       <trans-unit id="NoTemplateVersionsFoundInChannel">
         <source>No template versions found in channel '{0}'.</source>
-        <target state="translated">V kanálu {0} se nenašly žádné verze šablon.</target>
-        <note />
+        <target state="needs-review-translation">V kanálu {0} se nenašly žádné verze šablon.</target>
+        <note>Error when a package channel exists but contains no suitable template package versions. {0} is the channel name (for example, daily); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="NonInteractiveTemplateRequired">
-        <source>A template must be specified when running in non-interactive mode. Use 'aspire new &lt;template&gt;'.</source>
-        <target state="translated">Při spuštění v neinteraktivním režimu musí být zadána šablona. Použijte aspire new &lt;template&gt;.</target>
-        <note />
+        <source>A template must be specified when running in non-interactive mode. Use '{0}'.</source>
+        <target state="new">A template must be specified when running in non-interactive mode. Use '{0}'.</target>
+        <note>Error when no template was specified in non-interactive mode. {0} is the example command for specifying a template (aspire new &lt;template&gt;).</note>
       </trans-unit>
       <trans-unit id="OutputArgumentDescription">
         <source>The output path for the project</source>
-        <target state="translated">Výstupní cesta pro projekt</target>
-        <note />
+        <target state="needs-review-translation">Výstupní cesta pro projekt</target>
+        <note>Help for aspire new --output, the destination directory for the new project's files.</note>
       </trans-unit>
       <trans-unit id="OutputDirectoryNotEmptyNonInteractive">
         <source>The output directory '{0}' already exists and is not empty. Specify --output with a different location.</source>
-        <target state="translated">Výstupní adresář '{0}' již existuje a není prázdný. Zadejte --output s jiným umístěním.</target>
-        <note />
+        <target state="needs-review-translation">Výstupní adresář '{0}' již existuje a není prázdný. Zadejte --output s jiným umístěním.</target>
+        <note>Error when the output path is supplied without a prompt and resolves to an existing nonempty directory. {0} is the full destination path (for example, C:\Work\Shop). Keep --output unchanged as a CLI option.</note>
       </trans-unit>
       <trans-unit id="OutputDirectoryNotEmptyInteractive">
         <source>The output directory '{0}' already exists and is not empty. Specify a different location.</source>
-        <target state="translated">Výstupní adresář '{0}' již existuje a není prázdný. Zadejte jiné umístění.</target>
-        <note />
+        <target state="needs-review-translation">Výstupní adresář '{0}' již existuje a není prázdný. Zadejte jiné umístění.</target>
+        <note>Validation error while the user is choosing the output directory interactively. {0} is the full path of the nonempty directory (for example, C:\Work\Shop); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="OutputPathContainsInvalidCharacters">
         <source>The output path '{0}' contains invalid characters.</source>
-        <target state="translated">Výstupní cesta {0} obsahuje neplatné znaky.</target>
-        <note />
+        <target state="needs-review-translation">Výstupní cesta {0} obsahuje neplatné znaky.</target>
+        <note>Error while validating the output path in aspire new. {0} is the original path before resolution (for example, Shop|Demo on Windows); keep the input unchanged.</note>
       </trans-unit>
       <trans-unit id="ResolvingTemplateVersion">
         <source>Resolving template version...</source>
-        <target state="translated">Překládá se verze šablony...</target>
-        <note />
+        <target state="needs-review-translation">Překládá se verze šablony...</target>
+        <note>Progress label while aspire new looks up template package channels and versions before generating project files.</note>
       </trans-unit>
       <trans-unit id="SelectAProjectTemplate">
         <source>Select a template:</source>
-        <target state="translated">Vyberte šablonu:</target>
-        <note />
+        <target state="needs-review-translation">Vyberte šablonu:</target>
+        <note>Interactive menu title in aspire new for choosing a specific project template. It can introduce a combined list of built-in and configured-source templates.</note>
       </trans-unit>
       <trans-unit id="SelectATemplateVersion">
         <source>Select a template version:</source>
-        <target state="translated">Vyberte verzi šablony:</target>
-        <note />
+        <target state="needs-review-translation">Vyberte verzi šablony:</target>
+        <note>Interactive menu prompt in aspire new for selecting the version of the template package, including menus opened for a specific package channel.</note>
       </trans-unit>
       <trans-unit id="SelectProjectCreationLocation">
         <source>Where do you want the project to be created?</source>
-        <target state="translated">Kde chcete projekt vytvořit?</target>
-        <note />
+        <target state="needs-review-translation">Kde chcete projekt vytvořit?</target>
+        <note>VS Code Aspire new choice prompt asking whether to use the selected folder itself or create a subdirectory named after the project.</note>
       </trans-unit>
       <trans-unit id="SourceArgumentDescription">
         <source>The NuGet source to use for the project templates</source>
-        <target state="translated">Zdroj NuGet, který se má použít pro šablony projektu</target>
-        <note />
+        <target state="needs-review-translation">Zdroj NuGet, který se má použít pro šablony projektu</target>
+        <note>Help for aspire new --source, the NuGet feed or local package directory used to resolve template packages. Keep NuGet unchanged as a product name.</note>
       </trans-unit>
       <trans-unit id="SourceDirectoryNotFound">
         <source>The local NuGet source directory '{0}' does not exist.</source>
-        <target state="translated">Místní adresář zdroje NuGet {0} neexistuje.</target>
-        <note />
+        <target state="needs-review-translation">Místní adresář zdroje NuGet {0} neexistuje.</target>
+        <note>Error when the local path given as the NuGet template source does not exist. {0} is the resolved source directory (for example, C:\Work\packages); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="SourceWithCredentialsCannotBePersisted">
         <source>The --source URL includes credentials, a query string, or a fragment and cannot be written to the project's NuGet.config. Configure credentials with NuGet credential providers or user-level NuGet configuration, then pass the feed URL without embedded secrets.</source>
-        <target state="translated">Adresa URL zadaná pomocí --source obsahuje přihlašovací údaje, řetězec dotazu nebo fragment a nelze ji zapsat do souboru NuGet.config projektu. Nakonfigurujte přihlašovací údaje pomocí poskytovatelů přihlašovacích údajů NuGet nebo konfigurace NuGet na úrovni uživatele a pak zadejte adresu URL zdroje balíčků bez vložených tajných kódů.</target>
-        <note />
+        <target state="needs-review-translation">Adresa URL zadaná pomocí --source obsahuje přihlašovací údaje, řetězec dotazu nebo fragment a nelze ji zapsat do souboru NuGet.config projektu. Nakonfigurujte přihlašovací údaje pomocí poskytovatelů přihlašovacích údajů NuGet nebo konfigurace NuGet na úrovni uživatele a pak zadejte adresu URL zdroje balíčků bez vložených tajných kódů.</target>
+        <note>Error before aspire new writes template feed settings into the generated project. Keep the literal option --source, filename NuGet.config, and the product name NuGet unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateCommandDescription">
         <source>Manage project templates.</source>
-        <target state="translated">Správa šablon projektů.</target>
-        <note />
+        <target state="needs-review-translation">Správa šablon projektů.</target>
+        <note>Help summary for the aspire template command group, which manages project templates rather than creating a project.</note>
       </trans-unit>
       <trans-unit id="TemplateDirectoryNotFound">
         <source>The template directory '{0}' does not exist.</source>
-        <target state="translated">Adresář šablon {0} neexistuje.</target>
-        <note />
+        <target state="needs-review-translation">Adresář šablon {0} neexistuje.</target>
+        <note>Error when template discovery cannot find the directory to scan. {0} is the resolved directory path (for example, C:\Work\Templates\web); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplatePathConflictingOptions">
         <source>--template-path and --template-repository require non-empty values and cannot be combined with a template subcommand, --source, --version, --channel, or --language.</source>
-        <target state="translated">Volby --template-path a --template-repository vyžadují neprázdné hodnoty a nelze je kombinovat s podpříkazem šablony ani s volbami --source, --version, --channel nebo --language.</target>
-        <note />
+        <target state="needs-review-translation">Volby --template-path a --template-repository vyžadují neprázdné hodnoty a nelze je kombinovat s podpříkazem šablony ani s volbami --source, --version, --channel nebo --language.</target>
+        <note>Validation error from aspire new when a local or repository template source is missing a value or is mixed with another way of picking a template. Keep --template-path, --template-repository, --source, --version, --channel, and --language unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplatePathOptionDescription">
         <source>Path to an unpacked .NET template package directory (relative to the repository when --template-repository is specified)</source>
-        <target state="translated">Cesta k adresáři rozbaleného balíčku šablony .NET (při zadání --template-repository relativní vůči úložišti)</target>
-        <note />
+        <target state="needs-review-translation">Cesta k adresáři rozbaleného balíčku šablony .NET (při zadání --template-repository relativní vůči úložišti)</target>
+        <note>Help for aspire new --template-path. A template package directory is an unpacked directory, not a package archive. Keep .NET and the option --template-repository unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateRepositoryGitExited">
         <source>Git failed with exit code {0}: {1}</source>
-        <target state="translated">Git selhal s ukončovacím kódem {0}: {1}</target>
-        <note />
+        <target state="needs-review-translation">Git selhal s ukončovacím kódem {0}: {1}</target>
+        <note>Error when Git returns an exit code during template repository acquisition. {0} is the Git process exit code (for example, 128); {1} is the resulting exception message (for example, 'The Git repository could not be accessed. Check its address, network connectivity, and your access permissions.').</note>
       </trans-unit>
       <trans-unit id="TemplateRepositoryGitFailed">
         <source>Could not access the template repository: {0}</source>
-        <target state="translated">K úložišti šablon se nepodařilo získat přístup: {0}</target>
-        <note />
+        <target state="needs-review-translation">K úložišti šablon se nepodařilo získat přístup: {0}</target>
+        <note>Error for a failed Git template repository access attempt. {0} is the failure detail from Git (for example, 'fatal: repository not found'); leave the supplied diagnostic unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateRepositoryGitUnavailable">
         <source>Git could not be started. Install Git and ensure it is on PATH.</source>
-        <target state="translated">Git se nepodařilo spustit. Nainstalujte Git a zajistěte, aby byl v proměnné PATH.</target>
-        <note />
+        <target state="needs-review-translation">Git se nepodařilo spustit. Nainstalujte Git a zajistěte, aby byl v proměnné PATH.</target>
+        <note>Error when aspire new cannot start the tool needed to acquire templates from a repository. Keep Git as the product name and PATH as the environment variable name.</note>
       </trans-unit>
       <trans-unit id="TemplateRepositoryOptionDescription">
         <source>Clone a Git repository containing templates; --template-path is relative to its root</source>
-        <target state="translated">Naklonuje úložiště Git obsahující šablony; --template-path je relativní vůči jeho kořenu.</target>
-        <note />
+        <target state="needs-review-translation">Naklonuje úložiště Git obsahující šablony; --template-path je relativní vůči jeho kořenu.</target>
+        <note>Help for aspire new --template-repository, which clones the Git source before discovering templates. Keep Git and the option --template-path unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateRepositoryPathInvalid">
         <source>Template repository paths must be relative and stay within the repository without traversing symbolic links.</source>
-        <target state="translated">Cesty k úložištím šablon musí být relativní a musí zůstat v rámci úložiště bez procházení symbolických odkazů.</target>
-        <note />
+        <target state="needs-review-translation">Cesty k úložištím šablon musí být relativní a musí zůstat v rámci úložiště bez procházení symbolických odkazů.</target>
+        <note>Validation error during template source setup or discovery when a selected subdirectory would escape the Git checkout or traverse a symbolic link. Repository paths here are relative to the checkout root.</note>
       </trans-unit>
       <trans-unit id="TemplateRepositoryRefNotFound">
         <source>Could not resolve template repository ref '{0}' to a commit SHA. Specify a branch, tag, or full commit SHA.</source>
-        <target state="translated">Referenci úložiště šablon {0} se nepodařilo přeložit na SHA potvrzení. Zadejte větev, značku nebo úplnou hodnotu SHA potvrzení.</target>
-        <note />
+        <target state="needs-review-translation">Referenci úložiště šablon {0} se nepodařilo přeložit na SHA potvrzení. Zadejte větev, značku nebo úplnou hodnotu SHA potvrzení.</target>
+        <note>Error when the template repository revision cannot be resolved. {0} is the requested Git ref (for example, HEAD or release/v2); keep it unchanged, and keep SHA as the Git hash acronym.</note>
       </trans-unit>
       <trans-unit id="TemplateRepositoryRefOptionDescription">
         <source>Template repository branch, tag, or full commit SHA (requires --template-repository; defaults to the remote HEAD)</source>
-        <target state="translated">Větev, značka nebo úplná hodnota SHA potvrzení úložiště šablon (vyžaduje --template-repository; výchozí hodnotou je vzdálený HEAD)</target>
-        <note />
+        <target state="needs-review-translation">Větev, značka nebo úplná hodnota SHA potvrzení úložiště šablon (vyžaduje --template-repository; výchozí hodnotou je vzdálený HEAD)</target>
+        <note>Help for aspire new --template-repository-ref, which selects a Git revision to clone. Keep the option --template-repository, the Git ref HEAD, and the acronym SHA unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateRepositoryRefRequiresRepository">
         <source>--template-repository-ref requires --template-repository and a non-empty ref value.</source>
-        <target state="translated">Volba --template-repository-ref vyžaduje --template-repository a neprázdnou hodnotu reference.</target>
-        <note />
+        <target state="needs-review-translation">Volba --template-repository-ref vyžaduje --template-repository a neprázdnou hodnotu reference.</target>
+        <note>Validation error from aspire new when a repository revision is requested without the repository or with a blank ref. Keep --template-repository-ref and --template-repository unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceAddDescription">
         <source>Add a named template source to global configuration after confirming you trust it.</source>
-        <target state="translated">Po potvrzení, že pojmenovanému zdroji šablon důvěřujete, ho přidejte do globální konfigurace.</target>
-        <note />
+        <target state="needs-review-translation">Po potvrzení, že pojmenovanému zdroji šablon důvěřujete, ho přidejte do globální konfigurace.</target>
+        <note>Help summary for aspire template source add; the trust confirmation concerns the template source, before its definition is saved globally.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceAdded">
         <source>Template source '{0}' added to global configuration.</source>
-        <target state="translated">Zdroj šablon {0} se přidal do globální konfigurace.</target>
-        <note />
+        <target state="needs-review-translation">Zdroj šablon {0} se přidal do globální konfigurace.</target>
+        <note>Success notice after aspire template source add writes the definition. {0} is the added alias (for example, team); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceAlreadyExists">
         <source>A template source with this name already exists. Remove it before adding a replacement.</source>
-        <target state="translated">Zdroj šablon s tímto názvem už existuje. Než přidáte náhradu, odeberte ho.</target>
-        <note />
+        <target state="needs-review-translation">Zdroj šablon s tímto názvem už existuje. Než přidáte náhradu, odeberte ho.</target>
+        <note>Error from aspire template source add when that source alias is already registered. Removal refers to the global configuration entry, not deleting template files.</note>
       </trans-unit>
-      <trans-unit id="TemplateSourceCannotExtendString">
-        <source>This source is a string. Delete it with 'aspire config delete {0} --global' before setting object fields.</source>
-        <target state="translated">Tento zdroj je řetězec. Před nastavením polí objektu ho odstraňte příkazem aspire config delete {0} --global.</target>
-        <note />
+      <trans-unit id="TemplateSourceCannotExtendStringWithDeleteCommand">
+        <source>This source is a string. Delete it with '{0}' before setting object fields.</source>
+        <target state="new">This source is a string. Delete it with '{0}' before setting object fields.</target>
+        <note>Error when setting fields on a template source that is stored as a string. {0} is the full command to delete the source (for example, aspire config delete templateSources.team --global).</note>
       </trans-unit>
       <trans-unit id="TemplateSourceCommandDescription">
         <source>Manage global template sources.</source>
-        <target state="translated">Spravovat globální zdroje šablon.</target>
-        <note />
+        <target state="needs-review-translation">Spravovat globální zdroje šablon.</target>
+        <note>Help summary for aspire template source, which manages where templates are obtained for the current user's global Aspire configuration.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceConfigurationHeader">
         <source>Configuration</source>
-        <target state="translated">Konfigurace</target>
-        <note />
+        <target state="needs-review-translation">Konfigurace</target>
+        <note>Column heading in the human-readable aspire template source list table. The cells show stored configuration for each named source, not a file path for the global configuration itself.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceDisplayNameInvalid">
         <source>Expected a display name string without control characters, or null to use the source alias.</source>
-        <target state="translated">Očekává se řetězec zobrazovaného názvu bez řídicích znaků nebo hodnota null pro použití aliasu zdroje.</target>
-        <note />
+        <target state="needs-review-translation">Očekává se řetězec zobrazovaného názvu bez řídicích znaků nebo hodnota null pro použití aliasu zdroje.</target>
+        <note>Validation error for the display label of a configured template source. The alias is its configuration key, used as the label when the JSON literal null is supplied. Keep null unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceExplanation">
         <source>One or more template sources are configured. A template source lets an organization share Aspire templates to customize your development experience.</source>
-        <target state="translated">Je nakonfigurovaný minimálně jeden zdroj šablon. Zdroj šablon umožňuje organizaci sdílet šablony Aspire a přizpůsobit vám tak prostředí pro vývoj.</target>
-        <note />
+        <target state="needs-review-translation">Je nakonfigurovaný minimálně jeden zdroj šablon. Zdroj šablon umožňuje organizaci sdílet šablony Aspire a přizpůsobit vám tak prostředí pro vývoj.</target>
+        <note>Informational notice before Aspire shows the configured sources it will search; a source provides templates, it is not generated project source code.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceInvalidRepository">
         <source>Expected an HTTPS or SSH Git repository URL without passwords, tokens, queries, or fragments. SSH usernames are allowed.</source>
-        <target state="translated">Očekává se adresa URL úložiště Git přes HTTPS nebo SSH bez hesel, tokenů, dotazů a fragmentů. Uživatelská jména SSH jsou povolená.</target>
-        <note />
+        <target state="needs-review-translation">Očekává se adresa URL úložiště Git přes HTTPS nebo SSH bez hesel, tokenů, dotazů a fragmentů. Uživatelská jména SSH jsou povolená.</target>
+        <note>Validation detail when the template source repository address is in an unsupported format or includes disallowed URL components. Preserve HTTPS, SSH, Git, and URL as protocol, product, or technical terms.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceLegacyConfiguration">
-        <source>Template sources require aspire.config.json. Run 'aspire config info' to migrate your legacy global configuration, then retry.</source>
-        <target state="translated">Zdroje šablon vyžadují soubor aspire.config.json. Spusťte aspire config info a převeďte starší globální konfiguraci. Potom to zkuste znovu.</target>
-        <note />
+        <source>Template sources require {0}. Run '{1}' to migrate your legacy global configuration, then retry.</source>
+        <target state="new">Template sources require {0}. Run '{1}' to migrate your legacy global configuration, then retry.</target>
+        <note>Error when configuring template sources with a legacy configuration. {0} is the current configuration file name (aspire.config.json). {1} is the command that migrates the settings (aspire config info).</note>
       </trans-unit>
       <trans-unit id="TemplateSourceListDescription">
         <source>List named template sources without discovering templates.</source>
-        <target state="translated">Vypište pojmenované zdroje šablon bez zjišťování šablon.</target>
-        <note />
+        <target state="needs-review-translation">Vypište pojmenované zdroje šablon bez zjišťování šablon.</target>
+        <note>Help summary for aspire template source list. It lists source definitions without cloning repositories or discovering templates in them.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceListEmpty">
         <source>No template sources are configured. Use 'aspire template source add' to add one.</source>
-        <target state="translated">Nejsou nakonfigurované žádné zdroje šablon. Přidejte zdroj příkazem aspire template source add.</target>
-        <note />
+        <target state="needs-review-translation">Nejsou nakonfigurované žádné zdroje šablon. Přidejte zdroj příkazem aspire template source add.</target>
+        <note>Informational output from aspire template source list when there are no entries. Keep the suggested command 'aspire template source add' unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceMissingLocation">
         <source>Specify an absolute 'path' for a local source or 'repository' for a Git source. 'ref' requires 'repository'.</source>
-        <target state="translated">Zadejte absolutní cestu path pro místní zdroj nebo repository pro zdroj Git. Položka ref vyžaduje repository.</target>
-        <note />
+        <target state="needs-review-translation">Zadejte absolutní cestu path pro místní zdroj nebo repository pro zdroj Git. Položka ref vyžaduje repository.</target>
+        <note>Validation detail when a template source lacks a usable local directory or Git repository address. Keep the JSON property names 'path', 'repository', and 'ref', and the product name Git unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceNameDescription">
         <source>The name of the template source.</source>
-        <target state="translated">Název zdroje šablon.</target>
-        <note />
+        <target state="needs-review-translation">Název zdroje šablon.</target>
+        <note>Help for the name argument of aspire template source add and remove; this is the source alias used as a global configuration key.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceNameRequired">
         <source>Template source names must be 1-64 ASCII letters, digits, dots, hyphens, or underscores, starting with a letter or digit.</source>
-        <target state="translated">Názvy zdrojů šablon musí obsahovat 1 až 64 písmen ASCII, číslic, teček, spojovníků nebo podtržítek a začínat písmenem nebo číslicí.</target>
-        <note />
+        <target state="needs-review-translation">Názvy zdrojů šablon musí obsahovat 1 až 64 písmen ASCII, číslic, teček, spojovníků nebo podtržítek a začínat písmenem nebo číslicí.</target>
+        <note>Validation error for a template source alias, the identifier used to look it up in global configuration, not its display label. Preserve the 1 to 64 character restriction and the ASCII requirement.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceNotFound">
         <source>Template source '{0}' was not found in global configuration.</source>
-        <target state="translated">Zdroj šablon {0} se v globální konfiguraci nenašel.</target>
-        <note />
+        <target state="needs-review-translation">Zdroj šablon {0} se v globální konfiguraci nenašel.</target>
+        <note>Error from aspire template source remove when the alias is absent. {0} is the requested alias (for example, team); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateSourcePathDescription">
         <source>An absolute local template directory, or a repository-relative directory when --repository is specified.</source>
-        <target state="translated">Absolutní cesta k místnímu adresáři šablon nebo relativní adresář v úložišti, pokud je zadaný parametr --repository.</target>
-        <note />
+        <target state="needs-review-translation">Absolutní cesta k místnímu adresáři šablon nebo relativní adresář v úložišti, pokud je zadaný parametr --repository.</target>
+        <note>Help for --path on aspire template source add. An absolute path names a local source; a relative path is interpreted inside the Git checkout. Keep --repository unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceReadFailed">
         <source>Could not read global template sources. Check the configuration file's JSON format and file permissions.</source>
-        <target state="translated">Nelze číst zdroje globálních šablon. Zkontrolujte formát JSON a oprávnění k souboru konfiguračního souboru.</target>
-        <note />
+        <target state="needs-review-translation">Nelze číst zdroje globálních šablon. Zkontrolujte formát JSON a oprávnění k souboru konfiguračního souboru.</target>
+        <note>Error from aspire template source list when the global source definitions cannot be read. Keep JSON as the file format name.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceRefDescription">
         <source>A Git branch, tag, or full commit SHA (requires --repository; defaults to HEAD).</source>
-        <target state="translated">Větev Gitu, značka nebo úplný hash SHA commitu (vyžaduje --repository, výchozí hodnota: HEAD).</target>
-        <note />
+        <target state="needs-review-translation">Větev Gitu, značka nebo úplný hash SHA commitu (vyžaduje --repository, výchozí hodnota: HEAD).</target>
+        <note>Help for --ref on aspire template source add, which selects the Git revision to check out. Keep --repository, HEAD, Git, and SHA unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceRemoveDescription">
         <source>Remove a named template source from global configuration.</source>
-        <target state="translated">Odebrat pojmenovaný zdroj šablon z globální konfigurace.</target>
-        <note />
+        <target state="needs-review-translation">Odebrat pojmenovaný zdroj šablon z globální konfigurace.</target>
+        <note>Help summary for aspire template source remove. It deletes the source entry from global configuration, not the repository or its files.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceRemoved">
         <source>Template source '{0}' removed from global configuration.</source>
-        <target state="translated">Zdroj šablon {0} se odebral z globální konfigurace.</target>
-        <note />
+        <target state="needs-review-translation">Zdroj šablon {0} se odebral z globální konfigurace.</target>
+        <note>Success notice after aspire template source remove deletes the definition. {0} is the removed alias (for example, team); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceRepositoryDescription">
         <source>An HTTPS or SSH Git repository URL containing templates.</source>
-        <target state="translated">Adresa URL úložiště Git HTTPS nebo SSH obsahující šablony.</target>
-        <note />
+        <target state="needs-review-translation">Adresa URL úložiště Git HTTPS nebo SSH obsahující šablony.</target>
+        <note>Help for --repository on aspire template source add. It expects a Git repository address, not a directory; preserve HTTPS, SSH, Git, and URL as protocol, product, or technical terms.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceSearchFailed">
         <source>Could not search template source '{0}': {1}</source>
-        <target state="translated">Nepodařilo se prohledat zdroj šablon {0}: {1}</target>
-        <note />
+        <target state="needs-review-translation">Nepodařilo se prohledat zdroj šablon {0}: {1}</target>
+        <note>Warning when one template source cannot be searched and the CLI continues with the remaining sources. {0} is the configured source alias (for example, team); {1} is the failure reason (for example, 'The Git repository could not be accessed.').</note>
       </trans-unit>
       <trans-unit id="TemplateSourceSettingInvalid">
         <source>Invalid template setting '{0}': {1}</source>
-        <target state="translated">Neplatné nastavení šablony {0}: {1}</target>
-        <note />
+        <target state="needs-review-translation">Neplatné nastavení šablony {0}: {1}</target>
+        <note>Error wrapping a template source configuration problem. {0} is the dotted setting key (for example, templateSources.team.displayName; keep it unchanged); {1} is the validation reason (for example, 'Expected a display name string without control characters, or null to use the source alias.').</note>
       </trans-unit>
       <trans-unit id="TemplateSourceStringRequired">
         <source>Expected a nonempty string without control characters.</source>
-        <target state="translated">Očekává se neprázdný řetězec bez řídicích znaků.</target>
-        <note />
+        <target state="needs-review-translation">Očekává se neprázdný řetězec bez řídicích znaků.</target>
+        <note>Validation detail when a template source setting requires text but the input is missing, empty, not text, or contains control characters. The setting name is shown separately.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceTrustPrompt">
         <source>Do you trust template source '{0}' ({1})?</source>
-        <target state="translated">Důvěřujete zdroji šablony {0} ({1})?</target>
-        <note />
+        <target state="needs-review-translation">Důvěřujete zdroji šablony {0} ({1})?</target>
+        <note>Yes/no confirmation before saving a template source globally. {0} is the source alias (for example, team); {1} is a local directory (for example, C:\Work\Templates) or a Git repository URL (for example, https://example.com/team/templates.git). Keep both values unchanged; the CLI escapes terminal markup in them.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceUnknownField">
         <source>Unknown source field. Use 'path', 'repository', 'ref', or 'displayName'.</source>
-        <target state="translated">Neznámé pole zdroje. Použijte path, repository, ref nebo displayName.</target>
-        <note />
+        <target state="needs-review-translation">Neznámé pole zdroje. Použijte path, repository, ref nebo displayName.</target>
+        <note>Validation error when editing a template source property that the configuration does not recognize. Keep the exact case and spelling of the property names 'path', 'repository', 'ref', and 'displayName'.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceWriteFailed">
         <source>Could not update global template sources. Check the configuration file's JSON format and file permissions.</source>
-        <target state="translated">Nelze aktualizovat zdroje globálních šablon. Zkontrolujte formát JSON a oprávnění k souboru konfiguračního souboru.</target>
-        <note />
+        <target state="needs-review-translation">Nelze aktualizovat zdroje globálních šablon. Zkontrolujte formát JSON a oprávnění k souboru konfiguračního souboru.</target>
+        <note>Error from aspire template source add or remove when global configuration cannot be written. Keep JSON as the file format name.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceYesOptionDescription">
         <source>Trust the template source and skip confirmation.</source>
-        <target state="translated">Důvěřovat zdroji šablony a přeskočit potvrzení</target>
-        <note />
+        <target state="needs-review-translation">Důvěřovat zdroji šablony a přeskočit potvrzení</target>
+        <note>Help for --yes on aspire template source add. It confirms trust without presenting the interactive prompt; it does not skip source validation.</note>
       </trans-unit>
       <trans-unit id="TemplateSourcesMustBeObject">
         <source>The global 'templateSources' setting must be an object containing named template sources.</source>
-        <target state="translated">Globální nastavení templateSources musí být objekt obsahující pojmenované zdroje šablon.</target>
-        <note />
+        <target state="needs-review-translation">Globální nastavení templateSources musí být objekt obsahující pojmenované zdroje šablon.</target>
+        <note>Validation error reading or editing the global template source settings. Keep the JSON property name 'templateSources' unchanged; object means a JSON object with named entries.</note>
       </trans-unit>
       <trans-unit id="UsePrereleaseTemplates">
         <source>(use pre-release templates)</source>
-        <target state="translated">(použít šablony předběžné verze)</target>
-        <note />
+        <target state="needs-review-translation">(použít šablony předběžné verze)</target>
+        <note>Former action in the aspire new template version menu. This parenthesized choice opened a submenu of pre-release template package versions, not a project setting.</note>
       </trans-unit>
       <trans-unit id="VersionArgumentDescription">
         <source>The version of the project templates to use</source>
-        <target state="translated">Verze šablon projektu, která se má použít</target>
-        <note />
+        <target state="needs-review-translation">Verze šablon projektu, která se má použít</target>
+        <note>Help for aspire new --version; it selects the template package version, not the generated project's own version.</note>
       </trans-unit>
     </body>
   </file>

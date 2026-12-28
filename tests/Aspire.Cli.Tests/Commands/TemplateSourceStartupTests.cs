@@ -253,7 +253,7 @@ public class TemplateSourceStartupTests(ITestOutputHelper outputHelper)
                     _ => store.AddAsync("extra", new JsonObject { ["repository"] = "https://example.com/extra" }, CancellationToken.None)
                 }).DefaultTimeout();
                 Assert.Equal(new TemplateSourceConfigurationException(
-                    "templateSources", NewCommandStrings.TemplateSourceLegacyConfiguration).Message, error.Message);
+                    "templateSources", string.Format(CultureInfo.CurrentCulture, NewCommandStrings.TemplateSourceLegacyConfiguration, "aspire.config.json", "aspire config info")).Message, error.Message);
                 Assert.Equal(CliExitCodes.InvalidCommand,
                     await host.Services.GetRequiredService<RootCommand>().Parse(args).InvokeAsync().DefaultTimeout());
                 Assert.False(File.Exists(destination));

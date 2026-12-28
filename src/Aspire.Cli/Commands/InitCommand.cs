@@ -144,7 +144,7 @@ internal sealed class InitCommand : BaseCommand
         var fileBased = parseResult.GetValue(_fileBasedOption);
         if (fileBased && !isCSharp)
         {
-            return CommandResult.Failure(CliExitCodes.InvalidCommand, InitCommandStrings.FileBasedRequiresCSharp);
+            return CommandResult.Failure(CliExitCodes.InvalidCommand, string.Format(CultureInfo.CurrentCulture, InitCommandStrings.FileBasedRequiresCSharp, "--file-based", "--language csharp"));
         }
 
         var workingDirectory = _executionContext.WorkingDirectory;

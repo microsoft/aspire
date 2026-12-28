@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.CommandLine;
+using System.Globalization;
 using System.Text.Json;
 using Aspire.Cli.Backchannel;
 using Aspire.Cli.Processes;
@@ -62,7 +63,7 @@ internal sealed partial class StopCommand
             parseResult.GetResult(s_waitOption) is { Implicit: false } ||
             parseResult.GetResult(s_timeoutOption) is { Implicit: false })
         {
-            InteractionService.DisplayError(StopCommandStrings.ProtocolRequiresExactIdentity);
+            InteractionService.DisplayError(string.Format(CultureInfo.CurrentCulture, StopCommandStrings.ProtocolRequiresExactIdentity, "--protocol-version 1", "--format json", "--apphost", "--pid", "--started-at", "--all", "--force"));
             return StopResponse("invalid_request", CliExitCodes.InvalidCommand);
         }
 

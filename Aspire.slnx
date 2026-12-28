@@ -532,6 +532,7 @@
     <Project Path="tests/Aspire.TestUtilities/Aspire.TestUtilities.csproj" />
     <Project Path="tests/ConfigurationSchemaGenerator.Tests/ConfigurationSchemaGenerator.Tests.csproj" />
     <Project Path="tests/AnalyzeCiFailure.Tests/AnalyzeCiFailure.Tests.csproj" />
+    <Project Path="tests/CiHealth.Tests/CiHealth.Tests.csproj" />
     <Project Path="tests/Infrastructure.Tests/Infrastructure.Tests.csproj" />
     <Project Path="tests/QuarantineTools.Tests/QuarantineTools.Tests.csproj" />
   </Folder>
@@ -658,6 +659,7 @@
   </Folder>
   <Folder Name="/Tools/">
     <Project Path="tools/AnalyzeCiFailure/AnalyzeCiFailure.csproj" />
+    <Project Path="tools/CiHealth/CiHealth.csproj" />
     <Project Path="src/Tools/ConfigurationSchemaGenerator/ConfigurationSchemaGenerator.csproj" />
     <Project Path="tools/Aspire.TestTools/Aspire.TestTools.csproj" />
     <Project Path="tools/AspireMcpTools/AspireMcpTools.csproj" />

@@ -137,7 +137,7 @@ public class ProfileCaptureServiceTests(ITestOutputHelper outputHelper)
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(
             () => service.StartAsync(CreateOptions(workspace), s_testTimeout, s_testPollInterval, CancellationToken.None));
 
-        Assert.Equal(DashboardCommandStrings.ManagedBinaryNotFound, exception.Message);
+        Assert.Equal(string.Format(System.Globalization.CultureInfo.CurrentCulture, DashboardCommandStrings.ManagedBinaryNotFound, "aspire setup --force"), exception.Message);
         Assert.Empty(processFactory.CreatedExecutions);
     }
 
@@ -188,7 +188,7 @@ public class ProfileCaptureServiceTests(ITestOutputHelper outputHelper)
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(
             () => service.StartAsync(CreateOptions(workspace), s_testTimeout, s_testPollInterval, CancellationToken.None));
 
-        Assert.Equal(DashboardCommandStrings.ManagedBinaryNotFound, exception.Message);
+        Assert.Equal(string.Format(System.Globalization.CultureInfo.CurrentCulture, DashboardCommandStrings.ManagedBinaryNotFound, "aspire setup --force"), exception.Message);
     }
 
     [Fact]

@@ -463,7 +463,7 @@ public static class AzureWebPubSubExtensions
         var service = (WebPubSubService)parent.AddAsExistingResource(infrastructure);
 
         var hubName = hubResource.HubName;
-        var isExisting = hubResource.TryGetLastAnnotation<ExistingAzureResourceAnnotation>(out _);
+        var isExisting = hubResource.TryGetLastAnnotation<ExistingAzureResourceAnnotation>(out var existingHub);
 
         // An existing hub is only referenced, so Bicep cannot apply event handlers to it. Fail instead
         // of publishing a deployment that silently drops the configured handlers.
@@ -492,6 +492,13 @@ public static class AzureWebPubSubExtensions
 
         if (isExisting)
         {
+            // Consumers read an output-backed existing name from this module rather than from the module
+            // that produced it, so they don't depend on that resource. See AzureWebPubSubHubResource.
+            if (existingHub!.Name is BicepOutputReference)
+            {
+                infrastructure.Add(new ProvisioningOutput("name", typeof(string)) { Value = hub.Name.ToBicepExpression() });
+            }
+
             return;
         }
 

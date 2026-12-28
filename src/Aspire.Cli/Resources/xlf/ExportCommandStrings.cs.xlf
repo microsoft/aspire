@@ -4,73 +4,73 @@
     <body>
       <trans-unit id="DashboardNotAvailable">
         <source>Dashboard is not available. Telemetry data (structured logs, traces) will not be included in the export.</source>
-        <target state="translated">Řídicí panel není k dispozici. Do exportu se nezahrnou telemetrická data (strukturované protokoly, trasování).</target>
-        <note />
+        <target state="needs-review-translation">Řídicí panel není k dispozici. Do exportu se nezahrnou telemetrická data (strukturované protokoly, trasování).</target>
+        <note>CLI warning when the export can proceed without a dashboard connection. It omits dashboard telemetry, but AppHost resource data and console logs may still be available.</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>Export telemetry and resource data to a zip file</source>
-        <target state="translated">Exportovat telemetrii a data prostředků do souboru ZIP</target>
-        <note />
+        <target state="needs-review-translation">Exportovat telemetrii a data prostředků do souboru ZIP</target>
+        <note>Description of aspire export in CLI help. The command writes resource information and available telemetry to a single zip archive.</note>
       </trans-unit>
       <trans-unit id="ExportComplete">
         <source>Export saved to {0}</source>
-        <target state="translated">Export se uložil do {0}</target>
-        <note />
+        <target state="needs-review-translation">Export se uložil do {0}</target>
+        <note>Success message after an export archive is written. {0} is its path, for example C:\exports\aspire-export.zip; profiling output may supply it as a preformatted terminal file link. Keep {0} intact.</note>
       </trans-unit>
       <trans-unit id="FailedToExport">
         <source>Failed to export resource and telemetry data: {0}</source>
-        <target state="translated">Nepovedlo se vyexportovat data o prostředku a telemetrii: {0}</target>
-        <note />
+        <target state="needs-review-translation">Nepovedlo se vyexportovat data o prostředku a telemetrii: {0}</target>
+        <note>CLI error when the export cannot be completed. {0} is the underlying exception message, for example Access to the path is denied.</note>
       </trans-unit>
       <trans-unit id="GatheringConsoleLogs">
         <source>Gathering console logs...</source>
-        <target state="translated">Shromažďují se protokoly konzoly...</target>
-        <note />
+        <target state="needs-review-translation">Shromažďují se protokoly konzoly...</target>
+        <note>CLI progress text while the export collects resources' console output from the AppHost, separate from structured telemetry logs.</note>
       </trans-unit>
       <trans-unit id="GatheringResources">
         <source>Gathering resource data...</source>
-        <target state="translated">Shromažďují se data prostředků...</target>
-        <note />
+        <target state="needs-review-translation">Shromažďují se data prostředků...</target>
+        <note>CLI progress text while the export fetches resource snapshots and telemetry resource information.</note>
       </trans-unit>
       <trans-unit id="GatheringStructuredLogs">
         <source>Gathering structured logs...</source>
-        <target state="translated">Shromažďují se strukturované protokoly...</target>
-        <note />
+        <target state="needs-review-translation">Shromažďují se strukturované protokoly...</target>
+        <note>CLI progress text while the export fetches structured telemetry log records from the dashboard.</note>
       </trans-unit>
       <trans-unit id="GatheringTraces">
         <source>Gathering traces...</source>
-        <target state="translated">Shromažďují se trasování...</target>
-        <note />
+        <target state="needs-review-translation">Shromažďují se trasování...</target>
+        <note>CLI progress text while the export fetches distributed trace data from the dashboard.</note>
       </trans-unit>
       <trans-unit id="IncludeHiddenOptionDescription">
         <source>Include hidden resources in the output</source>
-        <target state="translated">Zahrnout skryté prostředky do výstupu</target>
-        <note />
+        <target state="needs-review-translation">Zahrnout skryté prostředky do výstupu</target>
+        <note>Help for aspire export --include-hidden. It opts into exporting resources that the AppHost normally hides.</note>
       </trans-unit>
       <trans-unit id="NoResourcesFound">
         <source>No resources found.</source>
-        <target state="translated">Nenašly se žádné prostředky.</target>
-        <note />
+        <target state="needs-review-translation">Nenašly se žádné prostředky.</target>
+        <note>Informational message when aspire export has no resources to export from the AppHost and no specific resource was requested.</note>
       </trans-unit>
       <trans-unit id="OutputOptionDescription">
         <source>The output file path for the export zip file</source>
-        <target state="translated">Cesta k výstupnímu souboru exportovaného souboru ZIP</target>
-        <note />
+        <target state="needs-review-translation">Cesta k výstupnímu souboru exportovaného souboru ZIP</target>
+        <note>Help for aspire export --output. This is the path of the archive file to write, not just a directory.</note>
       </trans-unit>
       <trans-unit id="ResourceNotFound">
         <source>Resource '{0}' not found.</source>
-        <target state="translated">Prostředek {0} nebyl nalezen.</target>
-        <note />
+        <target state="needs-review-translation">Prostředek {0} nebyl nalezen.</target>
+        <note>CLI error when the requested resource does not match an available resource to export. {0} is the supplied resource name or display name, for example api.</note>
       </trans-unit>
       <trans-unit id="ResourceOptionDescription">
         <source>Export data only for the specified resource</source>
-        <target state="translated">Exportovat data pouze pro zadaný prostředek</target>
-        <note />
+        <target state="needs-review-translation">Exportovat data pouze pro zadaný prostředek</target>
+        <note>Help for the optional resource positional argument to aspire export. The specified name filters the export to one resource.</note>
       </trans-unit>
       <trans-unit id="SelectAppHostAction">
         <source>export data from</source>
-        <target state="translated">exportovat data z</target>
-        <note />
+        <target state="needs-review-translation">exportovat data z</target>
+        <note>Infinitive phrase for an AppHost picker prompt such as 'Select an AppHost to export data from:'. The AppHost is the source of the exported data.</note>
       </trans-unit>
     </body>
   </file>

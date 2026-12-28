@@ -4,393 +4,393 @@
     <body>
       <trans-unit id="BuiltInTemplates">
         <source>Built-in templates</source>
-        <target state="translated">Plantillas integradas</target>
-        <note />
+        <target state="needs-review-translation">Plantillas integradas</target>
+        <note>Group heading in the aspire new interactive template picker for templates shipped by Aspire rather than entries from configured template sources.</note>
       </trans-unit>
       <trans-unit id="ChannelOptionDescription">
         <source>Channel to use for templates (stable, daily)</source>
-        <target state="translated">Canal que se va a usar para plantillas (estable, diaria)</target>
-        <note />
+        <target state="needs-review-translation">Canal que se va a usar para plantillas (estable, diaria)</target>
+        <note>Help for aspire new --channel when the staging channel is unavailable. Keep the accepted channel IDs stable and daily unchanged.</note>
       </trans-unit>
       <trans-unit id="ChannelOptionDescriptionWithStaging">
         <source>Channel to use for templates (stable, staging, daily)</source>
-        <target state="translated">Canal que se va a usar para plantillas (estable, de ensayo, diariamente)</target>
-        <note />
+        <target state="needs-review-translation">Canal que se va a usar para plantillas (estable, de ensayo, diariamente)</target>
+        <note>Help for aspire new --channel when staging is available. Keep the accepted channel IDs stable, staging, and daily unchanged.</note>
       </trans-unit>
       <trans-unit id="ConfiguredTemplateConflictingOptions">
         <source>Templates from configured sources cannot be combined with --source, --version, --channel, or --language.</source>
-        <target state="translated">Las plantillas de orígenes configurados no se pueden combinar con --source, --version, --channel o --language.</target>
-        <note />
+        <target state="needs-review-translation">Las plantillas de orígenes configurados no se pueden combinar con --source, --version, --channel o --language.</target>
+        <note>Error when a selected template comes from a configured template source but feed, channel, version, or language overrides were also supplied. Keep --source, --version, --channel, and --language unchanged as CLI options.</note>
       </trans-unit>
       <trans-unit id="CreateProjectDirectlyInSelectedFolderChoice">
         <source>Directly in the selected folder</source>
-        <target state="translated">Directamente en la carpeta seleccionada</target>
-        <note />
+        <target state="needs-review-translation">Directamente en la carpeta seleccionada</target>
+        <note>Option in the VS Code project location prompt that places files directly in the chosen folder rather than creating a project-named child directory.</note>
       </trans-unit>
       <trans-unit id="CreateProjectNameSubdirectoryChoice">
         <source>In a subdirectory named '{0}' in the selected folder</source>
-        <target state="translated">En un subdirectorio denominado '{0}' en la carpeta seleccionada</target>
-        <note />
+        <target state="needs-review-translation">En un subdirectorio denominado '{0}' en la carpeta seleccionada</target>
+        <note>Option in the VS Code project location prompt that creates a child directory. {0} is the project name used verbatim as the new directory name (for example, Shop).</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>Create a new app from an Aspire starter template</source>
-        <target state="translated">Crear una nueva aplicación a partir de una plantilla de inicio de Aspire</target>
-        <note />
+        <target state="needs-review-translation">Crear una nueva aplicación a partir de una plantilla de inicio de Aspire</target>
+        <note>Command summary in Aspire CLI help for aspire new, which creates a project from a starter rather than initializing an existing codebase.</note>
       </trans-unit>
       <trans-unit id="EnterTheOutputPath">
         <source>Enter the output path</source>
-        <target state="translated">Escriba la ruta de acceso de salida</target>
-        <note />
+        <target state="needs-review-translation">Escriba la ruta de acceso de salida</target>
+        <note>Interactive directory picker prompt in aspire new for the destination of generated project files.</note>
       </trans-unit>
       <trans-unit id="EnterTheProjectName">
         <source>Enter the project name</source>
-        <target state="translated">Escriba el nombre del proyecto</target>
-        <note />
+        <target state="needs-review-translation">Escriba el nombre del proyecto</target>
+        <note>Interactive text prompt in aspire new for naming the project to generate, before output path selection.</note>
       </trans-unit>
       <trans-unit id="InvalidConfiguredTemplateSource">
-        <source>Expected a source object with an absolute 'path', or a 'repository' and optional 'ref'/'path'. Use 'aspire template source add' to configure a source.</source>
-        <target state="translated">Se esperaba un objeto de origen con una "ruta de acceso" absoluta o un "repositorio" y una "ref"/"path" opcional. Use "aspire template source add" para configurar un origen.</target>
-        <note />
+        <source>Expected a source object with an absolute '{0}', or a '{1}' and optional '{2}'/'{0}'. Use '{3}' to configure a source.</source>
+        <target state="new">Expected a source object with an absolute '{0}', or a '{1}' and optional '{2}'/'{0}'. Use '{3}' to configure a source.</target>
+        <note>Error when a template source configuration is invalid. {0} is the template source path property (path). {1} is the repository property (repository). {2} is the Git ref property (ref). {3} is the source configuration command (aspire template source add).</note>
       </trans-unit>
       <trans-unit id="InvalidProjectName">
         <source>Invalid project name.</source>
-        <target state="translated">Nombre de proyecto no válido.</target>
-        <note />
+        <target state="needs-review-translation">Nombre de proyecto no válido.</target>
+        <note>Validation error shown at the aspire new project name prompt when the supplied name is not allowed; it is not a template lookup error.</note>
       </trans-unit>
       <trans-unit id="LanguageOptionDescription">
         <source>The programming language for the AppHost</source>
-        <target state="translated">Lenguaje de programación para AppHost</target>
-        <note />
+        <target state="needs-review-translation">Lenguaje de programación para AppHost</target>
+        <note>Help for aspire new --language. This is the programming language for the generated AppHost, not the display language for Aspire.</note>
       </trans-unit>
       <trans-unit id="LocalTemplateCreationFailed">
         <source>Could not create the local template ({0}): {1}</source>
-        <target state="translated">No se pudo crear la plantilla local ({0}): {1}</target>
-        <note />
+        <target state="needs-review-translation">No se pudo crear la plantilla local ({0}): {1}</target>
+        <note>Error when the template engine cannot generate the project from a local template. {0} is the engine status name (for example, InvalidParamValues); {1} is the detail, which may be a parameter name (for example, AspireVersion) and may be empty. Keep status identifiers and parameter names unchanged.</note>
       </trans-unit>
       <trans-unit id="LocalTemplateLoadFailed">
         <source>Could not load the local template: {0}</source>
-        <target state="translated">No se pudo cargar la plantilla local: {0}</target>
-        <note />
+        <target state="needs-review-translation">No se pudo cargar la plantilla local: {0}</target>
+        <note>Error in aspire new when the local template engine or file access cannot load templates. {0} is the diagnostic detail (for example, 'Access to the path is denied.'); it can include multiple messages or line breaks.</note>
       </trans-unit>
       <trans-unit id="LocalTemplateSelectionRequiresInteraction">
         <source>The directory contains multiple templates. Run interactively to select one, or point --template-path at a single template directory.</source>
-        <target state="translated">El directorio contiene varias plantillas. Ejecute de forma interactiva para seleccionar una o indique con --template-path un único directorio de plantillas.</target>
-        <note />
+        <target state="needs-review-translation">El directorio contiene varias plantillas. Ejecute de forma interactiva para seleccionar una o indique con --template-path un único directorio de plantillas.</target>
+        <note>Error from aspire new when more than one template is found and an interactive choice is unavailable. Keep --template-path unchanged as a CLI option.</note>
       </trans-unit>
       <trans-unit id="NameArgumentDescription">
         <source>The name of the project to create</source>
-        <target state="translated">Nombre del proyecto que se va a crear</target>
-        <note />
+        <target state="needs-review-translation">Nombre del proyecto que se va a crear</target>
+        <note>Help for aspire new --name; this becomes the name of the generated project, not the name of the selected template.</note>
       </trans-unit>
       <trans-unit id="NoChannelFoundMatching">
         <source>No channel found matching '{0}'. Valid options are: {1}.</source>
-        <target state="translated">No se encontró ningún canal que coincida con '{0}'. Las opciones válidas son: {1}.</target>
-        <note />
+        <target state="needs-review-translation">No se encontró ningún canal que coincida con '{0}'. Las opciones válidas son: {1}.</target>
+        <note>Error during template package lookup when a requested channel does not exist. {0} is the requested channel name (for example, preview); {1} is a comma-separated list of valid channel names (for example, stable, daily). Keep channel IDs unchanged.</note>
       </trans-unit>
       <trans-unit id="NoConfiguredTemplateSources">
         <source>No usable template sources are configured. Use 'aspire template source add &lt;name&gt;' with '--path' or '--repository'. Sources are stored globally.</source>
-        <target state="translated">No se configuran orígenes de plantilla utilizables. Use "aspire template source add &lt;name&gt;" con "--path" o "--repository". Los orígenes se almacenan globalmente.</target>
-        <note />
+        <target state="needs-review-translation">No se configuran orígenes de plantilla utilizables. Use "aspire template source add &lt;name&gt;" con "--path" o "--repository". Los orígenes se almacenan globalmente.</target>
+        <note>Informational message when template search has no configured sources to query. Keep 'aspire template source add &lt;name&gt;', --path, and --repository unchanged as CLI syntax, including the argument angle brackets.</note>
       </trans-unit>
       <trans-unit id="NoLocalTemplatesFound">
         <source>No .NET templates were found in '{0}'. Expected a .template.config/template.json file in the directory or one of its subdirectories.</source>
-        <target state="translated">No se encontraron plantillas .NET en '{0}'. Se esperaba un archivo .template.config/template.json en el directorio o en uno de sus subdirectorios.</target>
-        <note />
+        <target state="needs-review-translation">No se encontraron plantillas .NET en '{0}'. Se esperaba un archivo .template.config/template.json en el directorio o en uno de sus subdirectorios.</target>
+        <note>Error when template discovery finds no .NET templates in the directory being searched. {0} is the directory path (for example, C:\Work\Templates). Keep the exact relative file path .template.config/template.json and the technology name .NET unchanged.</note>
       </trans-unit>
       <trans-unit id="NoMatchingLocalTemplatePackage">
         <source>No matching local Aspire.ProjectTemplates package was found for Aspire CLI version '{0}'. Build and stage matching packages with localhive.sh (macOS/Linux) or localhive.ps1 (Windows), set ASPIRE_CLI_PACKAGES to a directory containing the package, or explicitly choose feed-backed templates with --channel, --source, or --version.</source>
-        <target state="translated">No hay ningún Aspire local que coincida. Se encontró el paquete ProjectTemplates para Aspire versión CLI '{0}'. Compile y almacene paquetes coincidentes con localhive.sh (macOS/Linux) o localhive.ps1 (Windows), establezca ASPIRE_CLI_PACKAGES en un directorio que contenga el paquete o elija explícitamente plantillas respaldadas por fuentes con --channel, --source o --version.</target>
-        <note />
+        <target state="needs-review-translation">No hay ningún Aspire local que coincida. Se encontró el paquete ProjectTemplates para Aspire versión CLI '{0}'. Compile y almacene paquetes coincidentes con localhive.sh (macOS/Linux) o localhive.ps1 (Windows), establezca ASPIRE_CLI_PACKAGES en un directorio que contenga el paquete o elija explícitamente plantillas respaldadas por fuentes con --channel, --source o --version.</target>
+        <note>Error when a locally built Aspire CLI cannot find its own version of the template package. {0} is the CLI's SDK version (for example, 13.4.0-dev). Keep Aspire.ProjectTemplates, localhive.sh, localhive.ps1, ASPIRE_CLI_PACKAGES, --channel, --source, and --version unchanged.</note>
       </trans-unit>
       <trans-unit id="NoPackageChannelsAvailable">
         <source>No package channels are available.</source>
-        <target state="translated">No hay canales de paquete disponibles.</target>
-        <note />
+        <target state="needs-review-translation">No hay canales de paquete disponibles.</target>
+        <note>Error when aspire new cannot find any configured package feed channels from which to select an Aspire template package.</note>
       </trans-unit>
       <trans-unit id="NoTemplateVersionsFoundInChannel">
         <source>No template versions found in channel '{0}'.</source>
-        <target state="translated">No se encontraron versiones de plantilla en el canal "{0}".</target>
-        <note />
+        <target state="needs-review-translation">No se encontraron versiones de plantilla en el canal "{0}".</target>
+        <note>Error when a package channel exists but contains no suitable template package versions. {0} is the channel name (for example, daily); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="NonInteractiveTemplateRequired">
-        <source>A template must be specified when running in non-interactive mode. Use 'aspire new &lt;template&gt;'.</source>
-        <target state="translated">Se debe especificar una plantilla cuando se ejecuta en modo no interactivo. Use "aspire new &lt;template&gt;".</target>
-        <note />
+        <source>A template must be specified when running in non-interactive mode. Use '{0}'.</source>
+        <target state="new">A template must be specified when running in non-interactive mode. Use '{0}'.</target>
+        <note>Error when no template was specified in non-interactive mode. {0} is the example command for specifying a template (aspire new &lt;template&gt;).</note>
       </trans-unit>
       <trans-unit id="OutputArgumentDescription">
         <source>The output path for the project</source>
-        <target state="translated">Ruta de acceso de salida del proyecto</target>
-        <note />
+        <target state="needs-review-translation">Ruta de acceso de salida del proyecto</target>
+        <note>Help for aspire new --output, the destination directory for the new project's files.</note>
       </trans-unit>
       <trans-unit id="OutputDirectoryNotEmptyNonInteractive">
         <source>The output directory '{0}' already exists and is not empty. Specify --output with a different location.</source>
-        <target state="translated">El directorio de salida '{0}' ya existe y no está vacío. Especifique --output con una ubicación diferente.</target>
-        <note />
+        <target state="needs-review-translation">El directorio de salida '{0}' ya existe y no está vacío. Especifique --output con una ubicación diferente.</target>
+        <note>Error when the output path is supplied without a prompt and resolves to an existing nonempty directory. {0} is the full destination path (for example, C:\Work\Shop). Keep --output unchanged as a CLI option.</note>
       </trans-unit>
       <trans-unit id="OutputDirectoryNotEmptyInteractive">
         <source>The output directory '{0}' already exists and is not empty. Specify a different location.</source>
-        <target state="translated">El directorio de salida '{0}' ya existe y no está vacío. Especifique una ubicación diferente.</target>
-        <note />
+        <target state="needs-review-translation">El directorio de salida '{0}' ya existe y no está vacío. Especifique una ubicación diferente.</target>
+        <note>Validation error while the user is choosing the output directory interactively. {0} is the full path of the nonempty directory (for example, C:\Work\Shop); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="OutputPathContainsInvalidCharacters">
         <source>The output path '{0}' contains invalid characters.</source>
-        <target state="translated">La ruta de acceso de salida "{0}" contiene caracteres no válidos.</target>
-        <note />
+        <target state="needs-review-translation">La ruta de acceso de salida "{0}" contiene caracteres no válidos.</target>
+        <note>Error while validating the output path in aspire new. {0} is the original path before resolution (for example, Shop|Demo on Windows); keep the input unchanged.</note>
       </trans-unit>
       <trans-unit id="ResolvingTemplateVersion">
         <source>Resolving template version...</source>
-        <target state="translated">Resolviendo versión de plantilla...</target>
-        <note />
+        <target state="needs-review-translation">Resolviendo versión de plantilla...</target>
+        <note>Progress label while aspire new looks up template package channels and versions before generating project files.</note>
       </trans-unit>
       <trans-unit id="SelectAProjectTemplate">
         <source>Select a template:</source>
-        <target state="translated">Seleccione una plantilla:</target>
-        <note />
+        <target state="needs-review-translation">Seleccione una plantilla:</target>
+        <note>Interactive menu title in aspire new for choosing a specific project template. It can introduce a combined list of built-in and configured-source templates.</note>
       </trans-unit>
       <trans-unit id="SelectATemplateVersion">
         <source>Select a template version:</source>
-        <target state="translated">Seleccione una versión de plantilla:</target>
-        <note />
+        <target state="needs-review-translation">Seleccione una versión de plantilla:</target>
+        <note>Interactive menu prompt in aspire new for selecting the version of the template package, including menus opened for a specific package channel.</note>
       </trans-unit>
       <trans-unit id="SelectProjectCreationLocation">
         <source>Where do you want the project to be created?</source>
-        <target state="translated">¿Dónde quieres que se cree el proyecto?</target>
-        <note />
+        <target state="needs-review-translation">¿Dónde quieres que se cree el proyecto?</target>
+        <note>VS Code Aspire new choice prompt asking whether to use the selected folder itself or create a subdirectory named after the project.</note>
       </trans-unit>
       <trans-unit id="SourceArgumentDescription">
         <source>The NuGet source to use for the project templates</source>
-        <target state="translated">Origen de NuGet que se va a usar para las plantillas de proyecto</target>
-        <note />
+        <target state="needs-review-translation">Origen de NuGet que se va a usar para las plantillas de proyecto</target>
+        <note>Help for aspire new --source, the NuGet feed or local package directory used to resolve template packages. Keep NuGet unchanged as a product name.</note>
       </trans-unit>
       <trans-unit id="SourceDirectoryNotFound">
         <source>The local NuGet source directory '{0}' does not exist.</source>
-        <target state="translated">El directorio de origen local de NuGet '{0}' no existe.</target>
-        <note />
+        <target state="needs-review-translation">El directorio de origen local de NuGet '{0}' no existe.</target>
+        <note>Error when the local path given as the NuGet template source does not exist. {0} is the resolved source directory (for example, C:\Work\packages); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="SourceWithCredentialsCannotBePersisted">
         <source>The --source URL includes credentials, a query string, or a fragment and cannot be written to the project's NuGet.config. Configure credentials with NuGet credential providers or user-level NuGet configuration, then pass the feed URL without embedded secrets.</source>
-        <target state="translated">La URL --source incluye credenciales, una cadena de consulta o un fragmento, y no se puede escribir en el archivo NuGet.config del proyecto. Configure las credenciales con proveedores de credenciales de NuGet o la configuración de NuGet de nivel de usuario y, a continuación, pase la dirección URL de la fuente sin secretos incrustados.</target>
-        <note />
+        <target state="needs-review-translation">La URL --source incluye credenciales, una cadena de consulta o un fragmento, y no se puede escribir en el archivo NuGet.config del proyecto. Configure las credenciales con proveedores de credenciales de NuGet o la configuración de NuGet de nivel de usuario y, a continuación, pase la dirección URL de la fuente sin secretos incrustados.</target>
+        <note>Error before aspire new writes template feed settings into the generated project. Keep the literal option --source, filename NuGet.config, and the product name NuGet unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateCommandDescription">
         <source>Manage project templates.</source>
-        <target state="translated">Administrar plantillas de proyecto.</target>
-        <note />
+        <target state="needs-review-translation">Administrar plantillas de proyecto.</target>
+        <note>Help summary for the aspire template command group, which manages project templates rather than creating a project.</note>
       </trans-unit>
       <trans-unit id="TemplateDirectoryNotFound">
         <source>The template directory '{0}' does not exist.</source>
-        <target state="translated">El directorio de plantillas "{0}" no existe.</target>
-        <note />
+        <target state="needs-review-translation">El directorio de plantillas "{0}" no existe.</target>
+        <note>Error when template discovery cannot find the directory to scan. {0} is the resolved directory path (for example, C:\Work\Templates\web); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplatePathConflictingOptions">
         <source>--template-path and --template-repository require non-empty values and cannot be combined with a template subcommand, --source, --version, --channel, or --language.</source>
-        <target state="translated">--template-path y --template-repository requieren valores no vacíos y no se pueden combinar con un subcomando de plantillas, --source, --version, --channel ni --language.</target>
-        <note />
+        <target state="needs-review-translation">--template-path y --template-repository requieren valores no vacíos y no se pueden combinar con un subcomando de plantillas, --source, --version, --channel ni --language.</target>
+        <note>Validation error from aspire new when a local or repository template source is missing a value or is mixed with another way of picking a template. Keep --template-path, --template-repository, --source, --version, --channel, and --language unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplatePathOptionDescription">
         <source>Path to an unpacked .NET template package directory (relative to the repository when --template-repository is specified)</source>
-        <target state="translated">Ruta a un directorio de paquetes de plantillas de .NET desempaquetado (relativa al repositorio cuando se especifica --template-repository)</target>
-        <note />
+        <target state="needs-review-translation">Ruta a un directorio de paquetes de plantillas de .NET desempaquetado (relativa al repositorio cuando se especifica --template-repository)</target>
+        <note>Help for aspire new --template-path. A template package directory is an unpacked directory, not a package archive. Keep .NET and the option --template-repository unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateRepositoryGitExited">
         <source>Git failed with exit code {0}: {1}</source>
-        <target state="translated">Error de Git con código de salida {0}: {1}</target>
-        <note />
+        <target state="needs-review-translation">Error de Git con código de salida {0}: {1}</target>
+        <note>Error when Git returns an exit code during template repository acquisition. {0} is the Git process exit code (for example, 128); {1} is the resulting exception message (for example, 'The Git repository could not be accessed. Check its address, network connectivity, and your access permissions.').</note>
       </trans-unit>
       <trans-unit id="TemplateRepositoryGitFailed">
         <source>Could not access the template repository: {0}</source>
-        <target state="translated">No se pudo obtener acceso al repositorio de plantillas: {0}</target>
-        <note />
+        <target state="needs-review-translation">No se pudo obtener acceso al repositorio de plantillas: {0}</target>
+        <note>Error for a failed Git template repository access attempt. {0} is the failure detail from Git (for example, 'fatal: repository not found'); leave the supplied diagnostic unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateRepositoryGitUnavailable">
         <source>Git could not be started. Install Git and ensure it is on PATH.</source>
-        <target state="translated">No se pudo iniciar Git. Instale Git y asegúrese de que está en PATH.</target>
-        <note />
+        <target state="needs-review-translation">No se pudo iniciar Git. Instale Git y asegúrese de que está en PATH.</target>
+        <note>Error when aspire new cannot start the tool needed to acquire templates from a repository. Keep Git as the product name and PATH as the environment variable name.</note>
       </trans-unit>
       <trans-unit id="TemplateRepositoryOptionDescription">
         <source>Clone a Git repository containing templates; --template-path is relative to its root</source>
-        <target state="translated">Clone un repositorio de Git que contenga plantillas; --template-path es relativo a su raíz</target>
-        <note />
+        <target state="needs-review-translation">Clone un repositorio de Git que contenga plantillas; --template-path es relativo a su raíz</target>
+        <note>Help for aspire new --template-repository, which clones the Git source before discovering templates. Keep Git and the option --template-path unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateRepositoryPathInvalid">
         <source>Template repository paths must be relative and stay within the repository without traversing symbolic links.</source>
-        <target state="translated">Las rutas de acceso del repositorio de plantillas deben ser relativas y permanecer dentro del repositorio sin atravesar vínculos simbólicos.</target>
-        <note />
+        <target state="needs-review-translation">Las rutas de acceso del repositorio de plantillas deben ser relativas y permanecer dentro del repositorio sin atravesar vínculos simbólicos.</target>
+        <note>Validation error during template source setup or discovery when a selected subdirectory would escape the Git checkout or traverse a symbolic link. Repository paths here are relative to the checkout root.</note>
       </trans-unit>
       <trans-unit id="TemplateRepositoryRefNotFound">
         <source>Could not resolve template repository ref '{0}' to a commit SHA. Specify a branch, tag, or full commit SHA.</source>
-        <target state="translated">No se pudo resolver la referencia del repositorio de plantillas "{0}" en un SHA de confirmación. Especifique una rama, etiqueta o SHA de confirmación completo.</target>
-        <note />
+        <target state="needs-review-translation">No se pudo resolver la referencia del repositorio de plantillas "{0}" en un SHA de confirmación. Especifique una rama, etiqueta o SHA de confirmación completo.</target>
+        <note>Error when the template repository revision cannot be resolved. {0} is the requested Git ref (for example, HEAD or release/v2); keep it unchanged, and keep SHA as the Git hash acronym.</note>
       </trans-unit>
       <trans-unit id="TemplateRepositoryRefOptionDescription">
         <source>Template repository branch, tag, or full commit SHA (requires --template-repository; defaults to the remote HEAD)</source>
-        <target state="translated">Rama, etiqueta o SHA de confirmación completo del repositorio de plantillas (requiere --template-repository; de forma predeterminada, usa el HEAD remoto)</target>
-        <note />
+        <target state="needs-review-translation">Rama, etiqueta o SHA de confirmación completo del repositorio de plantillas (requiere --template-repository; de forma predeterminada, usa el HEAD remoto)</target>
+        <note>Help for aspire new --template-repository-ref, which selects a Git revision to clone. Keep the option --template-repository, the Git ref HEAD, and the acronym SHA unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateRepositoryRefRequiresRepository">
         <source>--template-repository-ref requires --template-repository and a non-empty ref value.</source>
-        <target state="translated">--template-repository-ref requiere --template-repository y un valor de referencia no vacío.</target>
-        <note />
+        <target state="needs-review-translation">--template-repository-ref requiere --template-repository y un valor de referencia no vacío.</target>
+        <note>Validation error from aspire new when a repository revision is requested without the repository or with a blank ref. Keep --template-repository-ref and --template-repository unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceAddDescription">
         <source>Add a named template source to global configuration after confirming you trust it.</source>
-        <target state="translated">Agregue un origen de plantilla con nombre a la configuración global después de confirmar que confía en él.</target>
-        <note />
+        <target state="needs-review-translation">Agregue un origen de plantilla con nombre a la configuración global después de confirmar que confía en él.</target>
+        <note>Help summary for aspire template source add; the trust confirmation concerns the template source, before its definition is saved globally.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceAdded">
         <source>Template source '{0}' added to global configuration.</source>
-        <target state="translated">Origen de plantilla "{0}" agregado a la configuración global.</target>
-        <note />
+        <target state="needs-review-translation">Origen de plantilla "{0}" agregado a la configuración global.</target>
+        <note>Success notice after aspire template source add writes the definition. {0} is the added alias (for example, team); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceAlreadyExists">
         <source>A template source with this name already exists. Remove it before adding a replacement.</source>
-        <target state="translated">Ya existe un origen de plantilla con este nombre. Quítelo antes de agregar un reemplazo.</target>
-        <note />
+        <target state="needs-review-translation">Ya existe un origen de plantilla con este nombre. Quítelo antes de agregar un reemplazo.</target>
+        <note>Error from aspire template source add when that source alias is already registered. Removal refers to the global configuration entry, not deleting template files.</note>
       </trans-unit>
-      <trans-unit id="TemplateSourceCannotExtendString">
-        <source>This source is a string. Delete it with 'aspire config delete {0} --global' before setting object fields.</source>
-        <target state="translated">Este origen es una cadena. Elimínelo con "aspire config delete {0} --global" antes de establecer los campos de objeto.</target>
-        <note />
+      <trans-unit id="TemplateSourceCannotExtendStringWithDeleteCommand">
+        <source>This source is a string. Delete it with '{0}' before setting object fields.</source>
+        <target state="new">This source is a string. Delete it with '{0}' before setting object fields.</target>
+        <note>Error when setting fields on a template source that is stored as a string. {0} is the full command to delete the source (for example, aspire config delete templateSources.team --global).</note>
       </trans-unit>
       <trans-unit id="TemplateSourceCommandDescription">
         <source>Manage global template sources.</source>
-        <target state="translated">Administrar orígenes de plantillas globales.</target>
-        <note />
+        <target state="needs-review-translation">Administrar orígenes de plantillas globales.</target>
+        <note>Help summary for aspire template source, which manages where templates are obtained for the current user's global Aspire configuration.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceConfigurationHeader">
         <source>Configuration</source>
-        <target state="translated">Configuración</target>
-        <note />
+        <target state="needs-review-translation">Configuración</target>
+        <note>Column heading in the human-readable aspire template source list table. The cells show stored configuration for each named source, not a file path for the global configuration itself.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceDisplayNameInvalid">
         <source>Expected a display name string without control characters, or null to use the source alias.</source>
-        <target state="translated">Se esperaba una cadena de nombre para mostrar sin caracteres de control o null para usar el alias de origen.</target>
-        <note />
+        <target state="needs-review-translation">Se esperaba una cadena de nombre para mostrar sin caracteres de control o null para usar el alias de origen.</target>
+        <note>Validation error for the display label of a configured template source. The alias is its configuration key, used as the label when the JSON literal null is supplied. Keep null unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceExplanation">
         <source>One or more template sources are configured. A template source lets an organization share Aspire templates to customize your development experience.</source>
-        <target state="translated">Se han configurado uno o varios orígenes de plantilla. Un origen de plantilla permite a una organización compartir plantillas de Aspire para personalizar su experiencia de desarrollo.</target>
-        <note />
+        <target state="needs-review-translation">Se han configurado uno o varios orígenes de plantilla. Un origen de plantilla permite a una organización compartir plantillas de Aspire para personalizar su experiencia de desarrollo.</target>
+        <note>Informational notice before Aspire shows the configured sources it will search; a source provides templates, it is not generated project source code.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceInvalidRepository">
         <source>Expected an HTTPS or SSH Git repository URL without passwords, tokens, queries, or fragments. SSH usernames are allowed.</source>
-        <target state="translated">Se esperaba una dirección URL de repositorio GIT HTTPS o SSH sin contraseñas, tokens, consultas ni fragmentos. Se permiten nombres de usuario SSH.</target>
-        <note />
+        <target state="needs-review-translation">Se esperaba una dirección URL de repositorio GIT HTTPS o SSH sin contraseñas, tokens, consultas ni fragmentos. Se permiten nombres de usuario SSH.</target>
+        <note>Validation detail when the template source repository address is in an unsupported format or includes disallowed URL components. Preserve HTTPS, SSH, Git, and URL as protocol, product, or technical terms.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceLegacyConfiguration">
-        <source>Template sources require aspire.config.json. Run 'aspire config info' to migrate your legacy global configuration, then retry.</source>
-        <target state="translated">Los orígenes de plantilla requieren aspire.config.json. Ejecute "aspire config info" para migrar la configuración global heredada y vuelva a intentarlo.</target>
-        <note />
+        <source>Template sources require {0}. Run '{1}' to migrate your legacy global configuration, then retry.</source>
+        <target state="new">Template sources require {0}. Run '{1}' to migrate your legacy global configuration, then retry.</target>
+        <note>Error when configuring template sources with a legacy configuration. {0} is the current configuration file name (aspire.config.json). {1} is the command that migrates the settings (aspire config info).</note>
       </trans-unit>
       <trans-unit id="TemplateSourceListDescription">
         <source>List named template sources without discovering templates.</source>
-        <target state="translated">Enumere los orígenes de plantillas con nombre sin detectar plantillas.</target>
-        <note />
+        <target state="needs-review-translation">Enumere los orígenes de plantillas con nombre sin detectar plantillas.</target>
+        <note>Help summary for aspire template source list. It lists source definitions without cloning repositories or discovering templates in them.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceListEmpty">
         <source>No template sources are configured. Use 'aspire template source add' to add one.</source>
-        <target state="translated">No hay ningún origen de plantilla configurado. Use "aspire template source add" para agregar uno.</target>
-        <note />
+        <target state="needs-review-translation">No hay ningún origen de plantilla configurado. Use "aspire template source add" para agregar uno.</target>
+        <note>Informational output from aspire template source list when there are no entries. Keep the suggested command 'aspire template source add' unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceMissingLocation">
         <source>Specify an absolute 'path' for a local source or 'repository' for a Git source. 'ref' requires 'repository'.</source>
-        <target state="translated">Especifique una "ruta de acceso" absoluta para un origen local o un "repositorio" para un origen de Git. "ref" requiere "repository".</target>
-        <note />
+        <target state="needs-review-translation">Especifique una "ruta de acceso" absoluta para un origen local o un "repositorio" para un origen de Git. "ref" requiere "repository".</target>
+        <note>Validation detail when a template source lacks a usable local directory or Git repository address. Keep the JSON property names 'path', 'repository', and 'ref', and the product name Git unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceNameDescription">
         <source>The name of the template source.</source>
-        <target state="translated">Nombre del origen de la plantilla.</target>
-        <note />
+        <target state="needs-review-translation">Nombre del origen de la plantilla.</target>
+        <note>Help for the name argument of aspire template source add and remove; this is the source alias used as a global configuration key.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceNameRequired">
         <source>Template source names must be 1-64 ASCII letters, digits, dots, hyphens, or underscores, starting with a letter or digit.</source>
-        <target state="translated">Los nombres de origen de la plantilla deben tener entre 1 y 64 letras, dígitos, puntos, guiones o caracteres de subrayado ASCII, empezando por una letra o un dígito.</target>
-        <note />
+        <target state="needs-review-translation">Los nombres de origen de la plantilla deben tener entre 1 y 64 letras, dígitos, puntos, guiones o caracteres de subrayado ASCII, empezando por una letra o un dígito.</target>
+        <note>Validation error for a template source alias, the identifier used to look it up in global configuration, not its display label. Preserve the 1 to 64 character restriction and the ASCII requirement.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceNotFound">
         <source>Template source '{0}' was not found in global configuration.</source>
-        <target state="translated">No se encontró el '{0}' de origen de la plantilla en la configuración global.</target>
-        <note />
+        <target state="needs-review-translation">No se encontró el '{0}' de origen de la plantilla en la configuración global.</target>
+        <note>Error from aspire template source remove when the alias is absent. {0} is the requested alias (for example, team); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateSourcePathDescription">
         <source>An absolute local template directory, or a repository-relative directory when --repository is specified.</source>
-        <target state="translated">Un directorio de plantilla local absoluto o un directorio relativo al repositorio cuando se especifica --repository.</target>
-        <note />
+        <target state="needs-review-translation">Un directorio de plantilla local absoluto o un directorio relativo al repositorio cuando se especifica --repository.</target>
+        <note>Help for --path on aspire template source add. An absolute path names a local source; a relative path is interpreted inside the Git checkout. Keep --repository unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceReadFailed">
         <source>Could not read global template sources. Check the configuration file's JSON format and file permissions.</source>
-        <target state="translated">No se pudieron leer los orígenes de plantillas globales. Compruebe el formato JSON y los permisos de archivo del archivo de configuración.</target>
-        <note />
+        <target state="needs-review-translation">No se pudieron leer los orígenes de plantillas globales. Compruebe el formato JSON y los permisos de archivo del archivo de configuración.</target>
+        <note>Error from aspire template source list when the global source definitions cannot be read. Keep JSON as the file format name.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceRefDescription">
         <source>A Git branch, tag, or full commit SHA (requires --repository; defaults to HEAD).</source>
-        <target state="translated">Una rama, etiqueta o SHA de confirmación completa de Git (requiere --repository; el valor predeterminado es HEAD).</target>
-        <note />
+        <target state="needs-review-translation">Una rama, etiqueta o SHA de confirmación completa de Git (requiere --repository; el valor predeterminado es HEAD).</target>
+        <note>Help for --ref on aspire template source add, which selects the Git revision to check out. Keep --repository, HEAD, Git, and SHA unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceRemoveDescription">
         <source>Remove a named template source from global configuration.</source>
-        <target state="translated">Quite un origen de plantilla con nombre de la configuración global.</target>
-        <note />
+        <target state="needs-review-translation">Quite un origen de plantilla con nombre de la configuración global.</target>
+        <note>Help summary for aspire template source remove. It deletes the source entry from global configuration, not the repository or its files.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceRemoved">
         <source>Template source '{0}' removed from global configuration.</source>
-        <target state="translated">El origen de la plantilla "{0}" se quitó de la configuración global.</target>
-        <note />
+        <target state="needs-review-translation">El origen de la plantilla "{0}" se quitó de la configuración global.</target>
+        <note>Success notice after aspire template source remove deletes the definition. {0} is the removed alias (for example, team); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceRepositoryDescription">
         <source>An HTTPS or SSH Git repository URL containing templates.</source>
-        <target state="translated">Una URL de repositorio Git HTTPS o SSH que contiene plantillas.</target>
-        <note />
+        <target state="needs-review-translation">Una URL de repositorio Git HTTPS o SSH que contiene plantillas.</target>
+        <note>Help for --repository on aspire template source add. It expects a Git repository address, not a directory; preserve HTTPS, SSH, Git, and URL as protocol, product, or technical terms.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceSearchFailed">
         <source>Could not search template source '{0}': {1}</source>
-        <target state="translated">No se pudo buscar el origen de la plantilla ''{0}": {1}</target>
-        <note />
+        <target state="needs-review-translation">No se pudo buscar el origen de la plantilla ''{0}": {1}</target>
+        <note>Warning when one template source cannot be searched and the CLI continues with the remaining sources. {0} is the configured source alias (for example, team); {1} is the failure reason (for example, 'The Git repository could not be accessed.').</note>
       </trans-unit>
       <trans-unit id="TemplateSourceSettingInvalid">
         <source>Invalid template setting '{0}': {1}</source>
-        <target state="translated">Configuración de plantilla no válida "{0}": {1}</target>
-        <note />
+        <target state="needs-review-translation">Configuración de plantilla no válida "{0}": {1}</target>
+        <note>Error wrapping a template source configuration problem. {0} is the dotted setting key (for example, templateSources.team.displayName; keep it unchanged); {1} is the validation reason (for example, 'Expected a display name string without control characters, or null to use the source alias.').</note>
       </trans-unit>
       <trans-unit id="TemplateSourceStringRequired">
         <source>Expected a nonempty string without control characters.</source>
-        <target state="translated">Se esperaba una cadena vacía sin caracteres de control.</target>
-        <note />
+        <target state="needs-review-translation">Se esperaba una cadena vacía sin caracteres de control.</target>
+        <note>Validation detail when a template source setting requires text but the input is missing, empty, not text, or contains control characters. The setting name is shown separately.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceTrustPrompt">
         <source>Do you trust template source '{0}' ({1})?</source>
-        <target state="translated">¿Confía en el origen de la plantilla "{0}" ({1})?</target>
-        <note />
+        <target state="needs-review-translation">¿Confía en el origen de la plantilla "{0}" ({1})?</target>
+        <note>Yes/no confirmation before saving a template source globally. {0} is the source alias (for example, team); {1} is a local directory (for example, C:\Work\Templates) or a Git repository URL (for example, https://example.com/team/templates.git). Keep both values unchanged; the CLI escapes terminal markup in them.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceUnknownField">
         <source>Unknown source field. Use 'path', 'repository', 'ref', or 'displayName'.</source>
-        <target state="translated">Campo de origen desconocido. Use "path", "repository", "ref" o "displayName".</target>
-        <note />
+        <target state="needs-review-translation">Campo de origen desconocido. Use "path", "repository", "ref" o "displayName".</target>
+        <note>Validation error when editing a template source property that the configuration does not recognize. Keep the exact case and spelling of the property names 'path', 'repository', 'ref', and 'displayName'.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceWriteFailed">
         <source>Could not update global template sources. Check the configuration file's JSON format and file permissions.</source>
-        <target state="translated">No se pudieron actualizar los orígenes de plantillas globales. Compruebe el formato JSON y los permisos de archivo del archivo de configuración.</target>
-        <note />
+        <target state="needs-review-translation">No se pudieron actualizar los orígenes de plantillas globales. Compruebe el formato JSON y los permisos de archivo del archivo de configuración.</target>
+        <note>Error from aspire template source add or remove when global configuration cannot be written. Keep JSON as the file format name.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceYesOptionDescription">
         <source>Trust the template source and skip confirmation.</source>
-        <target state="translated">Confíe en el origen de la plantilla y omita la confirmación.</target>
-        <note />
+        <target state="needs-review-translation">Confíe en el origen de la plantilla y omita la confirmación.</target>
+        <note>Help for --yes on aspire template source add. It confirms trust without presenting the interactive prompt; it does not skip source validation.</note>
       </trans-unit>
       <trans-unit id="TemplateSourcesMustBeObject">
         <source>The global 'templateSources' setting must be an object containing named template sources.</source>
-        <target state="translated">El valor global "templateSources" debe ser un objeto que contenga orígenes de plantilla con nombre.</target>
-        <note />
+        <target state="needs-review-translation">El valor global "templateSources" debe ser un objeto que contenga orígenes de plantilla con nombre.</target>
+        <note>Validation error reading or editing the global template source settings. Keep the JSON property name 'templateSources' unchanged; object means a JSON object with named entries.</note>
       </trans-unit>
       <trans-unit id="UsePrereleaseTemplates">
         <source>(use pre-release templates)</source>
-        <target state="translated">(usar plantillas de versión preliminar)</target>
-        <note />
+        <target state="needs-review-translation">(usar plantillas de versión preliminar)</target>
+        <note>Former action in the aspire new template version menu. This parenthesized choice opened a submenu of pre-release template package versions, not a project setting.</note>
       </trans-unit>
       <trans-unit id="VersionArgumentDescription">
         <source>The version of the project templates to use</source>
-        <target state="translated">Versión de las plantillas de proyecto que se van a usar</target>
-        <note />
+        <target state="needs-review-translation">Versión de las plantillas de proyecto que se van a usar</target>
+        <note>Help for aspire new --version; it selects the template package version, not the generated project's own version.</note>
       </trans-unit>
     </body>
   </file>

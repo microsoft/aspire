@@ -1,30 +1,30 @@
 {
-  "version": "13.6.4",
-  "releaseTag": "v13.6.4",
+  "version": "17.0.2",
+  "releaseTag": "v17.0.2",
   "systems": {
     "aarch64-darwin": {
       "rid": "osx-arm64",
-      "archiveName": "aspire-cli-osx-arm64-13.6.4.tar.gz",
-      "url": "https://github.com/microsoft/aspire/releases/download/v13.6.4/aspire-cli-osx-arm64-13.6.4.tar.gz",
-      "hash": "sha512-h6pnqqAflbwo2ZONLFFNEiQ5B26CRSInsfTz1HBG9IqjQzVl/+ac7t++vyDZNoh1/nhSGBRS8Buza7rUlqzWoQ=="
+      "archiveName": "aspire-cli-osx-arm64-17.0.2.tar.gz",
+      "url": "https://github.com/microsoft/aspire/releases/download/v17.0.2/aspire-cli-osx-arm64-17.0.2.tar.gz",
+      "hash": "sha512-bvZJsVgV5Kycnp1lyU4DNi/VnfI0Kh9abBlVAga8WcOdMeOAh8jpEeEh0hv4/TVV4iOenMoJi1dcL94Pfs0YdQ=="
     },
     "aarch64-linux": {
       "rid": "linux-arm64",
-      "archiveName": "aspire-cli-linux-arm64-13.6.4.tar.gz",
-      "url": "https://github.com/microsoft/aspire/releases/download/v13.6.4/aspire-cli-linux-arm64-13.6.4.tar.gz",
-      "hash": "sha512-IfG+1nn/A3MVetshWTdvR9OaQb7lh5GjSEGbgdjaWMVD2PXhFMcRPJO8g+ycx9ZQDTkmqUAzTVKcC2OxsEmGIg=="
+      "archiveName": "aspire-cli-linux-arm64-17.0.2.tar.gz",
+      "url": "https://github.com/microsoft/aspire/releases/download/v17.0.2/aspire-cli-linux-arm64-17.0.2.tar.gz",
+      "hash": "sha512-VligJQTeInS78/2vJf43F5PKTweAucB/pM6tSAwMKdnXwyYMK9w0bj/2xYIbOsn8mJOA2vfmpCIhas7sJtXu5g=="
     },
     "x86_64-darwin": {
       "rid": "osx-x64",
-      "archiveName": "aspire-cli-osx-x64-13.6.4.tar.gz",
-      "url": "https://github.com/microsoft/aspire/releases/download/v13.6.4/aspire-cli-osx-x64-13.6.4.tar.gz",
-      "hash": "sha512-0Yx9GDA3H0tq19ZsqgRnvLJGRmQKUj0sse/ZOoCBGRZLz7cBBFdMKcEb1R+7jAM7Lrt3pjWqkfb1Ui33znpMKA=="
+      "archiveName": "aspire-cli-osx-x64-17.0.2.tar.gz",
+      "url": "https://github.com/microsoft/aspire/releases/download/v17.0.2/aspire-cli-osx-x64-17.0.2.tar.gz",
+      "hash": "sha512-ar65IqVp5OE4lwYYUcwIHzw4dt3sZGrCIOXoFxcD//NyBE6AZ4N0H1oLgD9rCvyAMphBn4GZusDQiQixq9E+GA=="
     },
     "x86_64-linux": {
       "rid": "linux-x64",
-      "archiveName": "aspire-cli-linux-x64-13.6.4.tar.gz",
-      "url": "https://github.com/microsoft/aspire/releases/download/v13.6.4/aspire-cli-linux-x64-13.6.4.tar.gz",
-      "hash": "sha512-YHDi5K7yN66o1HKpGNb/QZ08Lf6IO8I1Sc8dUFp+UX3Eg8SOmqeZEDAkOXGVXNpegbC2b032Tx+KDPgnnHzKVg=="
+      "archiveName": "aspire-cli-linux-x64-17.0.2.tar.gz",
+      "url": "https://github.com/microsoft/aspire/releases/download/v17.0.2/aspire-cli-linux-x64-17.0.2.tar.gz",
+      "hash": "sha512-Pq3cpAUPAmmUo5V90lOF5qCUGBOr1SKN9u6GmPymuMfgAIfwGDdExzoY5uw95nSqe0dSm7v4L6ccU8EK6bqFUQ=="
     }
   }
 }

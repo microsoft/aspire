@@ -47,8 +47,9 @@ internal sealed class ListTraceStructuredLogsTool(IDashboardInfoProvider dashboa
     public override async ValueTask<CallToolResult> CallToolAsync(CallToolContext context, CancellationToken cancellationToken)
     {
         var arguments = context.Arguments;
-        var (apiToken, apiBaseUrl, dashboardBaseUrl) = await dashboardInfoProvider.GetDashboardInfoAsync(cancellationToken).ConfigureAwait(false);
 
+        // Validate the required trace ID before dashboard discovery so it is reported even without an AppHost.
+        // The search is validated by the dashboard, which reports an invalid one as a 400.
         // Extract traceId from arguments (required)
         string? traceId = null;
         if (arguments?.TryGetValue("traceId", out var traceIdElement) == true &&
@@ -73,6 +74,8 @@ internal sealed class ListTraceStructuredLogsTool(IDashboardInfoProvider dashboa
             search = searchElement.GetString();
         }
 
+        var (apiToken, apiBaseUrl, dashboardBaseUrl) = await dashboardInfoProvider.GetDashboardInfoAsync(cancellationToken).ConfigureAwait(false);
+
         try
         {
             using var client = TelemetryCommandHelpers.CreateApiClient(httpClientFactory, apiToken);
@@ -87,8 +90,8 @@ internal sealed class ListTraceStructuredLogsTool(IDashboardInfoProvider dashboa
                 "Fetching structured logs from {Url}",
                 McpToolHelpers.SanitizeDashboardRequestUrl(url));
 
-            var response = await client.GetAsync(url, cancellationToken).ConfigureAwait(false);
-            TelemetryCommandHelpers.EnsureTelemetryApiResponse(response);
+            using var response = await TelemetryCommandHelpers.GetTelemetryApiResponseAsync(client, url, cancellationToken).ConfigureAwait(false);
+            await TelemetryCommandHelpers.EnsureTelemetryApiResponseAsync(response, requestHasUserInput: true, cancellationToken).ConfigureAwait(false);
 
             var apiResponse = await response.Content.ReadFromJsonAsync(OtlpJsonSerializerContext.Default.TelemetryApiResponse, cancellationToken).ConfigureAwait(false);
             var resourceLogs = apiResponse?.Data?.ResourceLogs;
@@ -129,6 +132,12 @@ internal sealed class ListTraceStructuredLogsTool(IDashboardInfoProvider dashboa
             {
                 Content = [new TextContentBlock { Text = text }]
             };
+        }
+        catch (HttpRequestException ex) when (TelemetryCommandHelpers.TryGetInvalidRequestMessage(ex, out var invalidRequestMessage))
+        {
+            // The dashboard rejected an argument, such as a search filter that can't match anything. Its message says
+            // which one and why, so the caller can correct the call.
+            throw new McpProtocolException(invalidRequestMessage, McpErrorCode.InvalidParams);
         }
         catch (HttpRequestException ex)
         {

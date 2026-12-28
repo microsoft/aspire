@@ -26,6 +26,7 @@ public sealed class ParameterProcessor(
     internal const string SaveToUserSecretsName = "SaveToUserSecrets";
     internal const string DeleteFromUserSecretsName = "DeleteFromUserSecrets";
     internal const string SetParameterValueName = "Value";
+    private const string UserSecretsDocsUrl = "https://aka.ms/aspire/user-secrets";
 
     private readonly List<ParameterResource> _unresolvedParameters = [];
     private readonly Dictionary<ParameterResource, long> _unresolvedParameterVersions = [];
@@ -370,8 +371,8 @@ public sealed class ParameterProcessor(
             InputType = InputType.Boolean,
             Label = InteractionStrings.ParametersInputsRememberLabel,
             Description = !userSecretsManager.IsAvailable
-                ? InteractionStrings.ParametersInputsRememberDescriptionNotConfigured
-                : InteractionStrings.ParametersInputsRememberDescriptionConfigured,
+                ? string.Format(CultureInfo.CurrentCulture, InteractionStrings.ParametersInputsRememberDescriptionNotConfigured, "aspire secret set <key> <value>", UserSecretsDocsUrl)
+                : string.Format(CultureInfo.CurrentCulture, InteractionStrings.ParametersInputsRememberDescriptionConfigured, UserSecretsDocsUrl),
             EnableDescriptionMarkdown = true,
             Disabled = !userSecretsManager.IsAvailable,
             DynamicLoading = new InputLoadOptions
@@ -409,7 +410,7 @@ public sealed class ParameterProcessor(
             Name = DeleteFromUserSecretsName,
             InputType = InputType.Boolean,
             Label = InteractionStrings.ParametersInputsDeleteLabel,
-            Description = InteractionStrings.ParametersInputsDeleteDescription,
+            Description = string.Format(CultureInfo.CurrentCulture, InteractionStrings.ParametersInputsDeleteDescription, UserSecretsDocsUrl),
             EnableDescriptionMarkdown = true,
             Disabled = !userSecretsManager.IsAvailable,
             DynamicLoading = new InputLoadOptions
@@ -513,13 +514,13 @@ public sealed class ParameterProcessor(
     {
         var parameterSection = await deploymentStateManager.AcquireSectionAsync(parameterResource.ConfigurationKey, cancellationToken).ConfigureAwait(false);
         var hasSavedState = parameterSection.Data.Count > 0;
-        var message = string.Format(CultureInfo.CurrentCulture, InteractionStrings.DeleteParameterMessage, parameterResource.Name);
+        var message = string.Format(CultureInfo.CurrentCulture, InteractionStrings.DeleteParameterMessageWithName, $"`{parameterResource.Name}`");
         var deleteFromUserSecretsInput = new InteractionInput
         {
             Name = DeleteFromUserSecretsName,
             InputType = InputType.Boolean,
             Label = InteractionStrings.ParametersInputsDeleteLabel,
-            Description = InteractionStrings.ParametersInputsDeleteDescription,
+            Description = string.Format(CultureInfo.CurrentCulture, InteractionStrings.ParametersInputsDeleteDescription, UserSecretsDocsUrl),
             EnableDescriptionMarkdown = true
         };
         var inputs = hasSavedState ? [deleteFromUserSecretsInput] : Array.Empty<InteractionInput>();
@@ -584,8 +585,8 @@ public sealed class ParameterProcessor(
             // Default to true if value already exists (was read from user secrets)
             Value = hasExistingValue ? "true" : null,
             Description = !userSecretsManager.IsAvailable
-                ? InteractionStrings.ParametersInputsRememberDescriptionNotConfigured
-                : InteractionStrings.ParametersInputsRememberDescriptionConfigured,
+                ? string.Format(CultureInfo.CurrentCulture, InteractionStrings.ParametersInputsRememberDescriptionNotConfigured, "aspire secret set <key> <value>", UserSecretsDocsUrl)
+                : string.Format(CultureInfo.CurrentCulture, InteractionStrings.ParametersInputsRememberDescriptionConfigured, UserSecretsDocsUrl),
             EnableDescriptionMarkdown = true,
             Disabled = !userSecretsManager.IsAvailable
         };
@@ -837,7 +838,7 @@ public sealed class ParameterProcessor(
 
                 var message = executionContext.IsPublishMode
                     ? InteractionStrings.ParametersInputsMessagePublishMode
-                    : InteractionStrings.ParametersInputsMessage;
+                    : string.Format(CultureInfo.CurrentCulture, InteractionStrings.ParametersInputsMessage, UserSecretsDocsUrl);
 
                 var valuesPrompt = await interactionService.PromptInputsAsync(
                     InteractionStrings.ParametersInputsTitle,

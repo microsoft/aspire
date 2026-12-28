@@ -1,0 +1,322 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="1.2" xsi:schemaLocation="urn:oasis:names:tc:xliff:document:1.2 xliff-core-1.2-transitional.xsd">
+  <file datatype="xml" source-language="en" target-language="es" original="../MetricUnits.resx">
+    <body>
+      <trans-unit id="PerUnitDay">
+        <source>day</source>
+        <target state="new">day</target>
+        <note>Time unit used as the denominator in a metric rate, for example the "day" in "bytes per day". Use the form and casing your language needs in the rate formats.</note>
+      </trans-unit>
+      <trans-unit id="PerUnitHour">
+        <source>hour</source>
+        <target state="new">hour</target>
+        <note>Time unit used as the denominator in a metric rate, for example the "hour" in "bytes per hour". Use the form and casing your language needs in the rate formats.</note>
+      </trans-unit>
+      <trans-unit id="PerUnitMinute">
+        <source>minute</source>
+        <target state="new">minute</target>
+        <note>Time unit used as the denominator in a metric rate, for example the "minute" in "bytes per minute". Use the form and casing your language needs in the rate formats.</note>
+      </trans-unit>
+      <trans-unit id="PerUnitMonth">
+        <source>month</source>
+        <target state="new">month</target>
+        <note>Time unit used as the denominator in a metric rate, for example the "month" in "bytes per month". Use the form and casing your language needs in the rate formats.</note>
+      </trans-unit>
+      <trans-unit id="PerUnitSecond">
+        <source>second</source>
+        <target state="new">second</target>
+        <note>Time unit used as the denominator in a metric rate, for example the "second" in "bytes per second". Use the form and casing your language needs in the rate formats.</note>
+      </trans-unit>
+      <trans-unit id="PerUnitWeek">
+        <source>week</source>
+        <target state="new">week</target>
+        <note>Time unit used as the denominator in a metric rate, for example the "week" in "bytes per week". Use the form and casing your language needs in the rate formats.</note>
+      </trans-unit>
+      <trans-unit id="PerUnitYear">
+        <source>year</source>
+        <target state="new">year</target>
+        <note>Time unit used as the denominator in a metric rate, for example the "year" in "bytes per year". Use the form and casing your language needs in the rate formats.</note>
+      </trans-unit>
+      <trans-unit id="UnitAmperesOne">
+        <source>ampere</source>
+        <target state="new">ampere</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after a single value on metric charts and cards, for example "1 ampere". Use the form that follows the number 1.</note>
+      </trans-unit>
+      <trans-unit id="UnitAmperesOther">
+        <source>amperes</source>
+        <target state="new">amperes</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after values other than 1 and as a chart legend and table header, for example "12 amperes". Use the general plural form.</note>
+      </trans-unit>
+      <trans-unit id="UnitBytesOne">
+        <source>byte</source>
+        <target state="new">byte</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after a single value on metric charts and cards, for example "1 byte". Use the form that follows the number 1.</note>
+      </trans-unit>
+      <trans-unit id="UnitBytesOther">
+        <source>bytes</source>
+        <target state="new">bytes</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after values other than 1 and as a chart legend and table header, for example "12 bytes". Use the general plural form.</note>
+      </trans-unit>
+      <trans-unit id="UnitDaysOne">
+        <source>day</source>
+        <target state="new">day</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after a single value on metric charts and cards, for example "1 day". Use the form that follows the number 1.</note>
+      </trans-unit>
+      <trans-unit id="UnitDaysOther">
+        <source>days</source>
+        <target state="new">days</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after values other than 1 and as a chart legend and table header, for example "12 days". Use the general plural form.</note>
+      </trans-unit>
+      <trans-unit id="UnitDegreesCelsiusOne">
+        <source>degree Celsius</source>
+        <target state="new">degree Celsius</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after a single value on metric charts and cards, for example "1 degree Celsius". Use the form that follows the number 1.</note>
+      </trans-unit>
+      <trans-unit id="UnitDegreesCelsiusOther">
+        <source>degrees Celsius</source>
+        <target state="new">degrees Celsius</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after values other than 1 and as a chart legend and table header, for example "12 degrees Celsius". Use the general plural form.</note>
+      </trans-unit>
+      <trans-unit id="UnitDimensionlessRateFormat">
+        <source>per {0}</source>
+        <target state="new">per {0}</target>
+        <note>Metric rate label shown without a quantity in chart legends and table headers when there is no numerator unit. {0} is the denominator unit (for example, "second" or the case-sensitive symbol "mV"). Keep the placeholder unchanged.</note>
+      </trans-unit>
+      <trans-unit id="UnitDimensionlessRateValueFormat">
+        <source>{0} per {1}</source>
+        <target state="new">{0} per {1}</target>
+        <note>Metric rate with a quantity but no numerator unit, shown in metric cards and exemplar tooltips. {0} is the formatted numerator quantity (for example, "5"); {1} is the denominator unit (for example, "second" or the case-sensitive symbol "mV"). Keep the placeholders unchanged; they can be reordered so the quantity does not modify the denominator.</note>
+      </trans-unit>
+      <trans-unit id="UnitDollarsOne">
+        <source>dollar</source>
+        <target state="new">dollar</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after a single value on metric charts and cards, for example "1 dollar". Use the form that follows the number 1.</note>
+      </trans-unit>
+      <trans-unit id="UnitDollarsOther">
+        <source>dollars</source>
+        <target state="new">dollars</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after values other than 1 and as a chart legend and table header, for example "12 dollars". Use the general plural form.</note>
+      </trans-unit>
+      <trans-unit id="UnitGibibytesOne">
+        <source>gibibyte</source>
+        <target state="new">gibibyte</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after a single value on metric charts and cards, for example "1 gibibyte". Use the form that follows the number 1.</note>
+      </trans-unit>
+      <trans-unit id="UnitGibibytesOther">
+        <source>gibibytes</source>
+        <target state="new">gibibytes</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after values other than 1 and as a chart legend and table header, for example "12 gibibytes". Use the general plural form.</note>
+      </trans-unit>
+      <trans-unit id="UnitGigabytesOne">
+        <source>gigabyte</source>
+        <target state="new">gigabyte</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after a single value on metric charts and cards, for example "1 gigabyte". Use the form that follows the number 1.</note>
+      </trans-unit>
+      <trans-unit id="UnitGigabytesOther">
+        <source>gigabytes</source>
+        <target state="new">gigabytes</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after values other than 1 and as a chart legend and table header, for example "12 gigabytes". Use the general plural form.</note>
+      </trans-unit>
+      <trans-unit id="UnitGramsOne">
+        <source>gram</source>
+        <target state="new">gram</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after a single value on metric charts and cards, for example "1 gram". Use the form that follows the number 1.</note>
+      </trans-unit>
+      <trans-unit id="UnitGramsOther">
+        <source>grams</source>
+        <target state="new">grams</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after values other than 1 and as a chart legend and table header, for example "12 grams". Use the general plural form.</note>
+      </trans-unit>
+      <trans-unit id="UnitHertzOne">
+        <source>hertz</source>
+        <target state="new">hertz</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after a single value on metric charts and cards, for example "1 hertz". Use the form that follows the number 1.</note>
+      </trans-unit>
+      <trans-unit id="UnitHertzOther">
+        <source>hertz</source>
+        <target state="new">hertz</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after values other than 1 and as a chart legend and table header, for example "12 hertz". Use the general plural form.</note>
+      </trans-unit>
+      <trans-unit id="UnitHoursOne">
+        <source>hour</source>
+        <target state="new">hour</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after a single value on metric charts and cards, for example "1 hour". Use the form that follows the number 1.</note>
+      </trans-unit>
+      <trans-unit id="UnitHoursOther">
+        <source>hours</source>
+        <target state="new">hours</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after values other than 1 and as a chart legend and table header, for example "12 hours". Use the general plural form.</note>
+      </trans-unit>
+      <trans-unit id="UnitJoulesOne">
+        <source>joule</source>
+        <target state="new">joule</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after a single value on metric charts and cards, for example "1 joule". Use the form that follows the number 1.</note>
+      </trans-unit>
+      <trans-unit id="UnitJoulesOther">
+        <source>joules</source>
+        <target state="new">joules</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after values other than 1 and as a chart legend and table header, for example "12 joules". Use the general plural form.</note>
+      </trans-unit>
+      <trans-unit id="UnitKibibytesOne">
+        <source>kibibyte</source>
+        <target state="new">kibibyte</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after a single value on metric charts and cards, for example "1 kibibyte". Use the form that follows the number 1.</note>
+      </trans-unit>
+      <trans-unit id="UnitKibibytesOther">
+        <source>kibibytes</source>
+        <target state="new">kibibytes</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after values other than 1 and as a chart legend and table header, for example "12 kibibytes". Use the general plural form.</note>
+      </trans-unit>
+      <trans-unit id="UnitKilobytesOne">
+        <source>kilobyte</source>
+        <target state="new">kilobyte</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after a single value on metric charts and cards, for example "1 kilobyte". Use the form that follows the number 1.</note>
+      </trans-unit>
+      <trans-unit id="UnitKilobytesOther">
+        <source>kilobytes</source>
+        <target state="new">kilobytes</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after values other than 1 and as a chart legend and table header, for example "12 kilobytes". Use the general plural form.</note>
+      </trans-unit>
+      <trans-unit id="UnitMebibytesOne">
+        <source>mebibyte</source>
+        <target state="new">mebibyte</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after a single value on metric charts and cards, for example "1 mebibyte". Use the form that follows the number 1.</note>
+      </trans-unit>
+      <trans-unit id="UnitMebibytesOther">
+        <source>mebibytes</source>
+        <target state="new">mebibytes</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after values other than 1 and as a chart legend and table header, for example "12 mebibytes". Use the general plural form.</note>
+      </trans-unit>
+      <trans-unit id="UnitMegabytesOne">
+        <source>megabyte</source>
+        <target state="new">megabyte</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after a single value on metric charts and cards, for example "1 megabyte". Use the form that follows the number 1.</note>
+      </trans-unit>
+      <trans-unit id="UnitMegabytesOther">
+        <source>megabytes</source>
+        <target state="new">megabytes</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after values other than 1 and as a chart legend and table header, for example "12 megabytes". Use the general plural form.</note>
+      </trans-unit>
+      <trans-unit id="UnitMetersOne">
+        <source>meter</source>
+        <target state="new">meter</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after a single value on metric charts and cards, for example "1 meter". Use the form that follows the number 1.</note>
+      </trans-unit>
+      <trans-unit id="UnitMetersOther">
+        <source>meters</source>
+        <target state="new">meters</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after values other than 1 and as a chart legend and table header, for example "12 meters". Use the general plural form.</note>
+      </trans-unit>
+      <trans-unit id="UnitMicrosecondsOne">
+        <source>microsecond</source>
+        <target state="new">microsecond</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after a single value on metric charts and cards, for example "1 microsecond". Use the form that follows the number 1.</note>
+      </trans-unit>
+      <trans-unit id="UnitMicrosecondsOther">
+        <source>microseconds</source>
+        <target state="new">microseconds</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after values other than 1 and as a chart legend and table header, for example "12 microseconds". Use the general plural form.</note>
+      </trans-unit>
+      <trans-unit id="UnitMillisecondsOne">
+        <source>millisecond</source>
+        <target state="new">millisecond</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after a single value on metric charts and cards, for example "1 millisecond". Use the form that follows the number 1.</note>
+      </trans-unit>
+      <trans-unit id="UnitMillisecondsOther">
+        <source>milliseconds</source>
+        <target state="new">milliseconds</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after values other than 1 and as a chart legend and table header, for example "12 milliseconds". Use the general plural form.</note>
+      </trans-unit>
+      <trans-unit id="UnitMinutesOne">
+        <source>minute</source>
+        <target state="new">minute</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after a single value on metric charts and cards, for example "1 minute". Use the form that follows the number 1.</note>
+      </trans-unit>
+      <trans-unit id="UnitMinutesOther">
+        <source>minutes</source>
+        <target state="new">minutes</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after values other than 1 and as a chart legend and table header, for example "12 minutes". Use the general plural form.</note>
+      </trans-unit>
+      <trans-unit id="UnitNanosecondsOne">
+        <source>nanosecond</source>
+        <target state="new">nanosecond</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after a single value on metric charts and cards, for example "1 nanosecond". Use the form that follows the number 1.</note>
+      </trans-unit>
+      <trans-unit id="UnitNanosecondsOther">
+        <source>nanoseconds</source>
+        <target state="new">nanoseconds</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after values other than 1 and as a chart legend and table header, for example "12 nanoseconds". Use the general plural form.</note>
+      </trans-unit>
+      <trans-unit id="UnitPercentOne">
+        <source>percent</source>
+        <target state="new">percent</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after a single value on metric charts and cards, for example "1 percent". Use the form that follows the number 1.</note>
+      </trans-unit>
+      <trans-unit id="UnitPercentOther">
+        <source>percent</source>
+        <target state="new">percent</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after values other than 1 and as a chart legend and table header, for example "12 percent". Use the general plural form.</note>
+      </trans-unit>
+      <trans-unit id="UnitRateFormat">
+        <source>{0} per {1}</source>
+        <target state="new">{0} per {1}</target>
+        <note>Metric rate label shown without a quantity in chart legends and table headers. {0} is the numerator unit (for example, "bytes"); {1} is the denominator unit (for example, "second"). Either unit can be a case-sensitive symbol such as "mV". Keep the placeholders unchanged; you can reorder them.</note>
+      </trans-unit>
+      <trans-unit id="UnitRateValueFormat">
+        <source>{0} {1} per {2}</source>
+        <target state="new">{0} {1} per {2}</target>
+        <note>Metric rate with a quantity, shown in metric cards and exemplar tooltips. {0} is the formatted numerator quantity (for example, "5" or "12.5K"); {1} is its unit (for example, "bytes"); {2} is the denominator unit (for example, "second"). Either unit can be a case-sensitive symbol such as "mV". Keep the placeholders unchanged; if the denominator comes first, place the quantity next to the numerator unit, not the denominator.</note>
+      </trans-unit>
+      <trans-unit id="UnitSecondsOne">
+        <source>second</source>
+        <target state="new">second</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after a single value on metric charts and cards, for example "1 second". Use the form that follows the number 1.</note>
+      </trans-unit>
+      <trans-unit id="UnitSecondsOther">
+        <source>seconds</source>
+        <target state="new">seconds</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after values other than 1 and as a chart legend and table header, for example "12 seconds". Use the general plural form.</note>
+      </trans-unit>
+      <trans-unit id="UnitTebibytesOne">
+        <source>tebibyte</source>
+        <target state="new">tebibyte</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after a single value on metric charts and cards, for example "1 tebibyte". Use the form that follows the number 1.</note>
+      </trans-unit>
+      <trans-unit id="UnitTebibytesOther">
+        <source>tebibytes</source>
+        <target state="new">tebibytes</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after values other than 1 and as a chart legend and table header, for example "12 tebibytes". Use the general plural form.</note>
+      </trans-unit>
+      <trans-unit id="UnitTerabytesOne">
+        <source>terabyte</source>
+        <target state="new">terabyte</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after a single value on metric charts and cards, for example "1 terabyte". Use the form that follows the number 1.</note>
+      </trans-unit>
+      <trans-unit id="UnitTerabytesOther">
+        <source>terabytes</source>
+        <target state="new">terabytes</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after values other than 1 and as a chart legend and table header, for example "12 terabytes". Use the general plural form.</note>
+      </trans-unit>
+      <trans-unit id="UnitVoltsOne">
+        <source>volt</source>
+        <target state="new">volt</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after a single value on metric charts and cards, for example "1 volt". Use the form that follows the number 1.</note>
+      </trans-unit>
+      <trans-unit id="UnitVoltsOther">
+        <source>volts</source>
+        <target state="new">volts</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after values other than 1 and as a chart legend and table header, for example "12 volts". Use the general plural form.</note>
+      </trans-unit>
+      <trans-unit id="UnitWattsOne">
+        <source>watt</source>
+        <target state="new">watt</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after a single value on metric charts and cards, for example "1 watt". Use the form that follows the number 1.</note>
+      </trans-unit>
+      <trans-unit id="UnitWattsOther">
+        <source>watts</source>
+        <target state="new">watts</target>
+        <note>Metric unit name using the casing appropriate for your language, shown after values other than 1 and as a chart legend and table header, for example "12 watts". Use the general plural form.</note>
+      </trans-unit>
+    </body>
+  </file>
+</xliff>

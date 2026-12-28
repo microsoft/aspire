@@ -10,8 +10,8 @@
 
 namespace Aspire.Hosting.Resources {
     using System;
-
-
+    
+    
     /// <summary>
     ///   A strongly-typed resource class, for looking up localized strings, etc.
     /// </summary>
@@ -23,15 +23,15 @@ namespace Aspire.Hosting.Resources {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
     [global::System.Runtime.CompilerServices.CompilerGeneratedAttribute()]
     internal class InteractionStrings {
-
+        
         private static global::System.Resources.ResourceManager resourceMan;
-
+        
         private static global::System.Globalization.CultureInfo resourceCulture;
-
+        
         [global::System.Diagnostics.CodeAnalysis.SuppressMessageAttribute("Microsoft.Performance", "CA1811:AvoidUncalledPrivateCode")]
         internal InteractionStrings() {
         }
-
+        
         /// <summary>
         ///   Returns the cached ResourceManager instance used by this class.
         /// </summary>
@@ -45,7 +45,7 @@ namespace Aspire.Hosting.Resources {
                 return resourceMan;
             }
         }
-
+        
         /// <summary>
         ///   Overrides the current thread's CurrentUICulture property for all
         ///   resource lookups using this strongly typed resource class.
@@ -59,7 +59,7 @@ namespace Aspire.Hosting.Resources {
                 resourceCulture = value;
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Argument is disabled..
         /// </summary>
@@ -95,7 +95,7 @@ namespace Aspire.Hosting.Resources {
                 return ResourceManager.GetString("CommandProgressCancelButtonText", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Ensure that Docker is running and that the Docker daemon is accessible. If Resource Saver mode is enabled, containers may not run..
         /// </summary>
@@ -104,7 +104,7 @@ namespace Aspire.Hosting.Resources {
                 return ResourceManager.GetString("ContainerRuntimeDockerAdvice", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Ensure that the container runtime is running..
         /// </summary>
@@ -113,7 +113,7 @@ namespace Aspire.Hosting.Resources {
                 return ResourceManager.GetString("ContainerRuntimeGenericAdvice", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Learn more.
         /// </summary>
@@ -122,16 +122,16 @@ namespace Aspire.Hosting.Resources {
                 return ResourceManager.GetString("ContainerRuntimeLinkText", resourceCulture);
             }
         }
-
+        
         /// <summary>
-        ///   Looks up a localized string similar to Container runtime could not be found. See https://aka.ms/aspire/containers for more details on supported container runtimes..
+        ///   Looks up a localized string similar to Container runtime could not be found. See {0} for more details on supported container runtimes..
         /// </summary>
         internal static string ContainerRuntimeNotInstalledMessage {
             get {
                 return ResourceManager.GetString("ContainerRuntimeNotInstalledMessage", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Container runtime not installed.
         /// </summary>
@@ -140,7 +140,7 @@ namespace Aspire.Hosting.Resources {
                 return ResourceManager.GetString("ContainerRuntimeNotInstalledTitle", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Ensure that Podman is running..
         /// </summary>
@@ -149,7 +149,7 @@ namespace Aspire.Hosting.Resources {
                 return ResourceManager.GetString("ContainerRuntimePodmanAdvice", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Container runtime &apos;{0}&apos; was found but appears to be unhealthy. .
         /// </summary>
@@ -158,7 +158,7 @@ namespace Aspire.Hosting.Resources {
                 return ResourceManager.GetString("ContainerRuntimeUnhealthyMessage", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Container runtime unhealthy.
         /// </summary>
@@ -167,16 +167,16 @@ namespace Aspire.Hosting.Resources {
                 return ResourceManager.GetString("ContainerRuntimeUnhealthyTitle", resourceCulture);
             }
         }
-
+        
         /// <summary>
-        ///   Looks up a localized string similar to Are you sure you want to delete the value for parameter `{0}`?.
+        ///   Looks up a localized string similar to Are you sure you want to delete the value for parameter {0}?.
         /// </summary>
-        internal static string DeleteParameterMessage {
+        internal static string DeleteParameterMessageWithName {
             get {
-                return ResourceManager.GetString("DeleteParameterMessage", resourceCulture);
+                return ResourceManager.GetString("DeleteParameterMessageWithName", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Delete.
         /// </summary>
@@ -185,7 +185,7 @@ namespace Aspire.Hosting.Resources {
                 return ResourceManager.GetString("DeleteParameterPrimaryButtonText", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Delete parameter value.
         /// </summary>
@@ -194,16 +194,16 @@ namespace Aspire.Hosting.Resources {
                 return ResourceManager.GetString("DeleteParameterTitle", resourceCulture);
             }
         }
-
+        
         /// <summary>
-        ///   Looks up a localized string similar to The most recent development certificate isn&apos;t fully trusted. See https://aka.ms/aspire/devcerts for more information..
+        ///   Looks up a localized string similar to The most recent development certificate isn&apos;t fully trusted. See {0} for more information..
         /// </summary>
         internal static string DeveloperCertificateNotFullyTrustedMessage {
             get {
                 return ResourceManager.GetString("DeveloperCertificateNotFullyTrustedMessage", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Development certificate not fully trusted.
         /// </summary>
@@ -212,16 +212,16 @@ namespace Aspire.Hosting.Resources {
                 return ResourceManager.GetString("DeveloperCertificateNotFullyTrustedTitle", resourceCulture);
             }
         }
-
+        
         /// <summary>
-        ///   Looks up a localized string similar to No trusted development certificate was found. See https://aka.ms/aspire/devcerts for more information..
+        ///   Looks up a localized string similar to No trusted development certificate was found. See {0} for more information..
         /// </summary>
         internal static string NoDeveloperCertificateTrustedMessage {
             get {
                 return ResourceManager.GetString("NoDeveloperCertificateTrustedMessage", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to No trusted development certificate.
         /// </summary>
@@ -230,7 +230,7 @@ namespace Aspire.Hosting.Resources {
                 return ResourceManager.GetString("NoDeveloperCertificateTrustedTitle", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to There are unresolved parameters that need to be set. Please provide values for them..
         /// </summary>
@@ -239,7 +239,7 @@ namespace Aspire.Hosting.Resources {
                 return ResourceManager.GetString("ParametersBarMessage", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Enter values.
         /// </summary>
@@ -248,7 +248,7 @@ namespace Aspire.Hosting.Resources {
                 return ResourceManager.GetString("ParametersBarPrimaryButtonText", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Unresolved parameters.
         /// </summary>
@@ -257,16 +257,16 @@ namespace Aspire.Hosting.Resources {
                 return ResourceManager.GetString("ParametersBarTitle", resourceCulture);
             }
         }
-
+        
         /// <summary>
-        ///   Looks up a localized string similar to Delete a value that is saved in [user secrets](https://aka.ms/aspire/user-secrets)..
+        ///   Looks up a localized string similar to Delete a value that is saved in [user secrets]({0})..
         /// </summary>
         internal static string ParametersInputsDeleteDescription {
             get {
                 return ResourceManager.GetString("ParametersInputsDeleteDescription", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Delete from user secrets.
         /// </summary>
@@ -275,16 +275,16 @@ namespace Aspire.Hosting.Resources {
                 return ResourceManager.GetString("ParametersInputsDeleteLabel", resourceCulture);
             }
         }
-
+        
         /// <summary>
-        ///   Looks up a localized string similar to Please provide values for the unresolved parameters. Parameters can be saved to [user secrets](https://aka.ms/aspire/user-secrets) for future use..
+        ///   Looks up a localized string similar to Please provide values for the unresolved parameters. Parameters can be saved to [user secrets]({0}) for future use..
         /// </summary>
         internal static string ParametersInputsMessage {
             get {
                 return ResourceManager.GetString("ParametersInputsMessage", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Please provide values for the unresolved parameters..
         /// </summary>
@@ -293,7 +293,7 @@ namespace Aspire.Hosting.Resources {
                 return ResourceManager.GetString("ParametersInputsMessagePublishMode", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Enter value for {0}.
         /// </summary>
@@ -302,7 +302,7 @@ namespace Aspire.Hosting.Resources {
                 return ResourceManager.GetString("ParametersInputsParameterPlaceholder", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Save.
         /// </summary>
@@ -311,25 +311,25 @@ namespace Aspire.Hosting.Resources {
                 return ResourceManager.GetString("ParametersInputsPrimaryButtonText", resourceCulture);
             }
         }
-
+        
         /// <summary>
-        ///   Looks up a localized string similar to Save value to [user secrets](https://aka.ms/aspire/user-secrets) for future use..
+        ///   Looks up a localized string similar to Save value to [user secrets]({0}) for future use..
         /// </summary>
         internal static string ParametersInputsRememberDescriptionConfigured {
             get {
                 return ResourceManager.GetString("ParametersInputsRememberDescriptionConfigured", resourceCulture);
             }
         }
-
+        
         /// <summary>
-        ///   Looks up a localized string similar to Requires user secrets to be configured for the AppHost. Run `aspire secret set &lt;key&gt; &lt;value&gt;` to initialize user secrets, or see [user secrets](https://aka.ms/aspire/user-secrets) for more information..
+        ///   Looks up a localized string similar to Requires user secrets to be configured for the AppHost. Run `{0}` to initialize user secrets, or see [user secrets]({1}) for more information..
         /// </summary>
         internal static string ParametersInputsRememberDescriptionNotConfigured {
             get {
                 return ResourceManager.GetString("ParametersInputsRememberDescriptionNotConfigured", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Save to user secrets.
         /// </summary>
@@ -338,7 +338,7 @@ namespace Aspire.Hosting.Resources {
                 return ResourceManager.GetString("ParametersInputsRememberLabel", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Set unresolved parameters.
         /// </summary>
@@ -347,7 +347,7 @@ namespace Aspire.Hosting.Resources {
                 return ResourceManager.GetString("ParametersInputsTitle", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Please provide a value for the parameter. New parameter values may not be used until dependent resources are restarted..
         /// </summary>
@@ -356,7 +356,7 @@ namespace Aspire.Hosting.Resources {
                 return ResourceManager.GetString("SetParameterMessage", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Set parameter.
         /// </summary>
@@ -365,7 +365,7 @@ namespace Aspire.Hosting.Resources {
                 return ResourceManager.GetString("SetParameterTitle", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Upgrade instructions.
         /// </summary>
@@ -374,7 +374,7 @@ namespace Aspire.Hosting.Resources {
                 return ResourceManager.GetString("VersionCheckLinkText", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Aspire {0} is available..
         /// </summary>
@@ -383,7 +383,7 @@ namespace Aspire.Hosting.Resources {
                 return ResourceManager.GetString("VersionCheckMessage", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Ignore.
         /// </summary>
@@ -392,7 +392,7 @@ namespace Aspire.Hosting.Resources {
                 return ResourceManager.GetString("VersionCheckPrimaryButtonText", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Update now.
         /// </summary>

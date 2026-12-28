@@ -4,8 +4,8 @@
     <body>
       <trans-unit id="ApplicatorDescription">
         <source>Configure GitHub Copilot to use the Aspire MCP server</source>
-        <target state="translated">Configurer GitHub Copilot pour utiliser le serveur Aspire MCP</target>
-        <note />
+        <target state="needs-review-translation">Configurer GitHub Copilot pour utiliser le serveur Aspire MCP</target>
+        <note>Action label for applying Aspire MCP configuration in GitHub Copilot's global mcp-config.json, not a detection status. Keep the product name GitHub Copilot unchanged.</note>
       </trans-unit>
     </body>
   </file>

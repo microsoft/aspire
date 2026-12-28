@@ -147,15 +147,19 @@
   </data>
   <data name="SetParameterDescription" xml:space="preserve">
     <value>Set parameter value</value>
+    <comment>Tooltip for the dashboard resource command that opens a form to set a parameter's value.</comment>
   </data>
   <data name="SetParameterName" xml:space="preserve">
     <value>Set parameter</value>
+    <comment>Dashboard command label on a parameter resource. "Set" is an action that opens the parameter entry form.</comment>
   </data>
   <data name="DeleteParameterDescription" xml:space="preserve">
     <value>Delete parameter value</value>
+    <comment>Tooltip for the dashboard resource command that clears a parameter's saved value, not the parameter resource itself.</comment>
   </data>
   <data name="DeleteParameterName" xml:space="preserve">
     <value>Delete parameter</value>
+    <comment>Dashboard command label on a parameter resource. This action opens a confirmation to delete its saved value.</comment>
   </data>
   <data name="RebuildDescription" xml:space="preserve">
     <value>Stop the resource, rebuild the project from source, and restart. Use this to apply source code changes.</value>
@@ -167,6 +171,7 @@
   </data>
   <data name="RebuilderResourceNotFound" xml:space="preserve">
     <value>Rebuilder resource for '{0}' not found.</value>
+    <comment>Failure shown when a dashboard command cannot find the rebuild helper for a project. {0} is the project resource name, such as frontend.</comment>
   </data>
   <data name="ResourceDeletedParameter" xml:space="preserve">
     <value>Successfully deleted parameter '{0}'.</value>

@@ -33,7 +33,7 @@ import { bucketAspireCommand } from "../utils/telemetryBuckets";
 import { AppHostLogOutputCoordinator } from "./appHostLogOutput";
 import type { AppHostLogEntry } from "./appHostLogOutput";
 import { getAppHostTargetVersion } from "../utils/appHostTargetVersion";
-import type { AspireDebugConsoleOutputEvent } from "../types/extensionApi";
+import type { AspireDebugConsoleOutputEvent, AspireDebugConsoleOutputSource } from "../types/extensionApi";
 import { getLaunchFailureMode, getLaunchFailureProviderKindForAppHostPath, recordLaunchFailureForAppHostIdentity, recordLaunchFailureForAppHostPath, recordSanitizedLaunchFailureForAppHostIdentity, recordSanitizedLaunchFailureForAppHostPath, type LaunchFailureMode, type SanitizedLaunchFailure } from "../services/launchFailureStore";
 import { appHostLaunchTokenConfigKey, appHostRestartSourceSessionIdConfigKey, appHostSelectionOriginConfigKey, appHostTelemetryTargetPathConfigKey } from "./AspireDebugConfigurationMetadata";
 import { markAspireDebugConfigurationAsExtensionOwned, markAspireDebugConfigurationWithResolvedCliPath, markAspireDebugConfigurationWithResolvedCliPathScope } from "./AspireDebugConfigurationProviderInternal";
@@ -171,7 +171,7 @@ export class AspireDebugSession implements vscode.DebugAdapter, DashboardLaunche
   private readonly _onDidSendMessage = new EventEmitter<any>();
   private readonly _onDidSendDebugConsoleOutput = new EventEmitter<AspireDebugConsoleOutputEvent>();
   private _messageSeq = 1;
-  private readonly _appHostLogOutput = new AppHostLogOutputCoordinator(output => this.sendMessage(output.output, false, output.category));
+  private readonly _appHostLogOutput = new AppHostLogOutputCoordinator(output => this.sendMessage(output.output, false, output.category, 'appHost'));
 
   private readonly _session: vscode.DebugSession;
   private readonly _rpcServer: AspireRpcServer;
@@ -1298,7 +1298,7 @@ export class AspireDebugSession implements vscode.DebugAdapter, DashboardLaunche
         // update banner). The DAP `'stderr'` category alone causes the debug console to render
         // these lines in red; we don't add an extra `❌` because legitimate CLI errors are
         // already emoji-prefixed by Spectre at the source.
-        this.sendMessage(remainder, true, category);
+        this.sendMessage(remainder, true, category, 'cli');
       }
     };
 
@@ -1600,7 +1600,7 @@ export class AspireDebugSession implements vscode.DebugAdapter, DashboardLaunche
           },
           onOutput: isDotNetAppHost
             ? (output, category) => this.sendAppHostMessage(output, category)
-            : (output, category) => this.sendMessage(output, false, category === 'stderr' ? 'stderr' : 'stdout'),
+            : (output, category) => this.sendMessage(output, false, category === 'stderr' ? 'stderr' : 'stdout', 'appHostAdapter'),
           onTerminationRequested: debugSessionId => {
             if (debugSessionId === this.debugSessionId) {
               this._appHostTerminationRequested = true;
@@ -2355,18 +2355,18 @@ export class AspireDebugSession implements vscode.DebugAdapter, DashboardLaunche
   }
 
   sendMessageWithEmoji(emoji: string, message: string, addNewLine: boolean = true, category: 'stdout' | 'stderr' = 'stdout') {
-    this.sendMessage(`${emoji}  ${message}`, addNewLine, category);
+    this.sendMessage(`${emoji}  ${message}`, addNewLine, category, 'extension');
   }
 
   private sendAppHostMessage(message: string, category: string | undefined) {
     for (const output of this._appHostLogOutput.handleDebugAdapterOutput(message, category)) {
-      this.sendMessage(output.output, false, output.category);
+      this.sendMessage(output.output, false, output.category, 'appHost');
     }
   }
 
   private flushAppHostLogOutput() {
     for (const output of this._appHostLogOutput.flush()) {
-      this.sendMessage(output.output, false, output.category);
+      this.sendMessage(output.output, false, output.category, 'appHost');
     }
   }
 
@@ -2375,11 +2375,11 @@ export class AspireDebugSession implements vscode.DebugAdapter, DashboardLaunche
     if (output) {
       // The coordinator terminates every record it renders, so never append another
       // newline here.
-      this.sendMessage(output.output, false, output.category);
+      this.sendMessage(output.output, false, output.category, 'appHost');
     }
   }
 
-  sendMessage(message: string, addNewLine: boolean = true, category: 'stdout' | 'stderr' = 'stdout') {
+  sendMessage(message: string, addNewLine: boolean, category: 'stdout' | 'stderr', source: AspireDebugConsoleOutputSource) {
     const output = `${message}${addNewLine ? '\n' : ''}`;
     this.sendEvent({
       type: 'event',
@@ -2393,6 +2393,7 @@ export class AspireDebugSession implements vscode.DebugAdapter, DashboardLaunche
     this._onDidSendDebugConsoleOutput.fire({
       debugSessionId: this.debugSessionId,
       appHostPath: this.appHostPath,
+      source,
       category,
       output,
     });

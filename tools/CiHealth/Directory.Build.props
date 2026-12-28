@@ -1,0 +1,3 @@
+<Project>
+  <!-- Keep the scheduled tool independent of Arcade for sparse checkout. -->
+</Project>

@@ -86,7 +86,9 @@ internal sealed class StartCommand : BaseCommand
                 AppHostLauncher.s_formatOption,
                 RootCommand.StartDebugSessionOption,
                 RootCommand.NonInteractiveOption);
-            extensionInteractionService.DisplayConsolePlainText(string.Format(CultureInfo.CurrentCulture, startDebugSession ? RunCommandStrings.StartingDebugSessionInExtension : RunCommandStrings.StartingRunSessionInExtension, "start"));
+            extensionInteractionService.DisplayConsolePlainText(startDebugSession
+                ? string.Format(CultureInfo.CurrentCulture, RunCommandStrings.StartingDebugSessionInExtensionWithCommand, "aspire start")
+                : string.Format(CultureInfo.CurrentCulture, RunCommandStrings.StartingRunSessionInExtension, "aspire start", "--start-debug-session"));
             await extensionInteractionService.StartDebugSessionAsync(
                 ExecutionContext.WorkingDirectory.FullName,
                 passedAppHostProjectFile?.FullName,

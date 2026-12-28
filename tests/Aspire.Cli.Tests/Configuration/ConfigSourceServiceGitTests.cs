@@ -313,7 +313,7 @@ public class ConfigSourceServiceGitTests(ITestOutputHelper outputHelper) : IDisp
         using var configuration = new ConfigurationManager();
         configuration["ASPIRE_NON_INTERACTIVE"] = configuredNonInteractive;
         configuration["CI"] = ci;
-        var hostEnvironment = new CliHostEnvironment(configuration, nonInteractive, isOutputRedirected: true);
+        var hostEnvironment = new CliHostEnvironment(configuration, nonInteractive, isInputRedirected: true, isOutputRedirected: true, isErrorRedirected: true);
         var client = CreateRunner(hostEnvironment);
 
         var startInfo = client.CreateStartInfo(workspace.Path, ["fetch", "--depth", "1", "--", "https://example.com/configuration", "HEAD"], GitCommandMode.Interactive);

@@ -7,7 +7,7 @@ import * as nodePath from 'path';
 import { PassThrough } from 'stream';
 import * as sinon from 'sinon';
 import * as vscode from 'vscode';
-import { createProjectDebuggerExtension, createProjectResourceAttachProvider, DotNetService, externalBuildProjectDebuggerExtension, projectDebuggerExtension, quoteCommandLineArgument } from '../debugger/languages/dotnet';
+import { createProjectDebuggerExtension, createProjectResourceAttachProvider, DotNetService, externalBuildProjectDebuggerExtension, getBuildEnvironmentSuppress, projectDebuggerExtension, quoteCommandLineArgument } from '../debugger/languages/dotnet';
 import { AspireExtendedDebugConfiguration, AspireResourceExtendedDebugConfiguration, ExecutableLaunchConfiguration, ProjectLaunchConfiguration } from '../dcp/types';
 import * as io from '../utils/io';
 import { createDebugSessionConfiguration, getResourceDebuggerExtensions, ResourceDebuggerExtension } from '../debugger/debuggerExtensions';
@@ -1411,7 +1411,7 @@ suite('Dotnet Debugger Extension Tests', () => {
     });
 
     test('target discovery cancels and terminates its specific msbuild process', async () => {
-        const dotNetService = new DotNetService(undefined);
+        const dotNetService = new DotNetService(undefined, { buildEnvironmentSuppress: [] });
         const msbuildProcess = createMsbuildProcess();
         sinon.stub(childProcess, 'spawn').returns(msbuildProcess.process);
         const terminate = sinon.stub(cliProcess, 'terminateCliProcess').resolves();
@@ -1439,7 +1439,7 @@ suite('Dotnet Debugger Extension Tests', () => {
     });
 
     test('target discovery drains bounded stderr and includes probe output on failure', async () => {
-        const dotNetService = new DotNetService(undefined);
+        const dotNetService = new DotNetService(undefined, { buildEnvironmentSuppress: [] });
         const msbuildProcess = createMsbuildProcess();
         sinon.stub(childProcess, 'spawn').callsFake(() => {
             queueMicrotask(() => {
@@ -1461,7 +1461,7 @@ suite('Dotnet Debugger Extension Tests', () => {
 
     test('target discovery terminates its specific msbuild probe when it times out', async () => {
         const clock = sinon.useFakeTimers({ shouldClearNativeTimers: true });
-        const dotNetService = new DotNetService(undefined);
+        const dotNetService = new DotNetService(undefined, { buildEnvironmentSuppress: [] });
         const msbuildProcess = createMsbuildProcess();
         sinon.stub(childProcess, 'spawn').returns(msbuildProcess.process);
         const terminate = sinon.stub(cliProcess, 'terminateCliProcess').resolves();
@@ -1487,7 +1487,7 @@ suite('Dotnet Debugger Extension Tests', () => {
 
     test('target discovery does not arm a timeout after it has been cancelled', async () => {
         const clock = sinon.useFakeTimers();
-        const dotNetService = new DotNetService(undefined);
+        const dotNetService = new DotNetService(undefined, { buildEnvironmentSuppress: [] });
         const msbuildProcess = createMsbuildProcess();
         sinon.stub(childProcess, 'spawn').returns(msbuildProcess.process);
         const terminate = sinon.stub(cliProcess, 'terminateCliProcess').resolves();
@@ -1524,7 +1524,7 @@ suite('Dotnet Debugger Extension Tests', () => {
             const terminate = sinon.stub(cliProcess, 'terminateCliProcess').rejects(new Error('probe cleanup failed'));
             const log = sinon.stub(extensionLogOutputChannel, 'error');
             try {
-                const discovery = new DotNetService(undefined).getDotNetAttachTargetInfo(
+                const discovery = new DotNetService(undefined, { buildEnvironmentSuppress: [] }).getDotNetAttachTargetInfo(
                     '/repo/api/Api.csproj', undefined, cancellation.token);
                 const completion = discovery.then(
                     () => 'completed',
@@ -1549,7 +1549,7 @@ suite('Dotnet Debugger Extension Tests', () => {
     }
 
     test('target discovery returns TargetName for framework-dependent projects', async () => {
-        const dotNetService = new DotNetService(undefined);
+        const dotNetService = new DotNetService(undefined, { buildEnvironmentSuppress: [] });
         const msbuildProcess = createMsbuildProcess();
         const spawn = sinon.stub(childProcess, 'spawn').callsFake(() => {
             queueMicrotask(() => {
@@ -1683,7 +1683,7 @@ suite('Dotnet Debugger Extension Tests', () => {
             const debugSession = {
                 sendMessage: sinon.stub(),
             } as unknown as AspireDebugSession;
-            const service = new DotNetService(debugSession);
+            const service = new DotNetService(debugSession, { buildEnvironmentSuppress: [] });
 
             await assert.rejects(
                 service.buildDotNetProject('/workspace/AppHost/AppHost.csproj'),
@@ -1699,7 +1699,7 @@ suite('Dotnet Debugger Extension Tests', () => {
     test('dotnet build classifies real synchronous argument validation as an unstreamed build failure', async () => {
         sinon.stub(cliPathModule, 'resolveCliPath').resolves({ cliPath: 'aspire', available: true, source: 'path' });
         const sendMessage = sinon.stub();
-        const service = new DotNetService({ sendMessage } as unknown as AspireDebugSession);
+        const service = new DotNetService({ sendMessage } as unknown as AspireDebugSession, { buildEnvironmentSuppress: [] });
 
         // Node rejects a NUL-containing argument before creating a child or emitting "error".
         await assert.rejects(
@@ -1717,7 +1717,7 @@ suite('Dotnet Debugger Extension Tests', () => {
         const failure = new Error('CLI resolution failed');
         sinon.stub(cliPathModule, 'resolveCliPath').rejects(failure);
         const spawn = sinon.stub(childProcess, 'spawn');
-        const service = new DotNetService({ sendMessage: sinon.stub() } as unknown as AspireDebugSession);
+        const service = new DotNetService({ sendMessage: sinon.stub() } as unknown as AspireDebugSession, { buildEnvironmentSuppress: [] });
 
         await assert.rejects(service.buildDotNetProject('/workspace/AppHost/AppHost.csproj'), error => error === failure);
         sinon.assert.notCalled(spawn);
@@ -2358,7 +2358,7 @@ suite('Dotnet Debugger Extension Tests', () => {
                 callArgs.at(-1)(null, { stdout: '/workspace/bin/Debug/app.dll', stderr: '' });
                 return {} as childProcess.ChildProcess;
             });
-            const service = new DotNetService({} as AspireDebugSession);
+            const service = new DotNetService({} as AspireDebugSession, { buildEnvironmentSuppress: [] });
 
             await service.getDotNetTargetPath('/workspace/app.csproj', 'Debug', {
                 [overriddenName]: 'resource;value%',
@@ -2396,6 +2396,105 @@ suite('Dotnet Debugger Extension Tests', () => {
         }
     });
 
+    test('suppresses the inherited variables that the launch configuration lists', async () => {
+        const inheritedEnvironment = {
+            MSBuildSDKsPath: process.env.MSBuildSDKsPath,
+            MSBuildExtensionsPath: process.env.MSBuildExtensionsPath
+        };
+        process.env.MSBuildSDKsPath = '/other-sdk/Sdks';
+        process.env.MSBuildExtensionsPath = '/other-sdk';
+        const getSdkPathVariables = (environment: NodeJS.ProcessEnv | undefined) => Object.entries(environment ?? {})
+            .filter(([name]) => /^MSBuild(SDKs|Extensions)Path$/i.test(name))
+            .map(([name, value]) => `${name}=${value}`)
+            .sort();
+
+        try {
+            sinon.stub(cliPathModule, 'resolveCliPath').resolves({ cliPath: '/resolved/aspire', available: true, source: 'configured' });
+            const createResolvedEnvStub = sinon.stub(cliPathEnvironmentModule, 'createResolvedAspireCliPathProcessEnvironment').returns({});
+            sinon.stub(childProcess, 'execFile').yields(null, { stdout: '/workspace/bin/Debug/app.dll', stderr: '' });
+
+            await new DotNetService({} as AspireDebugSession, { buildEnvironmentSuppress: ['MSBuildSDKsPath', 'MSBuildExtensionsPath'] })
+                .getDotNetTargetPath('/workspace/app.csproj', 'Debug', { MSBuildSDKsPath: '/configured-sdk/Sdks' });
+            await new DotNetService({} as AspireDebugSession, { buildEnvironmentSuppress: [] })
+                .getDotNetTargetPath('/workspace/app.csproj', 'Debug');
+
+            assert.deepStrictEqual(
+                getSdkPathVariables(createResolvedEnvStub.firstCall.args[1]),
+                ['MSBuildSDKsPath=/configured-sdk/Sdks']);
+            assert.deepStrictEqual(
+                getSdkPathVariables(createResolvedEnvStub.secondCall.args[1]),
+                ['MSBuildExtensionsPath=/other-sdk', 'MSBuildSDKsPath=/other-sdk/Sdks']);
+        } finally {
+            for (const [name, value] of Object.entries(inheritedEnvironment)) {
+                restoreEnvironmentVariable(name, value);
+            }
+        }
+    });
+
+    test('project launchers suppress only the inherited variables that their launch configuration lists', async () => {
+        const getRunProperties = sinon.stub(DotNetService.prototype, 'getDotNetProjectRunProperties').rejects(new Error('evaluation stopped'));
+        const getLaunchProperties = sinon.stub(DotNetService.prototype, 'getDotNetProjectLaunchProperties').rejects(new Error('evaluation stopped'));
+        const projectPath = nodePath.join('/workspace', 'Api', 'Api.csproj');
+        const debugConfig: AspireResourceExtendedDebugConfiguration = {
+            runId: '1',
+            debugSessionId: '1',
+            type: 'coreclr',
+            name: 'Test Debug Config',
+            request: 'launch'
+        };
+        const fakeAspireDebugSession = sinon.createStubInstance(AspireDebugSession);
+        const launchOptions = { debug: true, runId: '1', debugSessionId: '1', isApphost: false, debugSession: fakeAspireDebugSession };
+        const externalBuildLaunchConfig: ProjectLaunchConfiguration = {
+            type: 'project-with-external-build.v1',
+            project_path: projectPath,
+            build_environment_suppress: ['MSBuildSDKsPath', 'MSBuildExtensionsPath'],
+            suppress_build: true
+        };
+        // Hosts that predate build_environment_suppress built with the inherited environment.
+        const olderHostLaunchConfig: ProjectLaunchConfiguration = {
+            type: 'project-with-external-build.v1',
+            project_path: projectPath,
+            suppress_build: true
+        };
+        const legacyLaunchConfig: ProjectLaunchConfiguration = { type: 'project', project_path: projectPath };
+
+        for (const launchConfig of [externalBuildLaunchConfig, olderHostLaunchConfig]) {
+            await assert.rejects(
+                externalBuildProjectDebuggerExtension.createDebugSessionConfigurationCallback!(launchConfig, [], [], launchOptions, { ...debugConfig }),
+                /evaluation stopped/);
+        }
+        await assert.rejects(
+            projectDebuggerExtension.createDebugSessionConfigurationCallback!(legacyLaunchConfig, [], [], launchOptions, { ...debugConfig }),
+            /evaluation stopped/);
+
+        assert.deepStrictEqual(
+            getRunProperties.getCalls().map(call => call.thisValue.buildEnvironmentSuppress),
+            [['MSBuildSDKsPath', 'MSBuildExtensionsPath'], []]);
+        assert.deepStrictEqual(
+            getLaunchProperties.getCalls().map(call => call.thisValue.buildEnvironmentSuppress),
+            [[]]);
+    });
+
+    test('an invalid build_environment_suppress value suppresses nothing and logs a warning', () => {
+        const warn = sinon.stub(extensionLogOutputChannel, 'warn');
+        const createLaunchConfig = (buildEnvironmentSuppress: unknown) => ({
+            type: 'project-with-external-build.v1',
+            project_path: nodePath.join('/workspace', 'Api', 'Api.csproj'),
+            build_environment_suppress: buildEnvironmentSuppress
+        } as ExecutableLaunchConfiguration);
+
+        assert.deepStrictEqual(getBuildEnvironmentSuppress(createLaunchConfig('MSBuildSDKsPath')), []);
+        assert.deepStrictEqual(getBuildEnvironmentSuppress(createLaunchConfig(['MSBuildSDKsPath', 7])), []);
+        assert.deepStrictEqual(getBuildEnvironmentSuppress(createLaunchConfig(['MSBuildSDKsPath', ''])), []);
+        sinon.assert.calledThrice(warn);
+    });
+
+    test('advertises build-environment-suppress.v1 even without .NET debuggers installed', () => {
+        sinon.stub(vscode.extensions, 'getExtension').returns(undefined);
+
+        assert.ok(getSupportedCapabilities().includes('build-environment-suppress.v1'));
+    });
+
     test('project launch properties use the coordinated build context and parse MSBuild JSON', async () => {
         const projectPath = 'C:\\temp\\WinUIApp.csproj';
         const resolvedEnv = { MARKER: 'resolved-env' } as unknown as NodeJS.ProcessEnv;
@@ -2413,7 +2512,7 @@ suite('Dotnet Debugger Extension Tests', () => {
             }),
             stderr: ''
         });
-        const service = new DotNetService({} as AspireDebugSession);
+        const service = new DotNetService({} as AspireDebugSession, { buildEnvironmentSuppress: [] });
 
         const properties = await service.getDotNetProjectLaunchProperties(
             projectPath,
@@ -2464,7 +2563,7 @@ suite('Dotnet Debugger Extension Tests', () => {
             });
             return {} as childProcess.ChildProcess;
         });
-        const service = new DotNetService({} as AspireDebugSession);
+        const service = new DotNetService({} as AspireDebugSession, { buildEnvironmentSuppress: [] });
 
         const result = await service.getDotNetProjectRunProperties(
             '/workspace/app.csproj',
@@ -2522,7 +2621,7 @@ suite('Dotnet Debugger Extension Tests', () => {
             callArgs.at(-1)(error);
             return {} as childProcess.ChildProcess;
         });
-        const service = new DotNetService({} as AspireDebugSession);
+        const service = new DotNetService({} as AspireDebugSession, { buildEnvironmentSuppress: [] });
 
         await assert.rejects(
             service.getDotNetTargetPath(
@@ -2559,7 +2658,7 @@ suite('Dotnet Debugger Extension Tests', () => {
             sinon.stub(cliPathModule, 'resolveCliPath').resolves({ cliPath: '/resolved/aspire', available: true, source: 'configured' });
             const createResolvedEnvStub = sinon.stub(cliPathEnvironmentModule, 'createResolvedAspireCliPathProcessEnvironment').returns({});
             sinon.stub(childProcess, 'execFile').yields(null, { stdout: '/workspace/bin/Debug/app.dll', stderr: '' });
-            const service = new DotNetService({} as AspireDebugSession);
+            const service = new DotNetService({} as AspireDebugSession, { buildEnvironmentSuppress: [] });
 
             await service.getDotNetTargetPath('/workspace/app.csproj', undefined, {
                 [resourceName]: 'resource'
@@ -2608,7 +2707,7 @@ suite('Dotnet Debugger Extension Tests', () => {
                 setImmediate(() => buildProcess.emit('close', 0));
                 return buildProcess as unknown as childProcess.ChildProcessWithoutNullStreams;
             });
-            const service = new DotNetService({} as AspireDebugSession);
+            const service = new DotNetService({} as AspireDebugSession, { buildEnvironmentSuppress: [] });
 
             await service.buildDotNetProject('/workspace/app.csproj', 'Debug', {
                 [resourceName]: 'resource'
@@ -2651,7 +2750,7 @@ suite('Dotnet Debugger Extension Tests', () => {
             });
             return buildProcess as unknown as childProcess.ChildProcessWithoutNullStreams;
         });
-        const service = new DotNetService({ sendMessage } as unknown as AspireDebugSession);
+        const service = new DotNetService({ sendMessage } as unknown as AspireDebugSession, { buildEnvironmentSuppress: [] });
 
         await assert.rejects(
             service.buildDotNetProject(
@@ -2662,8 +2761,8 @@ suite('Dotnet Debugger Extension Tests', () => {
         assert.deepStrictEqual(
             sendMessage.getCalls().map(call => call.args),
             [
-                ['before sentinel-build-', false, 'stdout'],
-                ['secret after', false, 'stdout']
+                ['before sentinel-build-', false, 'stdout', 'build'],
+                ['secret after', false, 'stdout', 'build']
             ]);
     });
 
@@ -2671,7 +2770,7 @@ suite('Dotnet Debugger Extension Tests', () => {
         const platformStub = sinon.stub(process, 'platform').value('win32');
         sinon.stub(cliPathModule, 'resolveCliPath').resolves({ cliPath: 'aspire', available: true, source: 'path' });
         const execFileStub = sinon.stub(childProcess, 'execFile').yields(null, { stdout: '/workspace/bin/Debug/app.dll', stderr: '' });
-        const service = new DotNetService({} as AspireDebugSession);
+        const service = new DotNetService({} as AspireDebugSession, { buildEnvironmentSuppress: [] });
 
         try {
             await service.getDotNetTargetPath('/workspace/app.csproj', undefined, {
@@ -2754,7 +2853,7 @@ suite('Dotnet Debugger Extension Tests', () => {
         const resolutionError = new Error('CLI resolution failed');
         sinon.stub(cliPathModule, 'resolveCliPath').rejects(resolutionError);
         const spawnStub = sinon.stub(childProcess, 'spawn');
-        const service = new DotNetService({} as AspireDebugSession);
+        const service = new DotNetService({} as AspireDebugSession, { buildEnvironmentSuppress: [] });
 
         await assert.rejects(
             service.getDotNetRunApiOutput('/workspace/apphost.cs'),
@@ -2775,7 +2874,7 @@ suite('Dotnet Debugger Extension Tests', () => {
         });
         const spawnStub = sinon.stub(childProcess, 'spawn').returns(
             child as unknown as childProcess.ChildProcessWithoutNullStreams);
-        const service = new DotNetService({} as AspireDebugSession);
+        const service = new DotNetService({} as AspireDebugSession, { buildEnvironmentSuppress: [] });
 
         const response = service.getDotNetRunApiOutput(
             '/workspace/app.cs',
@@ -2813,7 +2912,7 @@ suite('Dotnet Debugger Extension Tests', () => {
             });
             const spawnStub = sinon.stub(childProcess, 'spawn').returns(
                 child as unknown as childProcess.ChildProcessWithoutNullStreams);
-            const service = new DotNetService({} as AspireDebugSession);
+            const service = new DotNetService({} as AspireDebugSession, { buildEnvironmentSuppress: [] });
 
             const response = service.getDotNetRunApiOutput(
                 '/workspace/app.cs',
@@ -2859,7 +2958,7 @@ suite('Dotnet Debugger Extension Tests', () => {
             });
             return {} as childProcess.ChildProcess;
         });
-        const service = new DotNetService({} as AspireDebugSession);
+        const service = new DotNetService({} as AspireDebugSession, { buildEnvironmentSuppress: [] });
 
         const result = await service.getDotNetFileAppRunProperties(
             projectPath,
@@ -2909,7 +3008,7 @@ suite('Dotnet Debugger Extension Tests', () => {
             callArgs.at(-1)(null, { stdout: '', stderr: '' });
             return {} as childProcess.ChildProcess;
         });
-        const service = new DotNetService({} as AspireDebugSession);
+        const service = new DotNetService({} as AspireDebugSession, { buildEnvironmentSuppress: [] });
 
         await service.getDotNetFileAppRunProperties('/workspace/app.cs', 'Debug', true);
 
@@ -2954,7 +3053,7 @@ suite('Dotnet Debugger Extension Tests', () => {
                 callArgs.at(-1)(null, { stdout: '', stderr: '' });
                 return {} as childProcess.ChildProcess;
             });
-            const service = new DotNetService({} as AspireDebugSession);
+            const service = new DotNetService({} as AspireDebugSession, { buildEnvironmentSuppress: [] });
 
             await service.getDotNetFileAppRunProperties(
                 '/workspace/app.cs',
@@ -2993,7 +3092,7 @@ suite('Dotnet Debugger Extension Tests', () => {
             callArgs.at(-1)(null, { stdout: '', stderr: '' });
             return {} as childProcess.ChildProcess;
         });
-        const service = new DotNetService({} as AspireDebugSession);
+        const service = new DotNetService({} as AspireDebugSession, { buildEnvironmentSuppress: [] });
         await assert.rejects(service.getDotNetFileAppRunProperties('/workspace/app.cs', 'Debug', false));
         await assert.rejects(service.getDotNetFileAppRunProperties('/workspace/app.cs', 'Debug', false));
     });
@@ -3014,7 +3113,7 @@ suite('Dotnet Debugger Extension Tests', () => {
             callArgs.at(-1)(error);
             return {} as childProcess.ChildProcess;
         });
-        const service = new DotNetService({} as AspireDebugSession);
+        const service = new DotNetService({} as AspireDebugSession, { buildEnvironmentSuppress: [] });
 
         await assert.rejects(
             service.getDotNetFileAppRunProperties(projectPath, 'Debug', false),
@@ -3035,7 +3134,7 @@ suite('Dotnet Debugger Extension Tests', () => {
             callArgs.at(-1)(null, { stdout: '', stderr: '' });
             return {} as childProcess.ChildProcess;
         });
-        const service = new DotNetService({} as AspireDebugSession);
+        const service = new DotNetService({} as AspireDebugSession, { buildEnvironmentSuppress: [] });
 
         await assert.rejects(
             service.getDotNetProjectRunProperties('/workspace/app.csproj'),
@@ -3053,7 +3152,7 @@ suite('Dotnet Debugger Extension Tests', () => {
         });
         sinon.stub(cliPathModule, 'resolveCliPath').returns(pendingResolution);
         const spawnStub = sinon.stub(childProcess, 'spawn');
-        const service = new DotNetService({} as AspireDebugSession);
+        const service = new DotNetService({} as AspireDebugSession, { buildEnvironmentSuppress: [] });
         let outcome: { value?: string; error?: unknown } | undefined;
         const observed = service.getDotNetRunApiOutput('/workspace/apphost.cs').then(
             value => { outcome = { value }; },

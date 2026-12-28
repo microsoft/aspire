@@ -4,238 +4,238 @@
     <body>
       <trans-unit id="MetricsAllInstrumentsTitle">
         <source>All instruments</source>
-        <target state="translated">Alle Instrumente</target>
-        <note />
+        <target state="needs-review-translation">Alle Instrumente</target>
+        <note>Metrics sidebar selection and content heading for all instruments across meters in the current resource scope.</note>
       </trans-unit>
       <trans-unit id="MetricsFilterResultsTitle">
         <source>Metrics matching "{0}"</source>
-        <target state="translated">Metriken, die „{0}“ entsprechen</target>
-        <note>{0} is the filter text</note>
+        <target state="needs-review-translation">Metriken, die „{0}“ entsprechen</target>
+        <note>Heading above the Metrics cards that match the search. {0} is the search text the user entered, such as request.duration, with surrounding whitespace removed. Preserve the search text; the surrounding quotation marks may follow local conventions.</note>
       </trans-unit>
       <trans-unit id="MetricsGroupByLabel">
         <source>Group by</source>
-        <target state="translated">Gruppieren nach</target>
-        <note />
+        <target state="needs-review-translation">Gruppieren nach</target>
+        <note>Label for the control that chooses how to group metric instruments. The current Metrics toolbar uses a separate grouping button label.</note>
       </trans-unit>
       <trans-unit id="MetricsGroupByTooltip">
         <source>Group instruments</source>
-        <target state="translated">Instrumente gruppieren</target>
-        <note />
+        <target state="needs-review-translation">Instrumente gruppieren</target>
+        <note>Tooltip on the Metrics toolbar button that opens the menu for grouping instruments into sections.</note>
       </trans-unit>
       <trans-unit id="MetricsGroupMenuTitle">
         <source>Group metrics</source>
-        <target state="translated">Gruppenmetriken</target>
-        <note />
+        <target state="needs-review-translation">Gruppenmetriken</target>
+        <note>Heading inside the Metrics grouping menu, above the list of grouping choices.</note>
       </trans-unit>
       <trans-unit id="MetricsGroupNone">
         <source>None</source>
-        <target state="translated">Ohne</target>
-        <note />
+        <target state="needs-review-translation">Ohne</target>
+        <note>Option in the Metrics grouping menu that displays the instruments in a single ungrouped list.</note>
       </trans-unit>
       <trans-unit id="MetricsGroupsLabel">
         <source>Metric groups</source>
-        <target state="translated">Metrikgruppen</target>
-        <note />
+        <target state="needs-review-translation">Metrikgruppen</target>
+        <note>Label and navigation landmark name of the Metrics sidebar or mobile selector that lists meter groups and pinned instruments.</note>
       </trans-unit>
       <trans-unit id="MetricsHeader">
         <source>Metrics</source>
-        <target state="translated">Metriken</target>
-        <note />
+        <target state="needs-review-translation">Metriken</target>
+        <note>Visible heading on the dashboard Metrics page. Also names the signal in the capture-paused indicator.</note>
       </trans-unit>
       <trans-unit id="MetricsInstrumentLimitReached">
         <source>Showing the first {0} of {1} instruments. Filter to narrow the list.</source>
-        <target state="translated">Die ersten {0} von {1} Instrumenten werden angezeigt. Filtern Sie, um die Liste einzugrenzen.</target>
-        <note>{0} is the number of instruments shown, {1} is the number of instruments in the list.</note>
+        <target state="needs-review-translation">Die ersten {0} von {1} Instrumenten werden angezeigt. Filtern Sie, um die Liste einzugrenzen.</target>
+        <note>Status message beneath the Metrics instrument cards when rendering is capped. {0} is the number of instrument cards shown, such as 200; {1} is the total before the rendering cap, such as 280.</note>
       </trans-unit>
       <trans-unit id="MetricsInstrumentNoDataTooltip">
         <source>No data has been recorded for this instrument yet</source>
-        <target state="translated">Für dieses Instrument wurden noch keine Daten aufgezeichnet.</target>
-        <note />
+        <target state="needs-review-translation">Für dieses Instrument wurden noch keine Daten aufgezeichnet.</target>
+        <note>Tooltip text for an instrument with no recorded measurements. The current Metrics cards use a separate empty-state label instead.</note>
       </trans-unit>
       <trans-unit id="MetricsInstrumentTypeCounter">
         <source>Counter</source>
-        <target state="translated">Leistungsindikator</target>
-        <note />
+        <target state="needs-review-translation">Leistungsindikator</target>
+        <note>Instrument type label on a Metrics card for an additive measurement (an OpenTelemetry sum), not an action.</note>
       </trans-unit>
       <trans-unit id="MetricsInstrumentTypeGauge">
         <source>Gauge</source>
-        <target state="translated">Tachometer</target>
-        <note />
+        <target state="needs-review-translation">Tachometer</target>
+        <note>Instrument type label on a Metrics card for a current value measurement that can go up or down.</note>
       </trans-unit>
       <trans-unit id="MetricsInstrumentTypeHistogram">
         <source>Histogram</source>
-        <target state="translated">Histogramm</target>
-        <note />
+        <target state="needs-review-translation">Histogramm</target>
+        <note>Instrument type label on a Metrics card for a distribution of measurements, not a chart selection action.</note>
       </trans-unit>
       <trans-unit id="MetricsInsturementDescriptionGridNameColumnHeader">
         <source>Description</source>
-        <target state="translated">Beschreibung</target>
-        <note />
+        <target state="needs-review-translation">Beschreibung</target>
+        <note>Column heading in the legacy Metrics instrument table for the description reported by an instrument.</note>
       </trans-unit>
       <trans-unit id="MetricsInsturementNameGridNameColumnHeader">
         <source>Instrument</source>
-        <target state="translated">Instrumentieren</target>
-        <note />
+        <target state="needs-review-translation">Instrumentieren</target>
+        <note>Column heading with the metric instrument's name in the legacy Metrics instrument table; also the label for the instrument selector.</note>
       </trans-unit>
       <trans-unit id="MetricsLastFifteenMinutes">
         <source>Last 15 minutes</source>
-        <target state="translated">Letzte 15 Minuten</target>
-        <note />
+        <target state="needs-review-translation">Letzte 15 Minuten</target>
+        <note>Option in the Metrics duration selector that shows measurements from the previous fifteen minutes.</note>
       </trans-unit>
       <trans-unit id="MetricsLastFiveMinutes">
         <source>Last 5 minutes</source>
-        <target state="translated">Letzte 5 Minuten</target>
-        <note />
+        <target state="needs-review-translation">Letzte 5 Minuten</target>
+        <note>Option in the Metrics duration selector that shows measurements from the previous five minutes.</note>
       </trans-unit>
       <trans-unit id="MetricsLastHour">
         <source>Last hour</source>
-        <target state="translated">Letzte Stunde</target>
-        <note />
+        <target state="needs-review-translation">Letzte Stunde</target>
+        <note>Option in the Metrics duration selector that shows measurements from the previous one hour.</note>
       </trans-unit>
       <trans-unit id="MetricsLastOneMinute">
         <source>Last 1 minute</source>
-        <target state="translated">Letzte 1 Minute</target>
-        <note />
+        <target state="needs-review-translation">Letzte 1 Minute</target>
+        <note>Option in the Metrics duration selector that shows measurements from the previous one minute.</note>
       </trans-unit>
       <trans-unit id="MetricsLastSixHours">
         <source>Last 6 hours</source>
-        <target state="translated">Letzte 6 Stunden</target>
-        <note />
+        <target state="needs-review-translation">Letzte 6 Stunden</target>
+        <note>Option in the Metrics duration selector that shows measurements from the previous six hours.</note>
       </trans-unit>
       <trans-unit id="MetricsLastThirtyMinutes">
         <source>Last 30 minutes</source>
-        <target state="translated">Letzte 30 Minuten</target>
-        <note />
+        <target state="needs-review-translation">Letzte 30 Minuten</target>
+        <note>Option in the Metrics duration selector that shows measurements from the previous thirty minutes.</note>
       </trans-unit>
       <trans-unit id="MetricsLastThreeHours">
         <source>Last 3 hours</source>
-        <target state="translated">Letzte 3 Stunden</target>
-        <note />
+        <target state="needs-review-translation">Letzte 3 Stunden</target>
+        <note>Option in the Metrics duration selector that shows measurements from the previous three hours.</note>
       </trans-unit>
       <trans-unit id="MetricsLastTwelveHours">
         <source>Last 12 hours</source>
-        <target state="translated">Letzte 12 Stunden</target>
-        <note />
+        <target state="needs-review-translation">Letzte 12 Stunden</target>
+        <note>Option in the Metrics duration selector that shows measurements from the previous twelve hours.</note>
       </trans-unit>
       <trans-unit id="MetricsNoMatchingInstruments">
         <source>No metrics found</source>
-        <target state="translated">Keine Metriken gefunden</target>
-        <note />
+        <target state="needs-review-translation">Keine Metriken gefunden</target>
+        <note>Empty-state message in the Metrics groups pane or search results when no instruments match the current selection or filter.</note>
       </trans-unit>
       <trans-unit id="MetricsNoMetricsForResource">
         <source>No metrics for the selected resource</source>
-        <target state="translated">Keine Metriken für die ausgewählte Ressource</target>
-        <note />
+        <target state="needs-review-translation">Keine Metriken für die ausgewählte Ressource</target>
+        <note>Empty-state message in the Metrics content pane when the selected resource has no instruments.</note>
       </trans-unit>
       <trans-unit id="MetricsOrganizeInstrument">
         <source>Instrument</source>
-        <target state="translated">Instrumentieren</target>
-        <note />
+        <target state="needs-review-translation">Instrumentieren</target>
+        <note>Option in the Metrics grouping menu that groups instruments with the same instrument name.</note>
       </trans-unit>
       <trans-unit id="MetricsOrganizeLandmark">
         <source>Organize metrics</source>
-        <target state="translated">Metriken organisieren</target>
-        <note />
+        <target state="needs-review-translation">Metriken organisieren</target>
+        <note>Accessible name of the Metrics toolbar group containing the grouping and sorting buttons.</note>
       </trans-unit>
       <trans-unit id="MetricsOrganizeMeter">
         <source>Meter</source>
-        <target state="translated">Verbrauchseinheit</target>
-        <note />
+        <target state="needs-review-translation">Verbrauchseinheit</target>
+        <note>Option in the Metrics grouping menu to group instruments by their OpenTelemetry meter, the named source that creates instruments.</note>
       </trans-unit>
       <trans-unit id="MetricsOrganizeResource">
         <source>Resource</source>
-        <target state="translated">Ressource</target>
-        <note />
+        <target state="needs-review-translation">Ressource</target>
+        <note>Option in the Metrics grouping and sorting menus for a multi-resource view. It groups or sorts instruments by their originating resource.</note>
       </trans-unit>
       <trans-unit id="MetricsOverviewNoData">
         <source>No data</source>
-        <target state="translated">Keine Daten</target>
-        <note />
+        <target state="needs-review-translation">Keine Daten</target>
+        <note>Empty state on a Metrics instrument card when it has no measurements to display in the chosen time range.</note>
       </trans-unit>
       <trans-unit id="MetricsPageTitle">
         <source>{0} metrics</source>
-        <target state="translated">{0} Metriken</target>
-        <note>{0} is an application name</note>
+        <target state="needs-review-translation">{0} Metriken</target>
+        <note>Browser tab title for the dashboard Metrics page. {0} is the application name, such as Shop App; keep the application name as supplied.</note>
       </trans-unit>
       <trans-unit id="MetricsPinInstrument">
         <source>Pin metric</source>
-        <target state="translated">Metrik anheften</target>
-        <note />
+        <target state="needs-review-translation">Metrik anheften</target>
+        <note>Tooltip and accessible name for the action on a metric card or chart that adds it to the saved pinned metrics group.</note>
       </trans-unit>
       <trans-unit id="MetricsPinLimitReached">
         <source>Can't pin this metric. The limit is {0} pins per application. Select fewer resources or unpin existing metrics.</source>
-        <target state="translated">Diese Metrik kann nicht angeheftet werden. Der Grenzwert beträgt {0} Pins pro Anwendung. Wählen Sie weniger Ressourcen aus, oder heben Sie die Anheftung vorhandener Metriken auf.</target>
-        <note>{0} is the maximum number of saved metric pins.</note>
+        <target state="needs-review-translation">Diese Metrik kann nicht angeheftet werden. Der Grenzwert beträgt {0} Pins pro Anwendung. Wählen Sie weniger Ressourcen aus, oder heben Sie die Anheftung vorhandener Metriken auf.</target>
+        <note>Warning toast when pinning a metric for the current selection would exceed the per-application limit. {0} is the maximum number of saved metric pins, such as 50.</note>
       </trans-unit>
       <trans-unit id="MetricsPinnedEmpty">
         <source>No pinned metrics for this resource. Pin a metric from its card or chart to see it here.</source>
-        <target state="translated">Für diese Ressource sind keine Metriken angeheftet. Heften Sie eine Metrik aus der zugehörigen Karte oder dem Diagramm an, um sie hier anzuzeigen.</target>
-        <note />
+        <target state="needs-review-translation">Für diese Ressource sind keine Metriken angeheftet. Heften Sie eine Metrik aus der zugehörigen Karte oder dem Diagramm an, um sie hier anzuzeigen.</target>
+        <note>Empty-state message in the Pinned metrics view when there are no pinned instruments for the selected resource.</note>
       </trans-unit>
       <trans-unit id="MetricsPinnedHeader">
         <source>Pinned</source>
-        <target state="translated">Angeheftet</target>
-        <note />
+        <target state="needs-review-translation">Angeheftet</target>
+        <note>Name of the Metrics sidebar group for saved metric pins; also the heading above its cards. This describes the saved group, not a button action.</note>
       </trans-unit>
       <trans-unit id="MetricsSelectAResource">
         <source>Select a resource to view metrics</source>
-        <target state="translated">Wählen Sie eine Ressource aus, um Metriken anzuzeigen.</target>
-        <note />
+        <target state="needs-review-translation">Wählen Sie eine Ressource aus, um Metriken anzuzeigen.</target>
+        <note>Prompt in the Metrics content pane when a resource must be chosen first. On mobile this is a link that opens the resource selector.</note>
       </trans-unit>
       <trans-unit id="MetricsSelectInstrument">
         <source>Select instrument.</source>
-        <target state="translated">Instrument auswählen.</target>
-        <note />
+        <target state="needs-review-translation">Instrument auswählen.</target>
+        <note>Prompt in the Metrics content pane when no metric instrument has been chosen. On mobile it is a link that opens the selector. An instrument is the source of a metric, such as a counter.</note>
       </trans-unit>
       <trans-unit id="MetricsShowAllInstruments">
         <source>Show all instruments</source>
-        <target state="translated">Alle Instrumente anzeigen</target>
-        <note />
+        <target state="needs-review-translation">Alle Instrumente anzeigen</target>
+        <note>Action label for opening the full list of metric instruments across meters. The current Metrics sidebar uses the separate All instruments label for this link.</note>
       </trans-unit>
       <trans-unit id="MetricsSortByLabel">
         <source>Sort by</source>
-        <target state="translated">Sortieren nach</target>
-        <note />
+        <target state="needs-review-translation">Sortieren nach</target>
+        <note>Label for the control that chooses how to order metric instruments. The current Metrics toolbar uses a separate sorting button label.</note>
       </trans-unit>
       <trans-unit id="MetricsSortByTooltip">
         <source>Sort instruments</source>
-        <target state="translated">Instrumente sortieren</target>
-        <note />
+        <target state="needs-review-translation">Instrumente sortieren</target>
+        <note>Tooltip on the Metrics toolbar button that opens the menu for changing instrument order.</note>
       </trans-unit>
       <trans-unit id="MetricsSortMenuTitle">
         <source>Sort metrics</source>
-        <target state="translated">Metriken sortieren</target>
-        <note />
+        <target state="needs-review-translation">Metriken sortieren</target>
+        <note>Heading inside the Metrics sorting menu, above the list of sort choices.</note>
       </trans-unit>
       <trans-unit id="MetricsSortName">
         <source>Name</source>
-        <target state="translated">Name</target>
-        <note>Sorts instruments by their name.</note>
+        <target state="needs-review-translation">Name</target>
+        <note>Option in the Metrics sorting menu that orders instruments by their names rather than their values.</note>
       </trans-unit>
       <trans-unit id="MetricsSortValueAscending">
         <source>Value (low to high)</source>
-        <target state="translated">Wert (aufsteigend)</target>
-        <note />
+        <target state="needs-review-translation">Wert (aufsteigend)</target>
+        <note>Option in the Metrics sorting menu that places instrument cards with lower latest values first within a group.</note>
       </trans-unit>
       <trans-unit id="MetricsSortValueDescending">
         <source>Value (high to low)</source>
-        <target state="translated">Wert (absteigend)</target>
-        <note />
+        <target state="needs-review-translation">Wert (absteigend)</target>
+        <note>Option in the Metrics sorting menu that places instrument cards with higher latest values first within a group.</note>
       </trans-unit>
       <trans-unit id="MetricsUnpinInstrument">
         <source>Unpin metric</source>
-        <target state="translated">Anheften der Metrik aufheben</target>
-        <note />
+        <target state="needs-review-translation">Anheften der Metrik aufheben</target>
+        <note>Tooltip and accessible name for the action on a pinned metric card or chart that removes it from the pinned metrics group.</note>
       </trans-unit>
       <trans-unit id="MetricsViewAttributesToolbar">
         <source>View attributes</source>
-        <target state="translated">Attribute anzeigen</target>
-        <note />
+        <target state="needs-review-translation">Attribute anzeigen</target>
+        <note>Button on narrow screens that opens the Metrics toolbar, which includes instrument selection, search, and the duration control.</note>
       </trans-unit>
       <trans-unit id="PauseInProgressText">
         <source>Metrics capture paused at {0}</source>
-        <target state="translated">Die Erfassung von Metriken wurde bei {0} angehalten.</target>
-        <note>{0} is a time</note>
+        <target state="needs-review-translation">Die Erfassung von Metriken wurde bei {0} angehalten.</target>
+        <note>Metrics capture-paused warning text; the current dashboard uses the shared pause indicator instead. {0} is the formatted time at which capture was paused, such as 2:30 PM.</note>
       </trans-unit>
     </body>
   </file>

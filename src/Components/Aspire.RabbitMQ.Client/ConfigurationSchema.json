@@ -313,6 +313,33 @@
                           "type": "boolean",
                           "description": "Set to false to make automatic connection recovery not recover topology (exchanges, queues, bindings, etc). Defaults to true."
                         },
+                        "TracingOptions": {
+                          "type": "object",
+                          "properties": {
+                            "IncludeMessageSizes": {
+                              "type": "boolean",
+                              "description": "Emit messaging.message.body.size on publish, delivery and fetch spans, and messaging.message.envelope.size on publish spans. Both are Opt-In in the semantic convention, so they are off unless asked for. null inherits."
+                            },
+                            "Propagator": {
+                              "type": "object",
+                              "properties": {
+                                "Current": {
+                                  "description": "Get or set the process-wide propagator object to use as the current selected propagator."
+                                }
+                              },
+                              "description": "Propagates trace context into published messages and out of received ones. null uses the process-wide propagation: the client's default, which uses 'System.Diagnostics.DistributedContextPropagator.Current', unless the RabbitMQ.Client.OpenTelemetry package or the deprecated 'RabbitMQ.Client.RabbitMQActivitySource' statics replaced it."
+                            },
+                            "UsePublisherAsParent": {
+                              "type": "boolean",
+                              "description": "Make the publisher's span the parent of the consumer's span. Whenever a context is extracted from the message, the consumer's span also links to the publisher's, in both modes. null inherits."
+                            },
+                            "UseRoutingKeyAsOperationName": {
+                              "type": "boolean",
+                              "description": "Append the destination - messaging.destination.name, of which the routing key is one component - to publish, delivery and fetch span names. Set it to false for bare operation names where a high-cardinality routing key or a server-named queue would make span names unusable as an aggregation key. null inherits.\n\nThe name predates the behavior; before 7.3.0 only the routing key was appended."
+                            }
+                          },
+                          "description": "Tracing configuration for connections created by this factory: the span-shaping options and the trace-context propagator."
+                        },
                         "Uri": {
                           "type": "string",
                           "format": "uri",
@@ -397,6 +424,11 @@
                               {
                                 "required": [
                                   "ConsumerDispatchConcurrency"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "TracingOptions"
                                 ]
                               },
                               {
@@ -903,6 +935,33 @@
                               "TopologyRecoveryEnabled": {
                                 "type": "boolean",
                                 "description": "Set to false to make automatic connection recovery not recover topology (exchanges, queues, bindings, etc). Defaults to true."
+                              },
+                              "TracingOptions": {
+                                "type": "object",
+                                "properties": {
+                                  "IncludeMessageSizes": {
+                                    "type": "boolean",
+                                    "description": "Emit messaging.message.body.size on publish, delivery and fetch spans, and messaging.message.envelope.size on publish spans. Both are Opt-In in the semantic convention, so they are off unless asked for. null inherits."
+                                  },
+                                  "Propagator": {
+                                    "type": "object",
+                                    "properties": {
+                                      "Current": {
+                                        "description": "Get or set the process-wide propagator object to use as the current selected propagator."
+                                      }
+                                    },
+                                    "description": "Propagates trace context into published messages and out of received ones. null uses the process-wide propagation: the client's default, which uses 'System.Diagnostics.DistributedContextPropagator.Current', unless the RabbitMQ.Client.OpenTelemetry package or the deprecated 'RabbitMQ.Client.RabbitMQActivitySource' statics replaced it."
+                                  },
+                                  "UsePublisherAsParent": {
+                                    "type": "boolean",
+                                    "description": "Make the publisher's span the parent of the consumer's span. Whenever a context is extracted from the message, the consumer's span also links to the publisher's, in both modes. null inherits."
+                                  },
+                                  "UseRoutingKeyAsOperationName": {
+                                    "type": "boolean",
+                                    "description": "Append the destination - messaging.destination.name, of which the routing key is one component - to publish, delivery and fetch span names. Set it to false for bare operation names where a high-cardinality routing key or a server-named queue would make span names unusable as an aggregation key. null inherits.\n\nThe name predates the behavior; before 7.3.0 only the routing key was appended."
+                                  }
+                                },
+                                "description": "Tracing configuration for connections created by this factory: the span-shaping options and the trace-context propagator."
                               },
                               "Uri": {
                                 "type": "string",

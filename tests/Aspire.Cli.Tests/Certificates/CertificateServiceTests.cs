@@ -621,13 +621,82 @@ public class CertificateServiceTests(ITestOutputHelper outputHelper)
         Assert.Contains(interactionService.DisplayedMessages, m => m.Message == expectedMessage);
     }
 
-    private ServiceProvider CreateServiceProvider(TemporaryWorkspace workspace, TestCertificateToolRunner toolRunner, bool nonInteractive = false, IEnvironment? environment = null)
+    [Fact]
+    public async Task EnsureCertificatesTrustedAsync_ExtensionPromptsWithNonInteractiveTerminal_DoesNotTrustOnWindows()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var trustCalled = false;
+        var hostEnvironment = CreateExtensionDebugSessionHostEnvironment();
+
+        using var sp = CreateServiceProvider(workspace, new TestCertificateToolRunner
+        {
+            TrustHttpCertificateCallback = () =>
+            {
+                trustCalled = true;
+                return EnsureCertificateResult.ExistingHttpsCertificateTrusted;
+            },
+            CheckHttpCertificateCallback = () => CreateTrustResult(CertificateManager.TrustLevel.Full)
+        }, environment: TestEnvironment.CreateWindows(), hostEnvironment: hostEnvironment);
+
+        var cs = sp.GetRequiredService<ICertificateService>();
+
+        var result = await cs.EnsureCertificatesTrustedAsync(TestContext.Current.CancellationToken).DefaultTimeout();
+
+        Assert.True(hostEnvironment.SupportsInteractiveInput);
+        Assert.False(hostEnvironment.SupportsInteractiveTerminalInput);
+        Assert.False(trustCalled);
+        Assert.True(result.Success);
+        Assert.Null(result.ResultCode);
+    }
+
+    [Fact]
+    public async Task EnsureCertificatesTrustedAsync_ExtensionPromptsWithNonInteractiveTerminal_AcceptsPartialTrustOnLinux()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+
+        using var sp = CreateServiceProvider(workspace, new TestCertificateToolRunner
+        {
+            TrustHttpCertificateCallback = () => EnsureCertificateResult.PartiallyFailedToTrustTheCertificate,
+            CheckHttpCertificateCallback = () => CreateTrustResult(CertificateManager.TrustLevel.Partial)
+        }, environment: TestEnvironment.CreateLinux(), hostEnvironment: CreateExtensionDebugSessionHostEnvironment());
+
+        var cs = sp.GetRequiredService<ICertificateService>();
+
+        var result = await cs.EnsureCertificatesTrustedAsync(TestContext.Current.CancellationToken).DefaultTimeout();
+
+        Assert.True(result.Success);
+        Assert.Equal(EnsureCertificateResult.PartiallyFailedToTrustTheCertificate, result.ResultCode);
+    }
+
+    // VS Code debug sessions set all three of these: Aspire prompts are routed through the
+    // extension, but there is no terminal that can answer an OS certificate trust dialog.
+    private static CliHostEnvironment CreateExtensionDebugSessionHostEnvironment()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ASPIRE_EXTENSION_ENDPOINT"] = "https://localhost:12345",
+                ["ASPIRE_EXTENSION_PROMPT_ENABLED"] = "true",
+                ["ASPIRE_NON_INTERACTIVE"] = "true",
+                ["CI"] = "false"
+            })
+            .Build();
+
+        return new CliHostEnvironment(configuration, nonInteractive: false, isInputRedirected: false, isOutputRedirected: false, isErrorRedirected: false);
+    }
+
+    private ServiceProvider CreateServiceProvider(TemporaryWorkspace workspace, TestCertificateToolRunner toolRunner, bool nonInteractive = false, IEnvironment? environment = null, ICliHostEnvironment? hostEnvironment = null)
     {
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
             options.CertificateToolRunnerFactory = _ => toolRunner;
             options.CliHostEnvironmentFactory = sp =>
             {
+                if (hostEnvironment is not null)
+                {
+                    return hostEnvironment;
+                }
+
                 var configuration = sp.GetRequiredService<IConfiguration>();
                 return new CliHostEnvironment(configuration, nonInteractive);
             };

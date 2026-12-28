@@ -4,13 +4,13 @@
     <body>
       <trans-unit id="Description">
         <source>Display logs from resources in a running AppHost</source>
-        <target state="translated">Показывать журналы ресурсов в работающем хосте приложений</target>
-        <note />
+        <target state="needs-review-translation">Показывать журналы ресурсов в работающем хосте приложений</target>
+        <note>Command summary in Aspire CLI help for aspire logs; these are application resource logs, not the CLI's own diagnostic log.</note>
       </trans-unit>
       <trans-unit id="FollowOptionDescription">
         <source>Stream logs in real-time as they are written</source>
-        <target state="translated">Вести потоковую передачу журналов в реальном времени по мере их записи</target>
-        <note />
+        <target state="needs-review-translation">Вести потоковую передачу журналов в реальном времени по мере их записи</target>
+        <note>Help for aspire logs --follow. This option keeps the command open to display newly written lines instead of returning a snapshot.</note>
       </trans-unit>
       <trans-unit id="HeadAndTailCannotBeCombined">
         <source>The --head and --tail options can't be combined.</source>
@@ -34,73 +34,73 @@
       </trans-unit>
       <trans-unit id="IncludeHiddenOptionDescription">
         <source>Include hidden resources in the output</source>
-        <target state="translated">Включить скрытые ресурсы в выходные данные</target>
-        <note />
+        <target state="needs-review-translation">Включить скрытые ресурсы в выходные данные</target>
+        <note>Help for aspire logs --include-hidden; hidden refers to AppHost resources omitted from ordinary listings, not to suppressed log lines.</note>
       </trans-unit>
       <trans-unit id="JsonOptionDescription">
         <source>Output format (Table or Json)</source>
-        <target state="translated">Формат вывода (таблица или JSON)</target>
-        <note />
+        <target state="needs-review-translation">Формат вывода (таблица или JSON)</target>
+        <note>Help for aspire logs --format. Table and Json are accepted format values; keep both unchanged.</note>
       </trans-unit>
       <trans-unit id="NoLogsFound">
         <source>No logs found.</source>
-        <target state="translated">Журналы не найдены.</target>
-        <note />
+        <target state="needs-review-translation">Журналы не найдены.</target>
+        <note>Informational message when a one-time human-readable aspire logs request yields no matching log lines.</note>
       </trans-unit>
       <trans-unit id="NoResourcesFound">
         <source>No resources found.</source>
-        <target state="translated">Ресурсы не найдены.</target>
-        <note />
+        <target state="needs-review-translation">Ресурсы не найдены.</target>
+        <note>Informational CLI message when the selected running AppHost has no resources eligible for log output; this is distinct from a resource having no log lines.</note>
       </trans-unit>
       <trans-unit id="ResourceArgumentDescription">
         <source>The name of the resource to get logs for. If not specified, logs from all resources are shown.</source>
-        <target state="translated">Имя ресурса, для которого нужно получить журналы. Если не указано, отображаются журналы из всех ресурсов.</target>
-        <note />
+        <target state="needs-review-translation">Имя ресурса, для которого нужно получить журналы. Если не указано, отображаются журналы из всех ресурсов.</target>
+        <note>Help for the optional resource argument of aspire logs; this is the name assigned to a service or other resource in the AppHost, not a file path.</note>
       </trans-unit>
       <trans-unit id="ResourceNotFound">
         <source>Resource '{0}' was not found.</source>
-        <target state="translated">Ресурс "{0}" не найден.</target>
-        <note />
+        <target state="needs-review-translation">Ресурс "{0}" не найден.</target>
+        <note>Error from aspire logs when the named resource could not be found in the chosen AppHost. {0} is the resource name from the command line (for example, api); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="ResourceRequiredWithoutFollow">
         <source>A resource name is required when not using --follow. Use --follow to stream logs from all resources.</source>
-        <target state="translated">При отсутствии параметра --follow необходимо указать имя ресурса. Используйте --follow для потоковой передачи журналов из всех ресурсов.</target>
-        <note />
+        <target state="needs-review-translation">При отсутствии параметра --follow необходимо указать имя ресурса. Используйте --follow для потоковой передачи журналов из всех ресурсов.</target>
+        <note>Former aspire logs validation error when no resource name was given for a one-time read. Keep --follow unchanged as a CLI option.</note>
       </trans-unit>
       <trans-unit id="SearchOptionDescription">
         <source>Full-text search to filter log content. See https://aka.ms/aspire/cli-search for more details</source>
-        <target state="translated">Полнотекстовый поиск для фильтрации содержимого журнала. Подробные сведения см. на странице https://aka.ms/aspire/cli-search</target>
-        <note />
+        <target state="needs-review-translation">Полнотекстовый поиск для фильтрации содержимого журнала. Подробные сведения см. на странице https://aka.ms/aspire/cli-search</target>
+        <note>Help for aspire logs --search, which filters the text of log lines. Keep the documentation URL https://aka.ms/aspire/cli-search unchanged.</note>
       </trans-unit>
       <trans-unit id="SelectAppHostAction">
         <source>stream logs from</source>
-        <target state="translated">потоковая передача журналов из</target>
-        <note />
+        <target state="needs-review-translation">потоковая передача журналов из</target>
+        <note>Action fragment inserted into the interactive AppHost selection prompt, giving the full English prompt 'Select an AppHost to stream logs from:'. Translate as a continuation of that prompt, not a standalone instruction.</note>
       </trans-unit>
       <trans-unit id="TailMustBePositive">
         <source>The --tail value must be a positive number.</source>
-        <target state="translated">Значение --tail должно быть положительным числом.</target>
-        <note />
+        <target state="needs-review-translation">Значение --tail должно быть положительным числом.</target>
+        <note>Validation error from aspire logs when --tail was set to zero or a negative number. Keep --tail unchanged as a CLI option.</note>
       </trans-unit>
       <trans-unit id="TailOptionDescription">
         <source>Number of lines to show from the end of logs (default: all)</source>
-        <target state="translated">Количество строк с конца журналов, которые надо показывать (по умолчанию: все)</target>
-        <note />
+        <target state="needs-review-translation">Количество строк с конца журналов, которые надо показывать (по умолчанию: все)</target>
+        <note>Help for aspire logs --tail. The end means the newest log lines; all means no line limit when the option is omitted.</note>
       </trans-unit>
       <trans-unit id="TailRequiresResource">
         <source>The --tail option requires a resource name to be specified.</source>
-        <target state="translated">Параметр --tail требует указания имени ресурса.</target>
-        <note />
+        <target state="needs-review-translation">Параметр --tail требует указания имени ресурса.</target>
+        <note>Former aspire logs validation error when --tail was specified without naming a resource. Keep --tail unchanged as a CLI option.</note>
       </trans-unit>
       <trans-unit id="TimestampsOptionDescription">
         <source>Show timestamps for each log line</source>
-        <target state="translated">Показывать метки времени для каждой строки журнала</target>
-        <note />
+        <target state="needs-review-translation">Показывать метки времени для каждой строки журнала</target>
+        <note>Help for aspire logs --timestamps; this controls whether each log entry displays its recorded time.</note>
       </trans-unit>
       <trans-unit id="GettingLogs">
         <source>Getting logs...</source>
-        <target state="translated">Выполняется получение журналов...</target>
-        <note />
+        <target state="needs-review-translation">Выполняется получение журналов...</target>
+        <note>Progress label while aspire logs collects existing lines, both for a one-time read and before following when a tail limit was requested.</note>
       </trans-unit>
     </body>
   </file>
