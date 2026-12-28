@@ -4,137 +4,137 @@
     <body>
       <trans-unit id="ConsoleLogsErrorWatchingLogs">
         <source>Error watching logs</source>
-        <target state="needs-review-translation">Błąd podczas oglądania dzienników</target>
+        <target state="translated">Błąd podczas oglądania dzienników</target>
         <note>Console logs status when watching the output stream fails. This is a streaming error, not an error message emitted by the resource.</note>
       </trans-unit>
       <trans-unit id="ConsoleLogsFinishedWatchingLogs">
         <source>Finished watching logs</source>
-        <target state="needs-review-translation">Zakończono oglądanie dzienników</target>
+        <target state="translated">Zakończono oglądanie dzienników</target>
         <note>Console logs status after the output stream ends normally; no more live lines are being received.</note>
       </trans-unit>
       <trans-unit id="ConsoleLogsHeader">
         <source>Console logs</source>
-        <target state="needs-review-translation">Dzienniki konsoli</target>
+        <target state="translated">Dzienniki konsoli</target>
         <note>Page heading for live console output from resources (standard output and standard error). Also supplies the capture type in a pause warning.</note>
       </trans-unit>
       <trans-unit id="ConsoleLogsLoadingResources">
         <source>Loading resources ...</source>
-        <target state="needs-review-translation">Trwa ładowanie zasobów...</target>
+        <target state="translated">Trwa ładowanie zasobów...</target>
         <note>Console logs status while the dashboard loads the resources whose output can be selected.</note>
       </trans-unit>
       <trans-unit id="ConsoleLogsLogsNotYetAvailable">
         <source>Logs not yet available</source>
-        <target state="needs-review-translation">Dzienniki nie są jeszcze dostępne</target>
+        <target state="translated">Dzienniki nie są jeszcze dostępne</target>
         <note>Console logs status while the selected resource's output is not available yet. It can become available later; this is not a permanent empty result.</note>
       </trans-unit>
       <trans-unit id="ConsoleLogsNoLogsForSelectedResource">
         <source>No logs for the selected resource</source>
-        <target state="new">No logs for the selected resource</target>
+        <target state="translated">Brak dzienników dla wybranego zasobu</target>
         <note>Empty-state message on the Console logs page when one resource is selected and it has no console log output.</note>
       </trans-unit>
       <trans-unit id="ConsoleLogsNoLogsForSelectedResources">
         <source>No logs for the selected resources</source>
-        <target state="new">No logs for the selected resources</target>
+        <target state="translated">Brak dzienników dla wybranych zasobów</target>
         <note>Empty-state message on the Console logs page when multiple resources are selected and none of them have console log output.</note>
       </trans-unit>
       <trans-unit id="ConsoleLogsNoLogsFound">
         <source>No logs found</source>
-        <target state="needs-review-translation">Nie odnaleziono dzienników</target>
+        <target state="translated">Nie odnaleziono dzienników</target>
         <note>Empty state in the console-log viewer when the run has no console output to show. This is not a text filter result.</note>
       </trans-unit>
       <trans-unit id="ConsoleLogsNoLogsMatchFilter">
         <source>No logs match the filter</source>
-        <target state="needs-review-translation">Żadne dzienniki nie pasują do filtru</target>
+        <target state="translated">Żadne dzienniki nie pasują do filtru</target>
         <note>Empty state in the console-log viewer when log output exists but none of it matches the current text filter.</note>
       </trans-unit>
       <trans-unit id="ConsoleLogsNoResourceSelected">
         <source>No resource selected</source>
-        <target state="needs-review-translation">Nie wybrano zasobu</target>
+        <target state="translated">Nie wybrano zasobu</target>
         <note>Console logs selection status indicating no resource has been chosen. This is not the option for viewing all resources.</note>
       </trans-unit>
       <trans-unit id="ConsoleLogsNoWrapLogs">
         <source>Don't wrap log lines</source>
-        <target state="needs-review-translation">Nie zawijaj wierszy dziennika</target>
+        <target state="translated">Nie zawijaj wierszy dziennika</target>
         <note>Action in the Console logs settings menu to keep each log entry on one screen line, using horizontal scrolling for long lines.</note>
       </trans-unit>
       <trans-unit id="ConsoleLogsNotCapturedForRun">
         <source>Console logs weren't captured for this run. Console logs are only captured if this page is visited while the AppHost is running.</source>
-        <target state="needs-review-translation">Nie przechwycono dzienników konsoli dla tego uruchomienia. Dzienniki konsoli są przechwytywane tylko wtedy, gdy odwiedzisz tę stronę, gdy AppHost jest uruchomiony.</target>
+        <target state="translated">Nie przechwycono dzienników konsoli dla tego uruchomienia. Dzienniki konsoli są przechwytywane tylko wtedy, gdy odwiedzisz tę stronę, gdy AppHost jest uruchomiony.</target>
         <note>Empty state when viewing a past AppHost run that has no saved console output. Visiting the Console logs page during a run enables capture. AppHost is an Aspire term.</note>
       </trans-unit>
       <trans-unit id="ConsoleLogsPageTitle">
         <source>{0} console logs</source>
-        <target state="needs-review-translation">Dzienniki konsoli: {0}</target>
+        <target state="translated">Dzienniki konsoli: {0}</target>
         <note>Browser tab title for the Console logs page. {0} is the application name (for example, TestShop); keep the supplied name unchanged.</note>
       </trans-unit>
       <trans-unit id="ConsoleLogsPauseActive">
         <source>&lt;Log capture paused at {0}, {1} log(s) filtered out&gt;</source>
-        <target state="needs-review-translation">&lt;Przechwytywanie dziennika zostało wstrzymane {0}, liczba odfiltrowanych dzienników: {1}&gt;</target>
+        <target state="translated">&lt;Przechwytywanie dziennika zostało wstrzymane {0}, liczba odfiltrowanych dzienników: {1}&gt;</target>
         <note>Plain-text marker in the log output for a pause that is still in effect. {0} is the localized start time, with a date if needed (for example, 10:15:30 AM); {1} is the number of log lines skipped so far (for example, 12). The surrounding angle brackets are literal display punctuation, not HTML; keep them.</note>
       </trans-unit>
       <trans-unit id="ConsoleLogsPauseDetails">
         <source>&lt;Log capture paused between {0} and {1}, {2} log(s) filtered out&gt;</source>
-        <target state="needs-review-translation">&lt;Przechwytywanie dziennika zostało wstrzymane między {0} a {1}, liczba odfiltrowanych dzienników: {2}&gt;</target>
+        <target state="translated">&lt;Przechwytywanie dziennika zostało wstrzymane między {0} a {1}, liczba odfiltrowanych dzienników: {2}&gt;</target>
         <note>Plain-text marker in the log output for a completed pause. {0} is the localized start time (for example, 10:15:30 AM); {1} is the localized end time (for example, 10:17:45 AM); either can include a date. {2} is the total number of skipped log lines (for example, 12). Keep the surrounding literal angle brackets; they are not HTML.</note>
       </trans-unit>
       <trans-unit id="ConsoleLogsSelectResourceToolbar">
         <source>Select resource</source>
-        <target state="needs-review-translation">Wybierz zasób</target>
+        <target state="translated">Wybierz zasób</target>
         <note>Button label in the compact Console logs toolbar. Opens the controls for choosing which resource's output to display.</note>
       </trans-unit>
       <trans-unit id="ConsoleLogsSettings">
         <source>Settings</source>
-        <target state="needs-review-translation">Ustawienia</target>
+        <target state="translated">Ustawienia</target>
         <note>Label for the Console logs menu that contains download and display actions such as showing timestamps and wrapping lines.</note>
       </trans-unit>
       <trans-unit id="ConsoleLogsTextFilter">
         <source>Console logs filter</source>
-        <target state="needs-review-translation">Filtr dzienników konsoli</target>
+        <target state="translated">Filtr dzienników konsoli</target>
         <note>Accessible label and tooltip for the Console logs search field, which filters the displayed output by text.</note>
       </trans-unit>
       <trans-unit id="ConsoleLogsTimestampHide">
         <source>Hide timestamps</source>
-        <target state="needs-review-translation">Ukryj sygnatury czasowe</target>
+        <target state="translated">Ukryj sygnatury czasowe</target>
         <note>Action in the Console logs settings menu to remove timestamps from the display without changing the saved log output.</note>
       </trans-unit>
       <trans-unit id="ConsoleLogsTimestampShow">
         <source>Show timestamps</source>
-        <target state="needs-review-translation">Pokaż sygnatury czasowe</target>
+        <target state="translated">Pokaż sygnatury czasowe</target>
         <note>Action in the Console logs settings menu to display a timestamp next to each log line.</note>
       </trans-unit>
       <trans-unit id="ConsoleLogsTimestampShowUtc">
         <source>UTC timestamps</source>
-        <target state="needs-review-translation">Sygnatury czasowe UTC</target>
+        <target state="translated">Sygnatury czasowe UTC</target>
         <note>Checkable Console logs setting to display timestamps in Coordinated Universal Time instead of local time. UTC is the standard abbreviation.</note>
       </trans-unit>
       <trans-unit id="ConsoleLogsUnknownState">
         <source>Unknown state</source>
-        <target state="needs-review-translation">Nieznany stan</target>
+        <target state="translated">Nieznany stan</target>
         <note>Fallback resource-state label in the Console logs and Terminals resource pickers when the dashboard does not know the resource's state.</note>
       </trans-unit>
       <trans-unit id="ConsoleLogsWatchingLogs">
         <source>Watching logs...</source>
-        <target state="needs-review-translation">Trwa oglądanie dzienników...</target>
+        <target state="translated">Trwa oglądanie dzienników...</target>
         <note>Console logs status while the page is actively following incoming output from the selected resource or resources.</note>
       </trans-unit>
       <trans-unit id="ConsoleLogsWrapLogs">
         <source>Wrap log lines</source>
-        <target state="needs-review-translation">Zawijaj wiersze dziennika</target>
+        <target state="translated">Zawijaj wiersze dziennika</target>
         <note>Action in the Console logs settings menu to display long log lines across multiple screen lines without changing their text.</note>
       </trans-unit>
       <trans-unit id="DownloadLogs">
         <source>Download logs</source>
-        <target state="needs-review-translation">Pobierz dzienniki</target>
+        <target state="translated">Pobierz dzienniki</target>
         <note>Action in the Console logs settings menu that saves console output to a local file.</note>
       </trans-unit>
       <trans-unit id="LogStatusLabel">
         <source>Service log status</source>
-        <target state="needs-review-translation">Stan dziennika usługi</target>
+        <target state="translated">Stan dziennika usługi</target>
         <note>Accessible label for the live region that announces the current Console logs streaming status, such as loading, watching, or finished.</note>
       </trans-unit>
       <trans-unit id="PauseInProgressText">
         <source>Console logs capture paused at {0}</source>
-        <target state="needs-review-translation">Wstrzymano przechwytywanie dzienników konsoli o {0}</target>
+        <target state="translated">Wstrzymano przechwytywanie dzienników konsoli o {0}</target>
         <note>Status in a resource overview's console-log preview while capture is paused. {0} is the localized time capture was paused, with a date if needed (for example, 10:15:30 AM).</note>
       </trans-unit>
     </body>
