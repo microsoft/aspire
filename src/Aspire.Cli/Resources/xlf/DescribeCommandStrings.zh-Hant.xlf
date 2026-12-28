@@ -4,57 +4,57 @@
     <body>
       <trans-unit id="Description">
         <source>Describe resources in a running AppHost</source>
-        <target state="needs-review-translation">描述執行中的 AppHost 中的資源</target>
+        <target state="translated">描述執行中的 AppHost 中的資源</target>
         <note>Description of aspire describe in CLI help. It shows resources of an already running AppHost, not project metadata from disk.</note>
       </trans-unit>
       <trans-unit id="FollowOptionDescription">
         <source>Continuously stream resource state changes</source>
-        <target state="needs-review-translation">持續串流資源狀態變更</target>
+        <target state="translated">持續串流資源狀態變更</target>
         <note>Help for aspire describe --follow. It keeps the command open and streams resource state updates after the initial snapshot.</note>
       </trans-unit>
       <trans-unit id="HeaderHealth">
         <source>Health</source>
-        <target state="needs-review-translation">健康情況</target>
+        <target state="translated">健康情況</target>
         <note>Column heading for the resource health-check status in the aspire describe table, distinct from its lifecycle state.</note>
       </trans-unit>
       <trans-unit id="HeaderName">
         <source>Name</source>
-        <target state="needs-review-translation">名稱</target>
+        <target state="translated">名稱</target>
         <note>Column heading for resource display names in the aspire describe and aspire wait tables.</note>
       </trans-unit>
       <trans-unit id="HeaderState">
         <source>State</source>
-        <target state="needs-review-translation">狀態</target>
+        <target state="translated">狀態</target>
         <note>Column heading for the resource lifecycle state in the aspire describe and aspire wait tables, for example Running or Stopped.</note>
       </trans-unit>
       <trans-unit id="HeaderType">
         <source>Type</source>
-        <target state="needs-review-translation">類型</target>
+        <target state="translated">類型</target>
         <note>Column heading for the resource kind in the aspire describe table, for example a container or project.</note>
       </trans-unit>
       <trans-unit id="HeaderURLs">
         <source>URLs</source>
-        <target state="needs-review-translation">URL</target>
+        <target state="translated">URL</target>
         <note>Column heading for a resource's endpoint links in the aspire describe and aspire wait tables; the cells can contain multiple URLs.</note>
       </trans-unit>
       <trans-unit id="IncludeHiddenOptionDescription">
         <source>Include hidden resources in the output</source>
-        <target state="needs-review-translation">在輸出中包含隱藏的資源</target>
+        <target state="translated">在輸出中包含隱藏的資源</target>
         <note>Help for aspire describe --include-hidden. It shows resources hidden by the AppHost in addition to normally visible resources.</note>
       </trans-unit>
       <trans-unit id="JsonOptionDescription">
         <source>Output format (Table, Json, or Mermaid)</source>
-        <target state="needs-review-translation">輸出格式 (資料表、JSON 或 Mermaid)</target>
+        <target state="translated">輸出格式 (資料表、JSON 或 Mermaid)</target>
         <note>Help for aspire describe --format. Table, Json and Mermaid are accepted values and must stay unchanged.</note>
       </trans-unit>
       <trans-unit id="MermaidFollowNotSupported">
         <source>The Mermaid output format does not support --follow. Omit --follow to export a resource graph snapshot.</source>
-        <target state="needs-review-translation">Mermaid 輸出格式不支援 --follow。請省略 --follow，以匯出資源圖的快照。</target>
+        <target state="translated">Mermaid 輸出格式不支援 --follow。請省略 --follow，以匯出資源圖的快照。</target>
         <note>CLI option-validation error when the user requests both Mermaid graph output and live updates. Keep the output-format name Mermaid and the --follow flag unchanged.</note>
       </trans-unit>
       <trans-unit id="NoAppHostFound">
         <source>No AppHost project found.</source>
-        <target state="needs-review-translation">找不到 AppHost 專案。</target>
+        <target state="translated">找不到 AppHost 專案。</target>
         <note>CLI error when aspire describe cannot locate an AppHost project to inspect; it does not mean that the AppHost has no resources.</note>
       </trans-unit>
       <trans-unit id="NoTelemetryReceived">
@@ -64,22 +64,22 @@
       </trans-unit>
       <trans-unit id="NoTelemetryReceivedHint">
         <source>The OTEL_* settings only take effect when the app registers an OpenTelemetry SDK. For Node.js apps, install @opentelemetry/auto-instrumentations-node and start the app with --require @opentelemetry/auto-instrumentations-node/register. An idle app may also have nothing to report yet.</source>
-        <target state="needs-review-translation">OTEL_* 設定只有在應用程式註冊 OpenTelemetry SDK 時才會生效。若是 Node.js 應用程式，請安裝 @opentelemetry/auto-instrumentations-node，然後使用 --require @opentelemetry/auto-instrumentations-node/register 啟動應用程式。閒置的應用程式可能尚未有任何內容可供報告。</target>
+        <target state="translated">OTEL_* 設定只有在應用程式註冊 OpenTelemetry SDK 時才會生效。若是 Node.js 應用程式，請安裝 @opentelemetry/auto-instrumentations-node，然後使用 --require @opentelemetry/auto-instrumentations-node/register 啟動應用程式。閒置的應用程式可能尚未有任何內容可供報告。</target>
         <note>CLI hint below the aspire describe notice about running resources that have sent no telemetry. Keep the OTEL_* pattern, npm package name @opentelemetry/auto-instrumentations-node, flag --require, and module path @opentelemetry/auto-instrumentations-node/register unchanged.</note>
       </trans-unit>
       <trans-unit id="ResourceArgumentDescription">
         <source>The name of the resource to display. If not specified, all resources are shown.</source>
-        <target state="needs-review-translation">要顯示的資源名稱。如果未指定，則會顯示所有資源。</target>
+        <target state="translated">要顯示的資源名稱。如果未指定，則會顯示所有資源。</target>
         <note>Help for the optional resource positional argument to aspire describe. The name selects one resource; omitting it shows all visible resources by default.</note>
       </trans-unit>
       <trans-unit id="ResourceNotFound">
         <source>Resource '{0}' not found.</source>
-        <target state="needs-review-translation">找不到資源 '{0}'。</target>
+        <target state="translated">找不到資源 '{0}'。</target>
         <note>CLI error when the requested resource is not in the output of aspire describe. {0} is the requested resource name or display name, for example api.</note>
       </trans-unit>
       <trans-unit id="SelectAppHostAction">
         <source>describe</source>
-        <target state="needs-review-translation">描述</target>
+        <target state="translated">描述</target>
         <note>Infinitive verb inserted into the CLI prompt 'Select an AppHost to {0}:'. It means to inspect that running app's resources, not to name a command literally.</note>
       </trans-unit>
       <trans-unit id="StateWithExitCode">
