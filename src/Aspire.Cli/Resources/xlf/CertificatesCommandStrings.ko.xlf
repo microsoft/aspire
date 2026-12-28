@@ -4,17 +4,17 @@
     <body>
       <trans-unit id="CleanCancelled">
         <source>Certificate clean operation was cancelled by the user.</source>
-        <target state="needs-review-translation">사용자가 인증서 정리 작업을 취소했습니다.</target>
+        <target state="translated">사용자가 인증서 정리 작업을 취소했습니다.</target>
         <note>Warning when the user cancels or declines the development certificate cleanup requested by aspire certs clean.</note>
       </trans-unit>
       <trans-unit id="CleanDescription">
         <source>Remove all HTTPS development certificates</source>
-        <target state="needs-review-translation">모든 HTTPS 개발 인증서 제거</target>
+        <target state="translated">모든 HTTPS 개발 인증서 제거</target>
         <note>CLI help for aspire certs clean; the action removes development certificates rather than revoking an external certificate.</note>
       </trans-unit>
       <trans-unit id="CleanFailure">
         <source>Failed to clean HTTPS development certificates.</source>
-        <target state="needs-review-translation">HTTPS 개발 인증서를 정리하지 못했습니다.</target>
+        <target state="translated">HTTPS 개발 인증서를 정리하지 못했습니다.</target>
         <note>Error heading from aspire certs clean when it cannot remove the development certificates; details are displayed separately.</note>
       </trans-unit>
       <trans-unit id="CleanFailureDetailsFormat">
@@ -24,32 +24,32 @@
       </trans-unit>
       <trans-unit id="CleanProgress">
         <source>Cleaning development certificates (may require elevated permissions)...</source>
-        <target state="needs-review-translation">개발 인증서를 정리하는 중입니다(관리자 권한이 필요할 수 있습니다)...</target>
+        <target state="translated">개발 인증서를 정리하는 중입니다(관리자 권한이 필요할 수 있습니다)...</target>
         <note>Status displayed before aspire certs clean starts removing certificates; the operating system may ask for elevated permissions.</note>
       </trans-unit>
       <trans-unit id="CleanSuccess">
         <source>All HTTPS development certificates cleaned successfully.</source>
-        <target state="needs-review-translation">모든 HTTPS 개발 인증서를 성공적으로 정리했습니다.</target>
+        <target state="translated">모든 HTTPS 개발 인증서를 성공적으로 정리했습니다.</target>
         <note>Confirmation after aspire certs clean finishes removing HTTPS development certificates.</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>Manage HTTPS development certificates</source>
-        <target state="needs-review-translation">HTTPS 개발 인증서 관리</target>
+        <target state="translated">HTTPS 개발 인증서 관리</target>
         <note>CLI help for the aspire certs command group; these certificates are for local HTTPS development.</note>
       </trans-unit>
       <trans-unit id="TrustCancelled">
         <source>Certificate trust operation was cancelled by the user.</source>
-        <target state="needs-review-translation">사용자가 인증서 신뢰 작업을 취소했습니다.</target>
+        <target state="translated">사용자가 인증서 신뢰 작업을 취소했습니다.</target>
         <note>Warning when the user cancels or declines the CLI's request to trust the HTTPS development certificate.</note>
       </trans-unit>
       <trans-unit id="TrustDescription">
         <source>Trust the HTTPS development certificate, creating one if necessary</source>
-        <target state="needs-review-translation">필요한 경우 HTTPS 개발 인증서를 생성하고 신뢰합니다.</target>
+        <target state="translated">필요한 경우 HTTPS 개발 인증서를 생성하고 신뢰합니다.</target>
         <note>CLI help for aspire certs trust; the command establishes local trust and can create a development certificate first.</note>
       </trans-unit>
       <trans-unit id="TrustFailure">
         <source>Failed to trust HTTPS development certificate.</source>
-        <target state="needs-review-translation">HTTPS 개발 인증서를 신뢰하지 못했습니다.</target>
+        <target state="translated">HTTPS 개발 인증서를 신뢰하지 못했습니다.</target>
         <note>Error from aspire certs trust when trust is unsuccessful; a separate result-code message is appended.</note>
       </trans-unit>
       <trans-unit id="TrustFailureDetailsFormat">
@@ -59,17 +59,17 @@
       </trans-unit>
       <trans-unit id="TrustPartialSuccess">
         <source>HTTPS development certificate was partially trusted. Continuing because partial trust is usable for CLI HTTPS diagnostics on Linux; browser trust may still be incomplete.</source>
-        <target state="needs-review-translation">HTTPS 개발 인증서를 부분적으로 신뢰했습니다. Linux의 CLI HTTPS 진단에 부분 신뢰를 사용할 수 있으므로 계속합니다. 브라우저 신뢰는 여전히 불완전할 수 있습니다.</target>
+        <target state="translated">HTTPS 개발 인증서를 부분적으로 신뢰했습니다. Linux의 CLI HTTPS 진단에 부분 신뢰를 사용할 수 있으므로 계속합니다. 브라우저 신뢰는 여전히 불완전할 수 있습니다.</target>
         <note>Warning from aspire certs trust on Linux when the certificate is trusted enough for CLI diagnostics but may not yet be trusted by browsers.</note>
       </trans-unit>
       <trans-unit id="TrustProgress">
         <source>Trusting development certificate (may require elevated permissions)...</source>
-        <target state="needs-review-translation">개발 인증서를 신뢰하는 중(상승된 권한이 필요할 수 있음)...</target>
+        <target state="translated">개발 인증서를 신뢰하는 중(상승된 권한이 필요할 수 있음)...</target>
         <note>Status displayed before aspire certs trust starts establishing trust; the operating system may ask for elevated permissions.</note>
       </trans-unit>
       <trans-unit id="TrustSuccess">
         <source>HTTPS development certificate trusted successfully.</source>
-        <target state="needs-review-translation">HTTPS 개발 인증서를 신뢰했습니다.</target>
+        <target state="translated">HTTPS 개발 인증서를 신뢰했습니다.</target>
         <note>Confirmation after aspire certs trust fully establishes local trust for the HTTPS development certificate.</note>
       </trans-unit>
     </body>
