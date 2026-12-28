@@ -483,7 +483,10 @@ public sealed class InteractionInput
     /// <summary>
     /// Gets or sets the file type filter for <see cref="InputType.File"/> inputs.
     /// Uses the same format as the HTML <c>accept</c> attribute, e.g. <c>".pem,.pfx,.crt"</c> or <c>"image/*"</c>.
-    /// When set, the file picker restricts selectable files. For CLI resource commands, MIME types are inferred from file names.
+    /// CLI publishing prompts validate only dot-prefixed extension entries. When a filter contains only MIME entries,
+    /// the filter does not restrict file types in those prompts.
+    /// For resource command uploads over the CLI backchannel, the AppHost matches extensions or MIME types,
+    /// with MIME types inferred from the file name, not its contents.
     /// </summary>
     public string? FileFilter { get; init; }
 

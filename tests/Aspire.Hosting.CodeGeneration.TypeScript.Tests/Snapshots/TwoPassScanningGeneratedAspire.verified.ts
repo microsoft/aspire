@@ -1009,7 +1009,7 @@ export interface CreateInteractionInputOptions {
     maxFileSize?: number | null;
     /** Gets or sets a value indicating whether multiple files can be selected. Only used by file inputs. */
     allowMultipleFiles?: boolean | null;
-    /** Gets or sets the file type filter for file inputs. Uses the same format as the HTML accept attribute. The CLI validates only dot-prefixed extension filters and does not validate MIME type patterns such as "image/*". */
+    /** Gets or sets the file type filter for file inputs. Uses the same format as the HTML `accept` attribute, e.g. `".pem,.pfx,.crt"` or `"image/*"`. CLI publishing prompts validate only dot-prefixed extension entries. When a filter contains only MIME entries, the filter does not restrict file types in those prompts. For resource command uploads over the CLI backchannel, the AppHost matches extensions or MIME types, with MIME types inferred from the file name, not its contents. */
     fileFilter?: string | null;
 }
 
