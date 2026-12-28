@@ -362,24 +362,29 @@ public abstract class LiveSparklinesBase : ComponentBase, IAsyncDisposable
 
         // The form follows what the reader wants from each instrument type:
         // - Counters only ever grow, so a line of the running total says little. Bars of the
-        //   increase per interval show the actual activity, e.g. requests per interval.
+        //   change in each interval show the actual activity, e.g. when requests were made.
         // - Histograms are often sparse (no requests means no data), and a line drawn between rare
         //   points implies values that were never measured. A bar per interval with data doesn't.
         // - Gauges and up-down counters are levels, which is what a line shows best.
         if (ChartDataCalculator.IsMonotonicCounter(instrument))
         {
-            // The increases share the chart's intervals, so the same trailing points are dropped.
-            var increases = chartData.GetValuesThrough(
-                calculator.CalculateCounterIncreaseValues(data.Dimensions, endTimeOffset, instrument.AggregationTemporality), endTimeOffset).ToList();
+            // The bars have no scale, only relative heights, so they can be the increase per interval or per second.
+            // A cumulative counter uses the graph's rate because it accounts for app restarts and infrequent exports.
+            var isDelta = instrument.AggregationTemporality == OtlpAggregationTemporality.Delta;
+            var changes = isDelta
+                ? calculator.CalculateDeltaIncreases(data.Dimensions, endTimeOffset)
+                : calculator.CalculateCumulativeRates(data.Dimensions, endTimeOffset);
+            // The changes share the chart's intervals, so the same trailing points are dropped.
+            var bars = chartData.GetValuesThrough(changes, endTimeOffset).ToList();
 
             // A delta counter has no running total to show. Its latest change is what the last bar shows, while the
             // chart value is only the largest export in that interval. For a cumulative counter, the largest total in
             // the interval can be from before the app restarted.
-            latestValue = instrument.AggregationTemporality == OtlpAggregationTemporality.Delta
-                ? increases.LastOrDefault(v => v is not null)
+            latestValue = isDelta
+                ? bars.LastOrDefault(v => v is not null)
                 : calculator.FindLatestLevel(data.Dimensions, new DateTimeOffset(latestLevelTime, TimeSpan.Zero)) ?? latestValue;
 
-            return new SparklineData(latestValue, SparklineKind.Bars, SparklinePath.BuildBars(increases, SparklineWidth, SparklineHeight), string.Empty);
+            return new SparklineData(latestValue, SparklineKind.Bars, SparklinePath.BuildBars(bars, SparklineWidth, SparklineHeight), string.Empty);
         }
 
         if (instrument.Type == OtlpInstrumentType.Histogram)

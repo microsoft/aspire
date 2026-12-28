@@ -324,7 +324,7 @@ public abstract class MetricsTests : TelemetryRepositoryTestBase
         Assert.NotNull(instrument);
 
         var calculator = new ChartDataCalculator(pointCount: 10, duration: TimeSpan.FromSeconds(300));
-        var increases = calculator.CalculateCounterIncreaseValues(instrument.Dimensions, new DateTimeOffset(windowEnd, TimeSpan.Zero), OtlpAggregationTemporality.Delta);
+        var increases = calculator.CalculateDeltaIncreases(instrument.Dimensions, new DateTimeOffset(windowEnd, TimeSpan.Zero));
 
         // Each 30 second interval has three exports of 5, without dips or spikes. The last point is past the window's end.
         Assert.Equal([.. Enumerable.Repeat<double?>(15, 11), null], increases);
@@ -573,7 +573,7 @@ public abstract class MetricsTests : TelemetryRepositoryTestBase
             start, windowEnd, TimeSpan.FromMinutes(1), includeExemplars: false);
 
         var calculator = new ChartDataCalculator(pointCount: 3, duration: TimeSpan.FromSeconds(180));
-        var increases = calculator.CalculateCounterIncreaseValues(instrument.Dimensions, new DateTimeOffset(windowEnd, TimeSpan.Zero), OtlpAggregationTemporality.Delta);
+        var increases = calculator.CalculateDeltaIncreases(instrument.Dimensions, new DateTimeOffset(windowEnd, TimeSpan.Zero));
 
         Assert.Equal([null, 4, null, 6, null], increases);
     }
@@ -594,7 +594,7 @@ public abstract class MetricsTests : TelemetryRepositoryTestBase
             start, windowEnd, TimeSpan.FromMinutes(1), includeExemplars: false);
 
         var calculator = new ChartDataCalculator(pointCount: 2, duration: TimeSpan.FromSeconds(120));
-        var increases = calculator.CalculateCounterIncreaseValues(instrument.Dimensions, new DateTimeOffset(windowEnd, TimeSpan.Zero), OtlpAggregationTemporality.Delta);
+        var increases = calculator.CalculateDeltaIncreases(instrument.Dimensions, new DateTimeOffset(windowEnd, TimeSpan.Zero));
 
         Assert.Equal([null, 4, 6, null], increases);
     }
@@ -670,7 +670,7 @@ public abstract class MetricsTests : TelemetryRepositoryTestBase
         Assert.NotNull(instrument);
 
         var calculator = new ChartDataCalculator(pointCount: 3, duration: TimeSpan.FromSeconds(180));
-        var increases = calculator.CalculateCounterIncreaseValues(instrument.Dimensions, new DateTimeOffset(windowEnd, TimeSpan.Zero), OtlpAggregationTemporality.Delta);
+        var increases = calculator.CalculateDeltaIncreases(instrument.Dimensions, new DateTimeOffset(windowEnd, TimeSpan.Zero));
 
         // The change is in the first minute, the rollup it belongs to, rather than moved to the end of the zeros after it.
         Assert.Equal([null, 4, 0, 0, null], increases);
@@ -3158,7 +3158,8 @@ public sealed class SqliteMetricsTests : MetricsTests
     public async Task GetInstrumentAsync_Rollup_CumulativeCounterKeepsRateAndLatestTotal()
     {
         using var repositoryContext = await CreateRepositoryAsync();
-        // The total increases by 2 a second. The app restarts after 10 seconds, and all of the exports are in one rollup.
+        // All of the exports are in one rollup. The app restarts three times, and passes its old total after the second one.
+        long[] totals = [100, 110, 5, 50, 3, 130, 140, 2, 4, 6];
         var metric = new Metric
         {
             Name = "test",
@@ -3169,11 +3170,11 @@ public sealed class SqliteMetricsTests : MetricsTests
                 IsMonotonic = true,
                 DataPoints =
                 {
-                    Enumerable.Range(1, 13).Select(seconds => new NumberDataPoint
+                    totals.Select((total, index) => new NumberDataPoint
                     {
-                        AsInt = seconds <= 10 ? 100 + (seconds * 2) : (seconds - 10) * 2,
+                        AsInt = total,
                         StartTimeUnixNano = DateTimeToUnixNanoseconds(s_queryTestTime),
-                        TimeUnixNano = DateTimeToUnixNanoseconds(s_queryTestTime.AddSeconds(seconds))
+                        TimeUnixNano = DateTimeToUnixNanoseconds(s_queryTestTime.AddSeconds(index + 1))
                     })
                 }
             }
@@ -3201,17 +3202,18 @@ public sealed class SqliteMetricsTests : MetricsTests
             DataPointInterval = TimeSpan.FromMinutes(1)
         }, CancellationToken.None);
 
-        // The first total is needed for a rate, the largest is from before the restart, and the latest is the current total.
+        // The first total and the totals on both sides of each restart are needed for a rate. The latest is the current total.
         var dimension = Assert.Single(instrument!.Dimensions);
         Assert.Equal(
-            [(102L, 1), (120L, 10), (6L, 13)],
+            [(100L, 1), (110L, 2), (5L, 3), (50L, 4), (3L, 5), (140L, 7), (2L, 8), (6L, 10)],
             dimension.Values.Cast<MetricValue<long>>().Select(value => (value.Value, (int)(value.End - s_queryTestTime).TotalSeconds)));
 
         var calculator = new ChartDataCalculator(pointCount: 1, duration: TimeSpan.FromSeconds(20));
         var end = new DateTimeOffset(s_queryTestTime.AddSeconds(20), TimeSpan.Zero);
         Assert.Equal(6, calculator.FindLatestLevel(instrument.Dimensions, end));
         var (_, rates) = calculator.CalculateCounterSeries(instrument.Dimensions, end, OtlpAggregationTemporality.Cumulative, cumulativeTotals: []);
-        Assert.Equal(2, Assert.Single(rates.OfType<double>()), precision: 6);
+        // The increases are 10, 5 + 45, 3 + 137, and 2 + 4 over the 9 seconds between the first and last exports.
+        Assert.Equal(206 / 9d, Assert.Single(rates.OfType<double>()), precision: 6);
     }
 
     [Theory]

@@ -155,21 +155,12 @@ internal sealed class ChartDataCalculator
     internal static bool IsMonotonicCounter(OtlpInstrumentSummary instrument)
         => instrument.Type == OtlpInstrumentType.Sum && instrument.IsMonotonic;
 
-    /// <summary>
-    /// Calculates a counter's increase in each interval of <see cref="CalculateChartValues"/>.
-    /// </summary>
-    public List<double?> CalculateCounterIncreaseValues(List<DimensionScope> dimensions, DateTimeOffset startTime, OtlpAggregationTemporality temporality)
-        => temporality == OtlpAggregationTemporality.Delta
-            ? CalculateDeltaIncreases(dimensions, startTime)
-            : SumDimensions(dimensions, dimension => CalculateCounterIncreases(
-                CalculateChartValues([dimension], startTime, static t => t, string.Empty).Traces[0].Values, temporality));
-
     public (List<double?> Totals, List<double?> Rates) CalculateCounterSeries(
         List<DimensionScope> dimensions, DateTimeOffset startTime, OtlpAggregationTemporality temporality, List<double?> cumulativeTotals)
     {
         if (temporality != OtlpAggregationTemporality.Delta)
         {
-            return (cumulativeTotals, SumDimensions(dimensions, dimension => CalculateCumulativeRates(dimension, startTime)));
+            return (cumulativeTotals, CalculateCumulativeRates(dimensions, startTime));
         }
 
         var secondsPerInterval = (_duration / _pointCount).TotalSeconds;
@@ -215,9 +206,12 @@ internal sealed class ChartDataCalculator
         return null;
     }
 
-    private List<double?> SumDimensions(List<DimensionScope> dimensions, Func<DimensionScope, List<double?>> calculateValues)
+    /// <summary>
+    /// Calculates the per-second rate of a cumulative counter in each interval of <see cref="CalculateChartValues"/>.
+    /// </summary>
+    public List<double?> CalculateCumulativeRates(List<DimensionScope> dimensions, DateTimeOffset startTime)
     {
-        // A cumulative counter has a running total per dimension (attribute set). The increases are calculated per
+        // A cumulative counter has a running total per dimension (attribute set). The rates are calculated per
         // dimension and then added up, rather than calculated from the sum of the totals. A dimension can be missing
         // from an interval, for example when it's exported less often, and a sum of A=10,000 and B=5,000 that drops
         // to 10,000 without B would otherwise look like a counter reset followed by an increase of 10,000.
@@ -225,7 +219,7 @@ internal sealed class ChartDataCalculator
         var hasTotal = new bool[_pointCount + 2];
         foreach (var dimension in dimensions)
         {
-            var values = calculateValues(dimension);
+            var values = CalculateCumulativeRates(dimension, startTime);
             for (var i = 0; i < values.Count; i++)
             {
                 if (values[i] is { } value)
@@ -247,6 +241,7 @@ internal sealed class ChartDataCalculator
     {
         // The rate can't come from the difference between chart intervals. A stored total starts at the previous export,
         // so 100 at 5s followed by 160 at 65s is 160 for the whole minute. All of the increase would be in one interval.
+        // An interval's largest total also hides a reset when the counter passes its old total before the interval ends.
         var pointDuration = _duration / _pointCount;
         var windowStart = CalcOffset(_pointCount + 1, startTime, pointDuration).UtcDateTime;
         var increases = new double[_pointCount + 2];
@@ -307,7 +302,10 @@ internal sealed class ChartDataCalculator
         _ => 0
     };
 
-    private List<double?> CalculateDeltaIncreases(List<DimensionScope> dimensions, DateTimeOffset startTime)
+    /// <summary>
+    /// Calculates a delta counter's increase in each interval of <see cref="CalculateChartValues"/>.
+    /// </summary>
+    public List<double?> CalculateDeltaIncreases(List<DimensionScope> dimensions, DateTimeOffset startTime)
     {
         var pointDuration = _duration / _pointCount;
         var values = new List<double?>(_pointCount + 2);
@@ -377,44 +375,6 @@ internal sealed class ChartDataCalculator
     /// as off the scale.
     /// </summary>
     internal static double ToFinite(double value) => Math.Clamp(value, double.MinValue, double.MaxValue);
-
-    internal static List<double?> CalculateCounterIncreases(IReadOnlyList<double?> values, OtlpAggregationTemporality temporality)
-    {
-        // Delta counters already report the change per export, so their values are the increases.
-        if (temporality == OtlpAggregationTemporality.Delta)
-        {
-            return [.. values];
-        }
-
-        // Cumulative counters report a running total, e.g. [10, 15, null, 22, 3] where 3 follows a
-        // process restart. The increase is the difference from the last known total, carried across
-        // empty intervals: an app exporting every 60s leaves most 10s intervals empty, and its
-        // growth should show up in the interval where it was observed, not be dropped.
-        // After a reset the total starts again from zero, so the new value itself is the increase.
-        var increases = new List<double?>(values.Count);
-        double? previous = null;
-        for (var i = 0; i < values.Count; i++)
-        {
-            if (values[i] is not { } current)
-            {
-                increases.Add(null);
-                continue;
-            }
-
-            // The first point has nothing to compare against.
-            if (previous is { } last)
-            {
-                increases.Add(current >= last ? ToFinite(current - last) : current);
-            }
-            else
-            {
-                increases.Add(null);
-            }
-            previous = current;
-        }
-
-        return increases;
-    }
 
     /// <summary>
     /// Gets the most recently exported level of a gauge or up-down counter, or total of a cumulative counter, added up across

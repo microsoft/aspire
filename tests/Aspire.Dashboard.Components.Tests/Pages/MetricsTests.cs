@@ -8,6 +8,7 @@ using System.Threading.Channels;
 using System.Web;
 using Aspire.Dashboard.Components.Layout;
 using Aspire.Dashboard.Components.Controls;
+using Aspire.Dashboard.Components.Controls.Chart;
 using Aspire.Dashboard.Components.Pages;
 using Aspire.Dashboard.Components.Resize;
 using Aspire.Dashboard.Components.Tests.Shared;
@@ -2587,6 +2588,46 @@ public partial class MetricsTests : DashboardTestContext
 
         // The change in the interval is both exports, not the larger one that the chart value would be.
         cut.WaitForAssertion(() => Assert.Equal("10", Assert.Single(cut.FindAll(".live-metric-tile-number")).TextContent));
+    }
+
+    [Fact]
+    public async Task LiveMetricTiles_CounterPassesOldTotalAfterRestart_BarIncludesWholeIncrease()
+    {
+        MetricsSetupHelpers.SetupMetricsPage(this);
+        var end = s_testTime.AddMinutes(1);
+
+        // A five minute sparkline has 10s intervals. The app restarts and passes its old total in the second to last one,
+        // so the largest totals in the last three intervals are 1000, 1100 and 1210.
+        var sum = CreateSumMetric(metricName: "test-instrument", startTime: end.AddSeconds(-20), value: 1000);
+        // Numbers with the same start are read as one that was exported again, so the first one starts before its export.
+        sum.Sum.DataPoints[0].StartTimeUnixNano = DateTimeToUnixNanoseconds(end.AddSeconds(-30));
+        sum.Sum.DataPoints.AddRange(new[] { (SecondsBeforeEnd: 15, Value: 100), (SecondsBeforeEnd: 10, Value: 1100), (SecondsBeforeEnd: 0, Value: 1210) }.Select(export => new NumberDataPoint
+        {
+            AsInt = export.Value,
+            StartTimeUnixNano = DateTimeToUnixNanoseconds(end.AddSeconds(-20)),
+            TimeUnixNano = DateTimeToUnixNanoseconds(end.AddSeconds(-export.SecondsBeforeEnd))
+        }));
+        await FluentUISetupHelpers.ConfigureTelemetryRepository(this, readOnly: true, telemetryRepository => telemetryRepository.AddMetricsAsync(new AddContext(), new RepeatedField<ResourceMetrics>
+        {
+            new ResourceMetrics
+            {
+                Resource = CreateResource(name: "TestApp"),
+                ScopeMetrics = { new ScopeMetrics { Scope = CreateScope(name: "test-meter"), Metrics = { sum } } }
+            }
+        }));
+
+        var repository = Services.GetRequiredService<DashboardDataSource>().TelemetryRepository;
+        var resource = Assert.Single(repository.GetResources());
+        var cut = Render<LiveMetricTiles>(builder => builder
+            .Add(c => c.ResourceKey, resource.ResourceKey)
+            .Add(c => c.Instruments, repository.GetInstrumentSummaries(resource.ResourceKey))
+            .Add(c => c.Duration, TimeSpan.FromMinutes(5))
+            .Add(c => c.GetInstrumentUrl, instrument => $"/metrics/{instrument.Name}"));
+
+        // The increases are 1100 and then 110. There's one more interval than the 30 in the range, before its start.
+        var expected = SparklinePath.BuildBars([.. Enumerable.Repeat<double?>(null, 29), 1100, 110],
+            LiveSparklinesBase.SparklineWidth, LiveSparklinesBase.SparklineHeight);
+        cut.WaitForAssertion(() => Assert.Equal(expected, cut.Find(".metric-sparkline-bars").GetAttribute("d")));
     }
 
     [Fact]

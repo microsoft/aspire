@@ -383,7 +383,7 @@ public class ChartDataCalculatorTests
     }
 
     [Fact]
-    public void CalculateCounterIncreaseValues_DimensionMissingFromInterval_NotTreatedAsReset()
+    public void CalculateCumulativeRates_DimensionMissingFromInterval_NotTreatedAsReset()
     {
         var context = CreateContext();
         var frequentDimension = new DimensionScope(capacity: 100, []);
@@ -412,9 +412,10 @@ public class ChartDataCalculatorTests
         }
 
         var calculator = new ChartDataCalculator(pointCount: 3, duration: TimeSpan.FromSeconds(30));
-        var increases = calculator.CalculateCounterIncreaseValues([frequentDimension, stoppedDimension], s_startTime, OtlpAggregationTemporality.Cumulative);
+        var rates = calculator.CalculateCumulativeRates([frequentDimension, stoppedDimension], s_startTime);
 
-        Assert.Equal([null, 1, 1, 0, null], increases);
+        // Each dimension increases by 1 every 10 seconds while it's reporting.
+        Assert.Equal([0.2, 0.2, 0.1, 0.1, null], rates.Select(rate => rate is { } value ? Math.Round(value, 6) : (double?)null));
     }
 
     [Theory]
@@ -484,7 +485,7 @@ public class ChartDataCalculatorTests
     }
 
     [Fact]
-    public void CalculateCounterIncreaseValues_DeltaExportsInSameInterval_AreSummed()
+    public void CalculateDeltaIncreases_ExportsInSameInterval_AreSummed()
     {
         var context = CreateContext();
         var dimension = new DimensionScope(capacity: 100, []);
@@ -501,13 +502,13 @@ public class ChartDataCalculatorTests
         }
 
         var calculator = new ChartDataCalculator(pointCount: 3, duration: TimeSpan.FromSeconds(30));
-        var increases = calculator.CalculateCounterIncreaseValues([dimension], s_startTime, OtlpAggregationTemporality.Delta);
+        var increases = calculator.CalculateDeltaIncreases([dimension], s_startTime);
 
         Assert.Equal([null, null, 3, 10, null], increases);
     }
 
     [Fact]
-    public void CalculateCounterIncreaseValues_DeltaValueWithCount_CountsEachExport()
+    public void CalculateDeltaIncreases_ValueWithCount_CountsEachExport()
     {
         var context = CreateContext();
         var dimension = new DimensionScope(capacity: 100, []);
@@ -525,14 +526,14 @@ public class ChartDataCalculatorTests
         Assert.Single(dimension.Values);
 
         var calculator = new ChartDataCalculator(pointCount: 3, duration: TimeSpan.FromSeconds(30));
-        var increases = calculator.CalculateCounterIncreaseValues([dimension], s_startTime, OtlpAggregationTemporality.Delta);
+        var increases = calculator.CalculateDeltaIncreases([dimension], s_startTime);
 
         Assert.Equal(15, increases.Sum());
 
         // Refreshing a chart clones its values through the instrument cache, which must keep the count.
         var cached = CreateInstrumentData([dimension], OtlpInstrumentType.Sum, OtlpAggregationTemporality.Delta);
         var merged = MetricInstrumentDataCache.Merge(cached, cached, [], s_startTime.AddHours(-1).UtcDateTime);
-        Assert.Equal(15, calculator.CalculateCounterIncreaseValues(merged.Dimensions, s_startTime, OtlpAggregationTemporality.Delta).Sum());
+        Assert.Equal(15, calculator.CalculateDeltaIncreases(merged.Dimensions, s_startTime).Sum());
     }
 
     [Fact]
@@ -656,15 +657,7 @@ public class ChartDataCalculatorTests
     }
 
     [Fact]
-    public void CalculateCounterIncreases_DifferenceOverflows_StaysFinite()
-    {
-        var increases = ChartDataCalculator.CalculateCounterIncreases([double.MinValue, double.MaxValue], OtlpAggregationTemporality.Cumulative);
-
-        Assert.Equal([null, double.MaxValue], increases);
-    }
-
-    [Fact]
-    public void CalculateCounterIncreaseValues_DimensionTotalOverflows_StaysFinite()
+    public void CalculateCumulativeRates_Overflows_StaysFinite()
     {
         var calculator = new ChartDataCalculator(pointCount: 2, duration: TimeSpan.FromSeconds(20));
         var dimensions = new List<DimensionScope>();
@@ -672,25 +665,25 @@ public class ChartDataCalculatorTests
         {
             var dimension = new DimensionScope(capacity: 100, []);
             var start = s_startTime.UtcDateTime;
-            dimension.Values.Add(new MetricValue<double>(0, start.AddSeconds(-25), start.AddSeconds(-25)));
+            dimension.Values.Add(new MetricValue<double>(double.MinValue, start.AddSeconds(-5.5), start.AddSeconds(-5.5)));
             dimension.Values.Add(new MetricValue<double>(double.MaxValue, start.AddSeconds(-5), start.AddSeconds(-5)));
             dimensions.Add(dimension);
         }
 
-        var increases = calculator.CalculateCounterIncreaseValues(dimensions, s_startTime, OtlpAggregationTemporality.Cumulative);
+        var rates = calculator.CalculateCumulativeRates(dimensions, s_startTime);
 
-        // Each dimension increases by the largest finite value in the third interval, and their total overflows.
-        Assert.Equal([null, null, double.MaxValue, null], increases);
+        // The increase of each dimension, its rate over half a second, and the total of the dimensions all overflow.
+        Assert.Equal([null, null, double.MaxValue, null], rates);
     }
 
     [Fact]
-    public void CalculateCounterIncreaseValues_NoDimensions_AllNullValues()
+    public void CalculateCumulativeRates_NoDimensions_AllNullValues()
     {
         var calculator = new ChartDataCalculator(pointCount: 3, duration: TimeSpan.FromSeconds(30));
 
-        var increases = calculator.CalculateCounterIncreaseValues([], s_startTime, OtlpAggregationTemporality.Cumulative);
+        var rates = calculator.CalculateCumulativeRates([], s_startTime);
 
-        Assert.Equal([null, null, null, null, null], increases);
+        Assert.Equal([null, null, null, null, null], rates);
     }
 
     [Fact]

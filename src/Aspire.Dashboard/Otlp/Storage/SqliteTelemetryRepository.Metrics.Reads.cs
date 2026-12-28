@@ -95,6 +95,9 @@ public sealed partial class SqliteTelemetryRepository
     // largest would otherwise appear to last as long.
     // A cumulative counter also keeps the first number that was read for the series. The rate has nothing earlier to
     // compare with, so the increase within the first rollup would be lost without it.
+    // It keeps the numbers on both sides of each restart too. A counter can pass its old total within the rollup, e.g.
+    // 100, 110, 5, 120. The largest and latest are both 120, which would look like an increase of 20 rather than 130.
+    // Numbers are compared in order of their ends, as they are for the rate.
     // Delta numbers are changes that the counter charts add up, so the ones in a rollup become their sum, observed
     // once. Each one is observed at its end,
     // and its start is the previous export's end however long ago that was, so delta numbers are grouped by their end:
@@ -146,10 +149,11 @@ public sealed partial class SqliteTelemetryRepository
                         p.double_value DESC,
                         p.point_id DESC) AS rollup_rank,
                 p.point_type <> {HistogramPointType} AND p.aggregation_temporality <> {(int)OtlpAggregationTemporality.Delta} AS is_numeric_snapshot,
-                ROW_NUMBER() OVER (
-                    PARTITION BY p.dimension_id
-                    ORDER BY p.start_time_unix_nano, p.point_id) AS series_rank
+                COALESCE(p.integer_value, p.double_value) AS number_value,
+                LAG(COALESCE(p.integer_value, p.double_value)) OVER series AS previous_number_value,
+                LEAD(COALESCE(p.integer_value, p.double_value)) OVER series AS next_number_value
             FROM measured_metric_points p
+            WINDOW series AS (PARTITION BY p.dimension_id ORDER BY p.end_time_unix_nano, p.point_id)
         ),
         rolled_up_metric_points AS (
             SELECT
@@ -187,7 +191,10 @@ public sealed partial class SqliteTelemetryRepository
             FROM ranked_rollup_metric_points p
             WHERE p.rollup_rank = 1
                OR (p.is_numeric_snapshot AND p.end_time_unix_nano = p.rollup_end_time_unix_nano)
-               OR (p.is_numeric_snapshot AND p.is_monotonic AND p.series_rank = 1)
+               OR (p.is_numeric_snapshot AND p.is_monotonic AND (
+                    p.previous_number_value IS NULL
+                    OR p.number_value < p.previous_number_value
+                    OR p.number_value > p.next_number_value))
         )
         """;
     private static readonly string s_fullFidelityMetricPointsCteSql = $"""
