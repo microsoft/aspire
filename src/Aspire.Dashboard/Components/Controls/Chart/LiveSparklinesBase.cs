@@ -295,8 +295,7 @@ public abstract class LiveSparklinesBase : ComponentBase, IAsyncDisposable
 
     private async Task<SparklineData> GetSparklineDataAsync(ResourceKey resourceKey, TimeSpan duration, OtlpInstrumentSummary instrument, CancellationToken cancellationToken)
     {
-        DateTime endTime;
-        DateTime latestLevelTime;
+        DateTimeOffset? dataEndTime = null;
         if (TelemetryRepository.IsReadOnly)
         {
             // Imported telemetry is historical, so anchor each sparkline to that instrument's last data.
@@ -305,33 +304,21 @@ public abstract class LiveSparklinesBase : ComponentBase, IAsyncDisposable
             {
                 return SparklineData.Empty;
             }
-            endTime = latestLevelTime = latestEndTime.Value;
-        }
-        else if (PauseManager.AreMetricsPaused(out var pausedAt))
-        {
-            endTime = latestLevelTime = pausedAt.Value;
-        }
-        else
-        {
-            // A value exported while the data is read is after this time, so it isn't used as the current level.
-            // That's fine because the query isn't slow enough for it to make a difference.
-            latestLevelTime = TimeProvider.GetUtcNow().UtcDateTime;
-            // Compensate for delay in receiving metrics from services, matching the main chart.
-            endTime = latestLevelTime.Subtract(TimeSpan.FromSeconds(1));
+            dataEndTime = new DateTimeOffset(latestEndTime.Value, TimeSpan.Zero);
         }
 
-        var dataPointInterval = MetricDataPointInterval.Get(duration);
-
-        // Histograms need one preceding rollup to calculate bucket count changes at the start of the range.
-        var historyDuration = TimeSpan.FromTicks(Math.Max(TimeSpan.FromSeconds(30).Ticks, dataPointInterval.Ticks));
+        // A value exported while the data is read is after this time, so it isn't used as the current level.
+        // That's fine because the query isn't slow enough for it to make a difference.
+        var time = MetricDataTime.Get(dataEndTime, PauseManager, TimeProvider);
+        var readRange = MetricReadRange.Create(time.GraphEnd.UtcDateTime, duration);
         var data = await TelemetryRepository.GetInstrumentAsync(new GetInstrumentRequest
         {
             ResourceKey = resourceKey,
             MeterName = instrument.Parent.Name,
             InstrumentName = instrument.Name,
-            StartTime = endTime.Subtract(duration + historyDuration),
-            EndTime = endTime,
-            DataPointInterval = dataPointInterval,
+            StartTime = readRange.StartTime,
+            EndTime = readRange.EndTime,
+            DataPointInterval = readRange.DataPointInterval,
             IncludeExemplars = false,
             PopulateExemplarAttributes = false
         }, cancellationToken).ConfigureAwait(false);
@@ -341,61 +328,16 @@ public abstract class LiveSparklinesBase : ComponentBase, IAsyncDisposable
             return SparklineData.Empty;
         }
 
-        var calculator = new ChartDataCalculator(SparklinePointCount, duration);
-        var endTimeOffset = new DateTimeOffset(endTime, TimeSpan.Zero);
-        var unit = InstrumentUnitResolver.ResolveDisplayedUnit(instrument, capitalize: true, pluralize: true);
-
-        // Histograms show their median. It's the most representative single value for a
-        // distribution, and the full chart is one click away for P90/P99.
-        var chartData = instrument.Type == OtlpInstrumentType.Histogram
-            ? calculator.CalculateHistogramValues(data.Dimensions, endTimeOffset, static t => t, unit)
-            : calculator.CalculateChartValues(data.Dimensions, endTimeOffset, static t => t, unit);
-        // The calculator pads points past the end time so the full chart's line reaches the right
-        // edge. Those buckets are still filling up (or empty), which shows as a misleading drop at
-        // the end of a sparkline, so only keep points that end by the end time.
-        var values = chartData.GetValuesThrough(chartData.GetSummaryTrace().Values, endTimeOffset).ToList();
-        var latestValue = values.LastOrDefault(v => v is not null);
-        if (latestValue is null)
+        var builder = new MetricChartBuilder(instrument, data.Dimensions, SparklinePointCount, duration, time.GraphEnd, time.Latest, static t => t);
+        if (builder.BuildSparkline() is not { } sparkline)
         {
             return SparklineData.Empty;
         }
 
-        // The form follows what the reader wants from each instrument type:
-        // - Counters only ever grow, so a line of the running total says little. Bars of the
-        //   change in each interval show the actual activity, e.g. when requests were made.
-        // - Histograms are often sparse (no requests means no data), and a line drawn between rare
-        //   points implies values that were never measured. A bar per interval with data doesn't.
-        // - Gauges and up-down counters are levels, which is what a line shows best.
-        if (ChartDataCalculator.IsMonotonicCounter(instrument))
-        {
-            // The bars have no scale, only relative heights, so they can be the increase per interval or per second.
-            // A cumulative counter uses the graph's rate because it accounts for app restarts and infrequent exports.
-            var isDelta = instrument.AggregationTemporality == OtlpAggregationTemporality.Delta;
-            var changes = isDelta
-                ? calculator.CalculateDeltaIncreases(data.Dimensions, endTimeOffset)
-                : calculator.CalculateCumulativeRates(data.Dimensions, endTimeOffset);
-            // The changes share the chart's intervals, so the same trailing points are dropped.
-            var bars = chartData.GetValuesThrough(changes, endTimeOffset).ToList();
-
-            // A delta counter has no running total to show. Its latest change is what the last bar shows, while the
-            // chart value is only the largest export in that interval. For a cumulative counter, the largest total in
-            // the interval can be from before the app restarted.
-            latestValue = isDelta
-                ? bars.LastOrDefault(v => v is not null)
-                : calculator.FindLatestLevel(data.Dimensions, new DateTimeOffset(latestLevelTime, TimeSpan.Zero)) ?? latestValue;
-
-            return new SparklineData(latestValue, SparklineKind.Bars, SparklinePath.BuildBars(bars, SparklineWidth, SparklineHeight), string.Empty);
-        }
-
-        if (instrument.Type == OtlpInstrumentType.Histogram)
-        {
-            return new SparklineData(latestValue, SparklineKind.Bars, SparklinePath.BuildBars(values, SparklineWidth, SparklineHeight), string.Empty);
-        }
-
-        // The line shows the largest value in each interval, which can be higher than the current level.
-        latestValue = calculator.FindLatestLevel(data.Dimensions, new DateTimeOffset(latestLevelTime, TimeSpan.Zero)) ?? latestValue;
-        var (line, area) = SparklinePath.Build(values, SparklineWidth, SparklineHeight);
-        return new SparklineData(latestValue, SparklineKind.Line, line, area);
+        var (path, areaPath) = sparkline.Kind == SparklineKind.Line
+            ? SparklinePath.Build(sparkline.Values, SparklineWidth, SparklineHeight)
+            : (SparklinePath.BuildBars(sparkline.Values, SparklineWidth, SparklineHeight), string.Empty);
+        return new SparklineData(sparkline.LatestValue, sparkline.Kind, path, areaPath);
     }
 
     internal static string FormatCompactValue(double value, CultureInfo culture)

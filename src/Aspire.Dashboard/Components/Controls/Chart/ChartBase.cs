@@ -6,7 +6,6 @@ using System.Globalization;
 using Aspire.Dashboard.Extensions;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Otlp.Model;
-using Aspire.Dashboard.Otlp.Model.MetricValues;
 using Aspire.Dashboard.Otlp.Storage;
 using Aspire.Dashboard.Resources;
 using Microsoft.AspNetCore.Components;
@@ -106,7 +105,7 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
     {
         // Copy the token so there is no chance it is accessed on CTS after it is disposed.
         CancellationToken = _cts.Token;
-        _currentDataStartTime = GetCurrentDataTime(out _);
+        _currentDataStartTime = GetDataTime().GraphEnd;
         InstrumentViewModel.AddDataUpdateSubscription(OnInstrumentDataUpdate);
     }
 
@@ -120,10 +119,11 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
             return;
         }
 
-        var inProgressDataTime = GetCurrentDataTime(out var isTimeFrozen);
+        var dataTime = GetDataTime();
+        var inProgressDataTime = dataTime.GraphEnd;
 
         // Keep the time axis stable for historical data and while live data is paused.
-        if (!isTimeFrozen)
+        if (!dataTime.IsFrozen)
         {
             while (_currentDataStartTime.Add(_tickDuration) < inProgressDataTime)
             {
@@ -154,7 +154,7 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
             _refreshRequested = false;
             _renderedState = state;
             _renderedDimensionAttributes = dimensionAttributes;
-            await UpdateChartAsync(tickUpdate: false, inProgressDataTime, splitTag).ConfigureAwait(false);
+            await UpdateChartAsync(tickUpdate: false, dataTime, splitTag).ConfigureAwait(false);
             _lastUpdateTime = TimeProvider.GetUtcNow();
             // Derived components can update Blazor-rendered state during OnAfterRenderAsync.
             await InvokeAsync(StateHasChanged);
@@ -164,7 +164,7 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
             // Throttle how often the chart is updated.
             _lastUpdateTime = TimeProvider.GetUtcNow();
             var previousSummary = MetricSummary;
-            await UpdateChartAsync(tickUpdate: true, inProgressDataTime, splitTag);
+            await UpdateChartAsync(tickUpdate: true, dataTime, splitTag);
             if (previousSummary != MetricSummary)
             {
                 await InvokeAsync(StateHasChanged);
@@ -177,7 +177,7 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
         _tickDuration = Duration / GraphPointCount;
         if (_previousDataEndTime != DataEndTime)
         {
-            _currentDataStartTime = GetCurrentDataTime(out _);
+            _currentDataStartTime = GetDataTime().GraphEnd;
             _previousDataEndTime = DataEndTime;
         }
     }
@@ -209,7 +209,7 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
         return CancellationToken.IsCancellationRequested ? Task.CompletedTask : InvokeAsync(StateHasChanged);
     }
 
-    private async Task UpdateChartAsync(bool tickUpdate, DateTimeOffset inProgressDataTime, string? splitTag)
+    private async Task UpdateChartAsync(bool tickUpdate, MetricDataTime dataTime, string? splitTag)
     {
         var dimensions = InstrumentViewModel.MatchedDimensions;
         var instrument = InstrumentViewModel.Instrument;
@@ -221,60 +221,29 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
             ? Loc[nameof(ControlsStrings.PlotlyChartCount)]
             : InstrumentUnitResolver.ResolveSeriesName(instrument, Loc);
 
-        var showCounterSummary = summaryInstrument is not null && ChartDataCalculator.IsMonotonicCounter(instrument);
-        var showRate = showCounterSummary && !InstrumentViewModel.ShowRunningTotal;
+        var showRate = summaryInstrument is not null && ChartDataCalculator.IsMonotonicCounter(instrument) && !InstrumentViewModel.ShowRunningTotal;
         if (showRate)
         {
             unit = string.Format(CultureInfo.CurrentCulture, Loc[nameof(ControlsStrings.ChartContainerUnitPerSecond)], unit);
         }
 
-        var calculator = new ChartDataCalculator(GraphPointCount, Duration);
-        ChartData data;
-        (double? PrimaryValue, double? SecondaryValue) summary = default;
-
-        if (ShowHistogramSummary)
-        {
-            data = CalculateHistogramSummaryData(calculator, unit, showCount, out summary);
-        }
-        else if (instrument.Type != OtlpInstrumentType.Histogram || showCount)
-        {
-            data = calculator.CalculateChartValues(dimensions, _currentDataStartTime, TimeProvider.ToLocalDateTimeOffset, unit);
-
-            // TODO: Exemplars on non-histogram charts doesn't work well. Don't display for now.
-            data.Exemplars.Clear();
-
-            if (showCounterSummary)
-            {
-                var trace = data.Traces.Single();
-                var (totals, rates) = calculator.CalculateCounterSeries(
-                    dimensions, _currentDataStartTime, instrument.AggregationTemporality, trace.Values);
-                // A cumulative total is a current value, like a level. A delta total comes from the graph, whose final point
-                // extends the line to the edge but represents an unfinished bucket.
-                var total = instrument.AggregationTemporality == OtlpAggregationTemporality.Delta
-                    ? totals.Take(totals.Count - 1).LastOrDefault(value => value is not null)
-                    : calculator.FindLatestLevel(dimensions, GetLatestLevelTime());
-                summary = (total, GetLatestCompletedValue(data, rates));
-                if (showRate || !ReferenceEquals(totals, trace.Values))
-                {
-                    ReplaceTraceValues(trace, showRate ? rates : totals);
-                }
-            }
-            else if (summaryInstrument is not null)
-            {
-                summary = (calculator.FindLatestLevel(dimensions, GetLatestLevelTime()), null);
-            }
-        }
-        else
-        {
-            data = calculator.CalculateHistogramValues(dimensions, _currentDataStartTime, TimeProvider.ToLocalDateTimeOffset, unit);
-        }
+        var view = instrument.Type == OtlpInstrumentType.Histogram
+            ? showCount ? MetricChartView.Count : MetricChartView.Percentiles
+            : showRate ? MetricChartView.Rate : MetricChartView.Values;
+        var builder = new MetricChartBuilder(
+            instrument, dimensions, GraphPointCount, Duration, _currentDataStartTime, dataTime.Latest, TimeProvider.ToLocalDateTimeOffset);
+        var (data, summary) = summaryInstrument is not null ? builder.BuildChartWithSummary(view, unit) : (builder.BuildChart(view, unit), default);
 
         if (splitTag is not null)
         {
             // Keep the aggregate summary and time axis, replacing just the displayed traces.
             data.Traces.Clear();
             data.Exemplars.Clear();
-            AddSplitTraces(data.Traces, calculator, dimensions, instrument, splitTag, showRate);
+            foreach (var (tagValue, trace) in builder.BuildSplitTraces(splitTag, view, GetTagValueText))
+            {
+                trace.SplitSeriesIndex = GetSplitSeriesIndex(tagValue);
+                data.Traces.Add(trace);
+            }
 
             // Values can age out of the window without the underlying dimension set changing.
             // Plotly updates by position, so replace the chart when its series change.
@@ -305,100 +274,27 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
         _currentCache = _newCache;
         _newCache = new Dictionary<SpanKey, OtlpSpan>();
 
-        await OnChartUpdatedAsync(data.Traces, data.XValues, data.Exemplars, unit, splitTag, tickUpdate, inProgressDataTime, CancellationToken);
+        await OnChartUpdatedAsync(data.Traces, data.XValues, data.Exemplars, unit, splitTag, tickUpdate, dataTime.GraphEnd, CancellationToken);
     }
 
-    private void AddSplitTraces(List<ChartTrace> traces, ChartDataCalculator calculator, List<DimensionScope> dimensions, OtlpInstrumentSummary instrument, string tag, bool showRate)
+    private string GetTagValueText(string? value) => value switch
     {
-        // Known limitation: there is no limit on the number of series, and every series is sent to the browser on each
-        // update. The graph is slow to draw when a tag has a very large number of values, such as 1,000. That isn't
-        // addressed because tags with so many values are unlikely, and people can use the filters to reduce them to a
-        // manageable set. Only dimensions that match the filters are split.
-        foreach (var group in dimensions.GroupBy(dimension => Array.Find(dimension.Attributes, attribute => attribute.Key == tag).Value, StringComparer.Ordinal)
-                     .OrderBy(group => group.Key, StringComparer.Ordinal))
-        {
-            var groupDimensions = group.ToList();
-            var name = group.Key switch
-            {
-                null => Loc[nameof(ControlsStrings.LabelValueUnset)],
-                { Length: 0 } => Loc[nameof(ControlsStrings.LabelEmpty)],
-                _ => group.Key
-            };
-            var trace = calculator.CalculateChartValues(groupDimensions, _currentDataStartTime, TimeProvider.ToLocalDateTimeOffset, name, checkHistogramBounds: false).Traces.Single();
-            if (ChartDataCalculator.IsMonotonicCounter(instrument))
-            {
-                var (totals, rates) = calculator.CalculateCounterSeries(groupDimensions, _currentDataStartTime, instrument.AggregationTemporality, trace.Values);
-                if (showRate)
-                {
-                    ReplaceTraceValues(trace, rates);
-                }
-                else if (instrument.AggregationTemporality == OtlpAggregationTemporality.Delta)
-                {
-                    ReplaceTraceValues(trace, KeepObservationGaps(totals, rates));
-                }
-            }
-            else if (instrument.Type == OtlpInstrumentType.Histogram && instrument.AggregationTemporality == OtlpAggregationTemporality.Delta)
-            {
-                ReplaceTraceValues(trace, KeepObservationGaps(ChartDataCalculator.AccumulateWindowTotals(trace.Values), trace.Values));
-            }
+        null => Loc[nameof(ControlsStrings.LabelValueUnset)],
+        { Length: 0 } => Loc[nameof(ControlsStrings.LabelEmpty)],
+        _ => value
+    };
 
-            // A leading bucket is fetched for rate calculations, but isn't part of the visible window.
-            if (!trace.Values.Skip(1).Any(value => value is not null))
-            {
-                continue;
-            }
-
-            var key = ValueTuple.Create<string?>(group.Key);
-            if (!_splitSeriesIndices.TryGetValue(key, out var index))
-            {
-                index = _splitSeriesIndices.Count;
-                _splitSeriesIndices.Add(key, index);
-            }
-            trace.SplitSeriesIndex = index;
-            traces.Add(trace);
-        }
-    }
-
-    private static List<double?> KeepObservationGaps(List<double?> totals, List<double?> observations) =>
-        [.. totals.Select((total, index) => observations[index] is not null ? total : null)];
-
-    private ChartData CalculateHistogramSummaryData(
-        ChartDataCalculator calculator, string unit, bool showCount, out (double? PrimaryValue, double? SecondaryValue) summary)
+    // A series keeps its index, which decides its color, when other series come and go.
+    private int GetSplitSeriesIndex(string? tagValue)
     {
-        Debug.Assert(InstrumentViewModel.Instrument is not null && InstrumentViewModel.MatchedDimensions is not null);
-        var dimensions = InstrumentViewModel.MatchedDimensions;
-        var percentiles = showCount
-            ? null
-            : calculator.CalculateHistogramValues(dimensions, _currentDataStartTime, TimeProvider.ToLocalDateTimeOffset, unit);
-        var counts = calculator.CalculateChartValues(dimensions, _currentDataStartTime, TimeProvider.ToLocalDateTimeOffset,
-            Loc[nameof(ControlsStrings.PlotlyChartCount)], checkHistogramBounds: percentiles is null);
-        var trace = counts.Traces.Single();
-        var totals = InstrumentViewModel.Instrument.AggregationTemporality == OtlpAggregationTemporality.Delta
-            ? ChartDataCalculator.AccumulateWindowTotals(trace.Values)
-            : trace.Values;
-
-        var p50 = percentiles is not null
-            ? GetLatestCompletedValue(percentiles, percentiles.GetSummaryTrace().Values)
-            : calculator.FindLatestHistogramP50(dimensions, _currentDataStartTime);
-        summary = (totals.Take(totals.Count - 1).LastOrDefault(value => value is not null), p50);
-        if (showCount && !ReferenceEquals(totals, trace.Values))
+        var key = ValueTuple.Create(tagValue);
+        if (!_splitSeriesIndices.TryGetValue(key, out var index))
         {
-            ReplaceTraceValues(trace, totals);
+            index = _splitSeriesIndices.Count;
+            _splitSeriesIndices.Add(key, index);
         }
 
-        return percentiles ?? counts;
-    }
-
-    private double? GetLatestCompletedValue(ChartData data, List<double?> values)
-    {
-        // The first point's bucket ends at the left edge, so its values are from before the selected range.
-        return data.GetValuesThrough(values, _currentDataStartTime).Skip(1).LastOrDefault(value => value is not null);
-    }
-
-    private static void ReplaceTraceValues(ChartTrace trace, List<double?> values)
-    {
-        trace.Values.Clear();
-        trace.Values.AddRange(values);
+        return index;
     }
 
     private void ResolveExemplarSpans(List<ChartExemplar> exemplars)
@@ -430,31 +326,7 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
         }
     }
 
-    private DateTimeOffset GetCurrentDataTime(out bool isTimeFrozen)
-    {
-        if (DataEndTime is { } dataEndTime)
-        {
-            isTimeFrozen = true;
-            return dataEndTime;
-        }
-
-        if (PauseManager.AreMetricsPaused(out var pausedAt))
-        {
-            isTimeFrozen = true;
-            return pausedAt.Value;
-        }
-
-        isTimeFrozen = false;
-        // Compensate for delay in receiving metrics from services.
-        return TimeProvider.GetUtcNow().Subtract(TimeSpan.FromSeconds(1));
-    }
-
-    // The current level or cumulative total doesn't wait for an interval to finish or allow for delayed metrics, unlike the graph.
-    private DateTimeOffset GetLatestLevelTime()
-    {
-        var dataTime = GetCurrentDataTime(out var isTimeFrozen);
-        return isTimeFrozen ? dataTime : TimeProvider.GetUtcNow();
-    }
+    private MetricDataTime GetDataTime() => MetricDataTime.Get(DataEndTime, PauseManager, TimeProvider);
 
     protected void RequestDataRefresh() => _refreshRequested = true;
 

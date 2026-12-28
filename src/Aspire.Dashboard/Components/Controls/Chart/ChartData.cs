@@ -11,7 +11,4 @@ internal sealed class ChartData
     public required List<ChartExemplar> Exemplars { get; init; }
 
     public ChartTrace GetSummaryTrace() => Traces.Single(t => t.Percentile is null or ChartDataCalculator.MedianPercentile);
-
-    public IEnumerable<double?> GetValuesThrough(List<double?> values, DateTimeOffset endTime) =>
-        values.Where((_, i) => XValues[i] <= endTime);
 }

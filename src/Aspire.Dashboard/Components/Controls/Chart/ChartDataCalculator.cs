@@ -55,7 +55,7 @@ internal sealed class ChartDataCalculator
         {
             Traces = [trace],
             XValues = xValues,
-            // Exemplars on non-histogram charts don't work well and are cleared by the caller.
+            // TODO: Exemplars on non-histogram charts don't work well, so they aren't included for now.
             Exemplars = [],
             HasIncompatibleHistogramBounds = hasIncompatibleBounds
         };

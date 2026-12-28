@@ -5,6 +5,7 @@ using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Aspire.Dashboard.Components.Controls;
+using Aspire.Dashboard.Components.Controls.Chart;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Otlp.Storage;
@@ -270,14 +271,15 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
 
     private DateTime GetMetricWindowEnd(ResourceKey resourceKey, string meterName, string instrumentName)
     {
+        DateTimeOffset? dataEndTime = null;
         if (TelemetryRepository.IsReadOnly)
         {
             EnsureDataEndTime(resourceKey, meterName, instrumentName);
-            return _dataEndTime?.UtcDateTime ?? DateTime.UtcNow;
+            dataEndTime = _dataEndTime;
         }
 
         // Keep data and filter counts in the paused window when metrics are paused.
-        return PauseManager.AreMetricsPaused(out var pausedAt) ? pausedAt.Value : DateTime.UtcNow;
+        return MetricDataTime.Get(dataEndTime, PauseManager, TimeProvider).Latest.UtcDateTime;
     }
 
     private async Task ChangeTotalAsync(bool showRunningTotal)
@@ -415,16 +417,10 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
             return (updateVersion, Instrument: null);
         }
 
-        var endDate = GetMetricWindowEnd(resourceKey, meterName, instrumentName);
-
-        var dataPointInterval = MetricDataPointInterval.Get(duration);
+        var readRange = MetricReadRange.Create(GetMetricWindowEnd(resourceKey, meterName, instrumentName), duration);
         var includeExemplars = instrumentSummary.Type == OtlpInstrumentType.Histogram;
-
-        // Histogram graphs need one preceding rollup to calculate bucket count changes at the beginning of the chart.
-        var historyDuration = TimeSpan.FromTicks(Math.Max(TimeSpan.FromSeconds(30).Ticks, dataPointInterval.Ticks));
-        var startDate = endDate.Subtract(duration + historyDuration);
         var cursors = baseInstrument is not null
-            ? MetricInstrumentDataCache.CreateCursors(baseInstrument, historyDuration, dataPointInterval)
+            ? MetricInstrumentDataCache.CreateCursors(baseInstrument, readRange.HistoryDuration, readRange.DataPointInterval)
             : [];
 
         var refreshedInstrument = await TelemetryRepository.GetInstrumentAsync(new GetInstrumentRequest
@@ -432,9 +428,9 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
             ResourceKey = resourceKey,
             MeterName = meterName,
             InstrumentName = instrumentName,
-            StartTime = startDate,
-            EndTime = endDate,
-            DataPointInterval = dataPointInterval,
+            StartTime = readRange.StartTime,
+            EndTime = readRange.EndTime,
+            DataPointInterval = readRange.DataPointInterval,
             IncludeExemplars = includeExemplars,
             PopulateExemplarAttributes = false,
             DimensionCursors = cursors,
@@ -453,7 +449,7 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
         }
 
         var instrument = baseInstrument is not null && cursors.Count > 0
-            ? MetricInstrumentDataCache.Merge(baseInstrument, refreshedInstrument, cursors, startDate)
+            ? MetricInstrumentDataCache.Merge(baseInstrument, refreshedInstrument, cursors, readRange.StartTime)
             : refreshedInstrument;
         return (updateVersion, instrument);
     }
