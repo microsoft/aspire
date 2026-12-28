@@ -144,6 +144,17 @@ jobs:
           $matrix = Get-Content -Raw "${{ github.workspace }}/all_tests.json"
           $splitScript = "${{ github.workspace }}/eng/scripts/split-test-matrix-by-deps.ps1"
           & $splitScript -AllTestsMatrix $matrix -OutputToGitHubEnv
+      - name: Create expected test artifact manifest
+        continue-on-error: true
+        run: python3 .github/workflows/ci_health_artifact_coverage.py --write-expected all_tests.json artifacts/ci-health/expected-test-artifacts.json
+      - name: Upload expected test artifact manifest
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-health-expected-test-artifacts
+          path: artifacts/ci-health/expected-test-artifacts.json
+          if-no-files-found: ignore
+          retention-days: 1
 
   # Posts the "selected tests" PR comment. Deliberately isolated from setup_for_tests: that
   # job checks out and runs PR-authored code, so it must not hold pull-requests:write. This job runs
@@ -597,6 +608,7 @@ jobs:
       versionOverrideArg: ${{ inputs.versionOverrideArg }}
       properties: ${{ toJson(matrix.properties) }}
       ignoreTestFailures: ${{ matrix.properties.nonBlockingTestFailures }}
+      includeArtifactMetadata: true
 
   # Split requires-nugets tests by OS so each group depends only on
   # the CLI archive build for its platform, avoiding cross-OS blocking.
@@ -617,6 +629,7 @@ jobs:
       versionOverrideArg: ${{ inputs.versionOverrideArg }}
       properties: ${{ toJson(matrix.properties) }}
       ignoreTestFailures: ${{ matrix.properties.nonBlockingTestFailures }}
+      includeArtifactMetadata: true
 
   tests_requires_nugets_windows:
     name: Package tests - Windows
@@ -635,6 +648,7 @@ jobs:
       versionOverrideArg: ${{ inputs.versionOverrideArg }}
       properties: ${{ toJson(matrix.properties) }}
       ignoreTestFailures: ${{ matrix.properties.nonBlockingTestFailures }}
+      includeArtifactMetadata: true
 
   tests_requires_nugets_macos:
     name: Package tests - macOS
@@ -653,6 +667,7 @@ jobs:
       versionOverrideArg: ${{ inputs.versionOverrideArg }}
       properties: ${{ toJson(matrix.properties) }}
       ignoreTestFailures: ${{ matrix.properties.nonBlockingTestFailures }}
+      includeArtifactMetadata: true
 
   tests_requires_cli_archive:
     name: CLI archive tests
@@ -671,6 +686,7 @@ jobs:
       versionOverrideArg: ${{ inputs.versionOverrideArg }}
       properties: ${{ toJson(matrix.properties) }}
       ignoreTestFailures: ${{ matrix.properties.nonBlockingTestFailures }}
+      includeArtifactMetadata: true
 
   polyglot_validation:
     name: Polyglot SDK Validation
@@ -904,7 +920,7 @@ jobs:
 
   extension_e2e_tests:
     name: Run VS Code extension E2E tests
-    uses: ./.github/workflows/extension-e2e-tests.yml
+    uses: ./.github/workflows/extension-e2e-tests.yml # zizmor: ignore[self-repository] actionlint skips $/ input validation; keep ./ until supported (https://github.com/rhysd/actionlint/issues/711).
     # The reusable workflow packages and uploads its own VSIX before matrix
     # fan-out. Unit-test failures therefore remain an independent signal, while
     # every artifact-producing prerequisite is required to succeed.
@@ -1009,13 +1025,13 @@ jobs:
     name: TypeScript SDK Unit Tests
     needs: [setup_for_tests]
     if: ${{ needs.setup_for_tests.outputs.run_typescript_sdk == 'true' }}
-    uses: ./.github/workflows/typescript-sdk-tests.yml
+    uses: ./.github/workflows/typescript-sdk-tests.yml # zizmor: ignore[self-repository] actionlint skips $/ input validation; keep ./ until supported (https://github.com/rhysd/actionlint/issues/711).
 
   typescript_api_compat:
     name: TypeScript API Compatibility
     needs: [setup_for_tests]
     if: ${{ needs.setup_for_tests.outputs.run_typescript_api_compat == 'true' }}
-    uses: ./.github/workflows/typescript-api-compat.yml
+    uses: ./.github/workflows/typescript-api-compat.yml # zizmor: ignore[self-repository] actionlint skips $/ input validation; keep ./ until supported (https://github.com/rhysd/actionlint/issues/711).
 
   results:
     if: ${{ always() && github.repository == 'microsoft/aspire' }}
@@ -1061,35 +1077,97 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Test CI health artifact coverage producer
+        run: python3 -m unittest discover -s .github/workflows -p 'test_ci_health_artifact_coverage.py'
 
       - name: Create test results directory
+        if: ${{ always() }}
         shell: bash
-        run: mkdir -p "${{ github.workspace }}/testresults"
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/testresults"
+          # A failed inventory must not make a new aggregate look like a legacy one.
+          printf '{"version":1,"run_id":%s,"attempt":%s,"downloads":{"ubuntu-latest":"unknown","windows-latest":"unknown","macos-latest":"unknown"},"expected_sources_known":false,"expected_sources":[],"sources":[]}\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > "$GITHUB_WORKSPACE/testresults/ci-health-aggregate.json"
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - name: Capture test artifact inventory
+        id: test_artifact_inventory
+        if: ${{ always() }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts?per_page=100" > "$RUNNER_TEMP/test-artifacts-before.json"
+
+      - name: Capture current attempt jobs
+        id: current_attempt_job_inventory
+        if: ${{ always() }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}/jobs?per_page=100" > "$RUNNER_TEMP/test-jobs-current-attempt.json"
+
+      - name: Download expected test artifact manifest
+        id: download_expected_artifacts
+        if: ${{ always() }}
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ci-health-expected-test-artifacts
+          path: ${{ runner.temp }}/ci-health-expected
+
+      - name: Download Linux test results
+        id: download_linux_results
+        if: ${{ always() }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: logs-*-ubuntu-latest
-          merge-multiple: true
           path: ${{ github.workspace }}/testresults/ubuntu-latest
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - name: Download Windows test results
+        id: download_windows_results
+        if: ${{ always() }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: logs-*-windows-latest
-          merge-multiple: true
           path: ${{ github.workspace }}/testresults/windows-latest
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - name: Download macOS test results
+        id: download_macos_results
+        if: ${{ always() }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: logs-*-macos-latest
-          merge-multiple: true
           path: testresults/macos-latest
+
+      - name: Record test artifact coverage
+        if: ${{ always() && steps.test_artifact_inventory.outcome == 'success' }}
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LINUX_OUTCOME: ${{ steps.download_linux_results.outcome }}
+          WINDOWS_OUTCOME: ${{ steps.download_windows_results.outcome }}
+          MACOS_OUTCOME: ${{ steps.download_macos_results.outcome }}
+          EXPECTED_ARTIFACTS_OUTCOME: ${{ steps.download_expected_artifacts.outcome }}
+          EXPECTED_ARTIFACTS_PATH: ${{ runner.temp }}/ci-health-expected/expected-test-artifacts.json
+          CURRENT_ATTEMPT_JOBS_OUTCOME: ${{ steps.current_attempt_job_inventory.outcome }}
+          CURRENT_ATTEMPT_JOBS_PATH: ${{ runner.temp }}/test-jobs-current-attempt.json
+        run: |
+          gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts?per_page=100" > "$RUNNER_TEMP/test-artifacts-after.json"
+          python3 .github/workflows/ci_health_artifact_coverage.py
+
+      - name: Stage structured test reports
+        if: ${{ always() }}
+        continue-on-error: true
+        run: python3 .github/workflows/ci_health_artifact_coverage.py --stage-reports "$GITHUB_WORKSPACE/testresults" "$RUNNER_TEMP/ci-health-test-results"
 
       - name: Upload test results
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: All-TestResults
-          path: ${{ github.workspace }}/testresults/**/*.trx
+          path: ${{ runner.temp }}/ci-health-test-results
 
       - name: Generate test results summary
         if: ${{ always() }}

@@ -255,6 +255,98 @@ the canvas reports a CLI or shell configuration error rather than asking an
 already-authenticated user to log in again. Copilot-only accounts still require
 credentials supplied by the app.
 
+### CI health data branch
+
+The **Publish CI health seed** workflow refreshes the GitHub Actions data for
+the upcoming CI Health page every three hours from the default branch. It
+publishes `ci-health-seed.json.gz` to the `memory/ci-health` branch, replacing
+the branch with a single commit so it holds only the latest snapshot.
+Only the default branch can publish. Collection uses a read-only token and
+reads the exact snapshot commit it finds at the start. A separate write job
+revalidates the gzip and replaces the data branch only if its head still
+matches; competing writes leave the latest snapshot in place. A failed
+download gets one retry. A missing file is not enough to start over: Git
+must confirm the branch itself doesn't exist.
+The snapshot contains public GitHub Actions data, not Azure DevOps data.
+
+Changes to retention or workflow lanes keep compatible dates and results.
+The collector fills gaps and backfills changed lanes without starting over
+on the others. A weekly recheck keeps the oldest covered day when the
+recheck window would otherwise span the entire retention period.
+An unreadable or unsupported snapshot stops the refresh;
+the scheduled job will not rebuild all history on an existing branch.
+To rebuild deliberately, enable **rebuild** when running the workflow manually.
+Before rebuilding an older snapshot, archive the previous commit and gzip if
+you need that history. Refetching cannot recover deleted runs or expired test
+artifacts.
+Regular runs have a 150-minute collection budget and may wait up to two
+minutes total for GitHub REST quota resets, within each command's remaining
+time. This includes secondary throttling when GitHub sends `Retry-After`.
+Only an explicit rebuild has a longer collection and quota-wait budget.
+
+The C# producer lives in `tools/CiHealth`. It discovers release branches for
+the workflows in `tools/CiHealth/config.json` and keeps quiet release lanes
+while their selector still matches and they have retained runs. It splits
+date ranges that hit GitHub's result cap or the client's pagination byte
+limit and checks each half before recording coverage. Missing, expired, or
+incomplete artifacts cannot lower an already verified failure count for the
+same attempt and time window. `All-TestResults` stages only sources whose run
+and attempt metadata match, and does not mark malformed reports as covered.
+This includes XML cut off in a recognizable test-report opening tag;
+unrelated XML stays out of the aggregate.
+The collector rejects mismatched log metadata even within the attempt's
+timestamp window. After a rerun, unlabeled logs cannot prove failures for an
+individual attempt. A verified aggregate lets the collector ignore artifacts
+created after the selected attempt's window. The collector retries an
+interrupted artifact body once, within the attempt's inspection deadline.
+A failed command logs a bounded receipt with its stage, elapsed time, and request counts.
+Actions uploads the receipt when one is available.
+
+With `gh` authenticated to GitHub.com, run this from the repository root to
+collect a snapshot without pushing anything:
+
+```bash
+dotnet run --project tools/CiHealth --configuration Release -- \
+  collect --config tools/CiHealth/config.json --out-dir artifacts/ci-health-seed
+```
+
+The optional `url` on a configured source and the collect-only `--source-url`
+both accept `https://github.com/microsoft/aspire`. The CLI option checks the
+source location; it does not replace configured lanes or change the snapshot
+Git `--remote`. An Azure source can be specified by a project URL, a build
+results URL (`/_build/results?buildId=123`), or a pipeline definition URL
+(`/_build?definitionId=123`) under `https://dev.azure.com/{org}/{project}`.
+Alternatively, a `provider: azure-devops` source can save `organization` and
+`project` alongside a numeric `build_id` or `definition_id`. These inputs are
+validated, but Azure collection stops before credential lookup or network I/O.
+
+#### Snapshot format and Azure Pipelines
+
+The seed uses envelope v3, state v6, and evidence cache v3. A regular refresh
+does not reuse envelope v2/state v5; use the default-branch workflow's manual
+**rebuild** option for the cutover. The canvas reader must support v3 before
+switching to the rebuilt snapshot.
+
+| Area | Snapshot contract |
+|---|---|
+| Identity | Each lane has a provider and source ID: `github:<repo>` or `azure:<org>/<project>/<definition-id>`. A record uses that source ID plus its numeric run or build ID and a canonical provider URL. |
+| Outcome | Records preserve the raw result and trigger reason alongside the normalized outcome. For eligible completed Azure builds, `succeeded` and `partiallySucceeded` are green, `failed` is red, and `canceled` is not counted. Azure builds use the UTC queue date and the branch without `refs/heads/`. |
+| Attempts and evidence | GitHub uses run attempts and artifact digests. Azure stage and job retries use timeline and record IDs within one logical build, including builds that recovered. Azure test evidence uses a result-set digest rather than a ZIP digest. |
+| Coverage | Each lane, including PR CI, tracks its own observed dates and reconciliation date. Successful empty reads count; incomplete queries do not. Wildcard release discovery has separate coverage so a known lane cannot hide an undiscovered branch. |
+
+`ICiHealthProvider` isolates discovery, complete per-lane reads, and evidence
+policy from refresh orchestration. Mixed-provider fixtures exercise the new
+format, but the public publisher rejects Azure lanes. Before enabling an Azure
+writer, confirm the destination is authorized for the pipeline's data.
+Authenticated read access does not make pipeline metadata public.
+
+Normal PR CI runs the C# tests. To run the same suite locally:
+
+```bash
+dotnet test --project tests/CiHealth.Tests/CiHealth.Tests.csproj --no-launch-profile -- \
+  --filter-not-trait "quarantined=true" --filter-not-trait "outerloop=true"
+```
+
 ## Agent actions
 
 In **Settings → Agentic actions**, **Create detached sessions** is off by default.
