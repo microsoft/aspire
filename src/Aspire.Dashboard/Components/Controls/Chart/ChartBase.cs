@@ -25,14 +25,7 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
     private DateTimeOffset _lastUpdateTime;
     private DateTimeOffset _currentDataStartTime;
     private List<KeyValuePair<string, string>[]>? _renderedDimensionAttributes;
-    private OtlpInstrumentKey? _renderedInstrument;
-    private string? _renderedInstrumentUnit;
-    private OtlpInstrumentType? _renderedInstrumentType;
-    private bool _renderedInstrumentIsMonotonic;
-    private string? _renderedTheme;
-    private bool _renderedShowCount;
-    private bool _renderedShowRunningTotal;
-    private string? _renderedSplitTag;
+    private RenderedChartState? _renderedState;
     private readonly Dictionary<ValueTuple<string?>, int> _splitSeriesIndices = new();
     private int?[] _renderedSplitSeries = [];
     private DateTimeOffset? _previousDataEndTime;
@@ -140,35 +133,27 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
 
         var dimensionAttributes = InstrumentViewModel.MatchedDimensions.Select(d => d.Attributes).ToList();
         var splitTag = ActiveSplitTag;
-        if (_renderedSplitTag != splitTag || _renderedInstrument != InstrumentViewModel.Instrument.GetKey())
+        var instrument = InstrumentViewModel.Instrument;
+        var state = new RenderedChartState(
+            instrument.GetKey(),
+            instrument.Unit,
+            instrument.Type,
+            instrument.IsMonotonic,
+            InstrumentViewModel.Theme,
+            InstrumentViewModel.ShowCount,
+            InstrumentViewModel.ShowRunningTotal,
+            splitTag);
+        if (_renderedState?.SplitTag != state.SplitTag || _renderedState?.Instrument != state.Instrument)
         {
             _splitSeriesIndices.Clear();
         }
-        // The instrument key only has the meter and instrument names. Switching resources can show an instrument
-        // with the same key and dimensions but a different unit, type or monotonicity. Trace names come from the unit
-        // and whether the instrument is a monotonic counter, and the type decides which traces are drawn. Only a full
-        // initialization replaces them in the chart.
-        if (_refreshRequested || _renderedInstrument is null || _renderedInstrument != InstrumentViewModel.Instrument.GetKey() ||
-            _renderedInstrumentUnit != InstrumentViewModel.Instrument.Unit ||
-            _renderedInstrumentType != InstrumentViewModel.Instrument.Type ||
-            _renderedInstrumentIsMonotonic != InstrumentViewModel.Instrument.IsMonotonic ||
-            _renderedDimensionAttributes is null || !DimensionAttributesEqual(_renderedDimensionAttributes, dimensionAttributes) ||
-            _renderedTheme != InstrumentViewModel.Theme ||
-            _renderedShowCount != InstrumentViewModel.ShowCount ||
-            _renderedShowRunningTotal != InstrumentViewModel.ShowRunningTotal ||
-            _renderedSplitTag != splitTag)
+        if (_refreshRequested || _renderedState != state ||
+            _renderedDimensionAttributes is null || !DimensionAttributesEqual(_renderedDimensionAttributes, dimensionAttributes))
         {
             // Dimensions (or entire chart) has changed. Re-render the entire chart.
             _refreshRequested = false;
-            _renderedInstrument = InstrumentViewModel.Instrument.GetKey();
-            _renderedInstrumentUnit = InstrumentViewModel.Instrument.Unit;
-            _renderedInstrumentType = InstrumentViewModel.Instrument.Type;
-            _renderedInstrumentIsMonotonic = InstrumentViewModel.Instrument.IsMonotonic;
+            _renderedState = state;
             _renderedDimensionAttributes = dimensionAttributes;
-            _renderedTheme = InstrumentViewModel.Theme;
-            _renderedShowCount = InstrumentViewModel.ShowCount;
-            _renderedShowRunningTotal = InstrumentViewModel.ShowRunningTotal;
-            _renderedSplitTag = splitTag;
             await UpdateChartAsync(tickUpdate: false, inProgressDataTime, splitTag).ConfigureAwait(false);
             _lastUpdateTime = TimeProvider.GetUtcNow();
             // Derived components can update Blazor-rendered state during OnAfterRenderAsync.
@@ -414,8 +399,6 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
     {
         trace.Values.Clear();
         trace.Values.AddRange(values);
-        trace.DiffValues.Clear();
-        trace.DiffValues.AddRange(values);
     }
 
     private void ResolveExemplarSpans(List<ChartExemplar> exemplars)
@@ -488,4 +471,19 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
         _cts.Dispose();
         return ValueTask.CompletedTask;
     }
+
+    // The values that a tick update can't change in an existing chart. Changing any of them initializes the chart again.
+    //
+    // The instrument key only has the meter and instrument names. Switching resources can show an instrument
+    // with the same key and dimensions but a different unit, type or monotonicity. Trace names come from the unit
+    // and whether the instrument is a monotonic counter, and the type decides which traces are drawn.
+    private sealed record RenderedChartState(
+        OtlpInstrumentKey Instrument,
+        string Unit,
+        OtlpInstrumentType Type,
+        bool IsMonotonic,
+        string? Theme,
+        bool ShowCount,
+        bool ShowRunningTotal,
+        string? SplitTag);
 }

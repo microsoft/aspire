@@ -510,7 +510,8 @@ public sealed class TelemetryExportService
                 metric.Sum = new OtlpSumJson
                 {
                     DataPoints = ConvertNumberDataPoints(instrumentData.Dimensions),
-                    AggregationTemporality = (int)summary.AggregationTemporality
+                    AggregationTemporality = (int)summary.AggregationTemporality,
+                    IsMonotonic = summary.IsMonotonic
                 };
                 break;
             case OtlpInstrumentType.Histogram:

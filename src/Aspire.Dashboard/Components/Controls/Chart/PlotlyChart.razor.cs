@@ -102,11 +102,11 @@ public partial class PlotlyChart : ChartBase
 
         // Plotly renders HTML in legend text, so encode names here. The traces themselves keep plain text
         // because the metrics table shows the same names as Blazor text.
-        var traceDtos = traces.Select(t => new PlotlyTrace
+        var traceDtos = traces.Select((t, i) => new PlotlyTrace
         {
             Name = HttpUtility.HtmlEncode(t.Name),
             SplitSeriesIndex = t.SplitSeriesIndex,
-            Y = t.DiffValues,
+            Y = GetStackedValues(t, i > 0 ? traces[i - 1] : null),
             X = xValues,
             Tooltips = CreateTooltips(t, traces, xValues, unit, splitTag),
             TraceData = []
@@ -158,6 +158,13 @@ public partial class PlotlyChart : ChartBase
                 TimeProvider.ToLocal(inProgressDataTime - Duration)).ConfigureAwait(false);
         }
     }
+
+    // Percentiles are drawn as stacked areas, so each one is sent as its distance above the percentile below it.
+    // The lifted operator gives null when either value is missing, which keeps the gap in the graph.
+    internal static List<double?> GetStackedValues(ChartTrace trace, ChartTrace? previousTrace) =>
+        trace.Percentile is not null && previousTrace is not null
+            ? [.. trace.Values.Select((value, i) => value - previousTrace.Values[i])]
+            : trace.Values;
 
     private PlotlyTrace CalculateExemplarsTrace(List<DateTimeOffset> xValues, List<ChartExemplar> exemplars)
     {

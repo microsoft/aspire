@@ -26,29 +26,15 @@ internal sealed class ChartDataCalculator
 
     public ChartData CalculateChartValues(List<DimensionScope> dimensions, DateTimeOffset startTime, Func<DateTimeOffset, DateTimeOffset> toLocal, string yLabel, bool checkHistogramBounds = true)
     {
-        var pointDuration = _duration / _pointCount;
         var yValues = new List<double?>();
         var xValues = new List<DateTimeOffset>();
         var checkBounds = checkHistogramBounds && dimensions.Exists(static dimension => dimension.Values.Count > 0 && dimension.Values[0] is HistogramValue);
         var hasIncompatibleBounds = false;
 
-        // Generate the points in reverse order so that the chart is drawn from right to left.
-        // Add a couple of extra points to the end so that the chart is drawn all the way to the right edge.
-        for (var pointIndex = 0; pointIndex < (_pointCount + 2); pointIndex++)
+        foreach (var (start, end) in GetIntervals(startTime))
         {
-            var start = CalcOffset(pointIndex, startTime, pointDuration);
-            var end = CalcOffset(pointIndex - 1, startTime, pointDuration);
-
             xValues.Add(toLocal(end));
-
-            if (TryCalculatePoint(dimensions, start, end, out var tickPointValue))
-            {
-                yValues.Add(tickPointValue);
-            }
-            else
-            {
-                yValues.Add(null);
-            }
+            yValues.Add(TryCalculatePoint(dimensions, start, end, out var tickPointValue) ? tickPointValue : null);
 
             // Compatibility is a property of the histogram data, not the selected visualization.
             // Count mode only intersects contributing bounds; it does not accumulate percentile buckets.
@@ -59,15 +45,11 @@ internal sealed class ChartDataCalculator
             }
         }
 
-        yValues.Reverse();
-        xValues.Reverse();
-
         var trace = new ChartTrace
         {
             Name = yLabel
         };
         trace.Values.AddRange(yValues);
-        trace.DiffValues.AddRange(yValues);
 
         return new ChartData
         {
@@ -81,7 +63,7 @@ internal sealed class ChartDataCalculator
 
     public ChartData CalculateHistogramValues(List<DimensionScope> dimensions, DateTimeOffset startTime, Func<DateTimeOffset, DateTimeOffset> toLocal, string yLabel)
     {
-        var pointDuration = _duration / _pointCount;
+        var intervals = GetIntervals(startTime);
         var traces = new Dictionary<int, ChartTrace>
         {
             [MedianPercentile] = new() { Name = $"P50 {yLabel}", Percentile = MedianPercentile },
@@ -91,16 +73,9 @@ internal sealed class ChartDataCalculator
         var xValues = new List<DateTimeOffset>();
         var exemplars = new List<ChartExemplar>();
         var hasIncompatibleBounds = false;
-        DateTimeOffset? lastPointStartTime = null;
 
-        // Generate the points in reverse order so that the chart is drawn from right to left.
-        // Add a couple of extra points to the end so that the chart is drawn all the way to the right edge.
-        for (var pointIndex = 0; pointIndex < (_pointCount + 2); pointIndex++)
+        foreach (var (start, end) in intervals)
         {
-            var start = CalcOffset(pointIndex, startTime, pointDuration);
-            var end = CalcOffset(pointIndex - 1, startTime, pointDuration);
-            lastPointStartTime = start;
-
             xValues.Add(toLocal(end));
 
             if (!TryCalculateHistogramPoints(dimensions, start, end, traces, exemplars, out var incompatibleBounds))
@@ -113,31 +88,7 @@ internal sealed class ChartDataCalculator
             hasIncompatibleBounds |= incompatibleBounds;
         }
 
-        foreach (var item in traces)
-        {
-            item.Value.Values.Reverse();
-        }
-        xValues.Reverse();
-
-        ChartTrace? previousValues = null;
-        foreach (var trace in traces.OrderBy(kvp => kvp.Key))
-        {
-            var currentTrace = trace.Value;
-
-            // Stacked percentile bands must keep gaps when either percentile is unavailable.
-            for (var i = 0; i < currentTrace.Values.Count; i++)
-            {
-                var diffValue = previousValues is not null
-                    ? currentTrace.Values[i] - previousValues.Values[i]
-                    : currentTrace.Values[i];
-
-                currentTrace.DiffValues.Add(diffValue);
-            }
-
-            previousValues = currentTrace;
-        }
-
-        exemplars = exemplars.Where(p => p.Start <= startTime && p.Start >= lastPointStartTime!.Value).OrderBy(p => p.Start).ToList();
+        exemplars = exemplars.Where(p => p.Start <= startTime && p.Start >= intervals[0].Start).OrderBy(p => p.Start).ToList();
 
         return new ChartData
         {
@@ -190,12 +141,9 @@ internal sealed class ChartDataCalculator
 
     public double? FindLatestHistogramP50(List<DimensionScope> dimensions, DateTimeOffset startTime)
     {
-        var pointDuration = _duration / _pointCount;
-        // Skip the unfinished bucket and the extra bucket before the visible range.
-        for (var pointIndex = 1; pointIndex <= _pointCount; pointIndex++)
+        // Search from the latest interval. Skip the unfinished interval and the extra one before the visible range.
+        foreach (var (start, end) in GetIntervals(startTime)[1..^1].Reverse())
         {
-            var start = CalcOffset(pointIndex, startTime, pointDuration);
-            var end = CalcOffset(pointIndex - 1, startTime, pointDuration);
             if (TryAggregateHistogram(dimensions, start, end, collectBucketCounts: true, exemplars: null, out var counts, out var bounds) &&
                 CalculatePercentile(MedianPercentile, counts!, bounds!) is { } p50)
             {
@@ -307,19 +255,8 @@ internal sealed class ChartDataCalculator
     /// </summary>
     public List<double?> CalculateDeltaIncreases(List<DimensionScope> dimensions, DateTimeOffset startTime)
     {
-        var pointDuration = _duration / _pointCount;
-        var values = new List<double?>(_pointCount + 2);
-
-        // Same points as CalculateChartValues, generated in reverse order, so the results line up with its x-values.
-        for (var pointIndex = 0; pointIndex < (_pointCount + 2); pointIndex++)
-        {
-            var start = CalcOffset(pointIndex, startTime, pointDuration);
-            var end = CalcOffset(pointIndex - 1, startTime, pointDuration);
-            values.Add(TryCalculateDeltaPoint(dimensions, start, end, out var value) ? value : null);
-        }
-
-        values.Reverse();
-        return values;
+        return [.. GetIntervals(startTime).Select(interval =>
+            TryCalculateDeltaPoint(dimensions, interval.Start, interval.End, out var value) ? value : (double?)null)];
     }
 
     /// <summary>
@@ -634,6 +571,23 @@ internal sealed class ChartDataCalculator
         // The percentile falls in the overflow (+Inf) bucket. There is no upper bound
         // for this bucket, so return the last explicit bound as the best available estimate.
         return explicitBounds[explicitBounds.Length - 1];
+    }
+
+    /// <summary>
+    /// Gets the time covered by each point of the chart, oldest first. There are two more than the point count: one before
+    /// the visible range, and an unfinished one after <paramref name="startTime"/> so the chart is drawn to its right edge.
+    /// </summary>
+    private (DateTimeOffset Start, DateTimeOffset End)[] GetIntervals(DateTimeOffset startTime)
+    {
+        var pointDuration = _duration / _pointCount;
+        var intervals = new (DateTimeOffset Start, DateTimeOffset End)[_pointCount + 2];
+        for (var i = 0; i < intervals.Length; i++)
+        {
+            var pointIndex = _pointCount + 1 - i;
+            intervals[i] = (CalcOffset(pointIndex, startTime, pointDuration), CalcOffset(pointIndex - 1, startTime, pointDuration));
+        }
+
+        return intervals;
     }
 
     internal static DateTimeOffset CalcOffset(int pointIndex, DateTimeOffset now, TimeSpan pointDuration)

@@ -9,5 +9,4 @@ public sealed class ChartTrace
     public required string Name { get; set; }
     public int? SplitSeriesIndex { get; set; }
     public List<double?> Values { get; } = new();
-    public List<double?> DiffValues { get; } = new();
 }
