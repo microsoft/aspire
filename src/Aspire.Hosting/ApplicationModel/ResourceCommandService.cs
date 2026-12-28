@@ -324,7 +324,15 @@ public class ResourceCommandService
         return await ExecuteCommandAsync(resource, commandName, result.Arguments, cancellationToken).ConfigureAwait(false);
     }
 
-    internal async Task<ExecuteCommandResult> ExecuteCommandCoreAsync(string resourceId, IResource resource, string commandName, InteractionInputCollection arguments, bool argumentsProvided, bool nonInteractive, CancellationToken cancellationToken)
+    internal async Task<ExecuteCommandResult> ExecuteCommandCoreAsync(
+        string resourceId,
+        IResource resource,
+        string commandName,
+        InteractionInputCollection arguments,
+        bool argumentsProvided,
+        bool nonInteractive,
+        CancellationToken cancellationToken,
+        Action<InteractionInputCollection>? onCommandInvoking = null)
     {
         var logger = _resourceLoggerService.GetLogger(resourceId);
 
@@ -378,7 +386,7 @@ public class ResourceCommandService
                 // not attempt to prompt the user.
                 using var _ = nonInteractive ? InteractionService.StartNonInteractiveScope() : default;
 
-                var result = await ExecuteCommandWithOptionalProgressAsync(annotation, context, cancellationToken).ConfigureAwait(false);
+                var result = await ExecuteCommandWithOptionalProgressAsync(annotation, context, cancellationToken, onCommandInvoking).ConfigureAwait(false);
                 if (result.Success)
                 {
                     logger.LogInformation("Successfully executed command '{CommandName}'.", commandName);
@@ -414,18 +422,19 @@ public class ResourceCommandService
     private async Task<ExecuteCommandResult> ExecuteCommandWithOptionalProgressAsync(
         ResourceCommandAnnotation annotation,
         ExecuteCommandContext context,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Action<InteractionInputCollection>? onCommandInvoking)
     {
         if (annotation.Progress is not { Message: { Length: > 0 } } progressOptions)
         {
-            return await annotation.ExecuteCommand(context).ConfigureAwait(false);
+            return await InvokeCommandAsync(context).ConfigureAwait(false);
         }
 
         var interactionService = _serviceProvider.GetRequiredService<IInteractionService>();
         if (!interactionService.IsAvailable)
         {
             // No interactive UI available — execute without progress dialog.
-            return await annotation.ExecuteCommand(context).ConfigureAwait(false);
+            return await InvokeCommandAsync(context).ConfigureAwait(false);
         }
 
         ExecuteCommandResult? commandResult = null;
@@ -447,7 +456,7 @@ public class ResourceCommandService
                     Arguments = context.Arguments
                 };
 
-                commandResult = await annotation.ExecuteCommand(linkedContext).ConfigureAwait(false);
+                commandResult = await InvokeCommandAsync(linkedContext).ConfigureAwait(false);
             }
         };
 
@@ -464,6 +473,12 @@ public class ResourceCommandService
         }
 
         return commandResult ?? CommandResults.Canceled();
+
+        Task<ExecuteCommandResult> InvokeCommandAsync(ExecuteCommandContext commandContext)
+        {
+            onCommandInvoking?.Invoke(commandContext.Arguments);
+            return annotation.ExecuteCommand(commandContext);
+        }
     }
 
     internal async Task<(ExecuteCommandResult Result, InteractionInputCollection? Arguments)> ValidateCommandArgumentsAsync(string resourceId, string commandName, InteractionInputCollection arguments, CancellationToken cancellationToken)
@@ -524,7 +539,8 @@ public class ResourceCommandService
             arguments,
             options.ArgumentsProvided,
             options.NonInteractive,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken,
+            options.OnCommandInvoking).ConfigureAwait(false);
     }
 
     private static ResourceCommandAnnotation? ResolveCommandAnnotation(IResource resource, ref string commandName, ILogger? logger = null)
@@ -903,4 +919,6 @@ internal sealed class ResourceCommandExecutionOptions
     public bool ArgumentsProvided { get; init; }
 
     public bool NonInteractive { get; init; }
+
+    internal Action<InteractionInputCollection>? OnCommandInvoking { get; init; }
 }

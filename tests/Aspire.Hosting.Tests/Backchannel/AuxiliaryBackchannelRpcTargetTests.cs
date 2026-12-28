@@ -2933,6 +2933,155 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(false, false, true)]
+    [InlineData(false, true, false)]
+    [InlineData(false, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, false)]
+    [InlineData(true, true, true)]
+    public async Task ExecuteResourceCommandAsync_DisposesUploadsOnPreHandoffFailure(bool validateOnly, bool failInLoader, bool cancel)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var failure = new InvalidOperationException("Could not prepare the import.");
+        var contents = "sample"u8.ToArray();
+        InteractionFileCollection? uploadedFiles = null;
+        var executed = false;
+
+        async Task AbortBeforeHandoffAsync(InteractionInputCollection inputs, CancellationToken cancellationToken)
+        {
+            Assert.Equal(cts.Token, cancellationToken);
+            uploadedFiles = inputs["file"].GetFiles();
+            var upload = Assert.Single(uploadedFiles);
+            Assert.True(File.Exists(upload.FilePath));
+            Assert.Equal(contents, await upload.ReadAllBytesAsync(cancellationToken));
+            if (cancel)
+            {
+                await cts.CancelAsync();
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            throw failure;
+        }
+
+        var custom = builder.AddResource(new CustomResource("boardadmin"));
+        custom.WithCommand(
+            name: "import",
+            displayName: "Import",
+            executeCommand: _ =>
+            {
+                executed = true;
+                return Task.FromResult(CommandResults.Success());
+            },
+            commandOptions: new CommandOptions
+            {
+                Arguments =
+                [
+                    new InteractionInput
+                    {
+                        Name = "file",
+                        InputType = InputType.File,
+                        Required = true,
+                        DynamicLoading = failInLoader
+                            ? new InputLoadOptions { LoadCallback = context => AbortBeforeHandoffAsync(context.AllInputs, context.CancellationToken) }
+                            : null
+                    }
+                ],
+                ValidateArguments = failInLoader ? null : context => AbortBeforeHandoffAsync(context.Inputs, context.CancellationToken)
+            });
+
+        await using var app = builder.Build();
+        await app.StartAsync().DefaultTimeout();
+
+        var request = new ExecuteResourceCommandRequest
+        {
+            ResourceName = "boardadmin",
+            CommandName = "import",
+            Arguments = new JsonObject(),
+            ValidateOnly = validateOnly,
+            Files = [new ResourceCommandFileArgument { ArgumentName = "file", FileName = "fixture.txt", Data = contents }]
+        };
+        var execution = CreateRpcTarget(app).ExecuteResourceCommandAsync(request, cts.Token).DefaultTimeout();
+
+        try
+        {
+            if (!validateOnly)
+            {
+                var response = await execution;
+                Assert.False(response.Success);
+                Assert.Equal(cancel, response.Canceled);
+                Assert.Equal(cancel ? null : failure.Message, response.Message);
+            }
+            else if (cancel)
+            {
+                var exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => execution);
+                Assert.Equal(cts.Token, exception.CancellationToken);
+            }
+            else
+            {
+                Assert.Same(failure, await Assert.ThrowsAsync<InvalidOperationException>(() => execution));
+            }
+
+            Assert.False(executed);
+            Assert.Equal(cancel, cts.IsCancellationRequested);
+            Assert.NotNull(uploadedFiles);
+            Assert.False(File.Exists(Assert.Single(uploadedFiles).FilePath));
+        }
+        finally
+        {
+            uploadedFiles?.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task ExecuteResourceCommandAsync_FailedCallbackRetainsUploadOwnership()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+
+        const string message = "Import failed.";
+        var contents = "sample"u8.ToArray();
+        InteractionFileCollection? callbackFiles = null;
+        var custom = builder.AddResource(new CustomResource("boardadmin"));
+        custom.WithCommand(
+            name: "import",
+            displayName: "Import",
+            executeCommand: context =>
+            {
+                callbackFiles = context.Arguments["file"].GetFiles();
+                return Task.FromResult(CommandResults.Failure(message));
+            },
+            commandOptions: new CommandOptions
+            {
+                Arguments = [new InteractionInput { Name = "file", InputType = InputType.File, Required = true }]
+            });
+
+        await using var app = builder.Build();
+        await app.StartAsync().DefaultTimeout();
+
+        var response = await CreateRpcTarget(app).ExecuteResourceCommandAsync(new ExecuteResourceCommandRequest
+        {
+            ResourceName = "boardadmin",
+            CommandName = "import",
+            Arguments = new JsonObject(),
+            Files = [new ResourceCommandFileArgument { ArgumentName = "file", FileName = "fixture.txt", Data = contents }]
+        }, TestContext.Current.CancellationToken).DefaultTimeout();
+
+        using var files = callbackFiles;
+        Assert.False(response.Success);
+        Assert.False(response.Canceled);
+        Assert.Equal(message, response.Message);
+        Assert.NotNull(files);
+        var upload = Assert.Single(files);
+        Assert.True(File.Exists(upload.FilePath));
+        Assert.Equal(contents, await upload.ReadAllBytesAsync(TestContext.Current.CancellationToken));
+
+        files.Dispose();
+        Assert.False(File.Exists(upload.FilePath));
+    }
+
+    [Theory]
     [InlineData("squares.txt", 1024, "does not match the accepted file types")]
     [InlineData("squares.json", 1, "exceeds the maximum size")]
     public async Task ExecuteResourceCommandAsync_RejectsInvalidFileArguments(string fileName, long maxFileSize, string expectedError)

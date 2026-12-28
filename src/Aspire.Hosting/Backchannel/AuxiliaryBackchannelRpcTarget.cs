@@ -375,42 +375,49 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             };
         }
 
-        var fileErrorMessage = await AttachCommandFilesAsync(arguments, request.Files, cancellationToken).ConfigureAwait(false);
-        if (fileErrorMessage is not null)
-        {
-            return new ExecuteResourceCommandResponse
-            {
-                Success = false,
-                Message = fileErrorMessage,
-#pragma warning disable CS0618 // Type or member is obsolete
-                ErrorMessage = fileErrorMessage,
-#pragma warning restore CS0618 // Type or member is obsolete
-            };
-        }
-
+        var pendingFiles = new HashSet<InteractionFileCollection>(ReferenceEqualityComparer.Instance);
         ExecuteCommandResult result;
         InteractionInputCollection? loadedArguments = null;
-        if (request.ValidateOnly)
+        try
         {
-            (result, loadedArguments) = await ValidateResourceCommandAsync(resourceCommandService, request.ResourceName, request.CommandName, arguments, cancellationToken).ConfigureAwait(false);
-        }
-        else
-        {
-            result = await resourceCommandService.ExecuteCommandAsync(
-                request.ResourceName,
-                request.CommandName,
-                new ResourceCommandExecutionOptions
+            var fileErrorMessage = await AttachCommandFilesAsync(arguments, request.Files, pendingFiles, cancellationToken).ConfigureAwait(false);
+            if (fileErrorMessage is not null)
+            {
+                return new ExecuteResourceCommandResponse
                 {
-                    Arguments = arguments,
-                    ArgumentsProvided = request.Arguments is not null,
-                    NonInteractive = request.NonInteractive
-                },
-                cancellationToken).ConfigureAwait(false);
-        }
+                    Success = false,
+                    Message = fileErrorMessage,
+#pragma warning disable CS0618 // Type or member is obsolete
+                    ErrorMessage = fileErrorMessage,
+#pragma warning restore CS0618 // Type or member is obsolete
+                };
+            }
 
-        if (request.ValidateOnly || result.InvalidArguments is not null)
+            if (request.ValidateOnly)
+            {
+                (result, loadedArguments) = await ValidateResourceCommandAsync(resourceCommandService, request.ResourceName, request.CommandName, arguments, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                result = await resourceCommandService.ExecuteCommandAsync(
+                    request.ResourceName,
+                    request.CommandName,
+                    new ResourceCommandExecutionOptions
+                    {
+                        Arguments = arguments,
+                        ArgumentsProvided = request.Arguments is not null || pendingFiles.Count > 0,
+                        NonInteractive = request.NonInteractive,
+                        OnCommandInvoking = pendingFiles.Count > 0 ? TransferCommandFiles : null
+                    },
+                    cancellationToken).ConfigureAwait(false);
+            }
+        }
+        finally
         {
-            DisposeCommandFiles(arguments);
+            foreach (var files in pendingFiles)
+            {
+                files.Dispose();
+            }
         }
 
 #pragma warning disable CS0618 // Type or member is obsolete
@@ -441,6 +448,15 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
                 DisplayImmediately = v.DisplayImmediately
             } : null
         };
+
+        void TransferCommandFiles(InteractionInputCollection callbackArguments)
+        {
+            // Only transfer staged collections still present in the actual callback arguments.
+            foreach (var argument in callbackArguments)
+            {
+                pendingFiles.Remove(argument.GetFiles());
+            }
+        }
     }
 
     private static (InteractionInputCollection Arguments, string? ErrorMessage) CreateCommandArguments(ResourceCommandService resourceCommandService, ExecuteResourceCommandRequest request)
@@ -467,6 +483,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
     private async Task<string?> AttachCommandFilesAsync(
         InteractionInputCollection arguments,
         ResourceCommandFileArgument[]? files,
+        HashSet<InteractionFileCollection> pendingFiles,
         CancellationToken cancellationToken)
     {
         if (files is not { Length: > 0 })
@@ -524,19 +541,16 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
         }
 
         var fileSystemService = serviceProvider.GetRequiredService<IFileSystemService>();
-        var createdFiles = new List<TempFile>();
-
-        try
+        foreach (var (input, suppliedFiles) in filesByInput)
         {
-            foreach (var (input, suppliedFiles) in filesByInput)
-            {
-                var interactionFiles = new List<InteractionFile>();
-                var argumentTempFiles = new List<TempFile>();
+            var interactionFiles = new List<InteractionFile>();
+            var argumentTempFiles = new List<TempFile>(suppliedFiles.Length);
 
+            try
+            {
                 foreach (var file in suppliedFiles)
                 {
                     var tempFile = fileSystemService.TempDirectory.CreateTempFile();
-                    createdFiles.Add(tempFile);
                     argumentTempFiles.Add(tempFile);
                     await File.WriteAllBytesAsync(tempFile.Path, file.Data, cancellationToken).ConfigureAwait(false);
 
@@ -547,39 +561,26 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
                     interactionFiles.Add(new InteractionFile(Guid.NewGuid().ToString("N"), safeName, tempFile.Path));
                 }
 
-                input.SetFiles(new InteractionFileCollection(
-                    interactionFiles,
-                    () =>
-                    {
-                        foreach (var tempFile in argumentTempFiles)
-                        {
-                            tempFile.Dispose();
-                        }
-                    }));
+                var collection = new InteractionFileCollection(interactionFiles, DisposeArgumentTempFiles);
+                input.SetFiles(collection);
+                pendingFiles.Add(collection);
             }
-        }
-        catch
-        {
-            foreach (var tempFile in createdFiles)
+            catch
             {
-                tempFile.Dispose();
+                DisposeArgumentTempFiles();
+                throw;
             }
 
-            throw;
+            void DisposeArgumentTempFiles()
+            {
+                foreach (var tempFile in argumentTempFiles)
+                {
+                    tempFile.Dispose();
+                }
+            }
         }
 
         return null;
-    }
-
-    private static void DisposeCommandFiles(InteractionInputCollection arguments)
-    {
-        foreach (var argument in arguments)
-        {
-            if (argument.InputType == InputType.File)
-            {
-                argument.GetFiles().Dispose();
-            }
-        }
     }
 
     internal static bool MatchesFileFilter(string fileName, string? fileFilter)
