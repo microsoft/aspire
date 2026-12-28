@@ -50,10 +50,10 @@
     <MicrosoftExtensionsServiceDiscoveryVersion>10.10.0</MicrosoftExtensionsServiceDiscoveryVersion>
     <MicrosoftExtensionsServiceDiscoveryYarpVersion>10.10.0</MicrosoftExtensionsServiceDiscoveryYarpVersion>
     <!-- OpenTelemetry (OTel) -->
-    <OpenTelemetryInstrumentationAspNetCoreVersion>1.21.0</OpenTelemetryInstrumentationAspNetCoreVersion>
-    <OpenTelemetryInstrumentationHttpVersion>1.21.0</OpenTelemetryInstrumentationHttpVersion>
+    <OpenTelemetryInstrumentationAspNetCoreVersion>1.22.0</OpenTelemetryInstrumentationAspNetCoreVersion>
+    <OpenTelemetryInstrumentationHttpVersion>1.22.0</OpenTelemetryInstrumentationHttpVersion>
     <OpenTelemetryInstrumentationExtensionsHostingVersion>1.22.0</OpenTelemetryInstrumentationExtensionsHostingVersion>
-    <OpenTelemetryInstrumentationRuntimeVersion>1.21.0</OpenTelemetryInstrumentationRuntimeVersion>
+    <OpenTelemetryInstrumentationRuntimeVersion>1.22.0</OpenTelemetryInstrumentationRuntimeVersion>
     <OpenTelemetryExporterOpenTelemetryProtocolVersion>1.22.0</OpenTelemetryExporterOpenTelemetryProtocolVersion>
     <AzureMonitorOpenTelemetryExporterVersion>1.10.0</AzureMonitorOpenTelemetryExporterVersion>
     <!-- Aspire.Cli runs NuGet restore in-process in a native AOT binary, which needs NuGet 8
