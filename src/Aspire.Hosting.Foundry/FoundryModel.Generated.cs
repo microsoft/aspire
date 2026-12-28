@@ -121,6 +121,12 @@ public partial class FoundryModel
         public static readonly FoundryModel ClaudeOpus55Fast = new() { Name = "claude-opus-5-5-fast", Version = "2", Format = "Anthropic" };
 
         /// <summary>
+        /// Claude Opus 5.6 is the most intelligent Opus for complex coding and professional work. It can work for hours, understand large code bases, and create higher quality visual artifacts for work.
+        /// </summary>
+        [AspireValue("FoundryModels")]
+        public static readonly FoundryModel ClaudeOpus56 = new() { Name = "claude-opus-5-6", Version = "1", Format = "Anthropic" };
+
+        /// <summary>
         /// Claude Sonnet 4.5 is Anthropic's most capable model for complex agents and an industry leader for coding and computer use.
         /// </summary>
         [AspireValue("FoundryModels")]
@@ -143,6 +149,12 @@ public partial class FoundryModel
         /// </summary>
         [AspireValue("FoundryModels")]
         public static readonly FoundryModel ClaudeSonnet55 = new() { Name = "claude-sonnet-5-5", Version = "2", Format = "Anthropic" };
+
+        /// <summary>
+        /// Claude Sonnet 5.6 is a step up for the coding tasks, knowledge work, and agents that teams run every day.
+        /// </summary>
+        [AspireValue("FoundryModels")]
+        public static readonly FoundryModel ClaudeSonnet56 = new() { Name = "claude-sonnet-5-6", Version = "2", Format = "Anthropic" };
     }
 
     /// <summary>
