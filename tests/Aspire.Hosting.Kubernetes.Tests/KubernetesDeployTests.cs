@@ -1679,6 +1679,62 @@ public class KubernetesDeployTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task DeferredValueProvider_WithSecret_IsStoredInSecret()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+
+        var builder = TestDistributedApplicationBuilder.Create(
+            DistributedApplicationOperation.Publish,
+            workspace.Path,
+            step: WellKnownPipelineSteps.Publish);
+        var mockActivityReporter = new TestPipelineActivityReporter(outputHelper);
+
+        builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
+        builder.Services.AddSingleton<IPipelineActivityReporter>(mockActivityReporter);
+        builder.Configuration["Parameters:password"] = "p@ssw0rd";
+        builder.Configuration["Parameters:user"] = "admin";
+        builder.Configuration["Parameters:use-password"] = "false";
+
+        var envBuilder = builder.AddKubernetesEnvironment("env");
+        var password = builder.AddParameter("password", secret: true);
+        var user = builder.AddParameter("user");
+        var usePassword = builder.AddParameter("use-password");
+        var host = new TestValueProvider("db.example.com", "{db.outputs.host}");
+        var withPassword = ReferenceExpression.Create($"{user}:{password}@{host}");
+        var connectionString = builder.AddConnectionString("db", ReferenceExpression.Create($"Host={host};Password={password}"));
+
+        builder.AddContainer("myapp", "nginx")
+            .WithReference(connectionString)
+            .WithEnvironment(context =>
+            {
+                context.EnvironmentVariables["USER_AND_HOST"] = ReferenceExpression.Create($"{user}@{host}");
+                context.EnvironmentVariables["LITERAL_URL"] = new TestValueProvider("https://api.secrets.example", "https://api.secrets.example");
+                context.EnvironmentVariables["NESTED_PASSWORD"] = ReferenceExpression.Create($"postgresql://{withPassword}/db");
+                context.EnvironmentVariables["CONDITIONAL_PASSWORD"] = ReferenceExpression.CreateConditional(
+                    usePassword.Resource,
+                    "true",
+                    withPassword,
+                    ReferenceExpression.Create($"{host}"));
+                context.EnvironmentVariables["VAULT_SECRET"] = new TestValueProvider("vault-secret", "{vault.secrets.name}");
+                context.EnvironmentVariables["SECRET_OUTPUT"] = new TestValueProvider("secret-output", "{db.secretOutputs.name}");
+                context.EnvironmentVariables["EMBEDDED_VAULT_SECRET"] = new TestValueProvider("Password=vault-secret", "Password={vault.secrets.name}");
+            });
+
+        using var app = builder.Build();
+        await app.RunAsync();
+
+        await HelmDeploymentEngine.ResolveAndWriteDeployValuesAsync(
+            workspace.Path, envBuilder.Resource, CancellationToken.None);
+
+        var templatesPath = Path.Combine(workspace.Path, "templates", "myapp");
+        var overridePath = Path.Combine(workspace.Path, HelmDeploymentEngine.GetDeployValuesFileName("env"));
+        await Verify(await File.ReadAllTextAsync(Path.Combine(workspace.Path, "values.yaml")), "yaml")
+            .AppendContentAsFile(await File.ReadAllTextAsync(Path.Combine(templatesPath, "config.yaml")), "yaml")
+            .AppendContentAsFile(await File.ReadAllTextAsync(Path.Combine(templatesPath, "secrets.yaml")), "yaml")
+            .AppendContentAsFile(await File.ReadAllTextAsync(overridePath), "yaml");
+    }
+
+    [Fact]
     public void AddKubernetesEnvironment_CreatesDashboardByDefault()
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
