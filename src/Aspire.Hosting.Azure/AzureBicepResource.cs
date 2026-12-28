@@ -81,6 +81,11 @@ public class AzureBicepResource : Resource, IAzureResource, IResourceWithParamet
 
     internal bool HasLocationParameter { get; set; } = true;
 
+    /// <summary>
+    /// Gets the deployment output that identifies this resource for live ARM lookups and cleanup.
+    /// </summary>
+    internal virtual string PrimaryResourceIdOutputName => "id";
+
     internal HashSet<IAzureResource> GetAzureReferences()
     {
         // Force evaluation of the Bicep template to ensure parameters are expanded.

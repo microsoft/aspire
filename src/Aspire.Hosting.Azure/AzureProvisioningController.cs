@@ -2689,7 +2689,7 @@ internal sealed class AzureProvisioningController(
         // provisioner. Parse lazily for the diagnostic command so malformed cached state can be
         // reported next to the raw payload instead of breaking command execution.
         var outputs = ParseDeploymentStateJson(resource.Name, "Outputs", section.Data["Outputs"]?.GetValue<string>());
-        var resourceId = TryGetOutputValue(outputs, "id");
+        var resourceId = TryGetPrimaryResourceId(resource, outputs);
         var tenantId = Guid.TryParse(context.TenantId, out var parsedTenantId) ? parsedTenantId : (Guid?)null;
 
         var json = new JsonObject
@@ -2827,20 +2827,21 @@ internal sealed class AzureProvisioningController(
         }
     }
 
-    private static string? TryGetOutputValue(JsonNode? outputs, string outputName)
+    private static string? TryGetPrimaryResourceId(AzureBicepResource resource, JsonNode? outputs)
     {
         // Bicep deployment outputs are persisted in the ARM output shape:
         //   { "id": { "type": "String", "value": "/subscriptions/..." } }
         // Only the nested value is useful to commands; ignore partial/malformed output entries.
         if (outputs is not JsonObject outputsObject ||
-            !outputsObject.TryGetPropertyValue(outputName, out var outputNode) ||
+            !outputsObject.TryGetPropertyValue(resource.PrimaryResourceIdOutputName, out var outputNode) ||
             outputNode is not JsonObject outputObject ||
-            !outputObject.TryGetPropertyValue("value", out var valueNode))
+            outputObject["value"] is not JsonValue valueNode ||
+            !valueNode.TryGetValue<string>(out var resourceId))
         {
             return null;
         }
 
-        return valueNode?.ToString();
+        return resourceId;
     }
 
     private async Task<JsonObject> CreateCommandResultJsonAsync(string commandName, string? resourceName, CancellationToken cancellationToken)
@@ -3584,7 +3585,7 @@ internal sealed class AzureProvisioningController(
 
         try
         {
-            return AzureProvisioningJsonHelpers.ParseDeploymentStateJson(outputsJson)?["id"]?["value"]?.GetValue<string>();
+            return TryGetPrimaryResourceId(resource, AzureProvisioningJsonHelpers.ParseDeploymentStateJson(outputsJson));
         }
         catch (Exception ex)
         {
