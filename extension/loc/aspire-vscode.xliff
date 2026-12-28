@@ -16,6 +16,10 @@
     <trans-unit id="++CODE++a704a0a732cfdf959b5d502ac8fc708c52c043e8a23dbfebac28999a557afebd">
       <source xml:lang="en">A debugger is already attached to {0}.</source>
     </trans-unit>
+    <trans-unit id="++CODE++8967e08e7fb28f923756a005adc70dabe92a661e4658b688bd6667cb74c2c1c7">
+      <source xml:lang="en">Accepted file types</source>
+      <note>Label for the allowed extensions in a resource command file picker.</note>
+    </trans-unit>
     <trans-unit id="++CODE++4a81fcce427e6b037407fe86354c92feac08bd07ccde4e61b8607cd68f88acbe">
       <source xml:lang="en">Add Aspire to this workspace</source>
     </trans-unit>
@@ -645,6 +649,10 @@
     <trans-unit id="++CODE++20efc893cca68c92ebf617771bb90429fb2b4d7b613dddbd9462e1d993d3f352">
       <source xml:lang="en">Required capability: {0}.</source>
     </trans-unit>
+    <trans-unit id="++CODE++55481e4a30a1a0529cbe235d369cd53c9ae7f80a9a0c5bcbd5cef9e3b2c4bc3f">
+      <source xml:lang="en">Resource command files must be on the local file system. To use files from a remote workspace or another file provider, run the command from the Aspire Dashboard or Aspire CLI.</source>
+      <note>Warning when the extension cannot resolve selected files to local paths for the CLI.</note>
+    </trans-unit>
     <trans-unit id="++CODE++ae11548d0bf2243b76e5c62660950a7c05ba867032d8c04006d4f55b3a258c13">
       <source xml:lang="en">Resource source is outside the current workspace: {0}. Add its folder to the workspace to reveal it in Explorer.</source>
     </trans-unit>
@@ -708,11 +716,19 @@
     <trans-unit id="++CODE++b2f938d39333b7f091f6c009b984190146feb6003df1a7aa6c40f2b34fe91811">
       <source xml:lang="en">Select a pipeline step to execute</source>
     </trans-unit>
+    <trans-unit id="++CODE++4a351b18d466b96d954a67a8eae9b36074b6a3c307f413292f61b61eaa48dd12">
+      <source xml:lang="en">Select at most {0} files for this argument.</source>
+      <note>Warning when too many files were selected. {0} is the maximum number of files, at least two.</note>
+    </trans-unit>
     <trans-unit id="++CODE++c0fd2e02956312d0d30c1bcaabdb962ef5daeb6659ba47e7f3d56832d807c228">
       <source xml:lang="en">Select directory</source>
     </trans-unit>
     <trans-unit id="++CODE++5928602a946a1ce4da5ed48ccca63ed4ea3a5f44fb80dd2ef0bdb97b9a8e33b9">
       <source xml:lang="en">Select file</source>
+    </trans-unit>
+    <trans-unit id="++CODE++c0962610b26076f019e8afb45681896d0b325fbcffe3ecf4010a748e801b45ea">
+      <source xml:lang="en">Select files</source>
+      <note>Action and file dialog button for a resource command input that accepts multiple files.</note>
     </trans-unit>
     <trans-unit id="++CODE++a238d5bccf705f7fb28eb64fdc2cc4c11b2ca5d34d633453a164612075b45dc8">
       <source xml:lang="en">Select how to install the Aspire CLI</source>
@@ -746,6 +762,10 @@
     </trans-unit>
     <trans-unit id="++CODE++dcae5d0923239094c5d2ee19e233438c45d75c712b41e8f875deb58e46ac781f">
       <source xml:lang="en">Show a notification with a link to open the dashboard.</source>
+    </trans-unit>
+    <trans-unit id="++CODE++c5a6c4978b7f2cf305668c5d88b54a5811ddf5f4a9dd0b1add034bc915367c82">
+      <source xml:lang="en">Skip</source>
+      <note>Action that proceeds without selecting an optional resource command file argument.</note>
     </trans-unit>
     <trans-unit id="++CODE++c707ee4ecc24044266322a90cf1a23752824f57a628facc169ddbe215ada4adb">
       <source xml:lang="en">Source:</source>
@@ -883,6 +903,10 @@
     </trans-unit>
     <trans-unit id="++CODE++0ebe917bd0ea59a4a22fb225d4e1407de7e816f233ac64a83e76b587d4e201f9">
       <source xml:lang="en">The extensions required for {0} debugging are installed. Restart the AppHost to enable debugging.</source>
+    </trans-unit>
+    <trans-unit id="++CODE++093ec6a59afdaa707bd13da24bac47239cf6804cc5ad5aa043d6944e44880c0f">
+      <source xml:lang="en">The installed Aspire CLI does not provide file argument metadata. Update the Aspire CLI or run this command from the Aspire Dashboard.</source>
+      <note>Warning when an older CLI describes a file input without the metadata needed to select files.</note>
     </trans-unit>
     <trans-unit id="++CODE++29cbaeba82ada385f76763a4042e11527bf1c332d47f407479ad1b9311f28915">
       <source xml:lang="en">The selected Aspire CLI does not support the requested isolation mode.</source>

@@ -402,6 +402,23 @@ Progress and informational messages go to stderr, so redirection captures only M
 | `healthReports` | Health report objects keyed by report name. |
 | `commands` | Resource command metadata keyed by command name. |
 
+Each command's `argumentInputs`, when present, lists its invocation inputs in order.
+The following optional fields are emitted only for inputs with `inputType` set to `File`:
+
+| Field | Description |
+| ----- | ----------- |
+| `fileFilter` | String in HTML `accept` format describing accepted file types. Omitted if not supplied by the AppHost. |
+| `maxFileSize` | Integer maximum size of each file in bytes. Omitted if not supplied by the AppHost. |
+| `allowMultipleFiles` | Boolean indicating whether multiple files are accepted. The CLI emits `false` explicitly for a single-file input. |
+| `maxFileCount` | Integer `1` for single-file inputs. Omitted for inputs that accept multiple files. |
+
+Older CLIs that predate these fields omit them. With an older AppHost, `argumentInputs`
+is omitted if the AppHost reports no inputs, and `fileFilter` and `maxFileSize` are omitted
+if it reports a file input without those details. Missing metadata does not mean files are
+unrestricted: the AppHost still enforces the applicable file filters and per-file size limit.
+These fields describe the input; they do not indicate that a local path or file contents are
+sent when dynamic inputs reload.
+
 For recognized IDE-managed .NET project launches, `project.launchCommand` is `ide`. In that mode,
 `executable.pid`, when present, identifies the application process rather than a `dotnet run` or
 `dotnet watch` launcher.

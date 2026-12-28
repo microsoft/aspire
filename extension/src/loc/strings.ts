@@ -136,6 +136,12 @@ export const resourceCommandArgumentsTitle = (command: string) => vscode.l10n.t(
 export const resourceCommandArgumentInputTitle = (command: string, input: string) => vscode.l10n.t('{0}: {1}', command, input);
 export const resourceCommandCustomChoice = (value: string) => vscode.l10n.t('Use "{0}"', value);
 export const resourceCommandCustomChoiceDescription = vscode.l10n.t('Custom value');
+export const resourceCommandSelectFiles = vscode.l10n.t({ message: 'Select files', comment: 'Action and file dialog button for a resource command input that accepts multiple files.' });
+export const resourceCommandSkipFile = vscode.l10n.t({ message: 'Skip', comment: 'Action that proceeds without selecting an optional resource command file argument.' });
+export const resourceCommandFileFilterLabel = vscode.l10n.t({ message: 'Accepted file types', comment: 'Label for the allowed extensions in a resource command file picker.' });
+export const resourceCommandFileInputsUnsupported = vscode.l10n.t({ message: 'The installed Aspire CLI does not provide file argument metadata. Update the Aspire CLI or run this command from the Aspire Dashboard.', comment: 'Warning when an older CLI describes a file input without the metadata needed to select files.' });
+export const resourceCommandFileLocationUnsupported = vscode.l10n.t({ message: 'Resource command files must be on the local file system. To use files from a remote workspace or another file provider, run the command from the Aspire Dashboard or Aspire CLI.', comment: 'Warning when the extension cannot resolve selected files to local paths for the CLI.' });
+export const resourceCommandFileCountExceeded = (count: number) => vscode.l10n.t({ message: 'Select at most {0} files for this argument.', args: [count], comment: 'Warning when too many files were selected. {0} is the maximum number of files, at least two.' });
 export const resourceCommandDynamicInputsUnsupported = vscode.l10n.t('This command has dynamic inputs that the Aspire extension cannot prompt for yet. Run it from the Aspire Dashboard or Aspire CLI instead.');
 export const resourceCommandDynamicInputsFailed = vscode.l10n.t('Failed to load dynamic command inputs. Run this command from the Aspire Dashboard or Aspire CLI instead.');
 export const resourceCommandLoadingDynamicInputs = vscode.l10n.t('Updating command inputs...');

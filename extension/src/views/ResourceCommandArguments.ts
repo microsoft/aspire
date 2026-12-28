@@ -8,7 +8,14 @@ import {
     resourceCommandCustomChoice,
     resourceCommandCustomChoiceDescription,
     resourceCommandDynamicInputsUnsupported,
+    resourceCommandFileCountExceeded,
+    resourceCommandFileFilterLabel,
+    resourceCommandFileInputsUnsupported,
+    resourceCommandFileLocationUnsupported,
     resourceCommandLoadingDynamicInputs,
+    resourceCommandSelectFiles,
+    resourceCommandSkipFile,
+    selectFileTitle,
     resourceCommandInvalidNumber,
     resourceCommandMaxLength,
     resourceCommandDontShowAgain,
@@ -17,9 +24,11 @@ import {
 } from '../loc/strings';
 import { ResourceCommandArgumentInputJson, ResourceCommandInputType, ResourceCommandJson } from '../data/AppHostDataRepository';
 
+type ResourceCommandPromptValue = string | readonly string[];
+
 export interface ResourceCommandArgumentValue {
     input: ResourceCommandArgumentInputJson;
-    value: string;
+    value: ResourceCommandPromptValue;
 }
 
 export interface CollectedResourceCommandArguments {
@@ -108,6 +117,7 @@ export async function collectResourceCommandArguments(commandName: string, comma
         }
 
         inputs = loadedInputs;
+        discardIncompatibleFileAnswers(inputs, values, answeredNames);
         const input = inputs.find(candidate => !candidate.disabled && !answeredNames.has(candidate.name));
         if (!input) {
             break;
@@ -134,7 +144,8 @@ export async function collectResourceCommandArguments(commandName: string, comma
 
     return {
         args: buildResourceCommandCliArgs(values),
-        containsSecret: values.some(({ input, value }) => input.inputType === ResourceCommandInputType.SecretText && shouldSubmitValue(input, value))
+        containsSecret: values.some(({ input, value }) =>
+            input.inputType === ResourceCommandInputType.SecretText && typeof value === 'string' && shouldSubmitValue(input, value))
     };
 }
 
@@ -221,7 +232,7 @@ function createDynamicInputLoadSignature(inputs: readonly ResourceCommandArgumen
         .map(input => input.name)
         .sort();
     const collectedValues = values
-        .map(({ input, value }) => [input.name, value])
+        .map(({ input, value }) => [input.name, value] as const)
         .sort(([a], [b]) => a.localeCompare(b));
 
     return JSON.stringify({ dynamicInputNames, collectedValues });
@@ -233,22 +244,53 @@ function hasEnabledSecretInput(inputs: readonly ResourceCommandArgumentInputJson
 
 function preserveCollectedValues(inputs: readonly ResourceCommandArgumentInputJson[], values: readonly ResourceCommandArgumentValue[]): ResourceCommandArgumentInputJson[] {
     const valuesByName = new Map(values.map(({ input, value }) => [input.name, value]));
-    // The AppHost returns fresh metadata, not the user's in-progress answers. Keep collected
-    // values so later reloads don't erase earlier prompts while still honoring updated metadata.
-    return inputs.map(input => valuesByName.has(input.name)
-        ? { ...input, value: valuesByName.get(input.name)! }
-        : input);
+    // The AppHost returns fresh metadata, not the user's in-progress answers. File paths stay
+    // separate from scalar defaults so a reload cannot replace them with a snapshot value.
+    return inputs.map(input => {
+        const value = valuesByName.get(input.name);
+        return input.inputType !== ResourceCommandInputType.File && typeof value === 'string' ? { ...input, value } : input;
+    });
+}
+
+function discardIncompatibleFileAnswers(
+    inputs: readonly ResourceCommandArgumentInputJson[],
+    values: ResourceCommandArgumentValue[],
+    answeredNames: Set<string>,
+): void {
+    for (let index = values.length - 1; index >= 0; index--) {
+        const { input, value } = values[index];
+        const current = inputs.find(candidate => candidate.name === input.name);
+        if (input.inputType !== ResourceCommandInputType.File && current?.inputType !== ResourceCommandInputType.File) {
+            continue;
+        }
+
+        const maxCount = current?.inputType === ResourceCommandInputType.File ? getMaxFileCount(current) : undefined;
+        if (current && !current.disabled && maxCount !== undefined && typeof value !== 'string' &&
+            value.length <= maxCount && (!current.required || value.length > 0)) {
+            continue;
+        }
+
+        values.splice(index, 1);
+        answeredNames.delete(input.name);
+    }
 }
 
 export function buildResourceCommandCliArgs(values: readonly ResourceCommandArgumentValue[]): string[] {
     const args: string[] = [];
 
     for (const { input, value } of values) {
+        const optionName = `--${input.name}`;
+        if (typeof value !== 'string') {
+            for (const path of value) {
+                args.push(`${optionName}=${path}`);
+            }
+            continue;
+        }
+
         if (!shouldSubmitValue(input, value)) {
             continue;
         }
 
-        const optionName = `--${input.name}`;
         if (input.inputType === ResourceCommandInputType.Boolean) {
             args.push(`${optionName}=${value === 'true' ? 'true' : 'false'}`);
         }
@@ -278,8 +320,10 @@ export function getResourceCommandArgumentValidationMessage(input: ResourceComma
     return undefined;
 }
 
-async function promptForArgumentValue(title: string, input: ResourceCommandArgumentInputJson, step: number, totalSteps: number): Promise<string | undefined> {
+async function promptForArgumentValue(title: string, input: ResourceCommandArgumentInputJson, step: number, totalSteps: number): Promise<ResourceCommandPromptValue | undefined> {
     switch (input.inputType) {
+        case ResourceCommandInputType.File:
+            return promptForFileArgument(title, input);
         case ResourceCommandInputType.Choice:
             return promptForChoiceArgument(title, input, step, totalSteps);
         case ResourceCommandInputType.Boolean:
@@ -289,6 +333,85 @@ async function promptForArgumentValue(title: string, input: ResourceCommandArgum
         case ResourceCommandInputType.Number:
             return promptForTextArgument(title, input, step, totalSteps);
     }
+}
+
+function getMaxFileCount(input: ResourceCommandArgumentInputJson): number | undefined {
+    const count = input.maxFileCount;
+    if (typeof count === 'number' && Number.isSafeInteger(count) && count > 0) {
+        return count;
+    }
+
+    if (typeof input.allowMultipleFiles === 'boolean') {
+        return input.allowMultipleFiles ? Infinity : 1;
+    }
+
+    return undefined;
+}
+
+function getFilePickerFilters(filter: string | null | undefined): vscode.OpenDialogOptions['filters'] {
+    const entries = filter?.split(',').map(entry => entry.trim());
+    // The picker only represents simple extensions. Partially applying an accept list would
+    // hide valid files, so leave mixed, MIME-only and compound extension lists to the AppHost.
+    if (!entries?.every(entry => /^\.[a-z0-9][a-z0-9_-]*$/i.test(entry))) {
+        return undefined;
+    }
+
+    return { [resourceCommandFileFilterLabel]: entries.map(entry => entry.slice(1)) };
+}
+
+async function promptForFileArgument(title: string, input: ResourceCommandArgumentInputJson): Promise<readonly string[] | undefined> {
+    const maxCount = getMaxFileCount(input);
+    if (maxCount === undefined) {
+        await vscode.window.showWarningMessage(resourceCommandFileInputsUnsupported, { modal: true });
+        return undefined;
+    }
+
+    const inputTitle = getArgumentInputTitle(title, input);
+    const canSelectMany = maxCount > 1;
+    const openLabel = canSelectMany ? resourceCommandSelectFiles : selectFileTitle;
+    if (!input.required) {
+        const selectItem = { label: openLabel, skip: false };
+        const skipItem = { label: resourceCommandSkipFile, skip: true };
+        const action = await vscode.window.showQuickPick([selectItem, skipItem], {
+            title: inputTitle,
+            placeHolder: input.placeholder ?? getArgumentPrompt(input),
+            ignoreFocusOut: true,
+        });
+        if (!action) {
+            return undefined;
+        }
+        if (action.skip) {
+            return [];
+        }
+    }
+
+    // A local picker in a remote window need not share a filesystem with the CLI process.
+    if (vscode.env.remoteName) {
+        await vscode.window.showWarningMessage(resourceCommandFileLocationUnsupported, { modal: true });
+        return undefined;
+    }
+
+    const files = await vscode.window.showOpenDialog({
+        title: inputTitle,
+        openLabel,
+        canSelectFiles: true,
+        canSelectFolders: false,
+        canSelectMany,
+        filters: getFilePickerFilters(input.fileFilter),
+    });
+    if (!files?.length) {
+        return undefined;
+    }
+    if (files.some(file => file.scheme !== 'file' || file.authority !== '')) {
+        await vscode.window.showWarningMessage(resourceCommandFileLocationUnsupported, { modal: true });
+        return undefined;
+    }
+    if (files.length > maxCount) {
+        await vscode.window.showWarningMessage(resourceCommandFileCountExceeded(maxCount), { modal: true });
+        return undefined;
+    }
+
+    return files.map(file => file.fsPath);
 }
 
 async function promptForTextArgument(title: string, input: ResourceCommandArgumentInputJson, step: number, totalSteps: number): Promise<string | undefined> {
