@@ -2115,6 +2115,49 @@ public class ResourceCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task ResourceCommand_LoadArgumentsSendsSelectedFileNamesWithoutPathsOrUploads()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        using var output = new StringWriter();
+        var firstPath = Path.Combine(workspace.WorkspaceRoot.FullName, "missing-first.json");
+        var secondPath = Path.Combine(workspace.WorkspaceRoot.FullName, "missing-second.json");
+
+        var backchannel = new TestAppHostAuxiliaryBackchannel
+        {
+            ExecuteResourceCommandResult = new ExecuteResourceCommandResponse { Success = true, ArgumentInputs = [] },
+            ResourceSnapshots =
+            [
+                CreateResourceSnapshot(
+                    "boardadmin",
+                    CreateCommand(
+                        "import-squares",
+                        CreateArgument("inputFile", inputType: "File"),
+                        CreateArgument("files", inputType: "File", allowMultipleFiles: true),
+                        CreateArgument("unselected", inputType: "File", value: "default.json"),
+                        CreateArgument("mode")))
+            ]
+        };
+        await using var provider = CreateServiceProvider(workspace, outputHelper, backchannel);
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse(
+        [
+            "resource", "boardadmin", "import-squares", "--load-arguments", "--",
+            "--input-file", firstPath, "--files", firstPath, "--files", secondPath, "--mode", "merge"
+        ]);
+
+        var exitCode = await result.InvokeAsync(new InvocationConfiguration { Output = output }).DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        var options = backchannel.ExecuteResourceCommandOptions;
+        Assert.NotNull(options);
+        Assert.True(options.ValidateOnly);
+        Assert.True(options.ReturnArgumentInputs);
+        Assert.Equal(new[] { "inputFile", "files" }, options.SelectedFileArgumentNames);
+        Assert.Null(options.Files);
+        AssertJsonObject(backchannel.ExecuteResourceCommandArguments, ("mode", "merge"));
+    }
+
+    [Fact]
     public async Task ResourceCommand_LoadArgumentsDoesNotWriteJsonWhenArgumentInputsAreMissing()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);

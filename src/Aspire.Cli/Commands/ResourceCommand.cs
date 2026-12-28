@@ -163,11 +163,10 @@ internal sealed class ResourceCommand : BaseCommand
 
         if (loadArguments)
         {
-            // Loading arguments only returns input metadata, so file contents are not uploaded.
-            RemoveFileArguments(command, commandArguments);
+            var selectedFileArgumentNames = ExtractSelectedFileArgumentNames(command, commandArguments);
             try
             {
-                return await LoadCommandArgumentsAsync(parseResult, connection, resourceName, commandName, commandArguments, cancellationToken).ConfigureAwait(false);
+                return await LoadCommandArgumentsAsync(parseResult, connection, resourceName, commandName, commandArguments, selectedFileArgumentNames, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception ex) when (BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
             {
@@ -242,6 +241,7 @@ internal sealed class ResourceCommand : BaseCommand
         string resourceName,
         string commandName,
         JsonNode? commandArguments,
+        string[]? selectedFileArgumentNames,
         CancellationToken cancellationToken)
     {
         var response = await connection.ExecuteResourceCommandAsync(
@@ -250,6 +250,7 @@ internal sealed class ResourceCommand : BaseCommand
             new ExecuteResourceCommandOptions
             {
                 Arguments = commandArguments,
+                SelectedFileArgumentNames = selectedFileArgumentNames,
                 ValidateOnly = true,
                 NonInteractive = true,
                 ReturnArgumentInputs = true
@@ -556,15 +557,26 @@ internal sealed class ResourceCommand : BaseCommand
         return string.Equals(argument.InputType, "File", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static void RemoveFileArguments(ResourceSnapshotCommand? command, JsonNode? arguments)
+    private static string[]? ExtractSelectedFileArgumentNames(ResourceSnapshotCommand? command, JsonNode? arguments)
     {
-        if (command?.ArgumentInputs is { Length: > 0 } argumentInputs && arguments is JsonObject argumentValues)
+        if (command?.ArgumentInputs is not { Length: > 0 } argumentInputs || arguments is not JsonObject argumentValues)
         {
-            foreach (var input in argumentInputs.Where(IsFileInput))
+            return null;
+        }
+
+        List<string>? selectedNames = null;
+        foreach (var input in argumentInputs.Where(IsFileInput))
+        {
+            if (argumentValues.Remove(input.Name, out var value) && value is not null &&
+                (value is JsonArray paths
+                    ? paths.Any(static path => !string.IsNullOrEmpty(path?.GetValue<string>()))
+                    : !string.IsNullOrEmpty(value.GetValue<string>())))
             {
-                argumentValues.Remove(input.Name);
+                (selectedNames ??= []).Add(input.Name);
             }
         }
+
+        return selectedNames?.ToArray();
     }
 
     private static async Task<(ResourceCommandFileArgument[]? Files, string? ErrorMessage)> CreateFileArgumentsAsync(

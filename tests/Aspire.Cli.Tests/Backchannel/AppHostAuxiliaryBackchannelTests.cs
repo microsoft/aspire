@@ -4,6 +4,8 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Runtime.CompilerServices;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Aspire.Cli.Backchannel;
 using Aspire.Cli.Diagnostics;
 using Aspire.Cli.Telemetry;
@@ -71,6 +73,36 @@ public class AppHostAuxiliaryBackchannelTests(ITestOutputHelper outputHelper)
 
         Assert.True(backchannel.SupportsResourceCommandFilesV1);
         Assert.Equal(1234, backchannel.MaxResourceCommandFileUploadSize);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ExecuteResourceCommandAsync_SendsFileSelectionsOnlyWhenAdvertised(bool supportsFileSelections)
+    {
+        using var server = TestAppHostBackchannelServer.Start();
+        server.Target.Capabilities = supportsFileSelections
+            ? [AuxiliaryBackchannelCapabilities.V1, AuxiliaryBackchannelCapabilities.ResourceCommandFiles_V1, AuxiliaryBackchannelCapabilities.ResourceCommandFileSelections_V1]
+            : [AuxiliaryBackchannelCapabilities.V1, AuxiliaryBackchannelCapabilities.ResourceCommandFiles_V1];
+        using var backchannel = await server.ConnectAsync().DefaultTimeout();
+
+        await backchannel.ExecuteResourceCommandAsync("api", "import", new ExecuteResourceCommandOptions
+        {
+            ValidateOnly = true,
+            ReturnArgumentInputs = true,
+            Arguments = new JsonObject { ["mode"] = "merge" },
+            SelectedFileArgumentNames = ["inputFile"]
+        }).DefaultTimeout();
+
+        var request = server.Target.CommandRequest;
+        Assert.True(request.GetProperty("validateOnly").GetBoolean());
+        Assert.True(request.GetProperty("returnArgumentInputs").GetBoolean());
+        Assert.Equal("merge", request.GetProperty("arguments").GetProperty("mode").GetString());
+        Assert.Equal(supportsFileSelections, request.TryGetProperty("selectedFileArgumentNames", out var names));
+        if (supportsFileSelections)
+        {
+            Assert.Equal("inputFile", Assert.Single(names.EnumerateArray()).GetString());
+        }
     }
 
     [Theory]
@@ -273,6 +305,14 @@ public class AppHostAuxiliaryBackchannelTests(ITestOutputHelper outputHelper)
         public GetResourcesRequest? GetResourcesRequest { get; private set; }
 
         public WatchResourcesRequest? WatchResourcesRequest { get; private set; }
+
+        public JsonElement CommandRequest { get; private set; }
+
+        public Task<ExecuteResourceCommandResponse> ExecuteResourceCommandAsync(JsonElement request)
+        {
+            CommandRequest = request.Clone();
+            return Task.FromResult(new ExecuteResourceCommandResponse { Success = true });
+        }
 
         public async Task<AppHostInformation> GetAppHostInformationAsync(CancellationToken cancellationToken = default)
         {

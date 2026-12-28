@@ -1111,6 +1111,10 @@ internal sealed class AppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackchannel
             CommandName = commandName,
             Arguments = options.Arguments,
             Files = options.Files,
+            SelectedFileArgumentNames = options is { ValidateOnly: true, ReturnArgumentInputs: true, Files: not { Length: > 0 } } &&
+                _capabilities.Contains(AuxiliaryBackchannelCapabilities.ResourceCommandFileSelections_V1)
+                ? options.SelectedFileArgumentNames
+                : null,
             ValidateOnly = options.ValidateOnly,
             NonInteractive = options.NonInteractive,
             ReturnArgumentInputs = options.ReturnArgumentInputs

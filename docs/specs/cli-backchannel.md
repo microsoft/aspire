@@ -145,6 +145,7 @@ internal static class AuxiliaryBackchannelCapabilities
     public const string V3 = "aux.v3";  // 13.4+ with batched console log streaming
     public const string ResourceSnapshotVersions_V1 = "resource-snapshot-versions.v1";
     public const string ResourceCommandFiles_V1 = "resource-command-files.v1";
+    public const string ResourceCommandFileSelections_V1 = "resource-command-file-selections.v1";
     public const string ResourceInventory_V1 = "resource-inventory.v1";
     public const string StopResourceCleanup_V1 = "stop-resource-cleanup.v1";
     public const string ConsoleLogSnapshots_V1 = "console-log-snapshots.v1";
@@ -204,6 +205,8 @@ Older AppHosts omit `ResourceSnapshot.Version`, which deserializes as `0`. Witho
 When both sides advertise `resource-command-files.v1`, file-type resource command arguments are transferred in `ExecuteResourceCommandRequest.Files`. A CLI connected to an older AppHost rejects file arguments with an upgrade diagnostic instead of forwarding a path as a scalar value that the command cannot read as an uploaded file.
 
 The capabilities response includes the AppHost's effective aggregate upload limit as `MaxResourceCommandFileUploadSize`. The CLI requires this limit before reading files; an AppHost that does not advertise it must be upgraded. Files are buffered as byte arrays, so individual files cannot exceed the .NET array size limit even if the AppHost permits larger uploads. MIME filters are matched using the uploaded file name's inferred content type.
+
+An AppHost that advertises `resource-command-file-selections.v1` accepts optional `ExecuteResourceCommandRequest.SelectedFileArgumentNames` on metadata-only loads (`ValidateOnly` and `ReturnArgumentInputs`, with no uploads). The CLI sends only the declared input names for explicitly selected file paths, not the paths, file names, or bytes. The AppHost matches those names to known file inputs and uses them only to decide which dependent loaders to run. Loaders do not receive files from these hints, and required file inputs still fail validation without an actual upload. Execution and ordinary validation ignore the hints and use attached files to satisfy file dependencies. For an older AppHost, including one that only advertises `resource-command-files.v1`, the CLI omits the field and retains the previous metadata request behavior.
 
 ### Resource Inventory Compatibility
 

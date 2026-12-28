@@ -2933,6 +2933,160 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ExecuteResourceCommandAsync_LoadsFileDependentArgumentOnlyWhenFileIsAttached(bool attachFile)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+
+        InteractionInput? capturedMode = null;
+        var loadCount = 0;
+        var custom = builder.AddResource(new CustomResource("boardadmin"));
+        custom.WithCommand(
+            name: "import-squares",
+            displayName: "Import squares",
+            executeCommand: context =>
+            {
+                using var files = context.Arguments["file"].GetFiles();
+                capturedMode = context.Arguments["mode"];
+                return Task.FromResult(CommandResults.Success());
+            },
+            commandOptions: new CommandOptions
+            {
+                Arguments =
+                [
+                    new InteractionInput
+                    {
+                        Name = "file",
+                        InputType = InputType.File
+                    },
+                    new InteractionInput
+                    {
+                        Name = "mode",
+                        InputType = InputType.Choice,
+                        Required = true,
+                        Disabled = true,
+                        DynamicLoading = new InputLoadOptions
+                        {
+                            DependsOnInputs = ["file"],
+                            LoadCallback = context =>
+                            {
+                                loadCount++;
+                                context.Input.Disabled = context.AllInputs["file"].GetFiles().Count == 0;
+                                context.Input.Options = [new("merge", "Merge")];
+                                return Task.CompletedTask;
+                            }
+                        }
+                    }
+                ]
+            });
+
+        await using var app = builder.Build();
+        await app.StartAsync().DefaultTimeout();
+
+        var response = await CreateRpcTarget(app).ExecuteResourceCommandAsync(new ExecuteResourceCommandRequest
+        {
+            ResourceName = "boardadmin",
+            CommandName = "import-squares",
+            Arguments = attachFile ? new JsonObject { ["mode"] = "merge" } : new JsonObject(),
+            Files = attachFile
+                ? [new ResourceCommandFileArgument { ArgumentName = "file", FileName = "squares.json", Data = "{}"u8.ToArray() }]
+                : []
+        }).DefaultTimeout();
+
+        Assert.Equal(attachFile ? 1 : 0, loadCount);
+        Assert.True(response.Success, response.Message);
+        Assert.NotNull(capturedMode);
+        Assert.Equal(!attachFile, capturedMode.Disabled);
+        Assert.Equal(attachFile ? "merge" : null, capturedMode.Value);
+    }
+
+    [Theory]
+    [InlineData(true, true, false, "file", "FILE", true)]
+    [InlineData(true, true, false, "file", null, false)]
+    [InlineData(true, true, true, "file", null, true)]
+    [InlineData(true, true, false, "source", "source", false)]
+    [InlineData(true, true, false, "unknown", "unknown", false)]
+    [InlineData(true, false, false, "file", "file", false)]
+    [InlineData(false, true, false, "file", "file", false)]
+    public async Task ExecuteResourceCommandAsync_FileSelectionsOnlyAffectMetadataDependencyLoading(
+        bool validateOnly, bool returnArgumentInputs, bool attachFile, string dependency, string? selectedName, bool expectLoad)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+        var loadCount = 0;
+        var executed = false;
+        builder.AddResource(new CustomResource("boardadmin")).WithCommand(
+            name: "import-squares",
+            displayName: "Import squares",
+            executeCommand: _ =>
+            {
+                executed = true;
+                return Task.FromResult(CommandResults.Success());
+            },
+            commandOptions: new CommandOptions
+            {
+                Arguments =
+                [
+                    new InteractionInput { Name = "file", InputType = InputType.File, Required = true },
+                    new InteractionInput { Name = "source", InputType = InputType.Text },
+                    new InteractionInput
+                    {
+                        Name = "mode",
+                        InputType = InputType.Choice,
+                        Disabled = true,
+                        DynamicLoading = new InputLoadOptions
+                        {
+                            DependsOnInputs = [dependency],
+                            LoadCallback = context =>
+                            {
+                                loadCount++;
+                                var file = context.AllInputs["file"];
+                                Assert.Null(file.Value);
+                                Assert.Equal(attachFile ? 1 : 0, file.GetFiles().Count);
+                                context.Input.Disabled = false;
+                                context.Input.Options = [new("merge", "Merge")];
+                                return Task.CompletedTask;
+                            }
+                        }
+                    }
+                ]
+            });
+
+        await using var app = builder.Build();
+        await app.StartAsync().DefaultTimeout();
+
+        var response = await CreateRpcTarget(app).ExecuteResourceCommandAsync(new ExecuteResourceCommandRequest
+        {
+            ResourceName = "boardadmin",
+            CommandName = "import-squares",
+            ValidateOnly = validateOnly,
+            ReturnArgumentInputs = returnArgumentInputs,
+            SelectedFileArgumentNames = selectedName is null ? null : [selectedName],
+            Files = attachFile
+                ? [new ResourceCommandFileArgument { ArgumentName = "file", FileName = "squares.json", Data = "{}"u8.ToArray() }]
+                : null
+        }).DefaultTimeout();
+
+        Assert.False(executed);
+        Assert.Equal(expectLoad ? 1 : 0, loadCount);
+        Assert.Equal(attachFile, response.Success);
+        if (!attachFile)
+        {
+            Assert.Equal("file", Assert.Single(response.ValidationErrors).ArgumentName);
+        }
+
+        if (validateOnly && returnArgumentInputs)
+        {
+            var mode = Assert.Single(response.ArgumentInputs!, input => input.Name == "mode");
+            Assert.Equal(!expectLoad, mode.Disabled);
+            if (expectLoad)
+            {
+                Assert.Equal("merge", Assert.Single(mode.Options!).Key);
+            }
+        }
+    }
+
+    [Theory]
     [InlineData(false, false, false)]
     [InlineData(false, false, true)]
     [InlineData(false, true, false)]

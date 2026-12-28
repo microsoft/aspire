@@ -78,6 +78,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
                 AuxiliaryBackchannelCapabilities.Terminals_V1,
                 AuxiliaryBackchannelCapabilities.ResourceSnapshotVersions_V1,
                 AuxiliaryBackchannelCapabilities.ResourceCommandFiles_V1,
+                AuxiliaryBackchannelCapabilities.ResourceCommandFileSelections_V1,
                 AuxiliaryBackchannelCapabilities.ResourceInventory_V1,
                 AuxiliaryBackchannelCapabilities.StopResourceCleanup_V1,
                 AuxiliaryBackchannelCapabilities.ConsoleLogSnapshots_V1
@@ -395,7 +396,11 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
 
             if (request.ValidateOnly)
             {
-                (result, loadedArguments) = await ValidateResourceCommandAsync(resourceCommandService, request.ResourceName, request.CommandName, arguments, cancellationToken).ConfigureAwait(false);
+                var selectedFileArgumentNames = request.ReturnArgumentInputs && request.Files is not { Length: > 0 }
+                    ? request.SelectedFileArgumentNames
+                    : null;
+                (result, loadedArguments) = await resourceCommandService.ValidateCommandArgumentsAsync(
+                    request.ResourceName, request.CommandName, arguments, cancellationToken, selectedFileArgumentNames).ConfigureAwait(false);
             }
             else
             {
@@ -473,11 +478,6 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             JsonValueKind.Array => resourceCommandService.CreateCommandArguments(request.ResourceName, request.CommandName, ConvertOrderedArgumentValues(arguments.AsArray())),
             _ => throw new InvalidOperationException("Resource command arguments must be a JSON object or array.")
         };
-    }
-
-    private static async Task<(ExecuteCommandResult Result, InteractionInputCollection? Arguments)> ValidateResourceCommandAsync(ResourceCommandService resourceCommandService, string resourceName, string commandName, InteractionInputCollection arguments, CancellationToken cancellationToken)
-    {
-        return await resourceCommandService.ValidateCommandArgumentsAsync(resourceName, commandName, arguments, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<string?> AttachCommandFilesAsync(

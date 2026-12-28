@@ -107,6 +107,11 @@ internal static class AuxiliaryBackchannelCapabilities
     public const string ResourceCommandFiles_V1 = "resource-command-files.v1";
 
     /// <summary>
+    /// Resource command file selection capability: metadata-only loads can declare selections by argument name.
+    /// </summary>
+    public const string ResourceCommandFileSelections_V1 = "resource-command-file-selections.v1";
+
+    /// <summary>
     /// Terminal capability (13.4+): the AppHost exposes per-replica terminal info via
     /// <see cref="GetTerminalInfoResponse.Replicas"/> AND the per-resource list returned by
     /// <c>ListTerminalsAsync</c> (with per-replica current grid size and attached-peer counts).
@@ -653,6 +658,12 @@ internal sealed class ExecuteResourceCommandRequest : BackchannelRequest
     public ResourceCommandFileArgument[]? Files { get; init; }
 
     /// <summary>
+    /// Gets the names of file inputs with selections, used only to schedule loaders in metadata-only requests.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string[]? SelectedFileArgumentNames { get; init; }
+
+    /// <summary>
     /// Gets a value indicating whether the request should validate arguments without executing the command.
     /// </summary>
     public bool ValidateOnly { get; init; }
@@ -675,6 +686,7 @@ internal sealed class ExecuteResourceCommandRequest : BackchannelRequest
         CommandName = CommandName,
         Arguments = Arguments,
         Files = Files,
+        SelectedFileArgumentNames = SelectedFileArgumentNames,
         ValidateOnly = ValidateOnly,
         NonInteractive = NonInteractive,
         ReturnArgumentInputs = ReturnArgumentInputs
@@ -696,6 +708,11 @@ internal sealed class ExecuteResourceCommandOptions
     /// Gets files supplied for file-type command arguments.
     /// </summary>
     public ResourceCommandFileArgument[]? Files { get; init; }
+
+    /// <summary>
+    /// Gets the names of selected file inputs when loading argument metadata without uploading files.
+    /// </summary>
+    public string[]? SelectedFileArgumentNames { get; init; }
 
     /// <summary>
     /// Gets a value indicating whether the request should validate arguments without executing the command.

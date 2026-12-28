@@ -533,7 +533,12 @@ public class ResourceCommandService
         }
     }
 
-    internal async Task<(ExecuteCommandResult Result, InteractionInputCollection? Arguments)> ValidateCommandArgumentsAsync(string resourceId, string commandName, InteractionInputCollection arguments, CancellationToken cancellationToken)
+    internal async Task<(ExecuteCommandResult Result, InteractionInputCollection? Arguments)> ValidateCommandArgumentsAsync(
+        string resourceId,
+        string commandName,
+        InteractionInputCollection arguments,
+        CancellationToken cancellationToken,
+        string[]? selectedFileArgumentNames = null)
     {
         ArgumentNullException.ThrowIfNull(arguments);
 
@@ -551,7 +556,19 @@ public class ResourceCommandService
         }
 
         var normalizedArguments = NormalizeCommandArguments(annotation, arguments);
-        var loadedDynamicArgumentNames = await LoadDynamicCommandArgumentsAsync(normalizedArguments, cancellationToken).ConfigureAwait(false);
+        HashSet<InteractionInput>? selectedFileInputs = null;
+        if (selectedFileArgumentNames is not null)
+        {
+            foreach (var name in selectedFileArgumentNames)
+            {
+                if (name is not null && normalizedArguments.TryGetByName(name, out var input) && input.InputType == InputType.File)
+                {
+                    (selectedFileInputs ??= []).Add(input);
+                }
+            }
+        }
+
+        var loadedDynamicArgumentNames = await LoadDynamicCommandArgumentsAsync(normalizedArguments, cancellationToken, selectedFileInputs).ConfigureAwait(false);
 
         var result = await ValidateArgumentsAsync(annotation, normalizedArguments, loadedDynamicArgumentNames, cancellationToken).ConfigureAwait(false)
             ? CommandResults.Success()
@@ -841,12 +858,15 @@ public class ResourceCommandService
         }
     }
 
-    private async Task<HashSet<string>> LoadDynamicCommandArgumentsAsync(InteractionInputCollection arguments, CancellationToken cancellationToken)
+    private async Task<HashSet<string>> LoadDynamicCommandArgumentsAsync(
+        InteractionInputCollection arguments,
+        CancellationToken cancellationToken,
+        HashSet<InteractionInput>? selectedFileInputs = null)
     {
         var loadedArgumentNames = new HashSet<string>(StringComparers.InteractionInputName);
         foreach (var argument in arguments)
         {
-            if (argument.DynamicLoading is { } dynamicLoading && ShouldLoadDynamicCommandArgument(dynamicLoading, arguments))
+            if (argument.DynamicLoading is { } dynamicLoading && ShouldLoadDynamicCommandArgument(dynamicLoading, arguments, selectedFileInputs))
             {
                 await dynamicLoading.LoadCallback(new LoadInputContext
                 {
@@ -862,7 +882,10 @@ public class ResourceCommandService
         return loadedArgumentNames;
     }
 
-    private static bool ShouldLoadDynamicCommandArgument(InputLoadOptions dynamicLoading, InteractionInputCollection arguments)
+    private static bool ShouldLoadDynamicCommandArgument(
+        InputLoadOptions dynamicLoading,
+        InteractionInputCollection arguments,
+        HashSet<InteractionInput>? selectedFileInputs)
     {
         if (dynamicLoading.AlwaysLoadOnStart || dynamicLoading.DependsOnInputs is not { Count: > 0 } dependencies)
         {
@@ -871,7 +894,15 @@ public class ResourceCommandService
 
         foreach (var dependency in dependencies)
         {
-            if (!arguments.TryGetByName(dependency, out var input) || string.IsNullOrEmpty(input.Value))
+            if (!arguments.TryGetByName(dependency, out var input))
+            {
+                return false;
+            }
+
+            var hasValue = input.InputType == InputType.File
+                ? input.GetFiles().Count > 0 || selectedFileInputs?.Contains(input) == true
+                : !string.IsNullOrEmpty(input.Value);
+            if (!hasValue)
             {
                 return false;
             }
