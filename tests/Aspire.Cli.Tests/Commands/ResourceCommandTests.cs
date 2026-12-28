@@ -861,8 +861,18 @@ public class ResourceCommandTests(ITestOutputHelper outputHelper)
         AssertJsonObject(backchannel.ExecuteResourceCommandArguments);
         Assert.Collection(
             backchannel.ExecuteResourceCommandOptions!.Files!,
-            file => Assert.Equal("first.json", file.FileName),
-            file => Assert.Equal("second.json", file.FileName));
+            file =>
+            {
+                Assert.Equal("files", file.ArgumentName);
+                Assert.Equal("first.json", file.FileName);
+                Assert.Equal("""{"id":1}"""u8.ToArray(), file.Data);
+            },
+            file =>
+            {
+                Assert.Equal("files", file.ArgumentName);
+                Assert.Equal("second.json", file.FileName);
+                Assert.Equal("""{"id":2}"""u8.ToArray(), file.Data);
+            });
     }
 
     [Fact]
