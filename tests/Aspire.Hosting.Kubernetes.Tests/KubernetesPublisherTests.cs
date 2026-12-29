@@ -1692,6 +1692,26 @@ public class KubernetesPublisherTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task KubernetesProbeOnHttpsEndpointSharingHttpTargetPortUsesHttpScheme()
+    {
+        // Azure Functions publish registers http and https on 8080 with a single http listener.
+        // A container port can't serve both, so the probe must use the http listener's scheme.
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path);
+        builder.AddKubernetesEnvironment("k8s");
+
+        builder.AddContainer("api", "reg:api")
+            .WithHttpEndpoint(targetPort: 8080)
+            .WithHttpsEndpoint(targetPort: 8080)
+            .WithHttpProbe(ProbeType.Readiness, "/health");
+
+        var app = builder.Build();
+        app.Run();
+
+        await Verify(File.ReadAllText(Path.Combine(workspace.Path, "templates/api/deployment.yaml")), "yaml");
+    }
+
+    [Fact]
     public async Task KubernetesProbeOnExplicitlyConfiguredDefaultHttpsProjectEndpointKeepsHttpsScheme()
     {
         // WithHttpsEndpoint updates the launch-profile https annotation in place. With its own target

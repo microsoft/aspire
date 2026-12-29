@@ -308,14 +308,15 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
 
             var portValue = resolved.TargetPort.Value.Value.ToString(CultureInfo.InvariantCulture);
 
-            // AddProject copies the http target port (for example from a Kestrel http endpoint) onto
-            // the synthesized https endpoint, which never gets a TLS listener in the container
-            // (SetBothPortsEnvVariables and the Kestrel overrides skip it). Probes on that shared port
-            // must use http. WithHttpsEndpoint(targetPort: ...) updates the same annotation in place, so
-            // a distinct target port means the app was configured to serve TLS there; keep HTTPS for it.
-            var sharesHttpListener = isDefaultHttpsEndpoint &&
+            // A container port can't serve both plain HTTP and TLS, so an https endpoint that targets the
+            // same port as an http endpoint is an alias for the HTTP listener. AddProject does this when it
+            // copies a Kestrel http port onto the synthesized https endpoint, and Azure Functions publish
+            // registers http and https on 8080 with a single http ASPNETCORE_URLS listener. Probes on that
+            // shared port must use http. An https endpoint with its own target port, for example from
+            // WithHttpsEndpoint(targetPort: 8443, env: "HTTPS_PORTS"), keeps HTTPS.
+            var sharesHttpListener = string.Equals(endpoint.UriScheme, "https", StringComparison.OrdinalIgnoreCase) &&
                 resolvedEndpoints.Any(r => r.Endpoint != endpoint &&
-                    r.Endpoint.UriScheme == "http" &&
+                    string.Equals(r.Endpoint.UriScheme, "http", StringComparison.OrdinalIgnoreCase) &&
                     r.TargetPort.Value == resolved.TargetPort.Value);
 
             // Capture the exposed (service) port when it differs from the target (container) port.
