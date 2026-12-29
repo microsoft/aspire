@@ -1,0 +1,69 @@
+{
+  "run_id": 52583969158,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/52583969158",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-29T18:53:01Z",
+  "verdict": "flaky-test",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 23286,
+    "title": "Remove the Hex1b Alt+letter input workaround",
+    "author": "4dwaffle",
+    "state": "closed",
+    "head_branch": "cleanup/remove-hex1b-alt-letter-workaround",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/23286",
+    "merged_at": "2026-12-29T18:17:42Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "0819908d337bf8ce72e2a009365e6749f4040773",
+    "failed_sha": "71f33dfb3cc8bd91ecf2b707a60e1d3945b3c33c",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "71f33dfb3cc8bd91ecf2b707a60e1d3945b3c33c",
+        "message": "Remove the Hex1b Alt+letter input workaround (#23286) ## Description Removes the Alt+letter special case from `TerminalAutomation.SendKeyAsync`. It wrote the legacy `ESC`+letter sequence directly to the terminal because the Hex1b automator dropped the printable text for Alt+letter and sent nothing. Its comment said to remove it when mitchdenny/hex1b#550 was fixed. That issue was fixed by mitchdenny/hex1b#553 (merged 2026-09-18), which is included in Hex1b 0.176.0, the version in `Directory.Packa",
+        "html_url": "https://github.com/microsoft/aspire/commit/71f33dfb3cc8bd91ecf2b707a60e1d3945b3c33c",
+        "pull_request": {
+          "number": 23286,
+          "title": "Remove the Hex1b Alt+letter input workaround",
+          "url": "https://github.com/microsoft/aspire/pull/23286",
+          "merged_at": "2026-12-29T18:17:42Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (macos-latest)",
+      "id": 162709266864,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/52583969158/job/162709266864",
+      "classification": "flaky-test",
+      "reason": "Single macOS test timed out in DCP connection probe; matches recorded intermittent mechanism",
+      "failed_steps": [
+        "Run tests (Linux/macOS)"
+      ]
+    }
+  ],
+  "failed_tests": [
+    {
+      "name": "Aspire.Cli.Tests.Utils.DcpConnectionLifetimeTests.TestConnectionAsync_WhenProbeCompletes_StopsDcpBeforeCallerExits",
+      "job": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (macos-latest)",
+      "error": "Developer Control Plane (DCP) connection using an ephemeral DCP-managed certificate failed: Timed out after 20 seconds while checking Developer Control Plane (DCP) connection health.",
+      "stack_trace": "   at Aspire.Cli.Tests.Utils.DcpConnectionLifetimeTests.TestConnectionAsync_WhenProbeCompletes_StopsDcpBeforeCallerExits() in /Users/runner/work/aspire/aspire/tests/Aspire.Cli.Tests/Utils/DcpConnectionLifetimeTests.cs:line 97\n--- End of stack trace from previous location ---",
+      "standard_output": "Temporary workspace created at: /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/Aspire.Cli.Tests/Workspace/kze1wzmr.q4l\nDisposing temporary workspace at: /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/Aspire.Cli.Tests/Workspace/kze1wzmr.q4l\n",
+      "standard_error": "",
+      "classification": "flaky",
+      "reason": "Same timeout diagnostic and phase as prior recorded macOS occurrences; 12078 other tests passed",
+      "job_id": 162709266864,
+      "execution_id": "9c1d6bff-e4f3-4352-8536-b19f6495bde5",
+      "result_file": "00001.trx",
+      "result_format": "trx"
+    }
+  ],
+  "causes": [
+    "cli-dcpconnectionlifetime-testconnection-probe-timeout-macos"
+  ]
+}
