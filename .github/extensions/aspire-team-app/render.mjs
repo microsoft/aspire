@@ -538,6 +538,123 @@ button.brand:focus-visible { outline: 2px solid var(--focus); outline-offset: 1p
 .pill.info    { --pill-tone: var(--blue); background: color-mix(in srgb, var(--blue) 14%, transparent);   border-color: color-mix(in srgb, var(--blue) 42%, transparent); }
 .pill.muted   { background: color-mix(in srgb, var(--muted) 10%, transparent); border-color: color-mix(in srgb, var(--muted) 20%, transparent); }
 
+/* Rolling CI Health report */
+/* CI health: switcher, "What's broken", repository pages */
+.ci-switcher { max-width: 1320px; margin: 0 auto 14px; display: flex; flex-wrap: wrap; gap: 6px; }
+.ci-repo-tab { align-items: center; }
+.ci-repo-tab .health-drag { width: 18px; height: 25px; margin: 0 2px 0 0; }
+.ci-switcher.ordering .health-drag { opacity: .55; pointer-events: none; }
+.ci-navigation { max-width: 1320px; margin: 0 auto 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.ci-navigation .ci-switcher { margin: 0; }
+.ci-navigation:has(> .ci-age:only-child:empty) { display: none; }
+.ci-age { margin-left: auto; color: var(--muted); font-size: 11px; }
+.ci-age:empty { display: none; }
+.ci-chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; font: inherit; font-size: 12px; font-weight: 600;
+  color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 999px; cursor: pointer;
+}
+.ci-chip:hover { border-color: var(--border-strong); }
+.ci-chip.active { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.ci-dot { flex: none; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); opacity: .55; }
+.ci-dot.success { background: var(--success); opacity: 1; }
+.ci-dot.warning { background: var(--warning); opacity: 1; }
+.ci-dot.danger { background: var(--danger); opacity: 1; }
+.ci-section { max-width: 1320px; margin: 0 auto 18px; }
+.ci-section h2 { margin: 0 0 4px; font-size: 15px; font-weight: 700; }
+.ci-section h3 { margin: 0 0 8px; font-size: 13px; font-weight: 700; }
+.ci-section-note { margin: 0 0 8px; color: var(--muted); font-size: 12px; }
+.ci-fresh { max-width: 1320px; margin: 8px auto 0; color: var(--muted); font-size: 11px; text-align: right; }
+.ci-fresh:empty { display: none; }
+.ci-fresh-old { color: var(--warning, var(--fg)); font-weight: 600; }
+.ci-age-old { color: var(--danger); font-weight: 600; }
+.ci-empty { display: flex; align-items: center; gap: 6px; margin: 0; padding: 10px 12px; color: var(--muted); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; font-size: 12.5px; }
+.ci-empty svg { width: 14px; height: 14px; color: var(--success); }
+.health-unit-single { flex-direction: column; }
+.ci-section.ci-lanes { max-width: none; }
+.ci-table-wrap { overflow-x: auto; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; margin-bottom: 10px; }
+.ci-table caption { caption-side: top; text-align: left; padding: 8px 10px 2px; font-weight: 600; font-size: 12px; }
+.ci-table { width: 100%; min-width: 640px; table-layout: fixed; border-collapse: collapse; font-size: 12.5px; }
+.ci-table th:nth-child(1) { width: 34%; }
+.ci-table th:nth-child(2) { width: 14%; }
+.ci-table th:nth-child(3) { width: 18%; }
+/* Bold only: the row's color is its 7-day status and must not tint the 48-hour number. */
+.ci-table .ci-pct { font-weight: 700; color: var(--fg); }
+.ci-table .ci-none { color: var(--muted); }
+.ci-table th { padding: 7px 10px; text-align: left; color: var(--muted); font-size: 11px; font-weight: 600; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.ci-table th[scope="rowgroup"] { width: auto; background: var(--card); color: var(--fg); font-size: 12px; }
+.ci-table td { padding: 7px 10px; border-bottom: 1px solid var(--border); vertical-align: top; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ci-table tr:last-child td { border-bottom: 0; }
+.ci-table td:first-child { white-space: normal; }
+.ci-lane-name { display: flex; align-items: center; gap: 7px; font-weight: 600; }
+.ci-lane-name a { color: inherit; }
+.ci-critical { font-size: 10.5px; font-weight: 600; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 0 6px; }
+.ci-table small { display: block; margin-left: 15px; color: var(--muted); font-size: 11px; }
+.ci-runs { display: inline-flex; gap: 2px; vertical-align: middle; }
+.ci-run { display: inline-grid; place-items: center; width: 15px; height: 17px; border-radius: 3px; font-size: 10.5px; font-weight: 700; line-height: 1; text-decoration: none; }
+.ci-run.pass { color: var(--success); background: color-mix(in srgb, var(--success) 14%, transparent); }
+.ci-run.fail { color: var(--danger); background: color-mix(in srgb, var(--danger) 14%, transparent); }
+.ci-run.running { color: var(--warning); background: color-mix(in srgb, var(--warning) 18%, transparent); }
+.ci-run.other { color: var(--muted); background: color-mix(in srgb, var(--muted) 14%, transparent); }
+a.ci-run:hover { outline: 1px solid currentColor; }
+.ci-table .ci-change { color: var(--muted); }
+.ci-table td.ci-idle { color: var(--muted); }
+.ci-table tr.danger td.ci-idle { color: var(--danger); font-weight: 600; }
+/* Leave room for the sticky toolbar when an overview row scrolls its lane into view. */
+.ci-lane-row { scroll-margin-top: 96px; }
+.ci-head { margin-bottom: 10px; }
+.ci-head-row { display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.ci-title { min-width: 0; flex: 1; }
+.ci-title h3 { margin: 0; }
+.ci-title p { margin: 3px 0 0; color: var(--muted); font-size: 12px; }
+.ci-head .page-actions { flex-wrap: wrap; }
+.ci-head a.btn { text-decoration: none; }
+.ci-note { margin-top: 10px; padding: 8px 11px; color: var(--muted); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; font-size: 12px; }
+.ci-head .errbar { margin: 10px 0 0; border-radius: 8px; }
+.ci-alerts > * { margin: 0 0 10px; border-radius: 8px; }
+.ci-source { margin: 8px 0 0; color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
+.ci-source code { font-size: 10.5px; }
+.ci-lane-toggle {
+  display: inline-flex; align-items: center; gap: 5px; padding: 0; border: 0; background: none;
+  color: inherit; font: inherit; font-weight: 600; text-align: left; cursor: pointer;
+}
+.ci-lane-toggle::before { content: "▸"; color: var(--muted); font-size: 10px; transition: transform .15s; }
+.ci-lane-toggle[aria-expanded="true"]::before { transform: rotate(90deg); }
+.ci-lane-row { cursor: pointer; }
+.ci-lane-row:hover > td { background: var(--hover, rgba(127, 127, 127, .08)); }
+.ci-lane-row:hover .ci-lane-toggle { text-decoration: underline; }
+.ci-table tr.ci-lane-detail > td { padding: 0 0 10px; white-space: normal; background: var(--bg); }
+.ci-lane-panel { padding: 12px 16px; border: 1px solid var(--border); border-radius: 8px; }
+.ci-lane-pipeline { display: block; text-align: right; margin-bottom: 5px; font-weight: 600; }
+.ci-lane-metrics { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 6px; }
+.ci-lane-metric { display: grid; gap: 2px; padding: 6px 11px; border: 1px solid var(--border); border-radius: 8px; }
+.ci-lane-metric.current { background: var(--surface); }
+.ci-lane-metric strong { font: 600 14px var(--mono); }
+.ci-lane-metric.current strong { font-size: 16px; }
+.ci-lane-metric > span { font-size: 10px; font-weight: 600; }
+.ci-lane-delta { display: grid; align-content: center; text-align: center; font-size: 11px; }
+.ci-lane-metrics span, .ci-lane-panel small { color: var(--muted); }
+.ci-lane-panel figure { margin: 8px 0; }
+.ci-table .ci-lane-panel small { margin-left: 0; }
+.ci-lane-chart { display: block; width: 100%; max-width: 760px; color: var(--muted); }
+.ci-lane-chart text { fill: currentColor; font-size: 11px; }
+.ci-lane-chart .grid { stroke: var(--border); }
+.ci-lane-chart .trend { fill: var(--blue); stroke: var(--bg); }
+.ci-lane-chart .trend.partial, .ci-lane-chart .empty { fill: var(--bg); stroke-width: 1.5; }
+.ci-lane-chart .trend.partial { stroke: var(--blue); }
+.ci-lane-chart .empty { stroke: currentColor; }
+.ci-lane-chart .trend-line, .ci-lane-chart .trend-halo { fill: none; stroke: var(--blue); stroke-width: 2.5; stroke-linejoin: round; }
+.ci-lane-chart .trend-halo { stroke: var(--bg); stroke-width: 5; }
+.ci-lane-chart .incomplete-line { stroke-dasharray: 4 3; }
+.ci-lane-chart .trend.incomplete { opacity: .7; }
+.ci-lane-chart .partial-day { fill: currentColor; opacity: .09; }
+.ci-lane-chart .daily-pass { fill: var(--success); stroke: var(--success); }
+.ci-lane-chart .daily-fail { stroke: var(--danger); }
+.ci-lane-chart .hatch-background { fill: var(--danger); }
+.ci-lane-chart .hatch-line { stroke: var(--bg); stroke-width: 2; }
+.ci-lane-chart .bar-outline { fill: none; stroke: var(--fg); stroke-width: .8; }
+.ci-lane-chart .volume-bar { fill: currentColor; }
+.ci-lane-notes, .ci-lane-values { margin-block: 8px; }
+
 /* Repository and delivery health */
 .health-shell {
   min-height: calc(100dvh - 106px); padding: 18px 20px 32px;
@@ -569,10 +686,6 @@ button.brand:focus-visible { outline: 2px solid var(--focus); outline-offset: 1p
 .health-group-head {
   display: flex; align-items: center; gap: 9px; min-width: 0; padding: 1px 2px 10px;
 }
-.health-group-icon {
-  width: 28px; height: 28px; flex: none; display: grid; place-items: center;
-  color: var(--muted); background: var(--surface-3); border-radius: 7px;
-}
 .health-group-title { min-width: 0; flex: 1; }
 .health-group-title a, .health-group-title > span:first-child {
   display: block; overflow: hidden; color: var(--fg); font-size: 13.5px;
@@ -580,16 +693,8 @@ button.brand:focus-visible { outline: 2px solid var(--focus); outline-offset: 1p
 }
 .health-group-title a:hover { color: var(--blue); }
 .health-group-title small { display: block; margin-top: 1px; color: var(--muted); font-size: 10.5px; line-height: 1.3; }
-.health-group-match {
-  flex: none; padding: 3px 7px; color: var(--muted); background: var(--bg);
-  border: 1px solid var(--border); border-radius: 6px; font-size: 10px; font-weight: 600;
-}
-.health-group-cards {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px; align-items: stretch;
-}
 .health-source-group .health-card { min-height: 252px; box-shadow: none; }
-.rows-view .health-grid, .rows-view .health-group-cards { grid-template-columns: minmax(0, 1fr); }
+.rows-view .health-grid { grid-template-columns: minmax(0, 1fr); }
 .rows-view .health-source-group { grid-column: auto; }
 .rows-view .health-card { min-height: 0; }
 .health-source-group .health-card:hover {
@@ -1055,7 +1160,6 @@ button.brand:focus-visible { outline: 2px solid var(--focus); outline-offset: 1p
 
 @media (max-width: 820px) {
   .health-source-group { grid-column: span 1; }
-  .health-group-cards { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 600px) {
@@ -1171,6 +1275,7 @@ function autoApplyEnabled() {
   return !prefs || prefs.autoApplyUpdates !== false;
 }
 function refreshTooltip() {
+  if (ciReportVisible()) return "Check for newly published CI snapshots";
   if (typeof nextPollAt !== "number") return "Refresh now";
   const seconds = Math.max(0, Math.ceil((nextPollAt - Date.now()) / 1000));
   return "Refresh now (data will auto-update in " + seconds + "s)";
@@ -1425,7 +1530,7 @@ function updateRefreshControls() {
 
   const apply = document.getElementById("apply-update-btn");
   if (apply) {
-    apply.hidden = !updateAvailable || enabled;
+    apply.hidden = !hasPendingUpdate() || enabled;
     apply.disabled = applyingUpdate;
     apply.classList.toggle("busy", applyingUpdate);
   }
@@ -1549,10 +1654,11 @@ function onPreferences(nextPrefs) {
   const wasEnabled = autoApplyEnabled();
   prefs = mergeLayoutPreference(nextPrefs);
   reconcilePendingLayout();
+  updateCiReportVisibility();
   if (showSettings) render();
   updateRefreshControls();
   applyLayout();
-  if (!wasEnabled && autoApplyEnabled() && updateAvailable) {
+  if (!wasEnabled && autoApplyEnabled() && hasPendingUpdate()) {
     applyAvailableUpdate();
   }
 }
@@ -1564,6 +1670,7 @@ function onSnapshot(payload) {
   if (payload?.prefs && typeof payload.prefs === "object") {
     prefs = mergeLayoutPreference(payload.prefs);
     reconcilePendingLayout();
+    updateCiReportVisibility();
     applyLayout();
     // The settings form waits for preferences, and loadSettingsPrefs skips rendering once prefs
     // exist, so show it as soon as any snapshot supplies them (even one with a stale revision).
@@ -1587,7 +1694,12 @@ function onPollSchedule(payload) {
 }
 
 async function applyAvailableUpdate() {
-  if (!updateAvailable || applyingUpdate) return;
+  if (!hasPendingUpdate() || applyingUpdate) return;
+  if (pendingCiReport && ciReportVisible()) {
+    applyCiReport(pendingCiReport);
+    updateRefreshControls();
+  }
+  if (!updateAvailable) return;
   applyingUpdate = true;
   updateRefreshControls();
   try {
@@ -1631,7 +1743,7 @@ async function toggleAutoApply() {
       reconcilePendingLayout();
       applyLayout();
     }
-    if (enabled && updateAvailable) await applyAvailableUpdate();
+    if (enabled && hasPendingUpdate()) await applyAvailableUpdate();
   } catch (e) {
     prefs = { ...(prefs || {}), autoApplyUpdates: previous };
     loadError = String((e && e.message) || e);
@@ -1726,6 +1838,7 @@ function setMode(mode) {
       const needsRender = !state || state.mode !== requestedMode;
       requestedMode = null;
       if (needsRender && view === "queue") render();
+      else updateCiReportVisibility();
     }
   });
 }
@@ -1735,6 +1848,7 @@ function captureSettingsDraft() {
   const release = document.getElementById("release-input");
   const showDrafts = document.getElementById("s-drafts");
   const detachedSessions = document.getElementById("s-detached");
+  const healthRefresh = document.getElementById("s-health-refresh");
   const reviewRequested = document.getElementById("n-review");
   const readyToMerge = document.getElementById("n-ready");
   const changesRequested = document.getElementById("n-changes");
@@ -1744,6 +1858,7 @@ function captureSettingsDraft() {
     release: release.value,
     showDrafts: showDrafts.checked,
     detachedSessions: detachedSessions?.checked ?? false,
+    healthRefresh: healthRefresh?.value,
     notifications: {
       reviewRequested: reviewRequested.checked,
       readyToMerge: readyToMerge.checked,
@@ -1758,6 +1873,7 @@ function restoreSettingsDraft(draft) {
   const release = document.getElementById("release-input");
   const showDrafts = document.getElementById("s-drafts");
   const detachedSessions = document.getElementById("s-detached");
+  const healthRefresh = document.getElementById("s-health-refresh");
   const reviewRequested = document.getElementById("n-review");
   const readyToMerge = document.getElementById("n-ready");
   const changesRequested = document.getElementById("n-changes");
@@ -1765,6 +1881,7 @@ function restoreSettingsDraft(draft) {
   if (release) release.value = draft.release;
   if (showDrafts) showDrafts.checked = draft.showDrafts;
   if (detachedSessions) detachedSessions.checked = draft.detachedSessions;
+  if (healthRefresh && draft.healthRefresh) healthRefresh.value = draft.healthRefresh;
   if (reviewRequested) reviewRequested.checked = draft.notifications.reviewRequested;
   if (readyToMerge) readyToMerge.checked = draft.notifications.readyToMerge;
   if (changesRequested) changesRequested.checked = draft.notifications.changesRequested;
@@ -1838,16 +1955,10 @@ function healthRepositoryGroups(items = currentHealthItems()) {
         id,
         name: item.groupName || item.repository?.name || item.repository || item.name || "Health source",
         items: [],
-        url: null,
-        match: null,
       };
       groups.set(id, group);
     }
     group.items.push(item);
-    if (item.provider === "github" && item.url) group.url = item.url;
-    else if (!group.url && item.url) group.url = item.url;
-    if (item.groupMatch === "name") group.match = "name";
-    else if (!group.match && item.groupMatch === "provider") group.match = "provider";
   }
   return [...groups.values()];
 }
@@ -2261,6 +2372,7 @@ async function saveSettings() {
   const release = document.getElementById("release-input").value;
   const showDrafts = document.getElementById("s-drafts").checked;
   const detachedSessions = document.getElementById("s-detached").checked;
+  const healthRefresh = document.getElementById("s-health-refresh")?.value;
   const notifications = {
     reviewRequested: document.getElementById("n-review").checked,
     readyToMerge: document.getElementById("n-ready").checked,
@@ -2268,7 +2380,7 @@ async function saveSettings() {
     ciFailing: document.getElementById("n-ci").checked,
   };
   goView("queue", true);
-  await withRefresh(() => postJSON("api/prefs", { release, showDrafts, detachedSessions, notifications }));
+  await withRefresh(() => postJSON("api/prefs", { release, showDrafts, detachedSessions, healthRefresh, notifications }));
 }
 
 async function rescanAccounts() {
@@ -2468,8 +2580,9 @@ function scheduleAgentTooltipHide() {
 }
 
 function wireAgentActionTooltips() {
+  const tooltipOwners = ".cb-split[data-tooltip], .pill[data-tooltip], .ci-lane-panel [data-tooltip]";
   document.addEventListener("pointerover", (event) => {
-    const owner = event.target.closest?.(".cb-split[data-tooltip], .pill[data-tooltip]");
+    const owner = event.target.closest?.(tooltipOwners);
     if (owner) showAgentActionTooltip(owner);
     else if (document.getElementById("agent-action-tooltip")?.contains(event.target)) cancelAgentTooltipHide();
   });
@@ -2480,7 +2593,7 @@ function wireAgentActionTooltips() {
       && !owner.contains(event.relatedTarget) && !tooltip?.contains(event.relatedTarget)) scheduleAgentTooltipHide();
   });
   document.addEventListener("focusin", (event) => {
-    const owner = event.target.closest?.(".cb-split[data-tooltip], .pill[data-tooltip]");
+    const owner = event.target.closest?.(tooltipOwners);
     if (owner) showAgentActionTooltip(owner);
   });
   document.addEventListener("focusout", (event) => {
@@ -3051,7 +3164,7 @@ function accountChip() {
 function topbarHtml() {
   const notifCount = (state && state.notifications || []).length;
   const autoApply = autoApplyEnabled();
-  const showUpdate = !!updateAvailable && !autoApply;
+  const showUpdate = hasPendingUpdate() && !autoApply;
   const left = view === "queue"
     ? tabs()
     : '<button class="backbtn" id="back-btn">' + ICONS.back + "Back</button>";
@@ -3061,8 +3174,8 @@ function topbarHtml() {
     (view === "queue" ? '<select class="layout-select" id="layout-select" aria-label="Dashboard layout"' + (!prefs ? " disabled" : "") + '>' +
       '<option value="grid"' + (prefs?.layout !== "rows" ? " selected" : "") + '>Grid</option>' +
       '<option value="rows"' + (prefs?.layout === "rows" ? " selected" : "") + '>Rows</option></select>' : "") +
-    '<button class="iconbtn live-tooltip ' + (refreshing ? "spin" : "") + '" id="refresh-btn" aria-label="' + refreshTooltip() +
-      '" data-tooltip="' + refreshTooltip() + '">' + ICONS.refresh + "</button>" +
+    (healthOff() ? "" : '<button class="iconbtn live-tooltip ' + (refreshing ? "spin" : "") + '" id="refresh-btn" aria-label="' + refreshTooltip() +
+      '" data-tooltip="' + refreshTooltip() + '">' + ICONS.refresh + "</button>") +
     '<button class="update-ready ' + (applyingUpdate ? "busy" : "") + '" id="apply-update-btn" type="button" ' +
       (showUpdate ? "" : "hidden ") + (applyingUpdate ? "disabled " : "") +
       'title="Apply the latest completed background update"><span class="update-dot"></span>Apply<span class="update-detail"> update</span></button>' +
@@ -3240,66 +3353,849 @@ function healthCard(item, index, total, options = {}) {
     orderStatus + "</div></article>";
 }
 
-function healthGroup(group, index, total) {
-  if (group.items.length === 1) {
-    return '<div class="health-unit health-unit-single" data-health-group-id="' + esc(group.id) + '">' +
-      healthCard(group.items[0], index, total, { groupId: group.id, groupName: group.name }) + "</div>";
-  }
-
-  const title = group.url
-    ? '<a href="' + safeHref(group.url) + '" target="_blank" rel="noreferrer">' + esc(group.name) + "</a>"
-    : "<span>" + esc(group.name) + "</span>";
-  const match = group.match === "name"
-    ? '<span class="health-group-match" title="Grouped because the Azure DevOps repository name uniquely matches this watched GitHub repository.">Repository name match</span>'
-    : group.match === "provider"
-      ? '<span class="health-group-match" title="Grouped using repository metadata reported by the provider.">Provider linked</span>'
-      : "";
-  return '<section class="health-unit health-source-group" data-health-group-id="' + esc(group.id) + '">' +
-    '<header class="health-group-head"><button class="health-drag" type="button" draggable="' +
-    (state?.loading ? "false" : "true") + '"' + (state?.loading ? " disabled" : "") + ' data-health-drag="' +
-    esc(group.id) + '" aria-label="Reorder ' + esc(group.name) + ". Position " + (index + 1) + " of " + total +
-    '." aria-describedby="health-order-help" title="Drag to reorder. Arrow keys also move this group."></button>' +
-    '<span class="health-group-icon">' + ICONS.layers + '</span><div class="health-group-title">' + title +
-    "<small>" + group.items.length + " delivery sources</small></div>" + match + "</header>" +
-    '<div class="health-group-cards">' +
-    group.items.map((item) => healthCard(item, index, total, {
-      groupId: group.id,
-      groupName: group.name,
-      grouped: true,
-      showHandle: false,
-    })).join("") + "</div></section>";
-}
-
 function healthView() {
+  if (healthOff()) {
+    return '<div class="state"><p>Health is turned off. Open Settings to turn it on.</p></div>';
+  }
   const health = state.health || {};
-  const items = Array.isArray(health.items) ? health.items : [];
-  const groups = healthRepositoryGroups(items);
-  const counts = health.counts || {};
-  const loadingNote = state.loading ? " \u00b7 checking sources\u2026" : "";
+  const groups = healthReportGroups(Array.isArray(health.items) ? health.items : []);
   const errors = state.errors && state.errors.length
     ? '<div class="errbar">' + esc(state.errors.join(" \u00b7 ")) + "</div>"
     : "";
-  const body = items.length
-    ? '<div class="health-grid' + (healthOrderSaving ? " ordering" : "") + '" id="health-grid">' +
-      groups.map((group, index) => healthGroup(group, index, groups.length)).join("") + "</div>"
-    : '<div class="state"><div class="ico">' + ICONS.pulse + "</div><h2>" +
+  const cis = groups.map(groupCi);
+  const pageIndex = healthPage ? groups.findIndex((group) => group.id === healthPage) : -1;
+  if (pageIndex < 0) healthPage = null;
+  const freshness = '<p class="ci-fresh" id="ci-fresh" role="status">' + ciFreshnessHtml() + "</p>";
+  const body = groups.length
+    ? (pageIndex >= 0 ? healthRepoPage(groups[pageIndex], cis[pageIndex]) : healthBrokenHtml(groups, cis))
+    : (prefs?.healthRefresh === "manual" && !state.loading
+      ? '<div class="state"><p>' + esc(state.message || "No cached Health sources for the current configuration.") +
+        '</p></div>'
+      : '<div class="state"><div class="ico">' + ICONS.pulse + "</div><h2>" +
       (state.loading ? "Checking repository health\u2026" : "No health sources configured") + "</h2><p>" +
       (state.loading ? "Results appear as each source completes." : "Watch a GitHub repository or add an Azure DevOps pipeline in Settings.") +
-      "</p></div>";
+      "</p></div>");
 
-  return '<div class="subbar"><span class="who">' + ICONS.pulse + " Repository &amp; delivery health</span>" +
-    '<span class="meta" id="health-order-help">' + groups.length + " repository group" + (groups.length === 1 ? "" : "s") +
-    " across " + items.length + " source" + (items.length === 1 ? "" : "s") +
-    (state.loading ? ". Reordering is available after loading." : ". Drag groups to prioritize.") + loadingNote +
-    '</span><div class="stats"><span class="stat"><span class="dot bg-success"></span><b>' + (counts.healthy || 0) +
-    '</b> Healthy</span><span class="stat"><span class="dot bg-warning"></span><b>' +
-    ((counts.running || 0) + (counts.degraded || 0)) +
-    '</b> Active / degraded</span><span class="stat"><span class="dot bg-danger"></span><b>' + (counts.failing || 0) +
-    '</b> Failing</span><span class="stat"><span class="dot bg-muted"></span><b>' +
-    ((counts.unavailable || 0) + (counts.unknown || 0)) +
-    '</b> Unknown</span></div></div>' + errors + '<div class="health-shell">' + body +
+  const navigation = '<div class="ci-navigation">' + (groups.length ? healthSwitcher(groups, cis) : "") +
+    '<span class="ci-age" id="ci-age" role="status">' + ciFreshnessHtml(true) + "</span></div>";
+  return (pageIndex >= 0 ? "" : errors) + '<div class="health-shell">' + navigation + body + freshness +
+    '<span hidden id="health-order-help">Drag or use the arrow keys to reorder repositories.</span>' +
     '<p class="health-order-status" id="health-order-announcement" aria-live="polite">' +
     esc(healthOrderAnnouncement) + "</p></div>";
+}
+
+/* ---- CI health: overview and repository pages ----
+   Repositories get one of two collection levels (constants.mjs ciHealthRepositories):
+   - "full" (microsoft/aspire): seven-day lane status from published snapshots.
+   - "recent" (every other repository): the latest status of each Health source only.
+   The overview uses a cadence-aware failure rating for rolling lanes and latest failures elsewhere. */
+
+let ciReport = null;       // { config, repositories: { "<owner>/<name>": { report, generation } } }
+let ciReportError = null;
+let pendingCiReport = null;
+const explicitCiGenerations = new Map();
+let ciGenerationAcknowledgment = 0;
+let ciReportLoading = null;
+let ciReportWasVisible = false;
+let previousCiRefreshMode;
+let ciPollTimer = null;
+let ciAgeTimer = null;
+let ciGenerateStarting = false;
+let healthPage = null;     // null = overview; otherwise a health repository group id
+const ciOpenLanes = new Set(); // report lane ids whose card is open under their table row
+
+const CI_TONE_RANK = { danger: 0, warning: 1, none: 2, success: 3 };
+const CI_TONE_LABEL = { danger: "red", warning: "orange", success: "green", none: "unrated" };
+const CI_LATEST_TONE = { failing: "danger", degraded: "warning", healthy: "success" };
+const CI_LANE_GROUPS = ["Main", "Release", "Other scheduled workflows", "PR CI", "Other workflows"];
+const CI_SCHEDULED_GROUPS = new Set(["Scheduled and outerloop", "Other scheduled workflows"]);
+
+function hasPendingUpdate() {
+  return !!(updateAvailable || pendingCiReport && ciReportVisible());
+}
+
+function ciConfig() {
+  return (ciReport && ciReport.config) || { repositories: {} };
+}
+
+function ciRepoWatched(repository) {
+  // The report endpoint has already checked scope. Once preferences arrive, they also
+  // hide an old report immediately if the user stopped watching the repository.
+  return !prefs?.accounts || Object.entries(prefs.accounts).some(([id, account]) =>
+    (!id.includes("/") || id.startsWith("acct:github.com/")) &&
+    account?.active && account.repos?.some((repo) => repo.toLowerCase() === repository));
+}
+
+function healthReportGroups(items) {
+  const groups = healthRepositoryGroups(items);
+  for (const repository of Object.keys(ciConfig().repositories)) {
+    if (!ciRepoWatched(repository) || !ciRepo(repository)?.report) continue;
+    const id = "repository:github.com/" + repository;
+    const group = groups.find((entry) => entry.id === id || entry.items.some((item) =>
+      item.provider === "github" && (!item.host || item.host === "github.com") && item.repository === repository));
+    if (group) group.snapshotRepository = repository;
+    else groups.push({ id, name: repository, items: [], snapshotRepository: repository });
+  }
+  return groups;
+}
+
+// Report age is independent of the publisher's snapshot cadence.
+const CI_STALE_MS = 60 * 60 * 1000;
+const CI_REFRESH_MIN_AGE_MS = 10 * 60 * 1000;
+
+function ciReportStamp(report) {
+  return report?.renderedAt || report?.cutoff;
+}
+
+function ciReportIsOld(report) {
+  return Date.now() - Date.parse(ciReportStamp(report)) > CI_STALE_MS;
+}
+
+function ciFailureMessage(last) {
+  const provider = last?.code === "azdo_auth_required" ? "Azure DevOps"
+    : ["github_auth_required", "github_access_denied"].includes(last?.code) ? "GitHub Actions" : null;
+  return (provider ? provider + " lanes could not refresh: " : "") + last.message;
+}
+
+function ciAzureAccessNote(report) {
+  const reason = report?.azureAccess?.reason;
+  if (!reason) return "";
+  const reasons = {
+    sign_in_required: "Azure CLI sign-in required",
+    access_denied: "this account cannot read the pipelines",
+    unreachable: "Azure CLI or the service could not be reached",
+    snapshot_unavailable: "published snapshot unavailable; check Azure CLI access",
+  };
+  return "No Azure DevOps access (" + (Object.hasOwn(reasons, reason) ? reasons[reason] : "builds unavailable") + ")";
+}
+
+// Keep ages visible without repeating the exact timestamps or routine collection details.
+function ciFreshnessHtml(compact = false) {
+  const scopedRepo = healthPage && healthReportGroups().find((group) => group.id === healthPage);
+  const repository = scopedRepo ? groupCi(scopedRepo).repository : null;
+  const repos = Object.entries(ciReport?.repositories || {}).filter(([name]) => ciRepoWatched(name) && (!scopedRepo || name === repository));
+  if (!repos.length && !compact && ciReportError) return '<span class="ci-fresh-old">' + esc(ciReportError) + "</span>";
+  const parts = repos.map(([name, data]) => {
+    const label = repos.length > 1 ? esc(name) + ": " : "";
+    const cutoff = data.report?.cutoff;
+    const azureCutoff = data.report?.azureCutoff;
+    const azureAccess = ciAzureAccessNote(data.report);
+    const times = [cutoff && "GitHub: " + ciTime(cutoff), azureCutoff && "Azure: " + ciTime(azureCutoff)]
+      .filter(Boolean).join(" \u00b7 ");
+    if (compact) {
+      const stamp = ciReportStamp(data.report);
+      if (!data.generation?.running && !stamp) return "";
+      const old = !data.generation?.running && ciReportIsOld(data.report);
+      const text = data.generation?.running ? "Updating\u2026" : "Updated " + timeAgo(stamp);
+      return '<span class="' + (old ? "ci-age-old" : "") + '" title="' + esc(times) + '">' + label + esc(text) + "</span>";
+    }
+    if (data.generation && data.generation.running) return "<span>" + label + "refreshing CI data\u2026</span>";
+    if (data.generation?.last && !data.generation.last.ok) {
+      return '<span class="ci-fresh-old">' + label + esc(ciFailureMessage(data.generation.last)) +
+        (data.report ? " Previous report remains visible and may be out of date." : "") + "</span>";
+    }
+    if (!cutoff && !azureCutoff) return "<span>" + label + "no CI report yet</span>";
+    const ages = [cutoff && "GitHub " + timeAgo(cutoff), azureCutoff && "Azure " + timeAgo(azureCutoff)]
+      .filter(Boolean).join(" \u00b7 ");
+    return '<span class="' + (ciReportIsOld(data.report) ? "ci-age-old" : "") + '" title="' + esc(times) + '">' + label +
+      esc(ages) + "</span>" + (azureAccess ? ' \u00b7 <span class="ci-fresh-old">' + esc(azureAccess) + "</span>" : "") +
+      (data.report?.collectionMessage ? " \u00b7 " + esc(data.report.collectionMessage) : "");
+  });
+  if (ciReportError && !compact) parts.push('<span class="ci-fresh-old">' + esc(ciReportError) + "</span>");
+  return parts.filter(Boolean).join(" \u00b7 ");
+}
+
+function ciRepo(repository) {
+  return (ciReport && ciReport.repositories && ciReport.repositories[repository]) || null;
+}
+
+// Which report each repository shows, e.g. "microsoft/aspire=20261214T192304Z-team-canvas".
+function ciAudits(data) {
+  const repos = (data && data.repositories) || {};
+  return Object.keys(repos).sort().map((name) => name + "=" + ((repos[name].report && repos[name].report.audit) || "")).join(" ");
+}
+
+function ciReportVisible() {
+  return view === "queue" && state?.mode === "health" && !requestedMode && !healthOff();
+}
+
+function healthOff() {
+  return state?.mode === "health" && prefs?.healthRefresh === "off" && (!requestedMode || requestedMode === "health");
+}
+
+function laneMatches(pattern, id) {
+  return pattern.endsWith("*") ? id.startsWith(pattern.slice(0, -1)) : id === pattern;
+}
+
+function sourceLane(item) {
+  const branch = String(item.branch || "").replace(/^refs\/heads\//, "");
+  const github = item.provider === "github";
+  return {
+    id: item.id,
+    provider: item.provider,
+    group: branch === "main" ? "Main" : /^release\/\d+\.\d+$/.test(branch) ? "Release" : "Other workflows",
+    label: github ? "Default branch" + (branch ? " (" + branch + ")" : "") : item.name || "Azure DevOps pipeline",
+    url: item.url || null,
+    tone: CI_LATEST_TONE[item.state] || "none",
+    status: healthMeta(item).label,
+    latest: true,
+  };
+}
+
+function uncoveredCiLane(item) {
+  const lane = sourceLane(item);
+  return item.provider === "azure-devops" ? { ...lane, group: "Other workflows" } : lane;
+}
+
+function worstTone(lanes) {
+  const rated = lanes.filter((lane) => lane.tone !== "none");
+  if (!rated.length) return "none";
+  return rated.reduce((worst, lane) => (CI_TONE_RANK[lane.tone] < CI_TONE_RANK[worst] ? lane.tone : worst), "success");
+}
+
+function groupCi(group) {
+  const config = ciConfig();
+  // The snapshot describes github.com only; an Enterprise repository with the same owner/name
+  // must not borrow the github.com report.
+  const github = group.items.find((item) => item.provider === "github" && (!item.host || item.host === "github.com"));
+  const candidate = group.snapshotRepository || github?.repository;
+  const repoConfig = (candidate && ciRepoWatched(candidate) && config.repositories[candidate]) || null;
+  const full = !!(repoConfig && repoConfig.collection === "full");
+  const repository = full ? candidate : null;
+  const report = (full && (ciRepo(repository) || {}).report) || null;
+  const sources = group.items.map(sourceLane).sort((a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id));
+  if (!report) {
+    // Recent repositories, and full ones before their first report: latest status only.
+    return { full, repository, report: null, lanes: [], critical: sources, tone: worstTone(sources) };
+  }
+  // Criticality controls inclusion on Overview, not a lane's branch group.
+  const lanes = (report.lanes || []).map((lane) => {
+    const critical = Object.hasOwn(lane, "critical")
+      ? lane.critical === true
+      : (repoConfig.critical || []).some((pattern) => laneMatches(pattern, lane.id));
+    return { ...lane, critical, group: ciLaneGroup(lane) };
+  });
+  const uncovered = group.items.filter((item) => {
+    if (item === github) return !lanes.some((lane) => lane.id === "github-ci-main");
+    if (item.provider !== "azure-devops") return true;
+    const branch = String(item.branch || "").replace(/^refs\/heads\//, "");
+    const internal = item.id === "azdo:dnceng/internal/1602";
+    const id = internal && branch === "main" ? "azdo-internal-main"
+      : item.id === "azdo:dnceng/internal/1693" && branch === "main" ? "azdo-source-index-main"
+      : internal && /^release\/\d+\.\d+$/.test(branch) ? "azdo-internal-release-" + branch.slice(8) : null;
+    return !lanes.some((lane) => lane.id === id);
+  });
+  const critical = [...lanes.filter((lane) => lane.critical), ...uncovered.map(uncoveredCiLane)];
+  return { full, repository, report, lanes, critical, uncovered, tone: worstTone(critical) };
+}
+
+function ciTime(iso) {
+  if (!iso) return "unknown";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "unknown";
+  return d.toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) + " ET";
+}
+
+function ciPct(rate) {
+  return typeof rate === "number" ? (Math.round(rate * 10) / 10) + "%" : "\u2014";
+}
+
+// Below this many runs a percentage swings too far on one result, so show the count instead.
+const CI_MIN_RATE_RUNS = 5;
+
+function ciRateText(window) {
+  return window.evaluated < CI_MIN_RATE_RUNS ? window.passed + "/" + window.evaluated : ciPct(window.rate);
+}
+
+// "47.1% ↓ from 57.6%": the 7-day rate and its direction against the 7 days before. A change
+// under one point reads as steady.
+function ciWeekParts(lane) {
+  const current = lane.current;
+  if (!current || !current.evaluated) return null;
+  const prior = lane.prior;
+  if (!prior || !prior.evaluated) return { rate: ciRateText(current), change: "" };
+  const diff = current.rate - prior.rate;
+  const arrow = Math.abs(diff) < 1 ? "\u2248" : diff < 0 ? "\u2193" : "\u2191";
+  return { rate: ciRateText(current), change: arrow + " from " + ciRateText(prior) };
+}
+
+// Latest first tries, oldest first; each mark links to its run.
+function ciRunsHtml(runs) {
+  if (!Array.isArray(runs) || !runs.length) return "";
+  return '<span class="ci-runs">' + runs.map((run) => {
+    const outcome = run.status === "running" ? "running" : run.initial === "success" ? "pass" : run.initial === "failure" ? "fail" : "other";
+    const word = outcome === "pass" ? "passed" : outcome === "fail" ? "failed" : String(run.initial || "unknown");
+    const title = esc([ciTime(run.at) + " \u00b7 " + (outcome === "running" ? "still running" : "first try " + word),
+      run.running && outcome !== "running" ? "rerun in progress" : ""].filter(Boolean).join("\n"));
+    const mark = outcome === "pass" ? "\u2713" : outcome === "fail" ? "\u2717" : outcome === "running" ? "\u25CF" : "\u2022";
+    return run.url
+      ? '<a class="ci-run ' + outcome + '" href="' + safeHref(run.url) + '" target="_blank" rel="noreferrer" title="' + title + '">' + mark + "</a>"
+      : '<span class="ci-run ' + outcome + '" title="' + title + '">' + mark + "</span>";
+  }).join("") + "</span>";
+}
+
+function ciIdleLabel(lane) {
+  const last = lane.tone === "danger" ? " \u00b7 last run failed" : lane.tone === "success" ? " \u00b7 last run passed" : "";
+  return "Idle since " + ciTime(lane.idle) + last;
+}
+
+function ciDot(tone) {
+  return '<span class="ci-dot ' + esc(tone) + '" title="' + esc(CI_TONE_LABEL[tone] || "") + '"></span>';
+}
+
+function ciLegendHtml() {
+  return '<p class="ci-section-note ci-legend" title="Last runs are first tries, oldest to newest. Idle lanes keep their last result. ' +
+    "Arrows compare with the prior 7 days; under " + CI_MIN_RATE_RUNS + " runs show as a count. " +
+    'Select a lane for its chart and builds.">' +
+    '<span class="ci-run pass">\u2713</span> passed \u00b7 <span class="ci-run fail">\u2717</span> failed \u00b7 ' +
+    '<span class="ci-run running">\u25CF</span> running \u00b7 dot = 7-day health</p>';
+}
+
+function ciLaneMetrics(lane) {
+  const metric = (name, period, current) => {
+    const days = lane.daily || [];
+    const range = days.length < 14 ? '' : ' data-tooltip="' + esc(ciChartRange(days.at(current ? -7 : -14).date,
+      days.at(current ? -1 : -8).date)) + ' (UTC)"';
+    return '<div class="ci-lane-metric' + (current ? ' current' : '') + '"' + range + '><span>' +
+      name + '</span><strong>' + (period ? period.rate == null ? "N/A" : period.rate.toFixed(1) + "%" : "Unavailable") + '</strong>' +
+      (period ? '<small>' + period.passed + '/' + period.evaluated + ' passed on first try</small>' : '') + '</div>';
+  };
+  const change = lane.current?.rate != null && lane.prior?.rate != null ? lane.current.rate - lane.prior.rate : null;
+  return '<div class="ci-lane-metrics">' + metric("Prior 7 days", lane.prior, false) +
+    '<span class="ci-lane-delta" aria-label="Change versus prior 7 days"><span>\u2192</span><span>' +
+    (change === null ? '\u2014' : (change >= 0 ? '+' : '') + change.toFixed(1) + ' pp') +
+    '</span></span>' + metric("Last 7 days", lane.current, true) + '</div>';
+}
+
+const ciChartDateFormat = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric" });
+
+function ciChartDate(date) {
+  return ciChartDateFormat.format(new Date(date + "T00:00:00Z"));
+}
+
+function ciChartRange(start, end) {
+  const format = start.slice(0, 4) === end.slice(0, 4) ? ciChartDateFormat :
+    new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" });
+  return format.formatRange(new Date(start + "T00:00:00Z"), new Date(end + "T00:00:00Z"));
+}
+
+function ciLaneChart(lane) {
+  const daily = lane.daily || [];
+  if (!daily.some((day) => day.passed !== null)) return '<p class="ci-none">No daily coverage in this snapshot.</p>';
+  const top = 22, baseline = 202, volumeTop = 247, volumeBottom = 302;
+  const step = 634 / daily.length;
+  const width = Math.min(42, step * .65);
+  const x = (index) => 48 + (index + .5) * step;
+  const y = (rate) => baseline - (baseline - top) * rate / 100;
+  const busiest = Math.max(1, ...daily.map((day) => day.passed + day.failed));
+  // Round the lane-local volume scale to readable integral ticks.
+  const roughStep = Math.max(1, busiest / 5);
+  const unit = 10 ** Math.floor(Math.log10(roughStep));
+  const countStep = [1, 2, 5, 10].map((factor) => factor * unit).find((value) => value >= roughStep);
+  const maximum = Math.ceil(busiest / countStep) * countStep;
+  const hatch = 'ci-hatch-' + lane.id.replace(/[^a-zA-Z0-9_-]/g, '-');
+  const rect = (kind, left, top, w, h, extra = '') => '<rect class="' + kind + '" x="' + left +
+    '" y="' + top + '" width="' + w + '" height="' + h + '"' + extra + '>';
+  const tooltip = (label) => ' aria-label="' + esc(label) + '" data-tooltip="' + esc(label) + '"';
+  const dot = (kind, index, rate, title) => '<circle class="' + kind + '" cx="' + x(index) + '" cy="' + y(rate) +
+    '" r="4" tabindex="0"' + tooltip(title) + '/>';
+  const grid = (height, label) => '<line class="grid" x1="48" x2="682" y1="' + height + '" y2="' + height +
+    '"/><text x="40" y="' + (height + 4) + '" text-anchor="end">' + label + '</text>';
+  const bands = daily.map((day, i) => day.partial ? rect("partial-day", x(i) - step / 2, top, step, volumeBottom - top,
+    tooltip(day.date + ': partial day')) + '</rect>' : '').join('');
+  let dots = "", empty = "", ticks = "";
+  const trendSegments = [];
+  let previousPoint = null, activeSegment = null;
+  const bars = daily.map((day, i) => {
+    const total = day.passed + day.failed;
+    let label = day.date + ': ';
+    const center = x(i), left = center - width / 2;
+    if ((i % 7 === 0 && daily.length - 1 - i >= 2) || i === daily.length - 1) {
+      ticks += '<line class="grid" x1="' + center + '" x2="' + center + '" y1="' + top + '" y2="' + volumeBottom + '"/>' +
+        '<text text-anchor="middle" x="' + center + '" y="321">' + esc(ciChartDate(day.date)) + (day.partial ? '*' : '') + '</text>';
+    }
+    if (typeof day.trend === "number") {
+      const incomplete = day.trendCoveredDays < 7;
+      const point = center + ' ' + y(day.trend);
+      if (previousPoint) {
+        const dashed = previousPoint.incomplete || incomplete;
+        if (activeSegment?.dashed !== dashed) {
+          activeSegment = { dashed, path: 'M' + previousPoint.point };
+          trendSegments.push(activeSegment);
+        }
+        activeSegment.path += ' L' + point;
+      }
+      previousPoint = { point, incomplete };
+      dots += dot('trend' + (day.partial ? ' partial' : '') + (incomplete ? ' incomplete' : ''), i, day.trend,
+        label + '7-day trend ' + ciPct(day.trend) +
+        (day.trendCount ? ' (' + day.trendPassed + '/' + day.trendCount + ' passed)' : '') +
+        (day.trendCoveredDays != null ? ', ' + day.trendCoveredDays + ' of 7 days covered' : '') +
+        (day.partial ? ', partial day' : ''));
+    } else {
+      previousPoint = null;
+      activeSegment = null;
+    }
+    if (!total) {
+      const covered = day.passed !== null;
+      if (covered && !day.hasRuns) empty += dot("empty", i, 0, label + 'no runs');
+      label += !covered ? 'missing coverage' : day.hasRuns ? 'no evaluated builds' : 'no runs';
+      return '<text text-anchor="middle" x="' + center + '" y="297" tabindex="0"' + tooltip(label) + '>' +
+        (covered ? '0' : '?') + '</text>' +
+        (covered ? '' : '<text text-anchor="middle" x="' + center + '" y="' + (baseline - 5) + '">?</text>');
+    }
+    label += day.passed + '/' + total + ' passed on first try (' + ciPct(100 * day.passed / total) +
+      '), ' + day.failed + ' failed' + (day.partial ? ', partial day' : '');
+    const edge = y(100 * day.passed / total);
+    const volume = (volumeBottom - volumeTop) * total / maximum;
+    const low = total < CI_MIN_RATE_RUNS;
+    // Keep low-volume fills distinguishable from the canvas in both color modes.
+    const opacity = ' fill-opacity="' + Math.min(1, .8 + .2 * total / 10) + '"';
+    return '<g tabindex="0"' + tooltip(label) + '>' +
+      (day.passed ? rect("daily-pass", left, edge, width, baseline - edge, opacity) + '</rect>' : '') +
+      (day.failed ? rect(low ? "daily-fail low-volume" : "daily-fail", left, top, width, edge - top,
+        ' fill="url(#' + hatch + ')"' + opacity) + '</rect>' : '') +
+      rect("bar-outline", left, top, width, baseline - top) + '</rect>' +
+      rect("volume-bar", left, volumeBottom - volume, width, volume) + '</rect></g>';
+  }).join('');
+  const endpoint = daily.findLast((day) => typeof day.trend === "number");
+  // Empty markers sit above the trend so a no-run day can't look like a 0% daily rate.
+  return '<figure><figcaption><b>Daily rate + trailing 7-day trend</b> \u00b7 ' +
+    esc(ciChartRange(daily[0].date, daily.at(-1).date)) + ' (' + daily.length + ' UTC dates, cutoff day partial) \u00b7 volume below</figcaption>' +
+    '<svg class="ci-lane-chart" viewBox="0 0 730 330" role="img" aria-label="Daily first-try pass rate and seven-day trend">' +
+    '<defs><pattern id="' + hatch + '" width="7" height="7" patternUnits="userSpaceOnUse">' +
+    '<rect class="hatch-background" width="7" height="7"/><path class="hatch-line" d="M-2 2L2-2M0 7L7 0M5 9L9 5"/></pattern></defs>' +
+    bands + ticks + [0, 50, 100].map((rate) => grid(y(rate), rate + '%')).join('') +
+    '<text x="48" y="235">Evaluated builds (lane scale)</text>' + grid(volumeTop, maximum) + grid(volumeBottom, 0) +
+    bars + trendSegments.map(({ path, dashed }) => '<path class="trend-halo' + (dashed ? ' incomplete-line' : '') +
+      '" d="' + path + '"/><path class="trend-line' + (dashed ? ' incomplete-line' : '') + '" d="' + path + '"/>').join('') +
+    dots + empty + '</svg><small>Blue line: trailing 7-day pass rate' + (endpoint ? '; latest plotted: <b>' +
+      ciPct(endpoint.trend) + '</b> (ending ' + esc(ciChartDate(endpoint.date)) + ')' : '') +
+    '. Each point pools evaluated builds from the last seven UTC dates. Dashed means incomplete coverage; gaps mean no evaluated builds. ' +
+    'Hollow blue includes the snapshot cutoff day; hollow gray means no runs. ' +
+    'Hatched red means failed; fainter bars mean fewer builds. ? = missing coverage; * = partial day.</small></figure>';
+}
+
+function ciLaneBuildNotes(lane) {
+  const evidence = (lane.runs || []).filter((run) => run.failedTests);
+  const covered = (lane.daily || []).filter((day) => day.passed !== null);
+  const notes = lane.buildNotes;
+  if (!notes && !evidence.length && !covered.length) return "";
+  const latest = notes?.latest;
+  const at = (run) => run.url ? '<a href="' + safeHref(run.url) + '" target="_blank" rel="noreferrer">' +
+    esc(ciTime(run.at)) + '</a>' : esc(ciTime(run.at));
+  return '<details class="ci-lane-notes"><summary>Build notes</summary>' +
+    '<p>Rates reflect first tries. Reruns do not erase first-try failures.</p>' +
+    (notes?.firstDate ? '<p>Retained coverage: ' + esc(ciChartRange(notes.firstDate, notes.lastDate)) + ' (UTC).</p>' : '') +
+    (covered.length ? '<p>Snapshot covers ' + covered.length + ' of ' + lane.daily.length + ' chart dates (UTC).</p>' : '') +
+    (latest ? '<p>Latest completed outcome: ' + at(latest) + ' \u00b7 ' + (latest.final === "success" ? "Passed" : "Failed") + '</p>' : '') +
+    (evidence.length ? '<ul>' + [...evidence].reverse().map((run) => '<li>' + at(run) + ' \u00b7 ' +
+      'Failed \u00b7 ' + (run.failedTestsLowerBound ? "at least " : "") + esc(run.failedTests) +
+      ' failed tests in published evidence</li>').join('') + '</ul>' : '') + '</details>';
+}
+
+function ciLaneChartValues(daily) {
+  if (!daily?.some((day) => day.passed !== null)) return "";
+  const cell = (passed, count, rate) => count == null ? "Unavailable" : count === 0 ? "0 builds" : passed + '/' + count + ' \u00b7 ' + ciPct(rate);
+  return '<details class="ci-lane-values"><summary>Chart values</summary><table><thead><tr><th>UTC date</th>' +
+    '<th>Daily outcomes</th><th>7-day pass rate</th></tr></thead><tbody>' +
+    daily.map((day) => '<tr><th scope="row">' + esc(day.date) + (day.partial ? ' (partial)' : '') + '</th><td>' +
+      cell(day.passed, day.passed === null ? null : day.passed + day.failed, 100 * day.passed / (day.passed + day.failed)) +
+      '</td><td>' + cell(day.trendPassed, day.trendCount, day.trend) +
+      (day.trendCoveredDays < 7 ? ' (' + day.trendCoveredDays + ' of 7 days covered)' : '') + '</td></tr>').join('') + '</tbody></table></details>';
+}
+
+function ciLaneDetailRow(lane) {
+  return '<tr class="ci-lane-detail" data-lane-detail="' + esc(lane.id) + '"><td colspan="4"><div class="ci-lane-panel">' +
+    (lane.url ? '<a class="ci-lane-pipeline" href="' + safeHref(lane.url) + '" target="_blank" rel="noreferrer">Pipeline \u2197</a>' : '') +
+    ciLaneMetrics(lane) + (lane.buildNotes?.hasGaps ? '<small>Gaps in coverage; eligible builds may be missing.</small>' : '') +
+    ciLaneBuildNotes(lane) + ciLaneChart(lane) +
+    (lane.buildNotes?.reruns != null ? '<small>' + (lane.buildNotes.reruns ? 'Last 7 days: ' + lane.buildNotes.reruns + ' of ' +
+      lane.current.evaluated + ' builds rerun; ' + lane.buildNotes.recovered + ' first-try failures later passed.' :
+      'No reruns in the last 7 days.') + '</small>' : '') + ciLaneChartValues(lane.daily) + '</div></td></tr>';
+}
+
+// Lane details under PR CI: its color rule (green starts below the target) and reruns.
+function ciLaneNote(lane) {
+  const parts = [];
+  if (typeof lane.target === "number") {
+    parts.push("Target " + lane.target + "%" + (typeof lane.greenFrom === "number"
+      ? "; rated green from " + ciPct(lane.greenFrom) + ", orange from " + ciPct(lane.orangeFrom)
+      : ""));
+  }
+  if (typeof lane.afterReruns === "number" && lane.current && lane.current.evaluated) {
+    parts.push("7 days: " + lane.afterReruns + "/" + lane.current.evaluated + " green after reruns");
+  }
+  return parts.length ? "<small>" + esc(parts.join(" \u00b7 ")) + "</small>" : "";
+}
+
+function ciLaneCredentialNote(lane, report) {
+  const generation = ciRepo(report.repository)?.generation;
+  const last = generation?.last;
+  if (generation?.running || !last || last.ok) return "";
+  // Lane URLs are already part of older saved reports, including those created
+  // before the canvas could attach credential failures to individual lanes.
+  const url = lane.url || "";
+  const matches = last.code === "azdo_auth_required" && /^https:\/\/(?:dev\.azure\.com|[^/]+\.visualstudio\.com)\//i.test(url)
+    || ["github_auth_required", "github_access_denied"].includes(last.code)
+      && (/^https:\/\/github\.com\//i.test(url) || lane.id === "github-pr-ci");
+  return matches ? '<small class="ci-lane-credential">Last refresh failed: ' + esc(last.message) + "</small>" : "";
+}
+
+function ciLaneTable(lanes, report, repositoryHeading) {
+  const heading = repositoryHeading ? "<h2>" + esc(repositoryHeading) + "</h2>" : "";
+  if (!lanes.length && !heading) return "";
+  return '<section class="ci-section ci-lanes">' + heading +
+    (lanes.length ? ciLegendHtml() + ciLaneTables(lanes, report) : "") + "</section>";
+}
+
+function ciLaneGroup(lane) {
+  return CI_SCHEDULED_GROUPS.has(lane.group) ? "Other scheduled workflows" : lane.group;
+}
+
+function compareCiLaneProviders(a, b) {
+  return Number(b.provider === "azure-devops") - Number(a.provider === "azure-devops");
+}
+
+function ciLaneGroups(lanes, repository) {
+  return CI_LANE_GROUPS.map((name) => {
+    const rows = lanes.filter((lane) => ciLaneGroup(lane) === name);
+    if (repository === "microsoft/aspire") rows.sort(compareCiLaneProviders);
+    return { name, rows };
+  }).filter(({ rows }) => rows.length);
+}
+
+function ciLaneColumns() {
+  return "<thead><tr><th>Lane</th><th>Last 48 hours</th><th>Last 7 days</th><th>Last runs</th></tr></thead>";
+}
+
+function ciLaneTables(lanes, report) {
+  return ciLaneGroups(lanes, report.repository).map(({ name, rows }) => {
+    return '<div class="ci-table-wrap"><table class="ci-table"><caption>' + esc(name) + "</caption>" +
+      ciLaneColumns() + "<tbody>" + ciLaneRows(rows, report, null) + "</tbody></table></div>";
+  }).join("");
+}
+
+function ciLaneRows(lanes, report, overviewGroup) {
+  return lanes.map((lane) => {
+    const open = !overviewGroup && ciOpenLanes.has(lane.id);
+    const h48 = lane.last48h;
+    const week = ciWeekParts(lane);
+    const numbers = lane.latest
+      ? '<td><span class="ci-none">\u2014</span></td><td><span class="ci-none">\u2014</span></td>'
+      : lane.idle
+      // An idle lane has nothing new to rate; say when it went quiet and how it last ended.
+      ? '<td colspan="2" class="ci-idle">' + esc(ciIdleLabel(lane)) + "</td>"
+      : "<td>" + (h48 && h48.evaluated
+        ? '<b class="ci-pct">' + h48.passed + "/" + h48.evaluated + '</b> <span class="ci-none">passed</span>'
+        : '<span class="ci-none">' + (h48 ? "\u2014" : "Coverage unavailable") + "</span>") + "</td><td>" + (week
+        ? '<b class="ci-pct">' + esc(week.rate) + "</b>" + (week.change ? ' <span class="ci-change">' + esc(week.change) + "</span>" : "")
+        : '<span class="ci-none">' + (lane.current === null ? "Coverage unavailable" : "No runs") + "</span>") + "</td>";
+    const navigation = overviewGroup
+      ? ' data-health-page="' + esc(overviewGroup.id) + '"' + (lane.latest ? "" : ' data-health-lane="' + esc(lane.id) + '"')
+      : ' data-ci-lane="' + esc(lane.id) + '" aria-expanded="' + open + '"';
+    return '<tr class="ci-lane-row ' + esc(lane.tone) + '"' + (overviewGroup ? "" : ' id="ci-lane-' + esc(lane.id) + '"') +
+      '><td><div class="ci-lane-name">' + ciDot(lane.tone) +
+      '<button type="button" class="ci-lane-toggle"' + navigation + ">" + esc(lane.label) + "</button>" +
+      (overviewGroup || lane.critical || lane.group === "Other workflows" ? "" : '<span class="ci-critical">not critical</span>') +
+      "</div>" + (overviewGroup ? (lane.overview ? "<small>" + esc(lane.overview.window) + ": " +
+        esc(ciRateText(lane.overview)) + " passed</small>" : "") : ciLaneNote(lane) + ciLaneCredentialNote(lane, report)) + "</td>" + numbers + "<td>" +
+      (lane.latest ? esc("Latest: " + lane.status) : ciRunsHtml(lane.runs)) + "</td></tr>" +
+      (open ? ciLaneDetailRow(lane) : "");
+  }).join("");
+}
+
+function toggleCiLane(button) {
+  const id = button.dataset.ciLane;
+  const row = button.closest("tr");
+  const detail = row && row.nextElementSibling;
+  if (ciOpenLanes.has(id)) {
+    ciOpenLanes.delete(id);
+    if (detail && detail.dataset.laneDetail === id) detail.remove();
+    button.setAttribute("aria-expanded", "false");
+    return;
+  }
+  const group = healthRepositoryGroups().find((entry) => entry.id === healthPage);
+  const lane = group && groupCi(group).lanes.find((entry) => entry.id === id);
+  if (!lane || !row) return;
+  ciOpenLanes.add(id);
+  button.setAttribute("aria-expanded", "true");
+  row.insertAdjacentHTML("afterend", ciLaneDetailRow(lane));
+}
+
+function healthSwitcher(groups, cis) {
+  return '<nav class="ci-switcher' + (healthOrderSaving ? ' ordering' : '') + '" id="health-grid" aria-label="Health pages">' +
+    '<button type="button" class="ci-chip' + (!healthPage ? " active" : "") +
+    '" data-health-page=""' + (!healthPage ? ' aria-current="page"' : "") + ">Overview</button>" +
+    groups.map((group, index) => '<span class="health-unit ci-repo-tab" data-health-group-id="' + esc(group.id) + '">' +
+      (group.items.length ? '<button class="health-drag" type="button" draggable="' +
+      (state?.loading ? "false" : "true") + '"' + (state?.loading ? " disabled" : "") + ' data-health-drag="' +
+      esc(group.id) + '" aria-label="Reorder ' + esc(group.name) + ". Position " + (index + 1) + " of " + groups.length +
+      '." aria-describedby="health-order-help" title="Drag to reorder. Arrow keys also move this group."></button>' : "") +
+      '<button type="button" class="ci-chip' + (healthPage === group.id ? " active" : "") +
+      '" data-health-page="' + esc(group.id) + '"' + (healthPage === group.id ? ' aria-current="page"' : "") + ">" +
+      ciDot(cis[index].tone) + esc(group.name) + "</button></span>").join("") + "</nav>";
+}
+
+function healthBrokenHtml(groups, cis) {
+  const bodies = groups.map((group, index) => {
+    const ci = cis[index];
+    const broken = ci.critical.filter((lane) => lane.latest ? lane.tone === "danger" : lane.overview?.broken)
+      .map((lane) => ({ ...lane, tone: "danger" }));
+    const rows = ciLaneGroups(broken, ci.repository || group.name).flatMap(({ rows }) => rows);
+    return rows.length ? '<tbody><tr><th scope="rowgroup" colspan="4">' + esc(group.name) + "</th></tr>" +
+      ciLaneRows(rows, ci.report, group) + "</tbody>" : "";
+  }).join("");
+  // A partial board cannot prove the absence of failures.
+  const list = bodies
+    ? '<div class="ci-table-wrap"><table class="ci-table" aria-label="Broken CI lanes">' + ciLaneColumns() + bodies + "</table></div>"
+    : state.loading
+      ? '<p class="ci-empty" role="status">Checking sources\u2026 broken lanes appear as each repository loads.</p>'
+      : '<p class="ci-empty">' + ICONS.check + " No critical failures shown.</p>";
+  return '<section class="ci-section"><h2>What\u2019s broken</h2><p class="ci-section-note">' +
+    "Only red lanes. The rating uses each lane’s run cadence, or its latest result when there isn’t enough history.</p>" + list + "</section>";
+}
+
+// Notes that need attention go above the lane tables; routine details stay in the footer.
+function ciAlertsHtml(repository) {
+  const data = ciRepo(repository) || {};
+  const r = data.report;
+  const gen = data.generation || {};
+  const last = gen.last;
+  const notes = [];
+  if (gen.running) {
+    notes.push('<div class="ci-note" role="status">' +
+      (gen.collecting ? "Refreshing GitHub data with CiHealth" : "Checking published CI snapshots") + "\u2026</div>");
+  } else if (last && !last.ok) {
+    notes.push('<div class="errbar" role="alert">' + esc(ciFailureMessage(last)) + " (" + esc(ciTime(last.finishedAt)) + ")" +
+      (r ? " Previous report remains visible and may be out of date." : "") + "</div>");
+  }
+  const azureAccess = ciAzureAccessNote(r);
+  if (azureAccess) {
+    notes.push('<div class="ci-note" role="status">' + esc(azureAccess) + ". Azure rolling history is unavailable.</div>");
+  }
+  if (r?.collectionMessage) notes.push('<div class="ci-note" role="status">' + esc(r.collectionMessage) + "</div>");
+  if (data.error) notes.push('<div class="errbar" role="alert">' + esc(data.error) + "</div>");
+  if (ciReportError) notes.push('<div class="errbar" role="alert">' + esc(ciReportError) + "</div>");
+  return notes.join("");
+}
+
+function ciFooterHtml(repository) {
+  const data = ciRepo(repository) || {};
+  const r = data.report;
+  const gen = data.generation || {};
+  const button = prefs?.healthRefresh === "manual" ? "" : '<button class="btn" id="ci-generate-btn" type="button" data-ci-repo="' + esc(repository) + '"' +
+    (gen.running || ciGenerateStarting ? " disabled" : "") + ">" +
+    ICONS.refresh + (gen.running ? "Checking\u2026" : "Check for updates") + "</button>";
+  if (!r) {
+    return '<div class="ci-head-row"><div class="ci-title"><h3>Rolling CI report</h3><p>' +
+      (ciReport
+        ? "No CI snapshots loaded yet. Use the toolbar Refresh button to check for published data."
+        : "Loading CI snapshot status\u2026") +
+      '</p></div><div class="page-actions">' + (ciReport ? button : "") + "</div></div>";
+  }
+  return '<div class="ci-head-row"><div class="ci-title"><h3>Rolling CI report</h3>' +
+      "<p>" + [r.cutoff && "GitHub through " + esc(ciTime(r.cutoff)),
+        r.azureCutoff && "Azure through " + esc(ciTime(r.azureCutoff))].filter(Boolean).join(" \u00b7 ") +
+      " \u00b7 last checked " + esc(ciTime(r.renderedAt)) + "</p></div>" +
+      '<div class="page-actions">' + button + "</div></div>";
+}
+
+function healthRepoPage(group, ci) {
+  const repo = esc(ci.repository || "");
+  const footer = '<section class="ci-section"><div class="ci-head" id="ci-head" data-ci-repo="' + repo + '">' +
+    ciFooterHtml(ci.repository) + "</div></section>";
+  const alerts = '<div class="ci-alerts" id="ci-alerts">' + ciAlertsHtml(ci.repository) + "</div>";
+  // Before the first report there are no lane tables, so the Generate button leads the page.
+  const top = ci.full ? alerts + (ci.report ? ciLaneTable(ci.lanes, ci.report) : footer) : "";
+  const latestItems = ci.uncovered || group.items;
+  const orderedLatest = ci.repository === "microsoft/aspire"
+    ? [...latestItems].sort(compareCiLaneProviders) : latestItems;
+  const latestRuns = latestItems.length
+    ? '<section class="ci-section"><h3>Latest source runs</h3><div class="health-grid ci-latest">' +
+      orderedLatest.map((item) => healthCard(item, 0, 1, {
+        groupId: group.id,
+        groupName: group.name,
+        grouped: group.items.length > 1,
+        showHandle: false,
+      })).join("") + "</div></section>"
+    : "";
+  return '<div class="ci-page">' + top + latestRuns +
+    (ci.full && ci.report ? footer : "") + "</div>";
+}
+
+// Opening from an overview row that names a lane opens only that lane's card and scrolls to it.
+// Other open cards would reload above it after the scroll and push it out of view as they grow.
+function openHealthPage(id, lane) {
+  healthPage = id || null;
+  if (lane) {
+    ciOpenLanes.clear();
+    ciOpenLanes.add(lane);
+  }
+  render();
+  const toggle = lane ? document.querySelector('[data-ci-lane="' + lane + '"]') : null;
+  const row = toggle && toggle.closest ? toggle.closest("tr") || toggle : toggle;
+  if (row && row.scrollIntoView) {
+    row.scrollIntoView({ block: "start" });
+    return;
+  }
+  const viewport = document.querySelector(".viewport");
+  if (viewport) viewport.scrollTop = 0;
+}
+
+function ciGenerationRunning() {
+  const repos = (pendingCiReport || ciReport)?.repositories || {};
+  return Object.values(repos).some((repo) => repo.generation && repo.generation.running);
+}
+
+function scheduleCiPoll() {
+  if (ciPollTimer) { clearTimeout(ciPollTimer); ciPollTimer = null; }
+  if (!ciReportVisible()) return;
+  if (ciGenerationRunning()) {
+    ciPollTimer = setTimeout(loadCiReport, 5000);
+  } else if (prefs?.healthRefresh === "automatic") {
+    ciPollTimer = setTimeout(async () => {
+      await loadCiReport();
+      await refreshCiReports(true);
+    }, CI_REFRESH_MIN_AGE_MS);
+  }
+}
+
+function updateCiAge() {
+  for (const [id, compact] of [["ci-fresh", false], ["ci-age", true]]) {
+    const element = document.getElementById(id);
+    if (element) {
+      const html = ciFreshnessHtml(compact);
+      if (element.innerHTML !== html) element.innerHTML = html;
+    }
+  }
+}
+
+// While the snapshot revisions are unchanged, keep the expanded chart and disclosure intact.
+function applyCiReport(data) {
+  pendingCiReport = null;
+  const before = ciAudits(ciReport);
+  const failures = (value) => Object.entries(value?.repositories || {}).map(([name, repo]) =>
+    name + "=" + (!repo.generation?.running && !repo.generation?.last?.ok ? repo.generation?.last?.code || "" : "")).join(" ");
+  const failuresBefore = failures(ciReport);
+  ciReport = data;
+  ciReportError = null;
+  if (!ciReportVisible()) return;
+  const after = ciAudits(data);
+  const head = document.getElementById("ci-head");
+  const alerts = document.getElementById("ci-alerts");
+  updateCiAge();
+  if (head && before === after && failuresBefore === failures(data)) {
+    const repository = head.getAttribute("data-ci-repo");
+    head.innerHTML = ciFooterHtml(repository);
+    if (alerts) alerts.innerHTML = ciAlertsHtml(repository);
+    wireCiGenerate();
+  } else {
+    render();
+  }
+}
+
+function receiveCiReport(data, explicit) {
+  if (!Object.keys(data.repositories || {}).length) {
+    explicitCiGenerations.clear();
+    applyCiReport(data);
+    return;
+  }
+  for (const [repository, audit] of explicitCiGenerations) {
+    const generation = data.repositories?.[repository]?.generation;
+    if (generation?.running === false && generation.last?.audit === audit) {
+      explicitCiGenerations.delete(repository);
+      explicit = true;
+    }
+  }
+  if (!explicit && ciReport && !autoApplyEnabled() && ciAudits(ciReport) !== ciAudits(data)) {
+    pendingCiReport = data;
+    updateRefreshControls();
+    return;
+  }
+  applyCiReport(data);
+}
+
+function loadCiReport() {
+  if (!ciReportVisible()) return;
+  if (ciReportLoading) return ciReportLoading;
+  const acknowledgment = ciGenerationAcknowledgment;
+  ciReportLoading = (async () => {
+    try {
+      const data = await readJson(await fetch("api/ci-report"));
+      if (acknowledgment === ciGenerationAcknowledgment) receiveCiReport(data, false);
+    } catch (e) {
+      if (acknowledgment !== ciGenerationAcknowledgment) return;
+      ciReportError = String((e && e.message) || e);
+      if (ciReportVisible()) render();
+    }
+  })().finally(() => {
+    ciReportLoading = null;
+    scheduleCiPoll();
+  });
+  return ciReportLoading;
+}
+
+async function generateCiReport(repository, toolbarRefresh = false, automatic = false) {
+  if (!ciReportVisible() || ciGenerateStarting) return;
+  ciGenerateStarting = true;
+  let data;
+  try {
+    data = await postJSON("api/ci-report/generate", { repository, toolbarRefresh, ...(automatic ? { automatic } : {}) });
+  } catch (e) {
+    ciGenerateStarting = false;
+    ciReportError = String((e && e.message) || e);
+    if (ciReportVisible()) render();
+    scheduleCiPoll();
+    return;
+  }
+  ciGenerateStarting = false;
+  ciGenerationAcknowledgment++;
+  const generation = data.repositories?.[repository]?.generation;
+  if (!automatic && generation?.running && generation.audit) {
+    explicitCiGenerations.set(repository, generation.audit);
+  }
+  receiveCiReport(data, !automatic);
+  scheduleCiPoll();
+}
+
+// Ask the server to refresh full reports that are not already running or recent.
+// The server uses the current account preferences to skip unwatched repositories.
+async function refreshCiReports(automatic = false) {
+  if (!ciReportVisible() || (automatic && prefs?.healthRefresh !== "automatic")) return;
+  if (!automatic && pendingCiReport) applyCiReport(pendingCiReport);
+  if (!ciReport) await loadCiReport();
+  let started = false;
+  for (const [repository, data] of Object.entries((pendingCiReport || ciReport)?.repositories || {})) {
+    if (automatic && (repository !== "microsoft/aspire" || prefs?.healthRefresh !== "automatic")) continue;
+    const gen = data.generation || {};
+    if (gen.running && (automatic || gen.collecting)) continue;
+    const finished = gen.last && (gen.last.ok || automatic) ? gen.last.finishedAt
+      : gen.last ? null : data.report?.renderedAt;
+    if (automatic && finished && Date.now() - new Date(finished).getTime() < CI_REFRESH_MIN_AGE_MS) continue;
+    await generateCiReport(repository, !automatic, automatic);
+    started = true;
+  }
+  if (!started) scheduleCiPoll();
+}
+
+function wireCiGenerate() {
+  const gen = document.getElementById("ci-generate-btn");
+  if (gen) gen.addEventListener("click", () => generateCiReport(gen.getAttribute("data-ci-repo")));
+}
+
+function wireCiHealth() {
+  wireCiGenerate();
+  document.querySelectorAll("[data-health-page]").forEach((button) =>
+    button.addEventListener("click", () => openHealthPage(button.dataset.healthPage, button.dataset.healthLane)));
+  // The whole row toggles its lane; the button inside keeps keyboard access, and its
+  // click bubbles here. A drag that selects text is not a click on the row.
+  document.querySelectorAll(".ci-lane-row").forEach((row) => row.addEventListener("click", (event) => {
+    if (event.target && event.target.closest && event.target.closest("a")) return;
+    const selection = window.getSelection && window.getSelection();
+    if (selection && !selection.isCollapsed && row.contains(selection.anchorNode)) return;
+    const button = row.querySelector("[data-ci-lane]");
+    if (button) toggleCiLane(button);
+  }));
 }
 
 function queueView() {
@@ -3453,7 +4349,13 @@ function settingsView() {
     '<div class="section"><h3>Ship milestone</h3>' +
       '<p class="hint">Used by Ship mode to group work for the active release.</p>' +
       '<div class="field"><input type="text" id="release-input" value="' + esc(prefs.release || "") + '" placeholder="13.5" /></div></div>' +
-    pipelineEditorHtml() +
+    '<div class="section"><h3>Health</h3>' +
+      '<div class="field"><label for="s-health-refresh">Refresh Health</label><select id="s-health-refresh">' +
+      [["automatic", "Automatic"], ["manual", "Manual refresh only"], ["off", "Off"]].map(([value, label]) =>
+        '<option value="' + value + '"' + ((prefs.healthRefresh || "automatic") === value ? " selected" : "") + '>' +
+        label + "</option>").join("") +
+      '</select></div><p class="hint">Manual shows cached data until you use the toolbar Refresh button. Off skips all Health checks.</p></div>' +
+    (prefs.healthRefresh === "off" ? "" : pipelineEditorHtml()) +
     '<div class="section" id="notif-settings"><h3>Notifications</h3>' +
       '<p class="hint">Live in-session alerts surface in the bell. Choose what counts.</p>' +
       toggle("n-review", "Review requested", "Someone asked you to review a PR", n.reviewRequested) +
@@ -3627,7 +4529,31 @@ function wireLoadErrorBanner() {
   });
 }
 
+function updateCiReportVisibility() {
+  const reportVisible = ciReportVisible();
+  const mode = prefs?.healthRefresh;
+  if (reportVisible === ciReportWasVisible && mode === previousCiRefreshMode) return;
+  ciReportWasVisible = reportVisible;
+  previousCiRefreshMode = mode;
+  if (ciPollTimer) {
+    clearTimeout(ciPollTimer);
+    ciPollTimer = null;
+  }
+  if (ciAgeTimer !== null) {
+    clearInterval(ciAgeTimer);
+    ciAgeTimer = null;
+  }
+  if (reportVisible) {
+    ciAgeTimer = setInterval(updateCiAge, 1000);
+    ciPollTimer = setTimeout(async function openCiReport() {
+      await loadCiReport();
+      if (prefs?.healthRefresh === "automatic" && !ciGenerationRunning()) await refreshCiReports(true);
+    }, 0);
+  }
+}
+
 function render(forward) {
+  updateCiReportVisibility();
   hideAgentActionTooltip();
   // Drop any split-button menu we portaled to <body> before rebuilding the subtree, so an
   // open menu never survives a re-render as a detached orphan carrying stale click handlers.
@@ -3921,8 +4847,12 @@ function isSettingsSaveShortcut(event) {
 
 function wire() {
   document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.mode)));
+  wireCiHealth();
   const layout = document.getElementById("layout-select"); if (layout) layout.addEventListener("change", () => setLayout(layout.value));
-  const rb = document.getElementById("refresh-btn"); if (rb) rb.addEventListener("click", refresh);
+  const rb = document.getElementById("refresh-btn"); if (rb) rb.addEventListener("click", () => {
+    if (ciReportVisible()) refreshCiReports();
+    refresh();
+  });
   const applyUpdate = document.getElementById("apply-update-btn"); if (applyUpdate) applyUpdate.addEventListener("click", applyAvailableUpdate);
   const autoApply = document.getElementById("auto-apply-btn"); if (autoApply) autoApply.addEventListener("click", toggleAutoApply);
   document.querySelectorAll(".linked-pr").forEach((link) =>

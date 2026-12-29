@@ -224,10 +224,70 @@ mapped github.com repository session; sources without a mapped GitHub repository
 the loopback server resolves provider coordinates from its last complete snapshot.
 Actions never trigger, retry, approve, or otherwise mutate CI/CD systems.
 
-Drag a repository group from its grip to prioritize it, or focus the grip and use the
+In **Settings → Health**, choose **Automatic** (default) to check Health sources
+and check for updated CI snapshots when Health opens or while it stays open.
+**Manual refresh only** shows cached data and checks for new snapshots only from
+the toolbar **Refresh** button. **Off** skips Health checks, and snapshot reads. This preference is saved on
+this machine across canvas sessions and doesn't affect the Review, Issues, or
+Ship tabs.
+
+Drag a repository tab from its grip to prioritize it, or focus the grip and use the
 arrow keys. Every source in the group moves together. The app saves the flattened source
 order in durable preferences and broadcasts changes to other open canvas instances
 without refetching provider data.
+
+## CI health
+
+The Health overview lists only red lanes, grouped in repository-tab order. Select
+an Aspire lane to open its repository page and expand its chart. Aspire lists
+Main, Release, then other workflows, with Azure DevOps before GitHub in each
+group. Extra watched Azure pipelines without rolling history come last. Other
+repositories show the latest source status rather than rolling history.
+
+Aspire's Overview rates push lanes over the last seven UTC dates, and scheduled
+lanes (including Azure source indexing) over up to seven observed first tries.
+Scheduled lanes can look further back through continuously observed history
+because they run less often. Below three rated tries, the latest observed
+first try determines whether to show the lane. With at least three tries, a
+pass rate below 75% is red. Sources without rolling history show only their
+latest failures. Repository pages retain their own health colors.
+
+Aspire lanes show first-try results for the last 48 hours and seven UTC dates,
+with a comparison to the prior seven dates. Windows with fewer than five runs
+show a count instead of a percentage. Recent runs link to their original results.
+Expanded lanes compare the prior and latest seven UTC dates. The inline chart
+shows daily first-try outcomes, a trailing seven-day trend, and daily build
+volume. It marks partial days and distinguishes no runs from missing coverage.
+The trend pools evaluated builds from covered dates and draws incomplete
+windows as a dashed line, with the coverage count in the tooltip.
+Build notes show the latest completed outcome and failed-test counts when
+published.
+
+The canvas reads the [public GitHub snapshot](#ci-health-data-branch) and the
+Azure DevOps snapshot on `memory/ci-health` in `dnceng/internal/microsoft-aspire`.
+Azure uses the existing Azure CLI login or `AZURE_DEVOPS_EXT_PAT`. Each download
+is pinned to the commit read from that branch. The app validates the v3 envelope,
+v6 state, lane coverage, run identities, and run URLs. If Azure is unavailable,
+GitHub lanes remain visible and Automatic waits 30 minutes before trying Azure
+again. Toolbar Refresh retries immediately. If GitHub refresh fails, the last
+successful report remains visible with a warning.
+
+Automatic mode checks for new snapshots on open and about every ten minutes
+while Health stays open. Manual shows the in-memory report until you refresh.
+Off skips Health checks. The age beside the tabs turns red after an hour
+without a successful check. Provider timestamps in the footer show how far the
+data goes; published data can lag recent runs by the publisher's cadence.
+
+To opt into live GitHub collection, set `ASPIRE_TEAM_APP_CI_HEALTH_CHECKOUT` in
+the canvas host's environment to the absolute path of a trusted Aspire checkout
+with its pinned .NET SDK installed. Restart the extension host to pick up the
+setting. The toolbar **Refresh** button runs that checkout's `tools/CiHealth`
+with `collect`, using the selected GitHub account and the upstream published
+seed. The checkout's build runs locally with that account token, so only configure
+a checkout you trust. Scheduled checks do not launch the tool. If the tool or
+SDK is unavailable, the canvas explains the fallback and keeps the available
+data. Nothing is published, and temporary collector output is removed. Azure
+continues to use the published snapshot.
 
 ## How it works
 
@@ -239,9 +299,12 @@ without refetching provider data.
 | `cli.mjs` | Shared CLI execution with login-shell executable discovery for restricted desktop environments. |
 | `github.mjs` | GraphQL queries, lane bucketing, signals, avatars, cross-account merge. |
 | `health.mjs` | GitHub default-branch health and provider-neutral health aggregation. |
+| `ci-report.mjs` | Keeps the last validated CI snapshot report and coordinates refreshes. |
+| `ci-collect.mjs` | Runs optional GitHub collection from an explicitly configured Aspire checkout. |
+| `ci-snapshot.mjs` | Reads pinned snapshots, validates their scope, and computes lane summaries. |
 | `azure-devops.mjs` | Pipeline URL validation, read-only Azure CLI queries, build timelines, Azure health inference. |
 | `model.mjs` | Attention buckets, focus queue, core-team / community classification. |
-| `constants.mjs` | Configuration: core-team members, release milestone, personal picks. |
+| `constants.mjs` | Configuration: core-team members, release milestone, personal picks, critical CI lanes. |
 | `render.mjs` | Iframe HTML / CSS / client JS, styled with Copilot theme tokens. |
 | `agent.mjs` | Card-action prompt/log builders (Test, Review, Resolve conflicts, Address review, Evaluate CI failures, Discuss review, Address feedback) with untrusted-PR hardening. |
 | `health-agent.mjs` | Canonical health-action routing and injection-hardened diagnosis/fix prompts. |
@@ -266,7 +329,7 @@ credentials supplied by the app.
 ### CI health data branch
 
 The **Publish CI health seed** workflow refreshes the GitHub Actions data for
-the upcoming CI Health page every three hours from the default branch. It
+the CI Health page every three hours from the default branch. It
 publishes `ci-health-seed.json.gz` to the `memory/ci-health` branch, replacing
 the branch with a single commit so it holds only the latest snapshot.
 Only the default branch can publish. Collection uses a read-only token and
@@ -333,7 +396,7 @@ validated, but Azure collection stops before credential lookup or network I/O.
 The seed uses envelope v3, state v6, and evidence cache v3. A regular refresh
 does not reuse envelope v2/state v5; use the default-branch workflow's manual
 **rebuild** option for the cutover. The canvas reader must support v3 before
-switching to the rebuilt snapshot.
+switching to the rebuilt snapshot; use a canvas version that reads v3.
 
 | Area | Snapshot contract |
 |---|---|

@@ -29,6 +29,7 @@ export const DEFAULT_NOTIFICATIONS = {
 
 export const DEFAULT_PREFS = {
   mode: "review",
+  healthRefresh: "automatic",
   release: CURRENT_RELEASE,
   showDrafts: false,
   autoApplyUpdates: true,
@@ -43,6 +44,8 @@ export const DEFAULT_PREFS = {
   //   { [id]: { repos: string[], active: boolean } }
   accounts: {},
 };
+
+export const HEALTH_REFRESH_MODES = ["automatic", "manual", "off"];
 
 function normalizeAccounts(raw) {
   const out = {};
@@ -64,6 +67,7 @@ function migrate(parsed) {
   const prefs = {
     ...DEFAULT_PREFS,
     ...parsed,
+    healthRefresh: HEALTH_REFRESH_MODES.includes(parsed.healthRefresh) ? parsed.healthRefresh : DEFAULT_PREFS.healthRefresh,
     showDrafts: !!parsed.showDrafts,
     autoApplyUpdates: parsed.autoApplyUpdates !== false,
     layout: parsed.layout === "rows" ? "rows" : "grid",
