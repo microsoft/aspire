@@ -79,11 +79,8 @@ builder.AddContainer("hiddenContainer", "alpine")
         Properties = []
     });
 
-// TODO: OTEL env var can be removed when OTEL libraries are updated to 1.9.0
-// See https://github.com/open-telemetry/opentelemetry-dotnet/blob/main/RELEASENOTES.md#1100
 var serviceBuilder = builder.AddDotnetProject("stress-apiservice", "../Stress.ApiService/Stress.ApiService.csproj", options => options.ExcludeLaunchProfile = true)
     .WithTags("Runtime", "Diagnostics", "Load test", telemetryReplayTag, "Endpoint fan-out")
-    .WithEnvironment("OTEL_DOTNET_EXPERIMENTAL_METRICS_EMIT_OVERFLOW_ATTRIBUTE", "true")
     .WithEnvironment("API_KEY", apiKeyParam)
     .WithEnvironment("DB_CONNECTION_STRING", connectionStringParam)
     .WithIconName("Server");

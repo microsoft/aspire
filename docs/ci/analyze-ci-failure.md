@@ -67,9 +67,11 @@ The implementation is in `tools/AnalyzeCiFailure/`:
   acquisition; full historical attachments retain their original bytes.
 - `AnalysisValidator.Validate(evidence, proposal, expectedRepository)` binds
   decisions to immutable evidence and derives the uniquely permitted verdict.
-- `AnalysisPublisher` checks fresh history and destinations, records
-  occurrences, publishes issues, records issue links, and then decides the retry
-  for main runs. PR runs only retry or comment through `PullRequestEffects`,
+- `AnalysisPublisher` first decides the retry for main runs. A main run that is
+  not retried has its history and destinations checked, occurrences recorded,
+  issues published and issue links recorded; a retried run, or an attempt
+  superseded by a newer attempt, leaves that to the next attempt. PR runs only
+  retry or comment through `PullRequestEffects`,
   using accepted facts and fresh PR state; they never write history or issues.
 - `PublicationEvidenceProjection` maps collected tests to publication-compatible
   evidence for validation. `MarkdownFormatting` handles code spans and
@@ -156,6 +158,22 @@ Evidence policy is separate from the result format:
 | `OptionalDiagnostics` | Remaining capacity | Absence or acquisition failure is diagnostic-only |
 | `RequiredForInterruptedExecution` | Remaining capacity | Test evidence unavailable, including omission due to limits |
 
+For C# jobs, `AspireCiWorkflowConventions` keeps the expected logs artifact
+identity but uses `OptionalDiagnostics` only when a completed job concluded
+with `failure`, `cancelled` or `timed_out` and the step metadata confirms
+testing never started. All four execution steps from
+`.github/workflows/run-tests.yml` must be present, completed and skipped, with
+at least one step that failed, was cancelled or timed out before the first
+execution step. A later log upload failure does not invalidate that proof.
+All step statuses, conclusions and source numbers must be known and consistent.
+Unknown or absent metadata, renamed or missing execution steps, and any
+non-skipped step that is unnamed or matches the test-execution naming pattern
+(including additional steps) still require TRX. Cancellation or timeout during
+test execution requires TRX just like any other non-skipped test execution.
+`artifact-plan` diagnostics expose `results_required` independently of the
+producer identity. Current-attempt filtering and run/SHA validation still apply
+to optional diagnostic archives; stale uploads cannot contribute observations.
+
 These are inherited safety limits, not financial or analysis quotas: at most
 20 selected artifacts, 100 MiB per archive, 1 GiB cumulative downloaded archives,
 10,000 ZIP entries per archive, and 1 GiB cumulative expanded result data.
@@ -196,8 +214,9 @@ attempt, workflow path, processing stage, and relevant job/artifact names.
 Parsing errors additionally identify artifact ID and result file; conflicting
 execution errors identify the job, execution and source artifacts. Text stays
 bounded, redacted and inert in workflow logs, and the same failures are captured
-in the collection problems. A setup or unexplained acquisition failure leaves evidence unavailable, never
-complete merely because no reports were read.
+in the collection problems. An artifact-acquisition setup failure or unexplained
+required-result absence leaves evidence unavailable, never complete merely
+because no reports were read.
 Result-file names in diagnostics are generated safe extraction names, not
 original ZIP-entry paths; the artifact ID identifies the archive to inspect.
 
@@ -544,13 +563,39 @@ to the cause history and issues that track it.
 | Trigger | `workflow_dispatch` with `scope: pull-request`, sent by `auto-rerun-transient-ci-failures.yml` | `workflow_run` for completed `CI` push runs on `main` |
 | Verdicts retried | `transient-infra` and `flaky-test` | `transient-infra` only. Flaky tests are tracked by cause issues instead. |
 | Never retried | `code-issue`, `mixed`, `main-repository-breakage` | `flaky-test`, `code-issue`, `mixed`, `main-repository-breakage` |
-| Retries per run | 2 (`CiRetryPolicy.MaxPullRequestRetries`) | 1 (`CiRetryPolicy.MaxMainRetries`) |
-| Order of effects | Retry or report, with no shared state written | History and cause issues are published first, then the retry |
+| Retries per run | 2 (`CiRetryPolicy.MaxPullRequestRetries`) | 2 (`CiRetryPolicy.MaxMainRetries`) |
+| Order of effects | Retry or report, with no shared state written | Retry first. History and cause issues are published only when the run is not retried. |
 | Freshness checks | The run is the current, completed, failed attempt of `ci.yml`; the PR is open and unlocked and its head still matches the run; no earlier attempt of the run passed | The run is the current, completed, failed attempt of a `ci.yml` push to `main`, and `main` still points at the run's commit |
 | No published analysis | `require-publication` retries within the same budget and records that analysis was unavailable | Not retried |
 | Concurrency | One group per run, so analyses run in parallel | One shared group, so analyses and retries are serialized |
 | Mode switch | `CI_PR_ANALYSIS_MODE`: `enforce` (default), `shadow` or off | None |
-| Output | One edited PR comment per run, and "Retry Passed" when a retry passes | Cause issues, run history and the publish job's step summary |
+| Output | One edited PR comment per run, "Retry Passed" when a retry passes, and a check run (not in shadow mode) | Cause issues, run history, the publish job's step summary, and a check run |
+
+Every published decision is also recorded as a completed `Analyze CI failure`
+check run on the analyzed commit, so the verdict, attempt, and retry decision
+are visible from the commit and its PR rather than only from the analyzer's
+workflow run. The check run's conclusion is always `success`, because it reports
+that the analysis completed rather than whether CI passed. The analyzed CI run
+keeps its own failed checks, so this check never makes a failing commit look
+green, and the publish job only warns when it can't be created. Its
+summary links the analyzed CI run and the analyzer run. For PRs it also links
+the PR comment, and for `main` it links each cause issue created or updated.
+An analysis whose run attempt was superseded by a newer attempt creates no
+check run, so it can't hide the newer attempt's decision. This also applies
+when the subject PR is unknown, closed, or locked.
+
+Never make `Analyze CI failure` a required check. It's only created when CI
+fails, so a required check would leave passing PRs waiting for it.
+
+The publish job creates the check run with an `aspire-repo-bot` installation
+token, minted for that job with only `checks: write`. GitHub groups a check run
+under a check suite owned by the app that created it, so the check run appears
+in its own `aspire-repo-bot` group and its Details link opens the analyzer run.
+Every other effect still uses `GITHUB_TOKEN`. When no app token can be minted,
+such as on a fork, the check run is created with `GITHUB_TOKEN` instead. GitHub
+then attaches it to an unrelated GitHub Actions workflow on the commit and may
+ignore its `details_url`, which is why the summary also includes the run links
+([community discussion](https://github.com/orgs/community/discussions/24616)).
 
 Because `transient-infra` requires every failed job and test observation to be
 an infrastructure failure, a `main` retry needs every failure to be
@@ -558,10 +603,21 @@ infrastructure, and one deterministic failure prevents it. GitHub's
 `rerun-failed-jobs` endpoint reruns the whole failed set of an attempt, which is
 why a partial match is never enough.
 
+A retried `main` run writes no history or cause issues, so a failure that a
+retry fixes is never recorded. The next attempt is analyzed again, and once the
+retries are exhausted, or the verdict is not retryable, that attempt's causes
+are recorded. The `collect-data` job analyzes `main` attempts up to
+`CiRetryPolicy.MaxMainRetries` + 1 so the final automatic attempt can be recorded.
+
 When `main` has moved past the failed commit, the newer push already runs CI, so
-the retry is skipped. If history or issue publication fails, the run is not
-retried. A failed rerun request fails the publish job after history and issues
-are published, so the failure stays visible.
+the retry is skipped and the run's causes are recorded immediately. When a newer
+attempt of the same run has started, for example a manual rerun, the retry is
+skipped and nothing is recorded, not even a check run, because that attempt's
+own analysis records the outcome. This check also applies when the verdict
+isn't retryable or the retry budget is exhausted. If the staleness checks or
+the rerun request fail, the rerun may not have started, so the run's history
+and issues are recorded, the check run reports that the retry didn't complete,
+and the publish job fails so the failure stays visible.
 
 [`eng/test-retry-patterns.json`](../../eng/test-retry-patterns.json) lists known
 transient failure patterns. It is included in the evidence for the agent to
@@ -667,7 +723,9 @@ then jobs. The budget is checked during validation with the longest possible
 issue link for each cause, and reserves room for the comment's markers and
 attempt links, so a large failure still gets its comment.
 
-The agent's `summary` is sanitized and bounded. A job's `error_excerpt` is kept
+The agent's `summary` is sanitized and bounded. It appears in PR comments and
+in the `Analyze CI failure` check run and step summary for both PR and `main`
+runs, but never in cause issues. A job's `error_excerpt` is kept
 only when every nonblank line occurs in that job's captured log or annotations;
 otherwise it is dropped with a warning. Each comment starts with two hidden
 markers:
@@ -819,7 +877,12 @@ dotnet test --project tests/AnalyzeCiFailure.Tests/AnalyzeCiFailure.Tests.csproj
 ```
 
 Analyzer-owned tests and snapshots live in `tests/AnalyzeCiFailure.Tests/`.
-Workflow scenario classes run in parallel. Most call the production command
+Workflow scenario classes run in parallel, and xUnit runs the tests within a class
+serially, so keep Git-heavy scenario classes small enough that no single class
+dominates the run. Process startup makes each Git command noticeably slower on
+Windows than on Linux, so a publication fixture seeds a fresh `remote.git` with
+one `git fast-import` instead of a clone, commit and push. Replays that reuse an
+earlier publication's checkout still commit and push from that checkout. Most tests call the production command
 entry point in-process with isolated output, working-directory, and environment
 overrides and explicit evidence and proposal paths. Validation tests write
 versioned inputs before making assertions about the command's diagnostics.

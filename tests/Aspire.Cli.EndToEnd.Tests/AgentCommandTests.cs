@@ -170,6 +170,45 @@ public sealed class AgentCommandTests(ITestOutputHelper output)
         await auto.WaitForSuccessPromptAsync(counter);
     }
 
+    [Fact]
+    public async Task DoctorCommand_CustomizedDeprecatedAgentConfig_ReportsManualMigrationWithoutWriting()
+    {
+        var repoRoot = CliE2ETestHelpers.GetRepoRoot();
+        var strategy = CliInstallStrategy.Detect(output.WriteLine);
+        var workspace = TemporaryWorkspace.Create(output);
+        using var terminal = CliE2ETestHelpers.CreateDockerTestTerminal(repoRoot, strategy, output, workspace: workspace);
+        var counter = new SequenceCounter();
+        var auto = new Hex1bTerminalAutomator(terminal, defaultTimeout: TimeSpan.FromSeconds(500));
+        await using var terminalRun = CliE2ETestHelpers.StartRun(terminal, workspace, auto, counter, output, TestContext.Current.CancellationToken);
+        await auto.PrepareDockerEnvironmentAsync(counter, workspace);
+        await auto.InstallAspireCliAsync(strategy, counter);
+
+        var configPath = Path.Combine(workspace.WorkspaceRoot.FullName, ".mcp.json");
+        const string original = """{"mcpServers":{"aspire":{"command":"custom-aspire","args":["mcp","start","--verbose"],"env":{"CUSTOM":"keep"}}}}""";
+        await File.WriteAllTextAsync(configPath, original, TestContext.Current.CancellationToken);
+
+        // Other prerequisites can independently fail; doctor documents both 0 and 1.
+        await auto.RunCommandAsync(
+            "env -u ASPIRE_ANSI_PASS_THRU NO_COLOR=1 aspire doctor --non-interactive --nologo > doctor-custom.txt; result=$?; test \"$result\" -le 1",
+            counter, TimeSpan.FromMinutes(2));
+        await auto.RunCommandAsync(
+            "aspire doctor --format json --non-interactive --nologo > doctor-custom.json; result=$?; test \"$result\" -le 1",
+            counter, TimeSpan.FromMinutes(2));
+
+        var text = await File.ReadAllTextAsync(
+            Path.Combine(workspace.WorkspaceRoot.FullName, "doctor-custom.txt"), TestContext.Current.CancellationToken);
+        Assert.Contains("Manually update", text, StringComparison.Ordinal);
+        Assert.Contains(".mcp.json", text, StringComparison.Ordinal);
+        var json = JsonNode.Parse(await File.ReadAllTextAsync(
+            Path.Combine(workspace.WorkspaceRoot.FullName, "doctor-custom.json"), TestContext.Current.CancellationToken))!;
+        var check = Assert.Single(json["checks"]!.AsArray(), item => item!["name"]!.GetValue<string>() == "agent-config-claude-code");
+        Assert.Equal("warning", check!["status"]!.GetValue<string>());
+        Assert.Equal(
+            "Manually update 'mcp start' to 'agent mcp' in '.mcp.json', preserving your custom command, arguments, and settings",
+            check["fix"]!.GetValue<string>());
+        Assert.Equal(original, await File.ReadAllTextAsync(configPath, TestContext.Current.CancellationToken));
+    }
+
     /// <summary>
     /// Tests that aspire agent init with a .vscode folder shows client, skill, and scope selection
     /// prompts, and that accepting the defaults registers the remote Aspire plugin and removes copied

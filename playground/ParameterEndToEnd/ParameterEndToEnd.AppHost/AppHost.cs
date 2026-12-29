@@ -1,6 +1,9 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Aspire.Hosting.Publishing;
+using Microsoft.Extensions.Configuration;
+
 var builder = DistributedApplication.CreateBuilder(args);
 
 // Use launch profiles to change DOTNET_ENVIRONMENT. If you use the "UseConnectionString"
@@ -80,6 +83,19 @@ if (!programmaticValue.Resource.TryGetCurrentValue(out _))
 }
 AddProgrammaticValueCommands(programmaticValue);
 
+// Standalone examples for the parameter Status card. Keep these out of the API's dependencies.
+builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Parameters:sourceMemory"] = "from-memory" });
+builder.AddParameter("sourceMemory");
+builder.AddParameter("sourceCode", () => "from-code");
+builder.AddParameter("sourceDefault", new SampleParameterDefault());
+builder.AddParameter("sourceGenerated", new GenerateParameterDefault(), secret: true);
+builder.AddParameter("sourceEnvironment").AsOptional();
+builder.AddParameter("sourceCommandLine").AsOptional();
+builder.AddParameter("sourceUserSecrets", secret: true).AsOptional();
+builder.AddParameter("sourceUserInput")
+    .WithDescription("Use Edit value to see User input as the source.")
+    .AsOptional();
+
 // Marking optional and then required again restores normal required behavior (prompted when missing).
 var requiredAfterOptional = builder.AddParameter("requiredAfterOptional")
     .WithDescription("Parameter marked optional and then required again. It should be prompted for.")
@@ -144,4 +160,11 @@ static void AddProgrammaticValueCommands(IResourceBuilder<ParameterResource> par
             return Task.FromResult(CommandResults.Success(result, result));
         },
         new CommandOptions { Description = "Calls ParameterResource.TryGetCurrentValue.", IconName = "Info" });
+}
+
+file sealed class SampleParameterDefault : ParameterDefault
+{
+    public override string GetDefaultValue() => "from-default";
+
+    public override void WriteToManifest(ManifestPublishingContext context) => context.Writer.WriteString("value", GetDefaultValue());
 }

@@ -10,9 +10,13 @@ namespace Aspire.Dashboard.Components;
 
 public partial class ResourcePaneFilter
 {
-    // Types and states are what most filtering needs, so they start open. Health and tags open on their own once
-    // they filter something. The user's choice to open or close a group wins after that.
-    private static readonly string[] s_defaultExpandedGroups = ["types", "states"];
+    internal const string TypesGroupId = "types";
+    internal const string StatesGroupId = "states";
+    internal const string TagsGroupId = "tags";
+
+    // Types and states start open. Tags open on their own once they filter something.
+    // The user's choice to open or close a group wins after that.
+    private static readonly string[] s_defaultExpandedGroups = [TypesGroupId, StatesGroupId];
 
     private readonly Dictionary<string, bool> _expandedOverrides = new(StringComparer.Ordinal);
     private bool _isOpen;
@@ -27,7 +31,13 @@ public partial class ResourcePaneFilter
         ConcurrentDictionary<string, bool> Values,
         Func<ResourceViewModel, IEnumerable<string>> GetKeys,
         Func<string, string>? GetText = null,
-        IReadOnlyList<FilterOption>? TrailingOptions = null);
+        IReadOnlyList<FilterOption>? TrailingOptions = null,
+        // Set while a live preset decides which values are checked. Changing a value ends the preset.
+        Func<string, bool>? Preset = null,
+        Action? BeforeValuesChange = null,
+        Func<string, bool>? HideWhenEmpty = null,
+        Func<string, string?>? GetTooltip = null,
+        Func<string, string, string>? QualifyDuplicateLabel = null);
 
     /// <summary>
     /// An option listed after a group's values that isn't one of them, such as telemetry sources after the resource
@@ -76,9 +86,28 @@ public partial class ResourcePaneFilter
     [Parameter, EditorRequired]
     public required Func<int> GetHiddenResourceCount { get; set; }
 
-    private bool IsFiltered => ShowHiddenResources || Groups().Any(group => group.Values.Values.Any(isVisible => !isVisible) || HidesTrailingOption(group));
+    /// <summary>
+    /// Gets or sets whether to show only a button that resets the filters, while any are set. Used in the resource
+    /// picker, which is itself a popup, so the filter popover isn't opened from it.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public required bool ResetOnly { get; set; }
+
+    /// <summary>
+    /// Raised after the filters are reset.
+    /// </summary>
+    [Parameter]
+    public EventCallback OnReset { get; set; }
+
+    private bool IsFiltered =>
+        ShowHiddenResources ||
+        Groups().Any(group => group.Preset is not null || group.Values.Values.Any(isVisible => !isVisible) || HidesTrailingOption(group));
 
     private static bool HidesTrailingOption(FilterGroup group) => group.TrailingOptions?.Any(option => !option.IsVisible()) == true;
+
+    private static bool? GetAllState(FilterGroup group, int selectedCount, int optionCount) =>
+        // A live preset still filters future values even when it checks every value currently listed.
+        selectedCount == optionCount ? (group.Preset is null ? true : null) : selectedCount == 0 ? false : null;
 
     private void TogglePopover() => _isOpen = !_isOpen;
 
@@ -96,6 +125,24 @@ public partial class ResourcePaneFilter
             : s_defaultExpandedGroups.Contains(group.Id) || options.Any(pair => !pair.Value) || HidesTrailingOption(group);
 
     private void ToggleGroup(string groupId, bool isExpanded) => _expandedOverrides[groupId] = !isExpanded;
+
+    private IEnumerable<(string Key, bool IsChecked, string Label)> GetLabeledOptions(FilterGroup group, List<KeyValuePair<string, bool>> options)
+    {
+        var labeledOptions = options.Select(pair => (pair.Key, IsChecked: pair.Value,
+            Label: group.GetText?.Invoke(pair.Key) ?? (pair.Key.Length == 0
+                ? ResourcesLoc[nameof(Dashboard.Resources.Resources.ResourceFilterOptionEmpty)].Value
+                : pair.Key)));
+        if (group.QualifyDuplicateLabel is not { } qualifyLabel)
+        {
+            return labeledOptions;
+        }
+
+        var entries = labeledOptions.ToList();
+        var byLabel = entries.ToLookup(entry => entry.Label, StringComparer.CurrentCultureIgnoreCase);
+        return entries.Select(entry => byLabel[entry.Label].Count() > 1
+            ? (entry.Key, entry.IsChecked, qualifyLabel(entry.Key, entry.Label))
+            : entry);
+    }
 
     private Dictionary<string, Dictionary<string, int>> GetCounts(IReadOnlyList<FilterGroup> groups)
     {
@@ -122,6 +169,7 @@ public partial class ResourcePaneFilter
 
     private async Task SetValueAsync(FilterGroup group, string key, bool isVisible)
     {
+        group.BeforeValuesChange?.Invoke();
         group.Values[key] = isVisible;
         await OnChanged.InvokeAsync();
     }
@@ -134,7 +182,8 @@ public partial class ResourcePaneFilter
 
     private async Task SetAllAsync(FilterGroup group, bool isVisible)
     {
-        await SetGroupAsync(group, isVisible);
+        // Selecting (All) during a preset clears it and shows every value, even when its checks already cover them all.
+        await SetGroupAsync(group, isVisible || group.Preset is not null);
         await OnChanged.InvokeAsync();
     }
 
@@ -157,10 +206,12 @@ public partial class ResourcePaneFilter
         }
 
         await OnChanged.InvokeAsync();
+        await OnReset.InvokeAsync();
     }
 
     private static async Task SetGroupAsync(FilterGroup group, bool isVisible)
     {
+        group.BeforeValuesChange?.Invoke();
         foreach (var key in group.Values.Keys)
         {
             group.Values[key] = isVisible;

@@ -184,9 +184,11 @@ public static class AspireKeyVaultExtensions
         Action<SecretClientOptions>? configureOptions)
     {
         var configSection = configuration.GetSection(DefaultConfigSectionName);
+        var namedConfigSection = configSection.GetSection(connectionName);
 
         var settings = new AzureSecurityKeyVaultSettings();
         configSection.Bind(settings);
+        namedConfigSection.Bind(settings);
 
         if (configuration.TryGetConnectionString(connectionName, out var connectionString))
         {
@@ -197,6 +199,7 @@ public static class AspireKeyVaultExtensions
 
         var clientOptions = new SecretClientOptions();
         configSection.GetSection("ClientOptions").Bind(clientOptions);
+        namedConfigSection.GetSection("ClientOptions").Bind(clientOptions);
         configureOptions?.Invoke(clientOptions);
 
         if (settings.VaultUri is null)

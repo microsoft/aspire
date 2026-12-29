@@ -353,6 +353,39 @@ public class DockerComposePublisherTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task PublishAsync_KeepsFilesOfContainerDirectoryTogether()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path);
+        builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
+        builder.AddDockerComposeEnvironment("docker-compose").WithDashboard(false);
+        builder.AddContainer("app", "image")
+            .WithContainerFiles("/etc/app", [
+                new ContainerDirectory
+                {
+                    Name = "conf",
+                    Entries = [
+                        new ContainerFile { Name = "one.txt", Contents = "1" },
+                        new ContainerDirectory
+                        {
+                            Name = "nested",
+                            Entries = [
+                                new ContainerFile { Name = "two.txt", Contents = "2" },
+                                new ContainerFile { Name = "three.txt", Contents = "3" },
+                            ],
+                        },
+                        new ContainerFile { Name = "four.txt", Contents = "4" },
+                    ],
+                },
+            ]);
+        using var app = builder.Build();
+
+        app.Run();
+
+        await Verify(File.ReadAllText(Path.Combine(workspace.Path, "docker-compose.yaml")), "yaml");
+    }
+
+    [Fact]
     public async Task DockerComposeWithDotnetProjectUsesImagePlaceholderAndWaitDependency()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);

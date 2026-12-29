@@ -16,6 +16,8 @@
     <Compile Include="..\Aspire.Hosting\Dcp\Process\ProcessOutputCapture.cs" Link="Shared\ProcessOutputCapture.cs" />
     <Compile Include="..\Aspire.Hosting\Dcp\Process\ProcessUtil.cs" Link="Shared\ProcessUtil.cs" />
     <Compile Include="$(SharedDir)DashboardImage.cs" LinkBase="Shared" />
+    <Compile Include="$(SharedDir)DashboardConfigNames.cs" LinkBase="Shared" />
+    <Compile Include="$(SharedDir)KnownAspNetCoreConfigNames.cs" LinkBase="Shared" />
     <Compile Include="$(SharedDir)KnownConfigNames.cs" LinkBase="Shared" />
     <Compile Include="$(SharedDir)PathLookupHelper.cs" LinkBase="Shared" />
     <Compile Include="$(SharedDir)ResourceNameComparer.cs" LinkBase="Shared" />

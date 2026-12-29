@@ -141,6 +141,12 @@ internal static class AnalysisCommands
             try
             {
                 using var github = createGitHubClient();
+                // The app token puts the check run in the app's own check suite. Without it, the check run is created
+                // with the default token and GitHub files it under an unrelated GitHub Actions workflow on the commit.
+                using var checksGitHub = AnalysisCommandContext.GetEnvironmentVariable(AnalysisCheckRun.TokenEnvironmentVariable) is { } checksToken &&
+                    !string.IsNullOrWhiteSpace(checksToken)
+                    ? github.WithToken(checksToken)
+                    : null;
                 ValidateHistoryCheckoutLocation(historyDirectory, evidencePaths.RootDirectory, analysisDirectory);
                 ct.ThrowIfCancellationRequested();
                 var analysis = EvidencePackageStore.ReadAndValidate(evidencePaths, analysisDirectory, parseResult.GetValue(repositoryOption)!);
@@ -161,7 +167,8 @@ internal static class AnalysisCommands
                     parseResult.GetValue(observedAtOption) ??
                         DateTimeOffset.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture),
                     progress.Diagnostics,
-                    github)
+                    github,
+                    checksGitHub ?? github)
                     .PublishAsync(analysis, ct);
                 await invocation.WriteDiagnosticsAsync("published");
             }

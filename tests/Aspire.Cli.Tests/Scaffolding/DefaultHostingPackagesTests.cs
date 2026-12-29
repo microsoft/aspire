@@ -203,7 +203,7 @@ public class DefaultHostingPackagesTests(ITestOutputHelper outputHelper)
             executionContext: workspace.CreateExecutionContext(identityVersion: IdentitySdkVersion),
             profilingTelemetry: new ProfilingTelemetry(new ConfigurationBuilder().Build()),
             features: new TestFeatures(),
-            processExecutionFactory: new TestProcessExecutionFactory());
+            childProcessFactory: new TestChildProcessFactory());
 
         var context = new ScaffoldContext(
             Language: language,

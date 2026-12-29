@@ -36,7 +36,7 @@ public class ResourcesLayoutActivityTests : DashboardTestContext
     {
         var viewport = new ViewportInformation(IsDesktop: false, IsUltraLowHeight: false, IsUltraLowWidth: false);
         var connected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        Func<Task>? notifyLogs = null;
+        Func<Task>? notifyUnviewedErrorLogsChanged = null;
         var client = new TestDashboardClient(isEnabled: true, whenConnected: connected.Task,
             initialResources: [ModelTestHelpers.CreateResource("api-TestId")],
             resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>);
@@ -47,7 +47,7 @@ public class ResourcesLayoutActivityTests : DashboardTestContext
             services.AddSingleton<ITooltipService, TooltipService>();
             services.AddSingleton<ITelemetryRepository>(provider => new TestTelemetryRepository(provider.GetRequiredService<SqliteTelemetryRepository>())
             {
-                OnNewLogsRegistered = callback => notifyLogs = callback
+                OnUnviewedErrorLogsChangedRegistered = callback => notifyUnviewedErrorLogsChanged = callback
             });
         });
         FluentUISetupHelpers.SetupFluentDialogProvider(this);
@@ -95,8 +95,8 @@ public class ResourcesLayoutActivityTests : DashboardTestContext
         cut.WaitForAssertion(() => Assert.Equal("1", Assert.Single(cut.FindAll(".mobile-nav-menu-error-count")).TextContent.Trim()));
 
         repository.MarkViewedErrorLogs(new ResourceKey("api", "TestId"));
-        Assert.NotNull(notifyLogs);
-        await notifyLogs();
+        Assert.NotNull(notifyUnviewedErrorLogsChanged);
+        await notifyUnviewedErrorLogsChanged();
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".mobile-nav-menu-error-count")));
 
         cut.Render(p => p.Add(p => p.Body, (RenderFragment?)null));
@@ -159,10 +159,10 @@ public class ResourcesLayoutActivityTests : DashboardTestContext
     }
 
     [Fact]
-    public async Task Canvas_UnchangedLogNotificationsDoNotRenderResourceList()
+    public async Task Canvas_UnchangedUnviewedErrorCountsDoNotRenderResourceList()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
-        Func<Task>? notifyLogs = null;
+        Func<Task>? notifyUnviewedErrorLogsChanged = null;
         ResourceSetupHelpers.SetupResourcesLayout(this, viewport,
             new TestDashboardClient(isEnabled: true,
                 initialResources: Enumerable.Range(0, 28).Select(i => ModelTestHelpers.CreateResource($"service-{i}-TestId")).ToList(),
@@ -170,8 +170,8 @@ public class ResourcesLayoutActivityTests : DashboardTestContext
             configureServices: services => services.AddSingleton<ITelemetryRepository>(provider =>
                 new TestTelemetryRepository(provider.GetRequiredService<SqliteTelemetryRepository>())
                 {
-                    OnNewLogsRegistered = callback => notifyLogs = callback,
-                    // Log ingestion also publishes resource notifications. Isolate the log callback's render guard.
+                    OnUnviewedErrorLogsChangedRegistered = callback => notifyUnviewedErrorLogsChanged = callback,
+                    // Log ingestion also publishes resource notifications. Isolate the count callback's render guard.
                     OnNewResourcesSubscribed = subscription => subscription.Dispose()
                 }));
         var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
@@ -180,11 +180,11 @@ public class ResourcesLayoutActivityTests : DashboardTestContext
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
         cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
         ResourceSetupHelpers.ToggleResourceList(cut);
-        Assert.NotNull(notifyLogs);
+        Assert.NotNull(notifyUnviewedErrorLogsChanged);
         var before = cut.RenderCount;
         for (var i = 0; i < 28; i++)
         {
-            await notifyLogs();
+            await notifyUnviewedErrorLogsChanged();
         }
         Assert.Equal(before, cut.RenderCount);
         await AddLogAsync(SeverityNumber.Error);
@@ -196,10 +196,10 @@ public class ResourcesLayoutActivityTests : DashboardTestContext
             Assert.Equal("/structuredlogs/resource/service-0-TestId?logLevel=error", errorLink.GetAttribute("href"));
         });
         var afterError = cut.RenderCount;
-        await notifyLogs();
+        await notifyUnviewedErrorLogsChanged();
         Assert.Equal(afterError, cut.RenderCount);
+        // Marking errors as viewed notifies the resource list, so the callback isn't invoked here.
         repository.MarkViewedErrorLogs(new ResourceKey("service-0", "TestId"));
-        await notifyLogs();
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".resource-row .error-badge")));
 
         Task AddLogAsync(SeverityNumber severity) => repository.AddLogsAsync(new AddContext(), new RepeatedField<ResourceLogs>

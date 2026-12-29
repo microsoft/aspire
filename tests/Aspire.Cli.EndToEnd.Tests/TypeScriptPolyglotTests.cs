@@ -87,6 +87,22 @@ public sealed class TypeScriptPolyglotTests(ITestOutputHelper output)
         await auto.EnterAsync();
         await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromMinutes(2));
 
+        string? expectedPnpmWorkspaceContent = null;
+        var pnpmWorkspacePath = Path.Combine(workspace.WorkspaceRoot.FullName, "pnpm-workspace.yaml");
+        if (toolchain == "pnpm")
+        {
+            // Let Vite create its own lockfile first, then approve builds before aspire add installs workspace dependencies.
+            expectedPnpmWorkspaceContent = """
+                allowBuilds:
+                  esbuild: true
+                  protobufjs: true
+                packages:
+                  - viteapp
+
+                """;
+            File.WriteAllText(pnpmWorkspacePath, expectedPnpmWorkspaceContent);
+        }
+
         // Step 4: Add Aspire.Hosting.JavaScript package
         // When channel is set (CI) and there's only one channel with one version,
         // the version is auto-selected without prompting.
@@ -110,21 +126,6 @@ public sealed class TypeScriptPolyglotTests(ITestOutputHelper output)
             await builder.build().run();
             """;
         File.WriteAllText(appHostPath, newContent);
-
-        string? expectedPnpmWorkspaceContent = null;
-        var pnpmWorkspacePath = Path.Combine(workspace.WorkspaceRoot.FullName, "pnpm-workspace.yaml");
-        if (toolchain == "pnpm")
-        {
-            expectedPnpmWorkspaceContent = """
-                allowBuilds:
-                  esbuild: true
-                  protobufjs: true
-                packages:
-                  - viteapp
-
-                """;
-            File.WriteAllText(pnpmWorkspacePath, expectedPnpmWorkspaceContent);
-        }
 
         // Step 6: Restore and type-check with the configured package manager before running.
         await auto.TypeAsync("aspire restore");

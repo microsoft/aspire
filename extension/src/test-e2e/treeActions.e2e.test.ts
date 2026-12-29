@@ -6,7 +6,7 @@ import { assertClipboardMatchesLastExpectationForE2E, clearWorkspaceFolderCliPat
 import { getCliPath, getPrimaryAppHostProjectPath, getRunRoot, getWorkspaceRoot } from './helpers/paths';
 import { readExtensionLogs } from './helpers/logs';
 import { runProcess } from './helpers/process';
-import { answerActiveInput, answerActiveInputByMessage, cancelActiveInput, chooseActiveQuickPick, dismissAllNotifications, executeCommandFromPalette, getActiveQuickPickLabels, getNotificationMessages, openAspireView, openTreeItemContextMenu, waitForChildTreeItem, waitForExplorerSelection, waitForNotificationMessage, waitForTreeItem, waitForTreeItemDescription, waitForWorkbenchText, waitForWorkbenchTextAfterIntegratedBrowserNavigation } from './helpers/vscode';
+import { answerActiveInput, answerActiveInputByMessage, cancelActiveInput, chooseActiveQuickPick, dismissAllNotifications, executeCommandFromPalette, getActiveQuickPickLabels, getNotificationMessages, openAspireView, openTreeItemContextMenu, waitForAppHostsTreePath, waitForChildTreeItem, waitForExplorerSelection, waitForNotificationMessage, waitForTreeItem, waitForTreeItemDescription, waitForWorkbenchText, waitForWorkbenchTextAfterIntegratedBrowserNavigation } from './helpers/vscode';
 import { VSBrowser } from './helpers/extester';
 
 interface ActiveEditorInfo {
@@ -305,6 +305,8 @@ suite('Aspire tree action command E2E', function () {
 
             gatedCli.releaseDeploy();
             await waitForNoDebugSessions(120000);
+            // The adapter can disappear before VS Code reports termination and releases the operation.
+            await waitForAppHostsTreePath([appHostLabel, 'Deploy AppHost'], 60000);
 
             // The operation is owned by its session, so a deploy accepted after that session ends
             // proves the durable state was released rather than leaked onto the AppHost.

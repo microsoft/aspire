@@ -54,8 +54,11 @@ internal sealed class PublicationGitHubFixture(string workspace, bool failIssueC
             {
                 "labels/main-ci-break" => Exists("existing-main-label")
                     ? Json("""{"name":"main-ci-break","color":"000000"}""") : Failure(HttpStatusCode.NotFound),
-                "pulls/42" => Json($$$"""{"state":"{{{(Exists("pr-closed") ? "closed" : "open")}}}","locked":false,"head":{"sha":"{{{Read("pr-head.txt", "pr-head")}}}"}}"""),
-                "actions/runs/123" => Json("""{"id":123,"run_attempt":1,"status":"completed","conclusion":"failure","head_sha":"pr-head","workflow_id":7,"path":".github/workflows/ci.yml"}"""),
+                "pulls/42" => Json($$$"""{"state":"{{{(Exists("pr-closed") ? "closed" : "open")}}}","locked":{{{(Exists("pr-locked") ? "true" : "false")}}},"head":{"sha":"{{{Read("pr-head.txt", "pr-head")}}}"}}"""),
+                _ when IsNumberAfter(endpoint, "actions/runs/") => Exists("main-run-attempt")
+                    ? Json($$"""{"id":{{endpoint["actions/runs/".Length..]}},"run_attempt":{{Read("main-run-attempt", "1")}},"status":"completed","conclusion":"failure","head_sha":"main-head","workflow_id":7,"path":".github/workflows/ci.yml","event":"push","head_branch":"main"}""")
+                    : Json($$"""{"id":{{endpoint["actions/runs/".Length..]}},"run_attempt":{{Read("pr-run-attempt", "1")}},"status":"completed","conclusion":"failure","head_sha":"pr-head","workflow_id":7,"path":".github/workflows/ci.yml"}"""),
+                "git/ref/heads/main" => Json("""{"object":{"sha":"main-head"}}"""),
                 "issues/42/comments" => fixture.Pages(request, Read("comments.json", "[[]]")),
                 "issues/77/comments" => Json(Read("overflow-comments.json", "[]")),
                 "issues" => Json(Read("issue.json", "[]")),
@@ -68,10 +71,17 @@ internal sealed class PublicationGitHubFixture(string workspace, bool failIssueC
 
         var body = request.Content is { } content
             ? JsonNode.Parse(await content.ReadAsStringAsync(cancellationToken))!.AsObject() : null;
-        Mutations.Enqueue(new JsonObject { ["method"] = request.Method.Method, ["path"] = uri.AbsolutePath, ["body"] = body });
+        Mutations.Enqueue(new JsonObject
+        {
+            ["method"] = request.Method.Method,
+            ["path"] = uri.AbsolutePath,
+            ["token"] = request.Headers.Authorization?.Parameter,
+            ["body"] = body,
+        });
         return (request.Method.Method, endpoint) switch
         {
-            ("POST", "actions/runs/123/rerun-failed-jobs") => Response(HttpStatusCode.Created),
+            ("POST", "actions/runs/123/rerun-failed-jobs") => Exists("fail-rerun") ? Failure() : Response(HttpStatusCode.Created),
+            ("POST", "check-runs") => Exists("fail-check-run") ? Failure() : Response(HttpStatusCode.Created, new JsonObject { ["id"] = 1 }),
             ("POST", "labels") => Response(HttpStatusCode.Created),
             ("PATCH", "labels/main-ci-break") => Json("{}"),
             ("POST", "issues/42/comments") => CreateComment(body!, forOverflow: false),

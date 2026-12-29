@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Aspire.Cli.EndToEnd.Tests.Helpers;
 using Hex1b.Automation;
@@ -340,11 +341,14 @@ public sealed class TypeScriptCodegenValidationTests(ITestOutputHelper output)
 
         var appHostPath = Path.Combine(workspace.WorkspaceRoot.FullName, "apphost.mts");
         var newContent = """
-            import { createBuilder, InputType } from './.aspire/modules/aspire.mjs';
+            import { createBuilder, InputType, KnownParameterValueSources } from './.aspire/modules/aspire.mjs';
 
             const builder = await createBuilder();
 
-            const target = await builder.addParameter("target");
+            const target = await builder.addParameter("target", {
+                value: "test-value",
+                source: KnownParameterValueSources.EnvironmentVariable,
+            });
             await target.withProcessCommand("node-message", "Node message", {
                 createProcessSpec: async (context) => {
                     const args = await context.arguments();
@@ -373,7 +377,14 @@ public sealed class TypeScriptCodegenValidationTests(ITestOutputHelper output)
         await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromMinutes(2));
 
         await auto.AspireStartAsync(counter);
-        await auto.AssertResourcesExistAsync(counter, "target");
+        await auto.RunCommandAsync("aspire wait target --status up --timeout 60", counter, TimeSpan.FromSeconds(90));
+        await auto.RunCommandAsync("aspire describe target --format json > target.json", counter);
+
+        using var description = JsonDocument.Parse(File.ReadAllText(Path.Combine(workspace.WorkspaceRoot.FullName, "target.json")));
+        var parameter = Assert.Single(description.RootElement.GetProperty("resources").EnumerateArray());
+        Assert.Equal("target", parameter.GetProperty("displayName").GetString());
+        Assert.Equal("Running", parameter.GetProperty("state").GetString());
+        Assert.Equal("environment-variable", parameter.GetProperty("properties").GetProperty("parameter.valueSource").GetString());
 
         await auto.TypeAsync("aspire resource target node-message --message hello-from-typescript-e2e");
         await auto.EnterAsync();

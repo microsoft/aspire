@@ -730,7 +730,7 @@ internal sealed class AgentInitCommand : BaseCommand
                         if (repaired)
                         {
                             notifications.Add((KnownEmojis.Wrench,
-                                string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.DeprecatedConfigUpdate_Description, client.DisplayName)));
+                                string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.DeprecatedConfigUpdate_Description, client.DisplayName, "agent mcp")));
                         }
 
                         if (added)
@@ -1286,6 +1286,7 @@ internal sealed class AgentInitCommand : BaseCommand
             _ when removalProvided && !removeSkillCopies => null,
             AspireSkillsPluginState.Unreadable unreadable =>
                 string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.InitCommand_SkillCopiesSettingsUnreadable, unreadable.Error),
+            AspireSkillsPluginState.ManagedPreferences when removalProvided => AgentCommandStrings.InitCommand_SkillCopiesManagedPreferences,
             AspireSkillsPluginState.Inactive when removalProvided => AgentCommandStrings.InitCommand_SkillCopiesRequirePlugin,
             _ => null
         };
@@ -1439,9 +1440,16 @@ internal sealed class AgentInitCommand : BaseCommand
         try
         {
             // Configured sources can enable unrelated plugins that would not replace the copied Aspire skills.
-            return client.HasIntegrationRegistration(workspaceRoot, scope, [SkillSource.BuiltIn])
-                ? AspireSkillsPluginState.Active.Instance
-                : AspireSkillsPluginState.Inactive.Instance;
+            var blockedByManagedPreferences = false;
+            var active = client is OpenCodeAgentClient openCode
+                ? openCode.HasIntegrationRegistration(workspaceRoot, scope, [SkillSource.BuiltIn], out blockedByManagedPreferences)
+                : client.HasIntegrationRegistration(workspaceRoot, scope, [SkillSource.BuiltIn]);
+            if (blockedByManagedPreferences)
+            {
+                return AspireSkillsPluginState.ManagedPreferences.Instance;
+            }
+
+            return active ? AspireSkillsPluginState.Active.Instance : AspireSkillsPluginState.Inactive.Instance;
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
@@ -1502,6 +1510,11 @@ internal sealed class AgentInitCommand : BaseCommand
 
         // Settings could not be read, so the plugin cannot be confirmed active.
         public sealed record Unreadable(string Error) : AspireSkillsPluginState;
+
+        public sealed record ManagedPreferences : AspireSkillsPluginState
+        {
+            public static ManagedPreferences Instance { get; } = new();
+        }
     }
 }
 

@@ -1,6 +1,5 @@
 @namespace Aspire.Dashboard.Components
 
-@using System.Globalization
 @using Aspire.Dashboard.Otlp.Model
 
 @inherits LiveSparklinesBase
@@ -24,8 +23,7 @@
                         {
                             <span class="metric-instrument-value-label">P50</span>
                         }
-                        <span class="live-metric-tile-number metric-instrument-value-number">@FormatCompactValue(latestValue, CultureInfo.CurrentCulture)</span>
-                        <span class="metric-instrument-value-unit">@FormatUnit(instrument, latestValue)</span>
+                        <span class="metric-instrument-value-unit">@FormatInstrumentValue(instrument, latestValue, "live-metric-tile-number")</span>
                     }
                     else
                     {

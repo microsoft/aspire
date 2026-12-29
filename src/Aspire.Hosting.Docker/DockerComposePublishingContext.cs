@@ -145,6 +145,11 @@ internal sealed class DockerComposePublishingContext(
             environment.ConfigureEnvFile?.Invoke(environment.CapturedEnvironmentVariables);
 
             var composeOutput = composeFile.ToYaml();
+            // Capture values, not the mutable model that a customization callback can retain.
+            environment.PublishedDashboardLoginSettings = environment.Dashboard is { } dashboard
+                ? DockerComposeServiceResource.GetDashboardLoginSettings(
+                    composeFile.Services.GetValueOrDefault(dashboard.Resource.Name.ToLowerInvariant()))
+                : null;
             var outputFile = Path.Combine(OutputPath, "docker-compose.yaml");
             Directory.CreateDirectory(OutputPath);
             await File.WriteAllTextAsync(outputFile, composeOutput, cancellationToken).ConfigureAwait(false);
@@ -174,9 +179,10 @@ internal sealed class DockerComposePublishingContext(
     {
         if (item is ContainerDirectory dir)
         {
+            var directoryPath = path + "/" + item.Name;
             foreach (var dirItem in dir.Entries)
             {
-                HandleComposeFileConfig(composeFile, composeService, dirItem, item.Owner ?? uid, item.Group ?? gid, umask, path += "/" + item.Name);
+                HandleComposeFileConfig(composeFile, composeService, dirItem, item.Owner ?? uid, item.Group ?? gid, umask, directoryPath);
             }
 
             return;

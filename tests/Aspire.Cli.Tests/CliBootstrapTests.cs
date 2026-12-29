@@ -354,6 +354,7 @@ public class CliBootstrapTests(ITestOutputHelper outputHelper)
 
     [Fact]
     [OuterloopTest("Requires network access to the public npm registry and Sigstore TUF service")]
+    [ActiveIssue("https://github.com/microsoft/aspire/issues/23357", typeof(PlatformDetection), nameof(PlatformDetection.IsMacOS))]
     public async Task BuildApplication_VerifiesLatestPlaywrightNpmProvenance_UsingConfiguredTufCache()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);

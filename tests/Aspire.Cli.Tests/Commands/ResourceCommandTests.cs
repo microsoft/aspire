@@ -9,12 +9,16 @@ using Aspire.Cli.Commands;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
+using Aspire.Cli.Telemetry;
+using Aspire.Cli.Tests.Telemetry;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Hosting.Backchannel;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
+using StreamJsonRpc;
 using InvocationConfiguration = System.CommandLine.InvocationConfiguration;
 
 namespace Aspire.Cli.Tests.Commands;
@@ -495,6 +499,35 @@ public class ResourceCommandTests(ITestOutputHelper outputHelper)
             status => Assert.Equal("Scanning for running AppHosts...", status),
             status => Assert.Equal(statusMessage, status));
         Assert.Equal(successMessage, Assert.Single(interactionService.DisplayedSuccess));
+    }
+
+    [Fact]
+    public async Task ResourceCommand_Rebuild_WritesBuildOutputToStdout()
+    {
+        const string buildOutput = "[build] Building project...\n[build] Build succeeded. Stopped instances were not restarted. Start them to run the updated binary.";
+
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var interactionService = new TestInteractionService();
+        var backchannel = new TestAppHostAuxiliaryBackchannel
+        {
+            ExecuteResourceCommandResult = new ExecuteResourceCommandResponse
+            {
+                Success = true,
+                Value = new ExecuteResourceCommandResult
+                {
+                    Value = buildOutput,
+                    Format = CommandResultFormat.Text
+                }
+            }
+        };
+        await using var provider = CreateServiceProvider(workspace, outputHelper, backchannel, interactionService);
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var exitCode = await command.Parse("resource myresource rebuild").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Equal("Resource 'myresource' rebuilt successfully.", Assert.Single(interactionService.DisplayedSuccess));
+        Assert.Equal((buildOutput, ConsoleOutput.Standard), Assert.Single(interactionService.DisplayedRawText));
     }
 
     [Fact]
@@ -1117,6 +1150,85 @@ public class ResourceCommandTests(ITestOutputHelper outputHelper)
         var error = Assert.Single(interactionService.DisplayedErrors);
         Assert.Contains("--flavor", error);
         Assert.Contains("vanilla, chocolate", error);
+    }
+
+    [Theory]
+    [InlineData("restart")]
+    [InlineData("configure")]
+    public async Task ResourceCommand_AppHostDisconnectsDuringCommand_ReportsUncertainOutcomeWithoutErrorTelemetry(string commandName)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var interactionService = new TestInteractionService();
+        var telemetryLogger = new FakeLogger<AspireCliTelemetry>();
+        using var telemetry = new TelemetryFixture(logger: telemetryLogger);
+
+        var backchannel = new TestAppHostAuxiliaryBackchannel
+        {
+            ResourceSnapshots = [CreateResourceSnapshot("web", CreateCommand("configure"))],
+            ExecuteResourceCommandHandler = (_, _, _) => Task.FromException<ExecuteResourceCommandResponse>(new ConnectionLostException())
+        };
+        var monitor = new TestAuxiliaryBackchannelMonitor();
+        monitor.AddConnection("/tmp/test.sock", backchannel);
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
+            options.InteractionServiceFactory = _ => interactionService;
+            options.TelemetryFactory = _ => telemetry.Telemetry;
+        });
+        await using var provider = services.BuildServiceProvider();
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var initialTelemetryLogCount = telemetryLogger.Collector.GetSnapshot().Count;
+        var exitCode = await command.Parse($"resource web {commandName}").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.FailedToExecuteResourceCommand, exitCode);
+        Assert.Equal(1, backchannel.ExecuteResourceCommandCallCount);
+        Assert.Equal(
+            [string.Format(CultureInfo.CurrentCulture, ResourceCommandStrings.AppHostDisconnectedDuringCommand, InteractionServiceStrings.AppHostConnectionLostGeneric, commandName, "web")],
+            interactionService.DisplayedErrors);
+        Assert.DoesNotContain(telemetryLogger.Collector.GetSnapshot().Skip(initialTelemetryLogCount), log => log.Level >= LogLevel.Error);
+    }
+
+    [Theory]
+    [InlineData("resource web configure", false)]
+    [InlineData("resource web configure --load-arguments", true)]
+    public async Task ResourceCommand_AppHostDisconnectsBeforeCommandRuns_ReportsCommandNotRunWithoutErrorTelemetry(string args, bool disconnectWhileLoadingArguments)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var interactionService = new TestInteractionService();
+        var telemetryLogger = new FakeLogger<AspireCliTelemetry>();
+        using var telemetry = new TelemetryFixture(logger: telemetryLogger);
+
+        var backchannel = new TestAppHostAuxiliaryBackchannel
+        {
+            ResourceSnapshots = [CreateResourceSnapshot("web", CreateCommand("configure"))],
+            ExecuteResourceCommandHandler = (_, _, _) => Task.FromException<ExecuteResourceCommandResponse>(new ConnectionLostException())
+        };
+        if (!disconnectWhileLoadingArguments)
+        {
+            backchannel.GetResourceSnapshotsHandler = _ => Task.FromException<List<ResourceSnapshot>>(new ConnectionLostException());
+        }
+
+        var monitor = new TestAuxiliaryBackchannelMonitor();
+        monitor.AddConnection("/tmp/test.sock", backchannel);
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
+            options.InteractionServiceFactory = _ => interactionService;
+            options.TelemetryFactory = _ => telemetry.Telemetry;
+        });
+        await using var provider = services.BuildServiceProvider();
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var initialTelemetryLogCount = telemetryLogger.Collector.GetSnapshot().Count;
+        var exitCode = await command.Parse(args).InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.FailedToExecuteResourceCommand, exitCode);
+        Assert.Equal(disconnectWhileLoadingArguments ? 1 : 0, backchannel.ExecuteResourceCommandCallCount);
+        Assert.Equal(
+            [string.Format(CultureInfo.CurrentCulture, ResourceCommandStrings.AppHostDisconnectedBeforeCommand, InteractionServiceStrings.AppHostConnectionLostGeneric, "configure", "web")],
+            interactionService.DisplayedErrors);
+        Assert.DoesNotContain(telemetryLogger.Collector.GetSnapshot().Skip(initialTelemetryLogCount), log => log.Level >= LogLevel.Error);
     }
 
     [Fact]

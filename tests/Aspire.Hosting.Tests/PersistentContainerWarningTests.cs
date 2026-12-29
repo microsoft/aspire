@@ -32,7 +32,10 @@ public class PersistentContainerWarningTests(ITestOutputHelper testOutputHelper)
 
         await BuiltInDistributedApplicationEventSubscriptionHandlers.WarnPersistentContainersWithoutUserSecrets(beforeStartEvent, CancellationToken.None);
 
-        Assert.Contains(testSink.Writes, w => w.LogLevel == LogLevel.Warning && w.Message?.Contains("my-container") == true);
+        var warning = Assert.Single(testSink.Writes, w => w.LogLevel == LogLevel.Warning);
+        Assert.Contains("aspire secret set", warning.Message);
+        var state = Assert.IsAssignableFrom<IReadOnlyList<KeyValuePair<string, object?>>>(warning.State);
+        Assert.Equal("my-container", state.Single(property => property.Key == "0").Value);
     }
 
     [Fact]

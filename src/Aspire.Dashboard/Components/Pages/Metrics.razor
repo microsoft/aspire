@@ -244,12 +244,12 @@
                 @* The dotted rule fills the header so the whole row reads as a target for collapsing the group. *@
                 <h4 class="metrics-filter-results-meter">
                     <button type="button"
-                            class="metrics-section-toggle"
+                            class="aspire-section-toggle metrics-section-toggle"
                             aria-expanded="@(isCollapsed ? "false" : "true")"
                             @onclick="@(() => ToggleSection(sectionKey))">
                         <span class="metrics-section-title">@sectionKey</span>
                         <span class="aspire-count-badge aspire-count-badge-compact">@instruments.Count</span>
-                        <span class="metrics-section-rule" aria-hidden="true"></span>
+                        <span class="aspire-section-rule" aria-hidden="true"></span>
                         <FluentIcon Class="metrics-section-chevron" Value="@(isCollapsed ? (Icon)new Icons.Regular.Size16.ChevronRight() : new Icons.Regular.Size16.ChevronDown())" Color="Color.Custom" CustomColor="currentColor" />
                     </button>
                 </h4>

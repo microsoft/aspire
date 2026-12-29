@@ -3,6 +3,7 @@
 
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
+using System.Globalization;
 using Aspire.Dashboard.Components.Layout;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Model.Otlp;
@@ -25,6 +26,7 @@ public sealed partial class Terminals : ComponentBase, IAsyncDisposable, ICompon
     private readonly List<MenuButtonItem> _resourceMenuItems = [];
     private readonly List<MenuButtonItem> _optionsMenuItems = [];
     private AspirePageContentLayout? _contentLayout;
+    private ResourcesLayout? _subscribedLayout;
     private Task? _watchTask;
     private bool _showHiddenResources;
     private bool _redirected;
@@ -50,6 +52,9 @@ public sealed partial class Terminals : ComponentBase, IAsyncDisposable, ICompon
 
     [Inject]
     public required IStringLocalizer<Dashboard.Resources.ConsoleLogs> ConsoleLoc { get; init; }
+
+    [Inject]
+    public required IStringLocalizer<Dashboard.Resources.Resources> ResourcesLoc { get; init; }
 
     [Inject]
     public required ILogger<Terminals> Logger { get; init; }
@@ -114,7 +119,21 @@ public sealed partial class Terminals : ComponentBase, IAsyncDisposable, ICompon
 
     protected override async Task OnParametersSetAsync()
     {
-        if (_disposed || _redirected || _resources is null)
+        // Blazor still calls OnParametersSetAsync after OnInitializedAsync swallows cancellation from disposal.
+        // DisposeAsync already unsubscribed, so subscribing now would leave the disposed page attached to the layout.
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (!ReferenceEquals(_subscribedLayout, ResourcesLayout))
+        {
+            _subscribedLayout?.ResourcesChanged -= OnLayoutResourcesChanged;
+            _subscribedLayout = ResourcesLayout;
+            _subscribedLayout?.ResourcesChanged += OnLayoutResourcesChanged;
+        }
+
+        if (_redirected || _resources is null)
         {
             return;
         }
@@ -131,7 +150,7 @@ public sealed partial class Terminals : ComponentBase, IAsyncDisposable, ICompon
             }
         }
 
-        if (!_resourceByName.Values.Any(ResourceSelectHelpers.HasUsableTerminal))
+        if (!IsRouteKept && !_resourceByName.Values.Any(ResourceSelectHelpers.HasUsableTerminal))
         {
             RedirectToResources();
             return;
@@ -175,9 +194,20 @@ public sealed partial class Terminals : ComponentBase, IAsyncDisposable, ICompon
                         }
                     }
                     UpdateResources();
-                    if (!_resourceByName.Values.Any(ResourceSelectHelpers.HasUsableTerminal))
+                    if (!IsRouteKept && !_resourceByName.Values.Any(ResourceSelectHelpers.HasUsableTerminal))
                     {
                         RedirectToResources();
+                        return;
+                    }
+
+                    if (ResourcesLayout is not null)
+                    {
+                        // The route owns the selection in the resource list. Resolve it again, so a routed resource
+                        // that arrives or gains a terminal shows it, and a removed one is reported, without changing
+                        // the URL.
+                        PageViewModel.SelectedResource = FindRoutedResource(ResourceName, previousSelection);
+                        UpdateMenus();
+                        StateHasChanged();
                         return;
                     }
 
@@ -220,17 +250,84 @@ public sealed partial class Terminals : ComponentBase, IAsyncDisposable, ICompon
         return _resources.GetResource(Logger, name, canSelectGrouping: false, fallbackViewModel: _resources[0]);
     }
 
+    /// <summary>
+    /// Resolves the resource named by the route when the resource list owns the selection.
+    /// </summary>
+    private SelectViewModel<ResourceTypeDetails>? FindRoutedResource(string? name, string? previousInstanceId)
+    {
+        if (_resources is null || name is null || ResourcesLayout is null)
+        {
+            return FindResource(name);
+        }
+
+        // Resolve the name the way the resource list does, against every resource: the exact name first, then a
+        // display name that only one resource has. Terminal options only contain resources with a terminal, so
+        // resolving against them could pick another resource that shares the name, like "shell-terminal" with the
+        // display name "shell" when the selected "shell" has no terminal. Report that the selected resource has no
+        // terminal instead.
+        if (ResourceViewModel.TryGetResourceByName(name, _resourceByName, out var resource))
+        {
+            return ResourceSelectHelpers.HasUsableTerminal(resource) ? FindResource(resource.Name) : _resources[0];
+        }
+
+        // A display name route like "shell" resolves to a single instance. When a second instance with the same
+        // display name arrives, the name becomes ambiguous. Keep showing the instance that the route already resolved
+        // to while it still has that display name and a terminal.
+        return previousInstanceId is not null &&
+            _resourceByName.TryGetValue(previousInstanceId, out var previous) &&
+            ResourceSelectHelpers.HasUsableTerminal(previous) &&
+            string.Equals(previous.DisplayName, name, StringComparisons.ResourceName)
+            ? FindResource(previousInstanceId)
+            : _resources[0];
+    }
+
     public async Task UpdateViewModelFromQueryAsync(TerminalsViewModel viewModel)
     {
         var location = NavigationManager.Uri;
-        viewModel.SelectedResource = FindResource(ResourceName);
-        var url = GetUrlFromSerializableViewModel(ConvertViewModelToSerializable());
+        viewModel.SelectedResource = FindRoutedResource(ResourceName, viewModel.SelectedResource?.Id?.InstanceId);
         await SessionStorage.SetAsync(SessionStorageKey, ConvertViewModelToSerializable());
-        // Persisting state yields to navigation. Never canonicalize an earlier route over a newer selection.
+        // Persisting state yields, so resource updates and navigation can run meanwhile. Build the URL from the
+        // selection afterwards: a routed resource that arrived during the wait must not be replaced with the URL of
+        // the earlier, unresolved selection. Never canonicalize an earlier route over a newer selection either.
+        var url = GetUrlFromSerializableViewModel(ConvertViewModelToSerializable());
+        // Selecting a resource without a terminal in the resource list keeps this page open, which then explains
+        // that the resource has no terminal. Keep that selection in the URL.
         if (string.Equals(location, NavigationManager.Uri, StringComparison.Ordinal) &&
+            !IsRouteResourceWithoutTerminal() &&
             NavigationManager.ToBaseRelativePath(location) != url.TrimStart('/'))
         {
             NavigationManager.NavigateTo(url, new NavigationOptions { ReplaceHistoryEntry = true });
+        }
+    }
+
+    private bool IsRouteResourceWithoutTerminal() =>
+        ResourcesLayout is not null && ResourceName is not null && GetSelectedResource() is null;
+
+    /// <summary>
+    /// Gets a value indicating whether the URL keeps a resource selected in the resource list. The page then stays
+    /// open and explains why it's empty, even when no resource has a terminal.
+    /// </summary>
+    private bool IsRouteKept => ResourcesLayout is not null && ResourceName is not null;
+
+    private string GetEmptyMessage()
+    {
+        if (!IsRouteResourceWithoutTerminal())
+        {
+            return Loc[nameof(TerminalStrings.TerminalsSelectAResource)];
+        }
+
+        // The resource list keeps a name that matches nothing so the page can report it, like other resource pages.
+        return ResourcesLayout is { IsSelectedResourceNotFound: true }
+            ? string.Format(CultureInfo.CurrentCulture, ResourcesLoc[nameof(Dashboard.Resources.Resources.ResourceOverviewNotFound)], ResourceName)
+            : Loc[nameof(TerminalStrings.TerminalsResourceHasNoTerminal)];
+    }
+
+    // The layout can resolve the selected name after this page renders, for example when a telemetry source arrives.
+    private void OnLayoutResourcesChanged()
+    {
+        if (IsRouteResourceWithoutTerminal())
+        {
+            StateHasChanged();
         }
     }
 
@@ -323,6 +420,7 @@ public sealed partial class Terminals : ComponentBase, IAsyncDisposable, ICompon
             return;
         }
         _disposed = true;
+        _subscribedLayout?.ResourcesChanged -= OnLayoutResourcesChanged;
         await _cts.CancelAsync();
         if (_watchTask is not null)
         {

@@ -119,48 +119,58 @@
   </resheader>
   <data name="TraceDetailPageTitle" xml:space="preserve">
     <value>{0} trace</value>
-    <comment>{0} is an application name</comment>
+    <comment>Browser tab title for the dashboard page showing one trace. {0} is the application name, such as Shop App; keep the application name as supplied.</comment>
   </data>
   <data name="TraceDetailTraceStartHeader" xml:space="preserve">
     <value>Trace detail</value>
+    <comment>Accessible name of the trace details grid and summary label beside the start time of the trace's first span.</comment>
   </data>
   <data name="TraceDetailDurationHeader" xml:space="preserve">
     <value>Duration</value>
+    <comment>Label in the trace details summary for the elapsed duration of the entire trace.</comment>
   </data>
   <data name="TraceDetailResourcesHeader" xml:space="preserve">
     <value>Resources</value>
+    <comment>Label in the trace details summary for the count of distinct resources that contributed spans, not a resource list heading.</comment>
   </data>
   <data name="TraceDetailDepthHeader" xml:space="preserve">
     <value>Depth</value>
+    <comment>Label in the trace details summary for the maximum nesting depth of spans in the trace.</comment>
   </data>
   <data name="TraceDetailTotalSpansHeader" xml:space="preserve">
     <value>Total spans</value>
+    <comment>Label in the trace details summary for the total number of spans in the trace, before any span-level filtering.</comment>
   </data>
   <data name="TraceDetailTraceNotFound" xml:space="preserve">
     <value>Trace "{0}" not found</value>
-    <comment>{0} is an identifier</comment>
+    <comment>Message in the Trace detail view when the requested trace can't be found. {0} is the full trace ID, such as 4bf92f3577b34da6a3ce929d0e0e4736; keep the ID unchanged. Quotation marks can follow local conventions.</comment>
   </data>
   <data name="TraceDetailMobileToolbarButtonText" xml:space="preserve">
     <value>Trace details</value>
+    <comment>Button on narrow screens that opens toolbar controls for the trace, including span filters and trace actions.</comment>
   </data>
   <data name="TraceDetailNameHeader" xml:space="preserve">
     <value>Name</value>
+    <comment>Column heading in the trace details grid for the span or operation name.</comment>
   </data>
   <data name="TraceDetailResourceHeader" xml:space="preserve">
     <value>Resource</value>
+    <comment>Column heading in the trace details grid for the application resource or telemetry source that emitted the span.</comment>
   </data>
   <data name="TraceDetailNoSpans" xml:space="preserve">
     <value>No spans found</value>
+    <comment>Empty-state message in the trace details grid when no spans match the current filters.</comment>
   </data>
   <data name="TraceDetailBreadcrumb" xml:space="preserve">
     <value>Breadcrumb</value>
+    <comment>Accessible landmark name of the trace details breadcrumb, which links back to the Traces list.</comment>
   </data>
   <data name="TotalItemsFooterSingularText" xml:space="preserve">
     <value>Showing &lt;strong&gt;{0} span&lt;/strong&gt;</value>
-    <comment>{0} is a number. This is raw markup, so &lt;strong&gt; and &lt;/strong&gt; should not be modified</comment>
+    <comment>Footer of the trace details grid when one span is shown. {0} is the formatted span count, such as 1. Keep the HTML &lt;strong&gt; and &lt;/strong&gt; tags around the count phrase unchanged.</comment>
   </data>
   <data name="TotalItemsFooterPluralText" xml:space="preserve">
     <value>Showing &lt;strong&gt;{0} spans&lt;/strong&gt;</value>
-    <comment>{0} is a number. This is raw markup, so &lt;strong&gt; and &lt;/strong&gt; should not be modified</comment>
+    <comment>Footer of the trace details grid when zero or multiple spans are shown. {0} is the formatted span count, such as 0 or 45. Keep the HTML &lt;strong&gt; and &lt;/strong&gt; tags around the count phrase unchanged.</comment>
   </data>
 </root>

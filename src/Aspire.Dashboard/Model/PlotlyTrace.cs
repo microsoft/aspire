@@ -18,4 +18,10 @@ public class PlotlyUserLocale
 {
     public required string Time { get; init; }
     public required List<string> Periods { get; init; }
+    public required List<string> Days { get; init; }
+    public required List<string> ShortDays { get; init; }
+    public required List<string> Months { get; init; }
+    public required List<string> ShortMonths { get; init; }
+    public required string Decimal { get; init; }
+    public required string Thousands { get; init; }
 }

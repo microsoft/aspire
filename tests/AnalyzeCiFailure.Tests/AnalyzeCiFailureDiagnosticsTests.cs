@@ -9,10 +9,8 @@ using Xunit;
 namespace Infrastructure.Tests;
 
 /// <summary>Verifies bounded diagnostics, progress events and preserved publication receipts.</summary>
-public sealed partial class AnalyzeCiFailurePublicationTests
+public sealed partial class AnalyzeCiFailureDiagnosticsTests(ITestOutputHelper output) : AnalyzeCiFailureScenario(output)
 {
-    private string DiagnosticSummary => Path.Combine(_invocationDirectory!, "diagnostics", "summary.json");
-
     [Fact]
     public async Task FailedLogAcquisitionSurvivesFocusingAndCreatesOptionalProblem()
     {

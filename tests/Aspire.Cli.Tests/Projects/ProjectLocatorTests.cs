@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Text.Json;
 using Aspire.Cli.Configuration;
 using Aspire.Cli.DotNet;
@@ -753,7 +754,7 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
             new FileInfo(removed.FullName), MultipleAppHostProjectsFoundBehavior.Throw, createSettingsFile: false, CancellationToken.None));
 
         Assert.Equal(ProjectLocatorFailureReason.ProjectFileDoesntExist, ex.FailureReason);
-        Assert.Equal((CliExitCodes.FailedToFindProject, InteractionServiceStrings.ProjectOptionSpecifiedDirectoryContainsNoAppHosts),
+        Assert.Equal((CliExitCodes.FailedToFindProject, string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.ProjectOptionSpecifiedDirectoryContainsNoAppHosts, "--apphost")),
             ProjectLocatorErrorHelper.GetExitCodeAndMessage(ex, projectOptionSpecifiedAsDirectory: true));
     }
 
@@ -785,7 +786,7 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
 
         var (exitCode, errorMessage) = ProjectLocatorErrorHelper.GetExitCodeAndMessage(ex);
         Assert.Equal(CliExitCodes.FailedToFindProject, exitCode);
-        Assert.Equal(InteractionServiceStrings.ProjectOptionDoesntExist, errorMessage);
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.ProjectOptionDoesntExist, "--apphost"), errorMessage);
     }
 
     [Fact]
@@ -1056,7 +1057,7 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
         var (exitCode, errorMessage) = ProjectLocatorErrorHelper.GetExitCodeAndMessage(exception);
 
         Assert.Equal(CliExitCodes.FailedToFindProject, exitCode);
-        Assert.Equal(InteractionServiceStrings.ProjectOptionNotSpecifiedNoAppHostsFound, errorMessage);
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.ProjectOptionNotSpecifiedNoAppHostsFound, "--apphost"), errorMessage);
     }
 
     [Fact]
@@ -2296,7 +2297,7 @@ builder.Build().Run();");
 
         Assert.Equal(expectedReason, ex.FailureReason.ToString());
         Assert.Equal(
-            (CliExitCodes.FailedToFindProject, InteractionServiceStrings.ProjectOptionDoesntExist),
+            (CliExitCodes.FailedToFindProject, string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.ProjectOptionDoesntExist, "--apphost")),
             ProjectLocatorErrorHelper.GetExitCodeAndMessage(ex));
     }
 
@@ -2616,7 +2617,7 @@ builder.Build().Run();");
         Assert.Equal(ErrorStrings.ProjectFileDoesntExist, ex.Message);
         Assert.Equal(ProjectLocatorFailureReason.NoProjectFileFoundInDirectory, ex.FailureReason);
         Assert.Equal(
-            (CliExitCodes.FailedToFindProject, InteractionServiceStrings.ProjectOptionSpecifiedDirectoryContainsNoAppHosts),
+            (CliExitCodes.FailedToFindProject, string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.ProjectOptionSpecifiedDirectoryContainsNoAppHosts, "--apphost")),
             ProjectLocatorErrorHelper.GetExitCodeAndMessage(ex, projectOptionSpecifiedAsDirectory: true));
     }
 
@@ -3764,15 +3765,15 @@ builder.Build().Run();");
 
         using var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
-            options.DotNetCliExecutionFactoryFactory = sp => new TestProcessExecutionFactory
+            options.DotNetCliExecutionFactoryFactory = sp => new TestChildProcessFactory
             {
                 CreateExecutionWithFileNameCallback = (fileName, args, env, workingDirectory, invocationOptions) =>
                 {
                     Assert.Equal("msbuild", args[0]);
                     Assert.Equal(removed.FullName, workingDirectory.FullName);
                     removed.Delete(recursive: true);
-                    return ActivatorUtilities.CreateInstance<ProcessExecutionFactory>(sp)
-                        .CreateExecution(fileName, args, env, workingDirectory, invocationOptions);
+                    return ActivatorUtilities.CreateInstance<CliChildProcessFactory>(sp)
+                        .Create(fileName, args, env, workingDirectory, invocationOptions);
                 }
             };
         }).BuildServiceProvider();

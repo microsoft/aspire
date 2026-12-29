@@ -204,7 +204,7 @@ internal sealed class NuGetPackageCache(
                 skip,
                 configuration.ExplicitConfigFile,
                 useCache, // Pass through the useCache parameter
-                new ProcessInvocationOptions { SuppressLogging = true },
+                new DotNetCliOptions { SuppressLogging = true },
                 nuGetClient,
                 cancellationToken
                 );
@@ -284,7 +284,7 @@ internal sealed class NuGetPackageCache(
                 skip: 0, // skip and take parameters are ignored when exactMatch is true
                 configuration.ExplicitConfigFile,
                 useCache, // Pass through the useCache parameter
-                new ProcessInvocationOptions { SuppressLogging = true },
+                new DotNetCliOptions { SuppressLogging = true },
                 nuGetClient,
                 cancellationToken
                 );

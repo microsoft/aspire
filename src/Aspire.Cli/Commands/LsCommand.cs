@@ -194,7 +194,7 @@ internal sealed class LsCommand : BaseCommand
 
         await InteractionService.ShowDynamicStatusAsync(
             FormatSearchingStatus(directoriesSearched: 0, appHostsFound: 0),
-            async updateStatus =>
+            async (updateStatus, _) =>
             {
                 using var statusCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 var refreshTask = RefreshStatusLoopAsync(updateStatus, statusCancellation.Token);
@@ -229,7 +229,7 @@ internal sealed class LsCommand : BaseCommand
 
                 return CliExitCodes.Success;
 
-                async Task RefreshStatusLoopAsync(Action<string> update, CancellationToken refreshToken)
+                async Task RefreshStatusLoopAsync(UpdateStatus update, CancellationToken refreshToken)
                 {
                     try
                     {
