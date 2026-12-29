@@ -38,6 +38,8 @@ public partial class LegacyMainLayout : IGlobalKeydownListener, IAsyncDisposable
     private IJSObjectReference? _keyboardHandlers;
     private DotNetObjectReference<ShortcutManager>? _shortcutManagerReference;
     private DotNetObjectReference<LegacyMainLayout>? _layoutReference;
+    private readonly AsyncLock _pageDialogLock = new();
+    private int _pageDialogRequestVersion;
     private DashboardDialogReference? _openPageDialog;
     private string? _pendingReturnFocusElementId;
     private bool _suppressNextDialogFocusRestore;
@@ -379,7 +381,7 @@ public partial class LegacyMainLayout : IGlobalKeydownListener, IAsyncDisposable
 
     private Task LaunchHelpAsync() => LaunchHelpAsync(GetDefaultReturnFocusElementId(HelpButtonId));
 
-    private async Task LaunchHelpAsync(string? returnFocusElementId)
+    private Task LaunchHelpAsync(string? returnFocusElementId)
     {
         DialogParameters parameters = new()
         {
@@ -394,12 +396,31 @@ public partial class LegacyMainLayout : IGlobalKeydownListener, IAsyncDisposable
             OnDialogClosing = EventCallback.Factory.Create<IDialogInstance>(this, _ => HandleDialogClose(GetVisibleReturnFocusElementId(returnFocusElementId, HelpButtonId)))
         };
 
-        if (!await CloseOpenPageDialogForReplacementAsync(HelpDialogId).ConfigureAwait(true))
+        return LaunchPageDialogAsync(HelpDialogId, () => DialogService.ShowDialogAsync<LegacyHelpDialog>(parameters));
+    }
+
+    private async Task LaunchPageDialogAsync(string dialogId, Func<Task<DashboardDialogReference>> showAsync, Func<Task>? prepareAsync = null)
+    {
+        var requestVersion = ++_pageDialogRequestVersion;
+
+        // Prepare outside the lock so a slow preference read doesn't block a newer dialog request.
+        if (prepareAsync is not null)
+        {
+            await prepareAsync();
+        }
+
+        using var dialogLock = await _pageDialogLock.LockAsync();
+        if (!IsCurrentRequest() || !await CloseOpenPageDialogForReplacementAsync(dialogId))
         {
             return;
         }
 
-        _openPageDialog = await DialogService.ShowDialogAsync<LegacyHelpDialog>(parameters).ConfigureAwait(true);
+        if (IsCurrentRequest())
+        {
+            _openPageDialog = await showAsync();
+        }
+
+        bool IsCurrentRequest() => !_isDisposing && requestVersion == _pageDialogRequestVersion;
     }
 
     private void HandleDialogClose(string? returnFocusElementId = null)
@@ -437,7 +458,7 @@ public partial class LegacyMainLayout : IGlobalKeydownListener, IAsyncDisposable
         return true;
     }
 
-    public async Task LaunchAIAgentsAsync()
+    public Task LaunchAIAgentsAsync()
     {
         var parameters = new DialogParameters
         {
@@ -452,17 +473,12 @@ public partial class LegacyMainLayout : IGlobalKeydownListener, IAsyncDisposable
             OnDialogClosing = EventCallback.Factory.Create<IDialogInstance>(this, _ => HandleDialogClose())
         };
 
-        if (!await CloseOpenPageDialogForReplacementAsync(AIAgentsDialogId).ConfigureAwait(true))
-        {
-            return;
-        }
-
-        _openPageDialog = await DialogService.ShowDialogAsync<LegacyAIAgentsDialog>(parameters).ConfigureAwait(true);
+        return LaunchPageDialogAsync(AIAgentsDialogId, () => DialogService.ShowDialogAsync<LegacyAIAgentsDialog>(parameters));
     }
 
     public Task LaunchSettingsAsync() => LaunchSettingsAsync(GetDefaultReturnFocusElementId(SettingsButtonId));
 
-    private async Task LaunchSettingsAsync(string? returnFocusElementId)
+    private Task LaunchSettingsAsync(string? returnFocusElementId)
     {
         var parameters = new DialogParameters
         {
@@ -476,19 +492,16 @@ public partial class LegacyMainLayout : IGlobalKeydownListener, IAsyncDisposable
             OnDialogClosing = EventCallback.Factory.Create<IDialogInstance>(this, _ => HandleDialogClose(GetVisibleReturnFocusElementId(returnFocusElementId, SettingsButtonId)))
         };
 
-        if (!await CloseOpenPageDialogForReplacementAsync(SettingsDialogId).ConfigureAwait(true))
-        {
-            return;
-        }
-
-        // Load the current preferences before opening the settings dialog.
-        await ThemeManager.EnsureInitializedAsync();
-        await ViewPreferences.EnsureLoadedAsync();
-
-        _openPageDialog = await DialogService.ShowPanelAsync<LegacySettingsDialog>(parameters).ConfigureAwait(true);
+        return LaunchPageDialogAsync(SettingsDialogId, () => DialogService.ShowPanelAsync<LegacySettingsDialog>(parameters), PrepareSettingsDialogAsync);
     }
 
-    public async Task LaunchNotificationsAsync()
+    private async Task PrepareSettingsDialogAsync()
+    {
+        await ThemeManager.EnsureInitializedAsync();
+        await ViewPreferences.EnsureLoadedAsync();
+    }
+
+    public Task LaunchNotificationsAsync()
     {
         var parameters = new DialogParameters
         {
@@ -502,12 +515,7 @@ public partial class LegacyMainLayout : IGlobalKeydownListener, IAsyncDisposable
             OnDialogClosing = EventCallback.Factory.Create<IDialogInstance>(this, _ => HandleDialogClose())
         };
 
-        if (!await CloseOpenPageDialogForReplacementAsync(NotificationsDialogId).ConfigureAwait(true))
-        {
-            return;
-        }
-
-        _openPageDialog = await DialogService.ShowPanelAsync<NotificationsDialog>(parameters).ConfigureAwait(true);
+        return LaunchPageDialogAsync(NotificationsDialogId, () => DialogService.ShowPanelAsync<NotificationsDialog>(parameters));
     }
 
     private static readonly IReadOnlySet<AspireKeyboardShortcut> s_subscribedShortcuts = new HashSet<AspireKeyboardShortcut>
