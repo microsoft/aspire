@@ -13,6 +13,71 @@ namespace CiHealth.Tests;
 public class SeedStoreTests
 {
     [Fact]
+    public async Task AzurePublishesOnTopOfHistoryAndCannotOverwriteARacingWriter()
+    {
+        const string repositoryId = "synthetic-azure-repository";
+        var scratch = Directory.CreateTempSubdirectory("azure-seed-test-");
+        var token = TestContext.Current.CancellationToken;
+        try
+        {
+            var remote = Path.Combine(scratch.FullName, "destination.git");
+            async Task<string> Git(params string[] args)
+            {
+                var result = await SeedStore.RunGitAsync(scratch.FullName, args, token);
+                Assert.Equal(0, result.ExitCode);
+                return result.Output.Trim();
+            }
+
+            await Git("init", "--bare", remote);
+            var cutoff = new DateTimeOffset(2026, 12, 29, 1, 2, 3, TimeSpan.Zero);
+            var now = cutoff.AddMinutes(1);
+            var file = Path.Combine(scratch.FullName, AzureSeedStore.FileName);
+            var racingFile = Path.Combine(scratch.FullName, "racing.json.gz");
+            static void Write(string path, DateTimeOffset stamp)
+            {
+                using var stream = File.Create(path);
+                SeedCodec.WriteGzip(stream, AzureSnapshot.Create(stamp, new(repositoryId, null), [], new(), new()));
+            }
+
+            using var initial = new AzureSeedStore(remote);
+            await initial.InitializeAsync(token);
+            Write(file, cutoff);
+            var bootstrap = await initial.PublishAsync(file, "", repositoryId, now, token);
+            var note = Path.Combine(scratch.FullName, "unrelated.txt");
+            await File.WriteAllTextAsync(note, "another writer's file", token);
+            await Git("--git-dir", remote, "read-tree", bootstrap);
+            var noteBlob = await Git("--git-dir", remote, "hash-object", "-w", "--", note);
+            await Git("--git-dir", remote, "update-index", "--add", "--cacheinfo", $"100644,{noteBlob},unrelated.txt");
+            var tree = await Git("--git-dir", remote, "write-tree");
+            var first = await Git("--git-dir", remote, "-c", "user.name=Test", "-c", "user.email=test@localhost",
+                "commit-tree", tree, "-p", bootstrap, "-m", "Add an unrelated file");
+            await Git("--git-dir", remote, "update-ref", SeedStore.Ref, first, bootstrap);
+            using var racingWriter = new AzureSeedStore(remote);
+            await racingWriter.InitializeAsync(token);
+            string? second = null;
+            using var staleWriter = new AzureSeedStore(remote)
+            {
+                BeforePush = async () => second = await racingWriter.PublishAsync(racingFile, first, repositoryId, now, token),
+            };
+            await staleWriter.InitializeAsync(token);
+            Write(file, cutoff.AddSeconds(1));
+            Write(racingFile, cutoff.AddSeconds(2));
+            var stale = await Assert.ThrowsAsync<SeedGitException>(() => staleWriter.PublishAsync(file, first, repositoryId, now, token));
+            Assert.Contains("captured lease", stale.Message);
+            Assert.NotNull(second);
+            Assert.Equal(second, await initial.LookupAsync(token));
+            Assert.Equal(first, await Git("--git-dir", remote, "rev-parse", $"{second}^"));
+            Assert.Equal("another writer's file", await Git("--git-dir", remote, "show", $"{SeedStore.Ref}:unrelated.txt"));
+            var prior = await initial.ReadAsync(second, now, token);
+            Assert.Equal(cutoff.AddSeconds(2), SeedValidation.Timestamp(prior!, "collected_at"));
+        }
+        finally
+        {
+            SeedStore.DeleteScratch(scratch);
+        }
+    }
+
+    [Fact]
     public async Task ReadsPinnedSeedFromTheForkFetchRemoteNotItsPushRemote()
     {
         var scratch = Directory.CreateTempSubdirectory("ci-health-test-");

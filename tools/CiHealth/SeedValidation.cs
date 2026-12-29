@@ -151,7 +151,7 @@ internal static class SeedValidation
         "schedule" or "scheduleForced" or "userCreated" or "validateShelveset" or "checkInShelveset" or
         "pullRequest" or "buildCompletion" or "resourceTrigger";
 
-    private static Dictionary<string, Dictionary<DateOnly, DateTimeOffset>> ValidateCoverage(
+    internal static Dictionary<string, Dictionary<DateOnly, DateTimeOffset>> ValidateCoverage(
         JsonObject coverage, string[] laneIds, DateTimeOffset cutoff, long retention)
     {
         RequireFields(coverage, laneIds);
@@ -193,7 +193,7 @@ internal static class SeedValidation
         }
     }
 
-    private static void ValidateRecords(JsonArray records, Dictionary<string, JsonObject> lanes,
+    internal static void ValidateRecords(JsonArray records, Dictionary<string, JsonObject> lanes,
         Dictionary<string, Dictionary<DateOnly, DateTimeOffset>> coverage, HashSet<string> identities,
         DateTimeOffset cutoff, long retention, Dictionary<string, JsonObject> evidenceRows, bool pullRequests)
     {
@@ -310,7 +310,7 @@ internal static class SeedValidation
             run["rerun_actor"] is null, "Invalid Azure build outcome or attempt.");
     }
 
-    private static void ValidateEvidence(JsonObject evidence, JsonObject run, DateTimeOffset cutoff)
+    internal static void ValidateEvidence(JsonObject evidence, JsonObject run, DateTimeOffset cutoff)
     {
         var azure = Text(run, "source") == "azure-devops";
         RequireFields(evidence, azure ? [.. s_evidenceFields, "result_identity", "retry_scopes"] : [.. s_evidenceFields, "artifact_identity"],
@@ -381,7 +381,7 @@ internal static class SeedValidation
     private static DateOnly Day(string value) => DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture,
         DateTimeStyles.None, out var date) ? date : throw new InvalidDataException("Invalid seed date.");
 
-    private static DateTimeOffset Timestamp(JsonObject obj, string field)
+    internal static DateTimeOffset Timestamp(JsonObject obj, string field)
     {
         var text = Text(obj, field);
         if (!Matches(text, @"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?(?:Z|\+00:00)") ||
@@ -395,26 +395,26 @@ internal static class SeedValidation
     private static bool Matches(string text, string pattern) =>
         Regex.IsMatch(text, $@"\A(?:{pattern})\z", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
 
-    private static void RequireFields(JsonObject obj, string[] required, params string[] optional) =>
+    internal static void RequireFields(JsonObject obj, string[] required, params string[] optional) =>
         Require(required.All(obj.ContainsKey) && obj.All(pair => required.Contains(pair.Key) || optional.Contains(pair.Key)),
             "Seed contains missing or non-allowlisted fields.");
 
-    private static JsonObject AsObject(JsonNode? node) =>
+    internal static JsonObject AsObject(JsonNode? node) =>
         node as JsonObject ?? throw new InvalidDataException("Expected a seed object.");
 
-    private static JsonObject Object(JsonObject obj, string field) => AsObject(obj[field]);
+    internal static JsonObject Object(JsonObject obj, string field) => AsObject(obj[field]);
 
-    private static JsonArray Array(JsonObject obj, string field) =>
+    internal static JsonArray Array(JsonObject obj, string field) =>
         obj[field] as JsonArray ?? throw new InvalidDataException($"Expected a seed array in {field}.");
 
     private static string AsText(JsonNode? node) => node?.GetValueKind() == JsonValueKind.String
         ? node.GetValue<string>() : throw new InvalidDataException("Expected a seed string.");
 
-    private static string Text(JsonObject obj, string field) => AsText(obj[field]);
+    internal static string Text(JsonObject obj, string field) => AsText(obj[field]);
 
-    private static string? OptionalText(JsonObject obj, string field) => obj[field] is null ? null : Text(obj, field);
+    internal static string? OptionalText(JsonObject obj, string field) => obj[field] is null ? null : Text(obj, field);
 
-    private static long Number(JsonObject obj, string field, long minimum = 1, long maximum = long.MaxValue)
+    internal static long Number(JsonObject obj, string field, long minimum = 1, long maximum = long.MaxValue)
     {
         var value = obj[field];
         if (value?.GetValueKind() == JsonValueKind.Number &&
@@ -426,14 +426,14 @@ internal static class SeedValidation
         throw new InvalidDataException($"Invalid seed integer in {field}.");
     }
 
-    private static bool Boolean(JsonObject obj, string field) => obj[field]?.GetValueKind() switch
+    internal static bool Boolean(JsonObject obj, string field) => obj[field]?.GetValueKind() switch
     {
         JsonValueKind.True => true,
         JsonValueKind.False => false,
         _ => throw new InvalidDataException($"Invalid seed boolean in {field}."),
     };
 
-    private static void Require(bool condition, string message)
+    internal static void Require(bool condition, string message)
     {
         if (!condition)
         {

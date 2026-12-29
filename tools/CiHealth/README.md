@@ -1,0 +1,42 @@
+# CI health collector
+
+The GitHub Actions workflow uses `collect` and `publish` with `config.json`.
+Those commands and the GitHub snapshot format are unchanged by Azure support.
+
+## Azure DevOps
+
+Run the Azure commands from a trusted local checkout, outside GitHub Actions.
+Both commands use Azure CLI sign-in or `AZURE_DEVOPS_EXT_PAT` for read-only Build
+API access; Git uses the configured Azure DevOps credential helper separately.
+Publication additionally requires write access to `memory/ci-health` in the
+internal Aspire repository.
+
+```sh
+dotnet run --project tools/CiHealth -- collect-azure --out-dir /path/to/private/new-audit
+dotnet run --project tools/CiHealth -- publish-azure \
+  --seed-file /path/to/private/new-audit/ci-health-azure.json.gz \
+  --expected-head '<expected_head from the collection receipt>'
+```
+
+Collection tracks official CI (1602) on `main` and the single highest numeric
+`release/<major>.<minor>` branch in the internal mirror, plus scheduled source
+indexing (1693) on `main`. A higher branch takes precedence even if it has no
+builds yet. The collector reconciles 90 UTC dates; it retains missing counted
+builds for tracked lanes within that window and labels them unverified.
+Completed builds use timeline evidence for retries and failed stages/jobs.
+These pipelines are not tracked as test pipelines: new evidence reports no
+recognized test results, not a passing test run. Historical evidence is reused
+when the build is unchanged. Collection has a 10-minute deadline; publication
+has a four-minute deadline.
+
+The Azure commands cannot select a GitHub destination. Azure collection reads
+the existing private `ci-health-azure.json.gz` snapshot and never pushes.
+The collector reads schema 2 and 3 snapshots for migration and writes schema 4,
+which records the pipeline's source repository ID and the release selected from
+its refs (or `null` when there is no numeric release).
+Publication preserves the previous commit and other files, refuses an older
+cutoff or a changed repository or release selection, and uses the captured
+branch head as a push lease. If the lease is stale, collect again rather than supplying a new
+head for an old snapshot. Before retrying an interrupted push, check whether
+the attempted commit reached the branch. Superseded releases remain available
+in earlier commits, but are no longer refreshed in the active snapshot.
