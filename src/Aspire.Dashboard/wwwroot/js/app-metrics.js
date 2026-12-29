@@ -3,6 +3,10 @@ import './plotly-basic-4.4.0.min.js'
 const chartLabelFontSize = 12;
 const tooltipEdgeInset = 4;
 const tooltipPointOffset = 13;
+// How far the time axis can fall behind the time range from the server before it jumps to it instead of moving smoothly.
+const maxTimeAxisLag = 1000;
+// The shortest time between redraws, in milliseconds, when the time axis moves less than a pixel at a time.
+const minSubpixelStepTime = 100;
 
 export async function initializeChart(id, traces, exemplarTrace, rangeStartTime, rangeEndTime, serverLocale, chartInterop) {
     registerLocale(serverLocale);
@@ -164,12 +168,28 @@ export async function initializeChart(id, traces, exemplarTrace, rangeStartTime,
         return;
     }
 
-    useLocalClipPaths(chartDiv);
-    chartDiv.on('plotly_afterplot', () => useLocalClipPaths(chartDiv));
+    const rangeEnd = toAxisTime(rangeStartTime);
+    chartDiv.timeAxis = {
+        // The time at the end of the axis now, and the time that was last drawn there.
+        position: rangeEnd,
+        drawn: rangeEnd,
+        // The latest end from the server. The axis moves toward it but never past it, because there's no data there yet.
+        target: rangeEnd,
+        duration: rangeEnd - toAxisTime(rangeEndTime),
+        updatedAt: performance.now(),
+        // The times of each trace's points from the server. Copy them because the axis moves the points that Plotly has.
+        times: [...traces, exemplarTrace].map(trace => [...trace.x]),
+        // The traces whose last point stays at the end of the axis, such as the latest rate.
+        edgeTraces: getEdgeTraces(traces, rangeEnd),
+        scheduled: false
+    };
 
-    if (!isSplit) {
+    const afterPlot = () => {
+        useLocalClipPaths(chartDiv);
         fixTraceLineRendering(chartDiv);
-    }
+    };
+    afterPlot();
+    chartDiv.on('plotly_afterplot', afterPlot);
 
     const chartTooltip = attachChartTooltip(chartDiv, traces.length, chartInterop);
 
@@ -373,52 +393,146 @@ export async function updateChart(id, traces, exemplarTrace, rangeStartTime, ran
         return;
     }
 
+    const timeAxis = chartDiv.timeAxis;
+    advanceTimeAxis(timeAxis);
+    const rangeEnd = toAxisTime(rangeStartTime);
+    const duration = rangeEnd - toAxisTime(rangeEndTime);
+    timeAxis.target = rangeEnd;
+    if (duration !== timeAxis.duration || Math.abs(rangeEnd - timeAxis.position) > maxTimeAxisLag) {
+        // Show a new duration, or the current time after updates were interrupted, right away.
+        timeAxis.duration = duration;
+        timeAxis.position = rangeEnd;
+        timeAxis.drawn = -Infinity;
+    }
+
     const nextTraces = [...traces, exemplarTrace];
-    const range = [rangeEndTime, rangeStartTime];
+    const nextTimes = nextTraces.map(trace => trace.x);
+    const edgeTraces = getEdgeTraces(traces, rangeEnd);
 
     // The live time range moves between metric exports. Updating unchanged trace data makes
     // Plotly recalculate every series and measure the legend on each tick.
-    if (nextTraces.length === chartDiv.data.length &&
+    const dataUnchanged = nextTraces.length === chartDiv.data.length &&
+        valuesEqual(edgeTraces, timeAxis.edgeTraces) &&
         nextTraces.every((trace, index) => {
-            const current = chartDiv.data[index];
-            // A point can move with the end of the graph, so only compare what the axis labels show, like the range below.
-            return valuesEqual(trace.x, current.x, (a, b) => a === b || toAxisSecond(a) === toAxisSecond(b)) &&
-                valuesEqual(trace.y, current.y) &&
-                valuesEqual(trace.tooltips, current.tooltips, tooltipsEqual);
+            // A point at the end of the axis moves with it, so its time is always different.
+            const edgeIndex = edgeTraces.includes(index) ? trace.x.length - 1 : -1;
+            return valuesEqual(trace.x, timeAxis.times[index], (a, b, i) => a === b || i === edgeIndex) &&
+                valuesEqual(trace.y, chartDiv.data[index].y);
         }) &&
         valuesEqual(exemplarTrace.traceData, chartDiv.data.at(-1).traceData,
-            (a, b) => a.traceId === b.traceId && a.spanId === b.spanId)) {
-        // The axis labels show whole seconds. Don't lay out the graph again for subsecond
-        // changes to the time range when there is no new data.
-        if (valuesEqual(range, chartDiv.layout.xaxis.range, (a, b) => toAxisSecond(a) === toAxisSecond(b))) {
-            return;
-        }
-        await Plotly.relayout(chartDiv, { 'xaxis.range': range });
+            (a, b) => a.traceId === b.traceId && a.spanId === b.spanId);
+    timeAxis.times = nextTimes;
+    timeAxis.edgeTraces = edgeTraces;
+
+    if (dataUnchanged) {
+        // Only our tooltip uses these, so Plotly doesn't need to update.
+        nextTraces.forEach((trace, index) => { chartDiv.data[index].tooltips = trace.tooltips; });
     } else {
+        timeAxis.drawn = timeAxis.position;
         await Plotly.update(chartDiv, {
-            x: nextTraces.map(trace => trace.x),
+            x: nextTimes.map((times, index) => edgeTraces.includes(index)
+                ? [...times.slice(0, -2), ...getEdgePointTimes(times, timeAxis.position).map(toPlotlyTime)]
+                : times),
             y: nextTraces.map(trace => trace.y),
             tooltips: nextTraces.map(trace => trace.tooltips),
             traceData: nextTraces.map(trace => trace.traceData)
-        }, { 'xaxis.range': range });
+        }, { 'xaxis.range': getTimeAxisRange(timeAxis) });
     }
 
-    if (chartDiv.isConnected && traces[0]?.splitSeriesIndex == null) {
-        fixTraceLineRendering(chartDiv);
+    if (chartDiv.isConnected) {
+        await moveTimeAxis(chartDiv);
     }
+}
+
+// Moves the axis to where it should be now, and keeps it moving until it reaches the time range from the server.
+//
+// The server sends the range a few times a second at uneven intervals, so following it directly looks jerky. Moving at the
+// speed of time between updates is smooth, and stops by itself when updates do, such as when metrics are paused.
+//
+// Each step redraws the graph, so don't draw more often than can be seen. Browsers draw lines and text between pixels, so a
+// slow graph looks smoother when it moves a third of a pixel at a time. A 1 minute graph moves fast enough to use whole pixels.
+// It's roughly 11 steps a second for a 1 minute graph, 7 for a 5 minute graph and one every few seconds for a 3 hour graph.
+async function moveTimeAxis(chartDiv) {
+    const timeAxis = chartDiv.timeAxis;
+    const timePerPixel = timeAxis.duration / chartDiv._fullLayout.width;
+    const timePerStep = Math.max(timePerPixel / 3, Math.min(timePerPixel, minSubpixelStepTime));
+
+    advanceTimeAxis(timeAxis);
+    if (timeAxis.position - timeAxis.drawn >= timePerStep) {
+        timeAxis.drawn = timeAxis.position;
+        for (const index of timeAxis.edgeTraces) {
+            // Move the points in Plotly's calculated data too. Plotly.update would recalculate every series for each step.
+            const { x } = chartDiv.data[index];
+            const points = chartDiv.calcdata[index];
+            getEdgePointTimes(timeAxis.times[index], timeAxis.position).reverse().forEach((time, i) => {
+                x[x.length - 1 - i] = toPlotlyTime(time);
+                points[points.length - 1 - i].x = time;
+            });
+        }
+
+        // Plotly puts the traces back in its own order each time it draws, then fixTraceLineRendering has to move them again.
+        // That makes the browser restyle the whole page because of its :has() CSS, which costs more than drawing the graph.
+        // The order can't change when only the axis moves, so leave them where they are. Plotly draws before relayout returns.
+        const traceLayer = chartDiv.querySelector('.scatterlayer');
+        traceLayer.insertBefore = node => node;
+        let relayout;
+        try {
+            relayout = Plotly.relayout(chartDiv, { 'xaxis.range': getTimeAxisRange(timeAxis) });
+        } finally {
+            delete traceLayer.insertBefore;
+        }
+        await relayout;
+    }
+
+    if (!timeAxis.scheduled && timeAxis.target - timeAxis.drawn >= timePerStep) {
+        timeAxis.scheduled = true;
+        // Wait until the next step is due instead of checking every frame. The browser doesn't run animation frames in a
+        // hidden tab, so nothing is drawn there between updates.
+        setTimeout(() => requestAnimationFrame(() => {
+            timeAxis.scheduled = false;
+            if (chartDiv.isConnected) {
+                moveTimeAxis(chartDiv);
+            }
+        }), timePerStep - (timeAxis.position - timeAxis.drawn));
+    }
+}
+
+function advanceTimeAxis(timeAxis) {
+    const now = performance.now();
+    timeAxis.position = Math.min(timeAxis.target, timeAxis.position + now - timeAxis.updatedAt);
+    timeAxis.updatedAt = now;
+}
+
+function getTimeAxisRange({ position, duration }) {
+    return [toPlotlyTime(position - duration), toPlotlyTime(position)];
+}
+
+// Gets where to show the last two points of a trace whose last point stays at the end of the axis. The axis can be slightly
+// behind the point before it, so that point waits at the end too until the axis catches up. Keep them 1ms apart, which can't
+// be seen, because Plotly expects each point in a stacked area to have its own time.
+function getEdgePointTimes(times, position) {
+    // The axis is drawn at a whole millisecond. Plotly hides a marker that's even a fraction past the end.
+    const end = Math.floor(position);
+    return times.slice(-2).map((time, index, last) => Math.min(toAxisTime(time), end - (last.length - 1 - index)));
+}
+
+function getEdgeTraces(traces, rangeEnd) {
+    return [...traces.keys()].filter(index => traces[index].x.length > 0 && toAxisTime(traces[index].x.at(-1)) === rangeEnd);
 }
 
 function valuesEqual(left, right, equals = (a, b) => a === b) {
-    return left.length === right?.length && left.every((value, index) => equals(value, right[index]));
+    return left.length === right?.length && left.every((value, index) => equals(value, right[index], index));
 }
 
-function tooltipsEqual(a, b) {
-    return a === b || (a != null && b != null && a.title === b.title &&
-        valuesEqual(a.rows, b.rows, (left, right) => left.label === right.label && left.value === right.value));
+// Gets a time in milliseconds from its written date and time, ignoring the time zone like Plotly does. The time zones can differ:
+// a point has the browser's (2026-12-29T13:21:18.0374086+08:00) and the range has the server's (2026-12-29T13:21:18.0374086Z).
+function toAxisTime(time) {
+    return Date.parse(`${time.replace(/(Z|[+-]\d{2}:\d{2})$/, '')}Z`);
 }
 
-function toAxisSecond(time) {
-    return Math.floor(Date.parse(time) / 1000);
+// Plotly shows a time as it's written, so leave out the time zone.
+function toPlotlyTime(time) {
+    return new Date(time).toISOString().slice(0, -1);
 }
 
 function useLocalClipPaths(chartDiv) {
@@ -494,23 +608,21 @@ function fixTraceLineRendering(chartDiv) {
     // with CSS because SVG doesn't support z-index. Node order is what determines the rendering order.
     //
     // https://github.com/plotly/plotly.js/issues/6579
-    var parent = chartDiv.querySelector(".scatterlayer");
-
-    if (parent?.childNodes.length > 0) {
-        for (var i = 1; i < parent.childNodes.length; i++) {
-            var child = parent.childNodes[i];
-            parent.insertBefore(child, parent.firstChild);
+    //
+    // This runs each time Plotly draws, so only move traces that are in the wrong place.
+    const layer = chartDiv.querySelector('.scatterlayer');
+    const getIndex = element => chartDiv._fullData.findIndex(trace => element.classList.contains(`trace${trace.uid}`));
+    const getOrder = element => {
+        const index = getIndex(element);
+        // Points for exemplars aren't stacked. They stay on top.
+        return chartDiv._fullData[index]?.stackgroup ? -index : 1;
+    };
+    const traces = [...layer?.children ?? []].sort((a, b) => getOrder(a) - getOrder(b));
+    traces.forEach((trace, index) => {
+        if (layer.children[index] !== trace) {
+            layer.insertBefore(trace, layer.children[index]);
         }
-
-        // Check if there is a trace with points. It should be top most.
-        for (var i = 0; i < parent.childNodes.length; i++) {
-            var child = parent.childNodes[i];
-            if (child.querySelector(".point")) {
-                // Append trace to parent to move to the last in the collection.
-                parent.appendChild(child);
-            }
-        }
-    }
+    });
 }
 
 function registerLocale(serverLocale) {
