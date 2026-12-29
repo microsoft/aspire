@@ -922,6 +922,11 @@ function createPersonalPick(pr) {
     const ci = isChecksFailing(pr) ? " · CI failing" : visibleState === "pending" ? " · CI running" : "";
     return { pullRequest: pr, action: personalPickActions.reviewThis, reason: `Review requested from you · ${pickReason(pr)}${ci}`, tone: "warning", personal: true };
   }
+  if (!mine && pr.followUp) {
+    const f = pr.followUp;
+    const what = `${pr.author} replied after your last review or comment`;
+    return { pullRequest: pr, action: personalPickActions.followUp, reason: `${what} · ${pickReason(pr)}`, tone: f.afterApproval ? "accent" : "warning", personal: true };
+  }
   if (mine && pr.review.state === "changes_requested") {
     return { pullRequest: pr, action: personalPickActions.respondHere, reason: `Your PR has changes requested · ${pickReason(pr)}`, tone: "danger", personal: true };
   }
@@ -940,6 +945,9 @@ function pickScore(item) {
   if (a === personalPickActions.reviewThis) score += 90;
   if (a === personalPickActions.finishThis) score += 80;
   if (a === personalPickActions.respondHere) score += 75;
+  // Following up on someone else's PR ranks just below responding on your own; after your
+  // approval it still resurfaces, at lower priority.
+  if (a === personalPickActions.followUp) score += item.pullRequest.followUp?.afterApproval ? 35 : 70;
   const st = item.pullRequest.review.state;
   if (st === "changes_requested") score += 30;
   if (st === "waiting") score += 45;

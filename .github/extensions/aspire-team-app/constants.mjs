@@ -60,6 +60,7 @@ export const personalPickActions = {
   reviewThis: "Review this",
   respondHere: "Respond here",
   finishThis: "Finish this",
+  followUp: "Follow up",
 };
 
 // The signal label emitted for a PR that has aged past the focus limit without an approving

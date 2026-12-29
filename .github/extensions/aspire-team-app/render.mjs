@@ -2674,7 +2674,7 @@ function forYouCardActions(item) {
   var ctx = [];
   if (action === "Resolve conflicts") ctx = [CARD_ACTIONS.resolveConflicts];
   else if (action === "Fix CI") ctx = [CARD_ACTIONS.fixCi];
-  else if (action === "Review this") ctx = [CARD_ACTIONS.review];
+  else if (action === "Review this" || action === "Follow up") ctx = [CARD_ACTIONS.review];
   else if (action === "Respond here") ctx = [CARD_ACTIONS.addressFeedback, CARD_ACTIONS.discussReview];
   return mergeActions(ctx, signalActions(item));
 }
