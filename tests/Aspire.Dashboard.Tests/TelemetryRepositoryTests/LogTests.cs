@@ -31,6 +31,78 @@ public abstract class LogTests : TelemetryRepositoryTestBase
     }
 
     [Fact]
+    public async Task GetLogIndexAsync_MatchesPagedOrder()
+    {
+        using var repositoryContext = await CreateRepositoryAsync();
+        var repository = repositoryContext.Repository;
+
+        await repository.AsWriter().AddLogsAsync(new AddContext(), new RepeatedField<ResourceLogs>()
+        {
+            new ResourceLogs
+            {
+                Resource = CreateResource(),
+                ScopeLogs =
+                {
+                    new ScopeLogs
+                    {
+                        Scope = CreateScope("TestLogger"),
+                        LogRecords =
+                        {
+                            CreateLogRecord(time: s_testTime.AddMinutes(3), message: "last", severity: SeverityNumber.Error),
+                            CreateLogRecord(time: s_testTime.AddMinutes(2), message: "tied 1", severity: SeverityNumber.Error),
+                            CreateLogRecord(time: s_testTime.AddMinutes(2), message: "tied 2", severity: SeverityNumber.Info),
+                            CreateLogRecord(time: s_testTime.AddMinutes(2), message: "tied 3", severity: SeverityNumber.Error),
+                            CreateLogRecord(time: s_testTime.AddMinutes(1), message: "first", severity: SeverityNumber.Error)
+                        }
+                    }
+                }
+            }
+        });
+
+        var allLogs = (await repository.GetLogSummariesAsync(CreateContext(), CancellationToken.None)).Items;
+        Assert.Equal(5, allLogs.Count);
+
+        await AssertIndexesAsync(CreateContext(), [0, 1, 2, 3, 4]);
+        // Logs older than the latest items have no position.
+        await AssertIndexesAsync(CreateContext(latestItemCount: 3), [null, null, 0, 1, 2]);
+
+        var errorFilter = new FieldTelemetryFilter
+        {
+            Field = KnownStructuredLogFields.LevelField,
+            Condition = FilterCondition.Equals,
+            Value = nameof(LogLevel.Error)
+        };
+        await AssertIndexesAsync(CreateContext(filter: errorFilter), [0, 1, null, 2, 3]);
+
+        Assert.Null(await repository.GetLogIndexAsync(CreateContext(), logId: long.MaxValue, CancellationToken.None));
+
+        async Task AssertIndexesAsync(GetLogsContext context, int?[] expected)
+        {
+            var page = (await repository.GetLogSummariesAsync(context, CancellationToken.None)).Items;
+            var indexes = new List<int?>();
+            foreach (var log in allLogs)
+            {
+                var index = await repository.GetLogIndexAsync(context, log.InternalId, CancellationToken.None);
+                indexes.Add(index);
+                if (index is { } i)
+                {
+                    Assert.Equal(log.InternalId, page[i].InternalId);
+                }
+            }
+            Assert.Equal(expected, indexes);
+        }
+
+        static GetLogsContext CreateContext(int? latestItemCount = null, TelemetryFilter? filter = null) => new()
+        {
+            ResourceKeys = [],
+            StartIndex = 0,
+            Count = 10,
+            Filters = filter is null ? [] : [filter],
+            LatestItemCount = latestItemCount
+        };
+    }
+
+    [Fact]
     public async Task AddLogs()
     {
         // Arrange

@@ -3,15 +3,19 @@
 
 using System.Text;
 using Aspire.Dashboard.Components.Controls;
+using Aspire.Dashboard.Components.Controls.Grid;
 using Aspire.Dashboard.Components.Pages;
 using Aspire.Dashboard.Components.Resize;
 using Aspire.Dashboard.Components.Tests.Shared;
 using Aspire.Dashboard.Model;
+using Aspire.Dashboard.Model.BrowserStorage;
 using Aspire.Dashboard.Model.Otlp;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Otlp.Storage;
+using Aspire.Dashboard.Utils;
 using Bunit;
 using Google.Protobuf.Collections;
+using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Localization;
@@ -378,6 +382,69 @@ public partial class TraceDetailsTests : DashboardTestContext
                 }
             }
         ]);
+    }
+
+    [Fact]
+    public async Task SpanIdLink_ExpandsAncestorsAndScrollsToSpan()
+    {
+        SetupTraceDetailsServices();
+        Services.AddSingleton<IconResolver>();
+        JSInterop.SetupVoid("scrollToTop", _ => true).SetVoidResult();
+        // Reading browser storage is asynchronous. The details view renders endlessly if the read completes synchronously.
+        ((TestLocalStorage)Services.GetRequiredService<ILocalStorage>()).OnBeforeGetUnprotectedAsync = async _ => await Task.Yield();
+        var scrollToGridItem = JSInterop.SetupVoid("scrollToGridItem", _ => true).SetVoidResult();
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        var dimensionManager = Services.GetRequiredService<DimensionManager>();
+        dimensionManager.InvokeOnViewportInformationChanged(viewport);
+        dimensionManager.InvokeOnViewportSizeChanged(new ViewportSize(1920, 1080));
+
+        // root > parent > child0..child5
+        var scopeSpans = new ScopeSpans { Scope = CreateScope() };
+        scopeSpans.Spans.Add(CreateSpan(traceId: "1", spanId: "root", startTime: s_testTime, endTime: s_testTime.AddMinutes(10)));
+        scopeSpans.Spans.Add(CreateSpan(traceId: "1", spanId: "parent", parentSpanId: "root", startTime: s_testTime.AddSeconds(1), endTime: s_testTime.AddMinutes(9)));
+        for (var i = 0; i < 6; i++)
+        {
+            scopeSpans.Spans.Add(CreateSpan(traceId: "1", spanId: $"child{i}", parentSpanId: "parent", startTime: s_testTime.AddSeconds(2 + i), endTime: s_testTime.AddMinutes(8)));
+        }
+        await Services.GetRequiredService<SqliteTelemetryRepository>().AddTracesAsync(new AddContext(),
+        [
+            new ResourceSpans { Resource = CreateResource(), ScopeSpans = { scopeSpans } }
+        ]);
+
+        var traceId = GetHexId("1");
+        var spanId = GetHexId("child4");
+        var navigationManager = Services.GetRequiredService<NavigationManager>();
+        navigationManager.NavigateTo(DashboardUrls.TraceDetailUrl(traceId));
+        var cut = Render<TraceDetail>(builder =>
+        {
+            builder.Add(p => p.TraceId, traceId);
+            builder.AddCascadingValue(viewport);
+        });
+        cut.WaitForAssertion(() => Assert.Equal(8, cut.Instance.PageViewModel.SpanWaterfallViewModels?.Count));
+        var spans = cut.Instance.PageViewModel.SpanWaterfallViewModels!;
+
+        var grid = cut.FindComponent<AspireFluentDataGrid<SpanWaterfallViewModel>>();
+        IRenderedComponent<FluentDataGridRow<SpanWaterfallViewModel>>? row = null;
+        cut.WaitForState(() => (row = cut.FindComponents<FluentDataGridRow<SpanWaterfallViewModel>>().SingleOrDefault(r => r.Instance.Item == spans[7])) is not null);
+        await cut.InvokeAsync(() => grid.Instance.OnRowClick.InvokeAsync(row!.Instance));
+        cut.WaitForAssertion(() => Assert.Equal(spans[7].Span.SpanId, cut.Instance.PageViewModel.SelectedData?.SpanViewModel?.Span.SpanId));
+        Assert.Empty(scrollToGridItem.Invocations);
+
+        await cut.InvokeAsync(() =>
+        {
+            spans[1].IsCollapsed = true;
+            spans[0].IsCollapsed = true;
+        });
+        Assert.True(spans[6].IsHidden);
+
+        await cut.InvokeAsync(() => navigationManager.NavigateTo(DashboardUrls.TraceDetailUrl(traceId, spanId)));
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal(spanId, cut.Instance.PageViewModel.SelectedData?.SpanViewModel?.Span.SpanId);
+            Assert.True(cut.Instance.PageViewModel.SpanWaterfallViewModels!.All(span => !span.IsHidden));
+            Assert.Equal(["traceDetailScrollContainer", 6], Assert.Single(scrollToGridItem.Invocations).Arguments);
+        });
     }
 
     [Fact]

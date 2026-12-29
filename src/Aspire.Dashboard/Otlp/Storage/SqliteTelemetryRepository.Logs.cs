@@ -413,6 +413,40 @@ public sealed partial class SqliteTelemetryRepository
         };
     }
 
+    private int? GetLogIndexFromDatabase(GetLogsContext context, long logId, CancellationToken cancellationToken)
+    {
+        using var connection = _database.OpenConnection();
+        using var interrupt = connection.RegisterInterrupt(cancellationToken);
+        var query = BuildLogQuery(context);
+        query.Parameters.Add("LogId", logId);
+        query.Parameters.Add("LatestItemCount", Math.Max(context.LatestItemCount ?? int.MaxValue, 0));
+
+        // The comparison and offset must match the ordering and paging in GetLogSummariesFromDatabase:
+        // ORDER BY timestamp_ticks, log_id DESC. Logs with the same timestamp are ordered newest ID first.
+        var index = connection.QuerySingleOrDefault<long?>($"""
+            WITH
+            filtered_logs AS (
+                SELECT l.log_id, l.timestamp_ticks
+                {query.FromAndWhere}
+            ),
+            target_log AS (
+                SELECT log_id, timestamp_ticks
+                FROM filtered_logs
+                WHERE log_id = @LogId
+            )
+            SELECT
+                (
+                    SELECT COUNT(*)
+                    FROM filtered_logs f
+                    WHERE f.timestamp_ticks < t.timestamp_ticks
+                        OR (f.timestamp_ticks = t.timestamp_ticks AND f.log_id > t.log_id)
+                ) - MAX((SELECT COUNT(*) FROM filtered_logs) - @LatestItemCount, 0)
+            FROM target_log t;
+            """, query.Parameters);
+
+        return index >= 0 ? checked((int)index.Value) : null;
+    }
+
     private OverviewLogs GetOverviewLogsFromDatabase(List<ResourceKey> resourceKeys, int recentCount, bool errorsOnly, CancellationToken cancellationToken) =>
         MaterializeOverviewLogs(ReadOverviewLogRows(resourceKeys, recentCount, errorsOnly, cancellationToken));
 

@@ -11,6 +11,7 @@ public class DashboardResourceNavigationScriptTests(ITestOutputHelper output)
     [Theory]
     [InlineData("ResourceTabOverflow.test.mjs")]
     [InlineData("ResourcePicker.test.mjs")]
+    [InlineData("GridItemScroll.test.mjs")]
     [RequiresTools(["node"])]
     public async Task ResourceNavigationScriptPasses(string script)
     {

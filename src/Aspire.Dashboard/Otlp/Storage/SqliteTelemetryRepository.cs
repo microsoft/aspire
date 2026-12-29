@@ -213,6 +213,8 @@ public sealed partial class SqliteTelemetryRepository : ITelemetryRepository, IT
         RunReadAsync(token => GetLogsFromDatabase(context, token), cancellationToken);
     public Task<PagedResult<LogSummary>> GetLogSummariesAsync(GetLogsContext context, CancellationToken cancellationToken) =>
         RunReadAsync(token => GetLogSummariesFromDatabase(context, token), cancellationToken);
+    public Task<int?> GetLogIndexAsync(GetLogsContext context, long logId, CancellationToken cancellationToken) =>
+        RunReadAsync(token => GetLogIndexFromDatabase(context, logId, token), cancellationToken);
     public Task<Dictionary<LogLevel, int>> GetLogLevelCountsAsync(GetLogsContext context, CancellationToken cancellationToken) =>
         RunReadAsync(token => GetLogLevelCountsFromDatabase(context, token), cancellationToken);
     public Task<OverviewLogs> GetOverviewLogsAsync(List<ResourceKey> resourceKeys, int recentCount, bool errorsOnly, CancellationToken cancellationToken) =>

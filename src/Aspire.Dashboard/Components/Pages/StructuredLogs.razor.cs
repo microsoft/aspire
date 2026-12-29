@@ -49,6 +49,8 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
     private int? _displayedItemCount;
     private string? _elementIdBeforeDetailsViewOpened;
     private string? _pendingFocusElementId;
+    private long? _pendingScrollLogEntryId;
+    private bool _startPendingScroll;
     private AspirePageContentLayout? _contentLayout;
     private string _filter = string.Empty;
     private AspireFluentDataGrid<LogSummary>? _dataGrid;
@@ -314,7 +316,15 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
             var logEntryId = TelemetryRepository.GetLog(LogEntryId.Value);
             if (logEntryId != null)
             {
-                await OnShowPropertiesAsync(logEntryId, focusElementId: null);
+                // Showing the properties of the selected entry again closes them. A link always opens them.
+                if (PageViewModel.SelectedLogEntry?.LogEntry.InternalId != logEntryId.InternalId)
+                {
+                    await OnShowPropertiesAsync(logEntryId, focusElementId: null);
+                }
+
+                _pendingScrollLogEntryId = logEntryId.InternalId;
+                _startPendingScroll = true;
+                StateHasChanged();
             }
 
             // Navigate to remove ?logEntryId=xxx in the URL. A small delay is required here, otherwise the page rendering breaks.
@@ -322,6 +332,45 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
 
             NavigationManager.NavigateTo(ResourcesLayout?.GetTabUrl(ResourceTab.StructuredLogs) ?? DashboardUrls.StructuredLogsUrl(), new NavigationOptions { ReplaceHistoryEntry = true });
         }
+        else
+        {
+            await ScrollToPendingLogEntryAsync();
+        }
+    }
+
+    /// <summary>
+    /// Scrolls the grid to the entry selected by the URL.
+    /// </summary>
+    private async Task ScrollToPendingLogEntryAsync()
+    {
+        // Wait for the navigation that removes logEntryId from the URL. It can restore saved filters, which change the
+        // entry's position, and it refreshes the grid.
+        if (_pendingScrollLogEntryId is not { } logEntryId || LogEntryId is not null)
+        {
+            return;
+        }
+
+        // The resource list doesn't have telemetry keys until its resources load, and the grid is empty until then.
+        // OnLayoutResourcesChanged tries again.
+        if (ViewModel.ResourceKeys is { Count: 0 })
+        {
+            return;
+        }
+
+        _pendingScrollLogEntryId = null;
+        await ScrollToLogEntryAsync(logEntryId);
+    }
+
+    private async Task ScrollToLogEntryAsync(long logEntryId)
+    {
+        if (PageViewModel.SelectedLogEntry?.LogEntry.InternalId != logEntryId)
+        {
+            return;
+        }
+
+        // The index is null when filters exclude the entry. That cancels a scroll started before the filters were restored.
+        var index = await ViewModel.GetLogIndexAsync(logEntryId, _cts.Token);
+        await JS.InvokeVoidAsync("scrollToGridItem", _cts.Token, ScrollContainerId, index);
     }
 
     private void UpdateResources()
@@ -353,7 +402,17 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
         ViewModel.ResourceKeys = resourceKeys;
         UpdateSubscription();
         ViewModel.ClearData();
-        _ = InvokeAsync(_dataGrid.SafeRefreshDataAsync);
+        _ = InvokeAsync(async () =>
+        {
+            // Start before the grid has rows, so that it doesn't show the latest logs first.
+            if (_pendingScrollLogEntryId is { } logEntryId)
+            {
+                await ScrollToLogEntryAsync(logEntryId);
+            }
+
+            await _dataGrid.SafeRefreshDataAsync();
+            await ScrollToPendingLogEntryAsync();
+        });
     }
 
     /// <summary>
@@ -590,6 +649,17 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        // Start as soon as the scroll container exists, so that a new grid doesn't show the latest logs first. The entry
+        // stays pending because its position can change after logEntryId is removed from the URL.
+        if (_startPendingScroll)
+        {
+            _startPendingScroll = false;
+            if (_pendingScrollLogEntryId is { } logEntryId)
+            {
+                await ScrollToLogEntryAsync(logEntryId);
+            }
+        }
+
         if (firstRender)
         {
             // Focus the scroll container without showing the focus ring. The container is a large

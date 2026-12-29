@@ -1327,6 +1327,12 @@ fluent-badge.property-details-accordion-badge {
     font-weight: var(--aspire-font-weight-regular);
 }
 
+/* scrollToGridItem in app-scroll.js sets this while a new grid moves to a linked item.
+   Rows must keep their layout because it measures them. */
+.positioning-grid-item .fluent-data-grid > tbody {
+    visibility: hidden;
+}
+
 .fluent-data-grid > thead > tr[row-type="sticky-header"] > th {
     background-color: var(--colorNeutralBackground2);
 }

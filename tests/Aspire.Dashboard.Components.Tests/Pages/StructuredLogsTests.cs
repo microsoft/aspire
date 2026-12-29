@@ -12,6 +12,7 @@ using Aspire.Dashboard.Components.Tests.Shared;
 using Aspire.Dashboard.Configuration;
 using Aspire.Dashboard.Extensions;
 using Aspire.Dashboard.Model;
+using Aspire.Dashboard.Model.BrowserStorage;
 using Aspire.Dashboard.Model.Otlp;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Otlp.Storage;
@@ -1011,6 +1012,58 @@ public partial class StructuredLogsTests : DashboardTestContext
             }
             builder.CloseComponent();
         }));
+    }
+
+    [Fact]
+    public async Task LogEntryIdLink_ScrollsToEntry()
+    {
+        SetupStructureLogsServices();
+        Services.AddSingleton<IconResolver>();
+        JSInterop.SetupVoid("scrollToTop", _ => true).SetVoidResult();
+        // Reading browser storage is asynchronous. The details view renders endlessly if the read completes synchronously.
+        ((TestLocalStorage)Services.GetRequiredService<ILocalStorage>()).OnBeforeGetUnprotectedAsync = async _ => await Task.Yield();
+        var scrollToGridItem = JSInterop.SetupVoid("scrollToGridItem", _ => true).SetVoidResult();
+        var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
+        for (var i = 0; i < 10; i++)
+        {
+            await AddLogAsync(repository, "api", SeverityNumber.Info, message: $"message {i}");
+        }
+        var logs = (await repository.GetLogSummariesAsync(new GetLogsContext
+        {
+            ResourceKeys = [],
+            StartIndex = 0,
+            Count = 10,
+            Filters = []
+        }, CancellationToken.None)).Items;
+
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        var dimensionManager = Services.GetRequiredService<DimensionManager>();
+        dimensionManager.InvokeOnViewportInformationChanged(viewport);
+        dimensionManager.InvokeOnViewportSizeChanged(new ViewportSize(1920, 1080));
+        var navigationManager = Services.GetRequiredService<NavigationManager>();
+        navigationManager.NavigateTo(DashboardUrls.StructuredLogsUrl());
+        var cut = Render<StructuredLogs>(p => p.Add(p => p.ViewportInformation, viewport));
+
+        var grid = cut.FindComponent<AspireFluentDataGrid<LogSummary>>();
+        IRenderedComponent<FluentDataGridRow<LogSummary>>? row = null;
+        cut.WaitForState(() => (row = cut.FindComponents<FluentDataGridRow<LogSummary>>().SingleOrDefault(r => r.Instance.Item?.InternalId == logs[8].InternalId)) is not null);
+        await cut.InvokeAsync(() => grid.Instance.OnRowClick.InvokeAsync(row!.Instance));
+        cut.WaitForAssertion(() => Assert.Equal(logs[8].InternalId, cut.Instance.PageViewModel.SelectedLogEntry?.LogEntry.InternalId));
+        Assert.Empty(scrollToGridItem.Invocations);
+
+        // The second link is to the entry that's already selected, which must stay selected.
+        for (var linkCount = 1; linkCount <= 2; linkCount++)
+        {
+            await cut.InvokeAsync(() => navigationManager.NavigateTo(DashboardUrls.StructuredLogsUrl(logEntryId: logs[6].InternalId)));
+
+            cut.WaitForAssertion(() =>
+            {
+                // Each link scrolls right away, and again after logEntryId is removed from the URL.
+                Assert.Equal(linkCount * 2, scrollToGridItem.Invocations.Count);
+                Assert.All(scrollToGridItem.Invocations, i => Assert.Equal(["structuredLogsScrollContainer", 6], i.Arguments));
+                Assert.Equal(logs[6].InternalId, cut.Instance.PageViewModel.SelectedLogEntry?.LogEntry.InternalId);
+            });
+        }
     }
 
     private static async Task<IEnumerable<LogLevel>> GetGridSeveritiesAsync(IRenderedComponent<StructuredLogs> cut)

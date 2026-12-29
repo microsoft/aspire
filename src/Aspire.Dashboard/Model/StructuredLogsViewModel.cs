@@ -117,20 +117,34 @@ public class StructuredLogsViewModel
         var logs = _logs;
         if (logs == null)
         {
-            var filters = GetFilters();
-
-            logs = await _dataSource.TelemetryRepository.GetLogSummariesAsync(new GetLogsContext
-            {
-                ResourceKeys = ResourceKeys ?? (ResourceKey is { } key ? [key] : []),
-                StartIndex = StartIndex,
-                Count = Count,
-                Filters = filters,
-                LatestItemCount = DashboardUIHelpers.MaxVirtualizedItemCount
-            }, cancellationToken).ConfigureAwait(false);
+            logs = await _dataSource.TelemetryRepository.GetLogSummariesAsync(CreateLogsContext(), cancellationToken).ConfigureAwait(false);
         }
 
         return logs;
     }
+
+    /// <summary>
+    /// Gets the zero-based position of a log in the logs returned by <see cref="GetLogsAsync"/>, or <see langword="null"/>
+    /// when the current resources and filters don't include it.
+    /// </summary>
+    public Task<int?> GetLogIndexAsync(long logId, CancellationToken cancellationToken)
+    {
+        if (ResourceKeys is { Count: 0 })
+        {
+            return Task.FromResult<int?>(null);
+        }
+
+        return _dataSource.TelemetryRepository.GetLogIndexAsync(CreateLogsContext(), logId, cancellationToken);
+    }
+
+    private GetLogsContext CreateLogsContext() => new()
+    {
+        ResourceKeys = ResourceKeys ?? (ResourceKey is { } key ? [key] : []),
+        StartIndex = StartIndex,
+        Count = Count,
+        Filters = GetFilters(),
+        LatestItemCount = DashboardUIHelpers.MaxVirtualizedItemCount
+    };
 
     public List<TelemetryFilter> GetFilters() => BuildFilters(Filters, FilterText, _logLevel);
 

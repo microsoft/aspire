@@ -345,6 +345,141 @@ function onWindowResize() {
     }
 }
 
+// How long to keep trying to show a grid item, for example while its page of data loads.
+const gridItemScrollTimeout = 5000;
+// How long an item must stay visible before its position is considered final.
+const gridItemSettleDuration = 500;
+// How long rows can stay hidden while the item is positioned. Show them after that even if it wasn't found.
+const gridItemMaxHiddenDuration = 1500;
+const positioningGridItemClass = "positioning-grid-item";
+const gridRowSelector = "tbody > tr[aria-rowindex]";
+
+let cancelGridItemScroll = null;
+
+// Scrolls a virtualized FluentDataGrid so the item at a zero-based index is visible. The grid isn't
+// moved when the item is already visible.
+//
+// FluentDataGrid.ScrollToItemAsync doesn't work here. It positions rows by measuring <tr> elements,
+// but the grid's rows are `display: contents` and always measure as empty. Measure cells instead, and
+// restore the position until it stays put because rows can still be loading or changing height.
+// See https://github.com/dotnet/aspnetcore/issues/71377. Try ScrollToItemAsync again once it's fixed.
+//
+// A grid that loads with its end anchor first shows the top, then the bottom. When the grid doesn't have
+// rows yet, they're hidden until the item is in place so that those jumps can't be seen.
+//
+// A null index only cancels the previous scroll.
+window.scrollToGridItem = function (containerId, itemIndex) {
+    const container = document.getElementById(containerId);
+    // A second call can replace one that's still positioning hidden rows.
+    let hideRows = container !== null &&
+        (container.classList.contains(positioningGridItemClass) || container.querySelector(gridRowSelector) === null);
+
+    cancelGridItemScroll?.();
+    if (container === null || itemIndex === null) {
+        return;
+    }
+
+    // Following the latest content would scroll away from the item.
+    if (activeControl?.container === container) {
+        activeControl.followInitialContent = false;
+        cancelPendingScrollToBottom(activeControl);
+    }
+
+    const eventController = new AbortController();
+    const cancel = () => {
+        eventController.abort();
+        container.classList.remove(positioningGridItemClass);
+    };
+    cancelGridItemScroll = cancel;
+    // Hide rows now, not when they render, so there isn't a frame that shows them.
+    container.classList.toggle(positioningGridItemClass, hideRows);
+    for (const eventName of ["wheel", "touchmove", "pointerdown", "keydown"]) {
+        container.addEventListener(eventName, cancel, { passive: true, signal: eventController.signal });
+    }
+
+    // Start timing on the first frame because frames don't run while the page is in a background tab.
+    let startTime = null;
+    let visibleSince = null;
+    let hiddenSince = null;
+    const update = function (now) {
+        if (eventController.signal.aborted) {
+            return;
+        }
+
+        startTime ??= now;
+        visibleSince = showGridItem(container, itemIndex) ? visibleSince ?? now : null;
+        if (hideRows && container.querySelector(gridRowSelector) !== null) {
+            hiddenSince ??= now;
+            hideRows = visibleSince === null && now - hiddenSince < gridItemMaxHiddenDuration;
+            container.classList.toggle(positioningGridItemClass, hideRows);
+        }
+        if (!container.isConnected || now - startTime >= gridItemScrollTimeout ||
+            (visibleSince !== null && now - visibleSince >= gridItemSettleDuration)) {
+            cancel();
+            return;
+        }
+
+        requestAnimationFrame(update);
+    };
+    requestAnimationFrame(update);
+};
+
+// Returns true when the item is already visible. Otherwise, scrolls toward it and returns false.
+function showGridItem(container, itemIndex) {
+    // aria-rowindex is one-based and includes the header row.
+    const targetRowIndex = itemIndex + 2;
+    let nearestRow = null;
+    let nearestDistance = 0;
+    let lastRowIndex = 0;
+    for (const row of container.querySelectorAll(gridRowSelector)) {
+        const rowIndex = Number(row.getAttribute("aria-rowindex"));
+        const distance = targetRowIndex - rowIndex;
+        lastRowIndex = Math.max(lastRowIndex, rowIndex);
+        if (nearestRow === null || Math.abs(distance) < Math.abs(nearestDistance)) {
+            nearestRow = row;
+            nearestDistance = distance;
+        }
+    }
+
+    const cell = nearestRow?.querySelector("td");
+    if (!cell) {
+        return false;
+    }
+
+    // Only rows near the viewport are rendered. Estimate the position of other rows from the nearest
+    // one; scrolling there renders the item, and the next pass uses its actual position.
+    const cellRect = cell.getBoundingClientRect();
+    const itemTop = cellRect.top + nearestDistance * cellRect.height;
+    const itemBottom = itemTop + cellRect.height;
+
+    // The sticky header covers the top of the container.
+    const containerTop = container.getBoundingClientRect().top + container.clientTop;
+    const visibleTop = container.querySelector("thead th")?.getBoundingClientRect().bottom ?? containerTop;
+    const visibleBottom = containerTop + container.clientHeight;
+    if (nearestDistance === 0 && itemTop >= visibleTop - 1 && itemBottom <= visibleBottom + 1) {
+        return true;
+    }
+
+    // While Virtualize is loading the last rows for its end anchor, it holds the grid at the bottom and
+    // ignores scroll events. Moving now would only make the grid jump back.
+    const rowCount = Number(container.querySelector("table[aria-rowcount]")?.getAttribute("aria-rowcount") ?? 0);
+    const atBottom = container.scrollHeight - container.clientHeight - container.scrollTop < 2;
+    if (atBottom && lastRowIndex < rowCount) {
+        return false;
+    }
+
+    container.scrollTop += (itemTop + itemBottom - visibleTop - visibleBottom) / 2;
+
+    // Virtualize stops following the top or bottom when it handles a scroll event. The browser raises
+    // that event later, and a render before then would move the grid back, so raise it now. Virtualize
+    // also skips one event after positioning the grid itself, even if the grid was already there and no
+    // event followed. Raise a second event so that it sees this scroll either way.
+    // See https://github.com/dotnet/aspnetcore/blob/main/src/Components/Web.JS/src/Virtualize.ts
+    container.dispatchEvent(new Event("scroll"));
+    container.dispatchEvent(new Event("scroll"));
+    return false;
+}
+
 class AspireScrollToBottom extends HTMLElement {
     #entry = null;
 

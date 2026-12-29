@@ -689,6 +689,7 @@ path_rules:
       - src/Aspire.Dashboard/Components/Layout/TerminalDock.razor.js
       - src/Aspire.Dashboard/Components/Layout/ResourcesLayout.razor.js
       - src/Aspire.Dashboard/wwwroot/js/app.js
+      - src/Aspire.Dashboard/wwwroot/js/app-scroll.js
       - src/Aspire.Dashboard/wwwroot/js/app-terminalwindow.js
       - src/Aspire.Dashboard/wwwroot/js/app-resourcegraph.js
       - src/Aspire.Dashboard/wwwroot/js/app-resourcegraph-game.js

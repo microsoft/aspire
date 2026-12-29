@@ -47,6 +47,13 @@ public interface ITelemetryRepository : IDisposable
     Task<PagedResult<LogSummary>> GetLogSummariesAsync(GetLogsContext context, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Gets the zero-based position of a log in the logs that match <paramref name="context"/>, or <see langword="null"/>
+    /// when the log doesn't match or is older than the latest logs available for paging. The position is a start index
+    /// for <see cref="GetLogSummariesAsync"/>. The start index and count in the context are ignored.
+    /// </summary>
+    Task<int?> GetLogIndexAsync(GetLogsContext context, long logId, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Gets how many logs match <paramref name="context"/> at each log level. Paging values in the context are ignored.
     /// </summary>
     Task<Dictionary<LogLevel, int>> GetLogLevelCountsAsync(GetLogsContext context, CancellationToken cancellationToken);

@@ -43,6 +43,7 @@ public partial class TraceDetail : ComponentBase, IComponentWithTelemetry, IDisp
     private readonly List<string> _collapsedSpanIds = [];
     private string? _elementIdBeforeDetailsViewOpened;
     private string? _pendingFocusElementId;
+    private string? _pendingScrollSpanId;
     private AspireFluentDataGrid<SpanWaterfallViewModel> _dataGrid = null!;
     private readonly GridLiveRefresh _liveRefresh = new();
     private GridColumnManager _manager = null!;
@@ -260,13 +261,73 @@ public partial class TraceDetail : ComponentBase, IComponentWithTelemetry, IDisp
             var spanVm = PageViewModel.SpanWaterfallViewModels.SingleOrDefault(vm => vm.Span.SpanId == SpanId);
             if (spanVm != null)
             {
-                await OnShowPropertiesAsync(spanVm, focusElementId: null);
+                // Showing the properties of the selected span again closes them. A link always opens them.
+                if (PageViewModel.SelectedData?.SpanViewModel?.Span.SpanId != spanVm.Span.SpanId)
+                {
+                    await OnShowPropertiesAsync(spanVm, focusElementId: null);
+                }
+
+                await ExpandAncestorsAsync(spanVm);
+                _pendingScrollSpanId = spanVm.Span.SpanId;
             }
 
             // Navigate to remove ?spanId=xxx in the URL. A small delay is required here, otherwise the page rendering breaks.
             await Task.Delay(200, _cts.Token);
 
             NavigationManager.NavigateTo(ResourcesLayout?.GetTraceDetailUrl(TraceId) ?? DashboardUrls.TraceDetailUrl(TraceId), new NavigationOptions { ReplaceHistoryEntry = true });
+        }
+        else
+        {
+            await ScrollToPendingSpanAsync();
+        }
+    }
+
+    /// <summary>
+    /// Expands the collapsed spans that hide <paramref name="viewModel"/>, so a linked span has a row to scroll to.
+    /// </summary>
+    private async Task ExpandAncestorsAsync(SpanWaterfallViewModel viewModel)
+    {
+        if (!viewModel.IsHidden || PageViewModel.SpanWaterfallViewModels is not { } spans)
+        {
+            return;
+        }
+
+        var current = viewModel;
+        while (spans.FirstOrDefault(span => span.Children.Contains(current)) is { } parent)
+        {
+            if (parent.IsCollapsed)
+            {
+                SetSpanCollapsedState(parent, false);
+            }
+            current = parent;
+        }
+
+        UpdateTraceActionsMenu();
+        await _dataGrid.SafeRefreshDataAsync();
+    }
+
+    /// <summary>
+    /// Scrolls the grid to the span selected by the URL.
+    /// </summary>
+    private async Task ScrollToPendingSpanAsync()
+    {
+        // Wait for the navigation that removes spanId from the URL, by which time the grid has rendered.
+        if (_pendingScrollSpanId is not { } spanId || SpanId is not null)
+        {
+            return;
+        }
+
+        _pendingScrollSpanId = null;
+        if (PageViewModel.SelectedData?.SpanViewModel?.Span.SpanId != spanId)
+        {
+            return;
+        }
+
+        // The span isn't in the grid when the page's filters exclude it.
+        var index = GetVisibleSpanViewModels().ToList().FindIndex(vm => vm.Span.SpanId == spanId);
+        if (index >= 0)
+        {
+            await JS.InvokeVoidAsync("scrollToGridItem", _cts.Token, ScrollContainerId, index);
         }
     }
 
