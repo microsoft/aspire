@@ -1,0 +1,21 @@
+{
+  "area": "Dashboard",
+  "areaEmoji": "📊",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [
+    "@4dwaffle"
+  ],
+  "description": "A console log line ending inside a terminal hyperlink no longer breaks the dashboard console logs page or `aspire logs`; it is shown as plain text.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🔗",
+  "firstMergedAt": "2026-12-29T17:27:10Z",
+  "lastMergedAt": "2026-12-29T17:27:10Z",
+  "name": "Fix console log parsing of truncated terminal links",
+  "owner": "sebastienros",
+  "prs": [
+    23521
+  ]
+}

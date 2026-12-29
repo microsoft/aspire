@@ -1,0 +1,9 @@
+{
+  "author": "gabisonia",
+  "comment": "Fix for YARP cluster overwrite",
+  "mergedAt": "2026-12-29T16:47:00Z",
+  "number": 23517,
+  "runDate": "2026-12-29T18:06:00Z",
+  "status": "included",
+  "title": "Keep container-hosted YARP routes to named endpoints on separate clusters"
+}

@@ -1,0 +1,9 @@
+{
+  "author": "4dwaffle",
+  "comment": "Fix for log parser crash",
+  "mergedAt": "2026-12-29T17:27:00Z",
+  "number": 23521,
+  "runDate": "2026-12-29T18:06:00Z",
+  "status": "included",
+  "title": "Handle a console log line that ends inside a terminal link"
+}

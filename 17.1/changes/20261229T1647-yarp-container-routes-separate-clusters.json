@@ -1,0 +1,21 @@
+{
+  "area": "Integrations",
+  "areaEmoji": "🔌",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [
+    "@gabisonia"
+  ],
+  "description": "Container-hosted YARP routes targeting different named endpoints on the same backend now get separate clusters, so one destination no longer overwrites another.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🛣️",
+  "firstMergedAt": "2026-12-29T16:47:52Z",
+  "lastMergedAt": "2026-12-29T16:47:52Z",
+  "name": "YARP routes keep named endpoints separate",
+  "owner": "adamint",
+  "prs": [
+    23517
+  ]
+}
