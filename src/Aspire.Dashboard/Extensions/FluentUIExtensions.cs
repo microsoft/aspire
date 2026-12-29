@@ -7,7 +7,7 @@ internal static class FluentUIExtensions
 {
     public const int InputDelay = 200;
 
-    public static Dictionary<string, object> GetClipboardCopyAdditionalAttributes(string? text, string? precopy, string? postcopy, params (string Attribute, object Value)[] additionalAttributes)
+    public static Dictionary<string, object> GetClipboardCopyAdditionalAttributes(string? text, string? precopy, string? postcopy, string copyFailed, params (string Attribute, object Value)[] additionalAttributes)
     {
         // No onclick attribute is added here. The CSP restricts inline scripts, including onclick.
         // Instead, a click event listener is added to the document and clicking the button is bubbled up to the event.
@@ -17,6 +17,7 @@ internal static class FluentUIExtensions
             { "data-text", text ?? string.Empty },
             { "data-precopy", precopy ?? string.Empty },
             { "data-postcopy", postcopy ?? string.Empty },
+            { "data-copyfailed", copyFailed },
             { "data-copybutton", "true" }
         };
 

@@ -548,6 +548,38 @@ suite('InteractionService endpoints', () => {
 		}
 	});
 
+	test('notifications show emoji shortcodes in CLI text verbatim', async () => {
+		const testInfo = await createTestRpcServer();
+		const sandbox = sinon.createSandbox();
+		const messageWithPath = 'Could not read C:\\work\\:rocket:\\opencode.json';
+
+		try {
+			sandbox.stub(vscode.commands, 'getCommands').resolves(['aspire-vscode.testAction']);
+			const showInformationMessageStub = sandbox.stub(vscode.window, 'showInformationMessage').resolves();
+			const showErrorMessageStub = sandbox.stub(vscode.window, 'showErrorMessage').resolves();
+			const setStatusBarMessageStub = sandbox.stub(vscode.window, 'setStatusBarMessage');
+
+			await testInfo.interactionService.displayMessage('police_car_light', messageWithPath, [{
+				displayName: 'Run action',
+				command: 'aspire-vscode.testAction',
+			}]);
+			await testInfo.interactionService.displayError(messageWithPath);
+			testInfo.interactionService.displaySuccess(messageWithPath);
+			testInfo.interactionService.displaySubtleMessage(messageWithPath);
+			testInfo.interactionService.displayPlainText(messageWithPath);
+
+			const [displayedMessage, action] = showInformationMessageStub.firstCall.args as [string, vscode.MessageItem];
+			assert.strictEqual(displayedMessage, messageWithPath);
+			assert.strictEqual(action.title, 'Run action');
+			assert.deepStrictEqual(showInformationMessageStub.getCalls().map(call => call.args[0]), [messageWithPath, messageWithPath, messageWithPath]);
+			assert.deepStrictEqual(showErrorMessageStub.firstCall.args, [messageWithPath]);
+			assert.deepStrictEqual(setStatusBarMessageStub.firstCall.args, [messageWithPath, 5000]);
+		}
+		finally {
+			sandbox.restore();
+		}
+	});
+
 	test('displayMessage hides unavailable and invalid structured actions', async () => {
 		const testInfo = await createTestRpcServer();
 		const sandbox = sinon.createSandbox();

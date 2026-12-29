@@ -11,6 +11,7 @@ using Aspire.Hosting.Pipelines.Internal;
 using Aspire.Hosting.Resources;
 using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
+using Aspire.TestUtilities;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -319,6 +320,7 @@ public class ParameterProcessorTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    [UseCulture("en-US")]
     public async Task HandleUnresolvedParametersAsync_WithMultipleUnresolvedParameters_CreatesInteractions()
     {
         // Arrange
@@ -357,7 +359,7 @@ public class ParameterProcessorTests(ITestOutputHelper outputHelper)
         // Wait for the inputs interaction
         var inputsInteraction = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout();
         Assert.Equal(InteractionStrings.ParametersInputsTitle, inputsInteraction.Title);
-        Assert.Equal(InteractionStrings.ParametersInputsMessage, inputsInteraction.Message);
+        Assert.Equal("Please provide values for the unresolved parameters. Parameters can be saved to [user secrets](https://aka.ms/aspire/user-secrets) for future use.", inputsInteraction.Message);
         Assert.True(inputsInteraction.Options!.EnableMessageMarkdown);
 
         Assert.Collection(inputsInteraction.Inputs,
@@ -432,7 +434,7 @@ public class ParameterProcessorTests(ITestOutputHelper outputHelper)
                 notificationDismissed.TrySetResult();
             }
         };
-        var testLogger = new TestLogger<ParameterProcessor>(new TestLoggerFactory(testSink, enabled: true));
+        var testLogger = new TestLogger<ParameterProcessor>(new Microsoft.Extensions.Logging.Testing.TestLoggerFactory(testSink, enabled: true));
         var parameterProcessor = CreateParameterProcessor(interactionService: testInteractionService, logger: testLogger);
         var parameterWithMissingValue = CreateParameterWithMissingValue("missingParam");
 
@@ -734,6 +736,7 @@ public class ParameterProcessorTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    [UseCulture("en-US")]
     public async Task HandleUnresolvedParametersAsync_WhenUserSecretsNotAvailable_ShowsDisabledSaveCheckbox()
     {
         // Arrange
@@ -768,11 +771,12 @@ public class ParameterProcessorTests(ITestOutputHelper outputHelper)
         Assert.Equal(InteractionStrings.ParametersInputsRememberLabel, saveCheckbox.Label);
         Assert.Equal(InputType.Boolean, saveCheckbox.InputType);
         Assert.True(saveCheckbox.Disabled); // Should be disabled when user secrets not available
-        Assert.Equal(InteractionStrings.ParametersInputsRememberDescriptionNotConfigured, saveCheckbox.Description);
+        Assert.Equal("Requires user secrets to be configured for the AppHost. Run `aspire secret set <key> <value>` to initialize user secrets, or see [user secrets](https://aka.ms/aspire/user-secrets) for more information.", saveCheckbox.Description);
         Assert.True(saveCheckbox.EnableDescriptionMarkdown);
     }
 
     [Fact]
+    [UseCulture("en-US")]
     public async Task HandleUnresolvedParametersAsync_WhenUserSecretsAvailable_ShowsEnabledSaveCheckbox()
     {
         // Arrange
@@ -807,7 +811,7 @@ public class ParameterProcessorTests(ITestOutputHelper outputHelper)
         Assert.Equal(InteractionStrings.ParametersInputsRememberLabel, saveCheckbox.Label);
         Assert.Equal(InputType.Boolean, saveCheckbox.InputType);
         Assert.False(saveCheckbox.Disabled); // Should be enabled when user secrets are available
-        Assert.Equal(InteractionStrings.ParametersInputsRememberDescriptionConfigured, saveCheckbox.Description);
+        Assert.Equal("Save value to [user secrets](https://aka.ms/aspire/user-secrets) for future use.", saveCheckbox.Description);
         Assert.True(saveCheckbox.EnableDescriptionMarkdown);
     }
 
@@ -3107,6 +3111,65 @@ public class ParameterProcessorTests(ITestOutputHelper outputHelper)
             }
             await initializeTask.DefaultTimeout();
         }
+    }
+
+    [Fact]
+    public async Task InitializeParametersAsync_InPublishMode_SkipsMissingValuesWithoutWarning()
+    {
+        var logger = new FakeLogger<ParameterProcessor>();
+        var stateManager = new CapturingMockDeploymentStateManager();
+        var processor = CreateParameterProcessor(
+            logger: logger,
+            executionContext: new DistributedApplicationExecutionContext(DistributedApplicationOperation.Publish),
+            deploymentStateManager: stateManager);
+        var missingParameter = CreateParameterWithMissingValue("invite-code", secret: true);
+        var resolvedParameter = CreateParameterResource("admin-email", "admin@example.com");
+        var model = new DistributedApplicationModel([missingParameter, resolvedParameter]);
+
+        await processor.InitializeParametersAsync(model).DefaultTimeout();
+
+        var savedParameter = Assert.Single(stateManager.State);
+        Assert.Equal(resolvedParameter.ConfigurationKey, savedParameter.Key);
+        Assert.Equal("admin@example.com", savedParameter.Value?.GetValue<string>());
+        Assert.Equal([], logger.Collector.GetSnapshot()
+            .Where(record => record.Level >= LogLevel.Warning)
+            .Select(record => record.Message));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task InitializeParametersAsync_InPublishMode_WarnsForResolutionAndStateWriteFailures(bool writeThrowsMissingParameterValue)
+    {
+        var logger = new FakeLogger<ParameterProcessor>();
+        Exception writeFailure = writeThrowsMissingParameterValue
+            ? new MissingParameterValueException("The state store could not write the parameter.")
+            : new IOException("Failed to write deployment state.");
+        var stateManager = new CapturingMockDeploymentStateManager
+        {
+            BeforeSaveAsync = _ => Task.FromException(writeFailure)
+        };
+        var processor = CreateParameterProcessor(
+            logger: logger,
+            executionContext: new DistributedApplicationExecutionContext(DistributedApplicationOperation.Publish),
+            deploymentStateManager: stateManager);
+        var failedParameter = CreateParameterWithGenericError("failed");
+        var resolvedParameter = CreateParameterResource("resolved", "value");
+        var model = new DistributedApplicationModel([failedParameter, resolvedParameter]);
+
+        await processor.InitializeParametersAsync(model).DefaultTimeout();
+
+        Assert.Collection(logger.Collector.GetSnapshot().Where(record => record.Level == LogLevel.Warning),
+            warning =>
+            {
+                Assert.Equal("Failed to save parameter failed to deployment state.", warning.Message);
+                Assert.IsType<InvalidOperationException>(warning.Exception);
+            },
+            warning =>
+            {
+                Assert.Equal("Failed to save parameter resolved to deployment state.", warning.Message);
+                Assert.Same(writeFailure, warning.Exception);
+            });
     }
 
     [Theory]

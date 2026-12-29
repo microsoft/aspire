@@ -763,6 +763,54 @@ public sealed class InternalMicrosoftDetectorTests(ITestOutputHelper outputHelpe
     }
 
     [Fact]
+    public void EvaluateMacPlatformSso_TreatsUnregisteredMacAsNotDetected()
+    {
+        var result = InternalMicrosoftDetector.EvaluateMacPlatformSso(UnregisteredMacPlatformSsoOutput);
+
+        Assert.Equal(InternalMicrosoftProbeResult.NotDetected, result);
+    }
+
+    [Theory]
+    [InlineData("Device Configuration")]
+    [InlineData("Login Configuration")]
+    [InlineData("User Configuration")]
+    public void EvaluateMacPlatformSso_RejectsMissingSectionOnUnregisteredMac(string sectionName)
+    {
+        var output = UnregisteredMacPlatformSsoOutput.Replace(sectionName, "Other Configuration", StringComparison.Ordinal);
+
+        var result = InternalMicrosoftDetector.EvaluateMacPlatformSso(output);
+
+        Assert.False(result.IsInternalMicrosoft);
+        Assert.Equal(InternalMicrosoftProbeFailureCode.JsonParse, result.Failure?.Code);
+        Assert.Equal(InternalMicrosoftProbeFailureStage.PlatformSso, result.Failure?.Stage);
+    }
+
+    [Fact]
+    public async Task IsInternalMicrosoftMachineAsync_CachesNegativeOnUnregisteredMac()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var cacheFilePath = Path.Combine(workspace.Path, "cache", "detector.json");
+        var probeRuns = 0;
+        var detector = CreateDetector(
+            cacheFilePath,
+            new DateTimeOffset(2026, 6, 16, 12, 0, 0, TimeSpan.Zero),
+            [[new("Mac Platform SSO", _ =>
+            {
+                probeRuns++;
+                return Task.FromResult(InternalMicrosoftDetector.EvaluateMacPlatformSso(UnregisteredMacPlatformSsoOutput));
+            })]]);
+
+        var first = await detector.IsInternalMicrosoftMachineAsync();
+        var second = await detector.IsInternalMicrosoftMachineAsync();
+
+        Assert.Equal(InternalMicrosoftDetectorOutcome.NotDetected, first.Outcome);
+        Assert.Equal(InternalMicrosoftDetectorCacheStatus.Miss, first.CacheStatus);
+        Assert.Equal(InternalMicrosoftDetectorOutcome.NotDetected, second.Outcome);
+        Assert.Equal(InternalMicrosoftDetectorCacheStatus.Hit, second.CacheStatus);
+        Assert.Equal(1, probeRuns);
+    }
+
+    [Fact]
     public void EvaluateMacPlatformSso_RejectsIncompleteRegistration()
     {
         var output = MacPlatformSsoOutputFixture.Replace(
@@ -1770,6 +1818,21 @@ public sealed class InternalMicrosoftDetectorTests(ITestOutputHelper outputHelpe
     }
 
     private const string MicrosoftTenantIdForTests = "72f988bf-86f1-41af-91ab-2d7cd011db47";
+    // The output of `app-sso platform -s` on a Mac that is not registered with Platform SSO.
+    private const string UnregisteredMacPlatformSsoOutput =
+        """
+        Time: 2026-08-25 12:34:56 +0000
+
+        Device Configuration:
+         (null)
+
+        Login Configuration:
+         (null)
+
+        User Configuration:
+         (null)
+        """;
+
     private const string MacPlatformSsoOutputFixture = """
         Time: 2026-08-25 12:34:56 +0000
 

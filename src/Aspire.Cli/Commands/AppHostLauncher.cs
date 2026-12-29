@@ -245,11 +245,11 @@ internal sealed class AppHostLauncher(
         {
             launchResult = await interactionService.ShowDynamicStatusAsync(
                 RunCommandStrings.StartingAppHostInBackground,
-                async updateStatus =>
+                async (updateStatus, _) =>
                 {
                     // Mirror the child's own statuses (restore, build, launch) so a long startup shows
                     // what it is waiting on rather than only "starting in background".
-                    await using var statusForwarder = new DetachedStartupStatusForwarder(temporaryStorage, updateStatus, logger);
+                    await using var statusForwarder = new DetachedStartupStatusForwarder(temporaryStorage, text => updateStatus(text), logger);
                     statusForwarder.Start(timeProvider);
                     return await LaunchAndWaitForBackchannelAsync(executablePath, childArgs, effectiveAppHostFile.FullName, appHostSelectionOrigin, statusForwarder.StatusFilePath, TimeSpan.FromSeconds(timeoutSeconds), statusForwarder.SetStatus, cancellationToken).ConfigureAwait(false);
                 },

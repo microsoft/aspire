@@ -244,6 +244,41 @@
     padding-inline-end: 0;
 }
 
+/* Compact name and value rows without dividers, shared by the status and endpoints cards. */
+::deep .overview-compact-grid {
+    --compact-row-height: 28px;
+}
+
+::deep .overview-compact-grid .fluent-data-grid td {
+    /* Fluent sets the default cell height inline. */
+    height: var(--compact-row-height) !important;
+    padding-block: 0;
+    border-bottom: none !important;
+    font-size: var(--aspire-font-size-body);
+}
+
+::deep .overview-compact-grid .nameColumn .grid-value {
+    color: var(--colorNeutralForeground3);
+}
+
+::deep .overview-compact-grid td .button-container {
+    --aspire-grid-icon-button-size: var(--compact-row-height);
+}
+
+/* A hidden visualizer button has no width but still overflows onto content after it, such as the internal endpoint
+   badge. Don't let it take that content's pointer events. */
+::deep .overview-compact-grid td:not(:hover, :focus-visible, :has(:focus-visible)) .defaultHidden {
+    pointer-events: none;
+}
+
+::deep .overview-compact-grid td:first-child {
+    padding-inline-start: 0;
+}
+
+::deep .overview-compact-grid td:last-child {
+    padding-inline-end: 0;
+}
+
 ::deep .overview-empty {
     display: flex;
     align-items: center;
@@ -368,17 +403,6 @@
     flex: 0 0 auto;
     color: var(--colorNeutralForeground2);
     font-variant-numeric: tabular-nums;
-}
-
-::deep .overview-list .overview-endpoint {
-    display: grid;
-    grid-column: 1 / -1;
-    grid-template-columns: subgrid;
-    /* A different subgrid gap would expand the first track beyond its 30% cap. */
-    column-gap: inherit;
-    align-items: flex-start;
-    padding: 0;
-    border-top: 0;
 }
 
 ::deep .overview-level {

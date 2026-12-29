@@ -4,6 +4,7 @@
 using System.Buffers;
 using System.Collections;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.IO.Pipelines;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
@@ -146,13 +147,13 @@ internal sealed class DcpHost
                 if (hasNoTrustedCerts)
                 {
                     title = InteractionStrings.NoDeveloperCertificateTrustedTitle;
-                    message = InteractionStrings.NoDeveloperCertificateTrustedMessage;
+                    message = string.Format(CultureInfo.CurrentCulture, InteractionStrings.NoDeveloperCertificateTrustedMessage, "https://aka.ms/aspire/devcerts");
                     _logger.LogWarning("No trusted Aspire development certificate was found. See https://aka.ms/aspire/devcerts for more information.");
                 }
                 else
                 {
                     title = InteractionStrings.DeveloperCertificateNotFullyTrustedTitle;
-                    message = InteractionStrings.DeveloperCertificateNotFullyTrustedMessage;
+                    message = string.Format(CultureInfo.CurrentCulture, InteractionStrings.DeveloperCertificateNotFullyTrustedMessage, "https://aka.ms/aspire/devcerts");
                     _logger.LogWarning("The most recent development certificate isn't fully trusted. See https://aka.ms/aspire/devcerts for more information.");
                 }
 
@@ -667,7 +668,7 @@ internal sealed class DcpHost
         if (!installed)
         {
             string title = InteractionStrings.ContainerRuntimeNotInstalledTitle;
-            string message = InteractionStrings.ContainerRuntimeNotInstalledMessage;
+            string message = string.Format(CultureInfo.CurrentCulture, InteractionStrings.ContainerRuntimeNotInstalledMessage, "https://aka.ms/aspire/containers");
 
             var options = new NotificationInteractionOptions
             {

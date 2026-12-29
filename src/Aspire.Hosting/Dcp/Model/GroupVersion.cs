@@ -13,9 +13,11 @@ internal struct GroupVersion
 
 internal static class Dcp
 {
+    public const string GroupName = "usvc-dev.developer.microsoft.com";
+
     public static GroupVersion GroupVersion { get; } = new GroupVersion
     {
-        Group = "usvc-dev.developer.microsoft.com",
+        Group = GroupName,
         Version = "v1"
     };
 
@@ -42,5 +44,16 @@ internal static class Dcp
         Schema.Add<ContainerVolume>(ContainerVolumeKind, "containervolumes");
         Schema.Add<ContainerExec>(ContainerExecKind, "containerexecs");
         Schema.Add<ContainerNetworkTunnelProxy>(ContainerNetworkTunnelProxyKind, "containernetworktunnelproxies");
+        Schema.Add<V2.Namespace>(V2.Dcp.GroupVersion, V2.Namespace.ObjectKind, "namespaces", ResourceScope.Cluster);
+        Schema.Add<V2.LogicalService>(V2.Dcp.GroupVersion, V2.LogicalService.ObjectKind, "logicalservices", ResourceScope.Namespaced);
+        Schema.Add<V2.LogicalContainerNetwork>(V2.Dcp.GroupVersion, V2.LogicalContainerNetwork.ObjectKind, "logicalcontainernetworks", ResourceScope.Namespaced);
+        Schema.Add<V2.LogicalContainer>(V2.Dcp.GroupVersion, V2.LogicalContainer.ObjectKind, "logicalcontainers", ResourceScope.Namespaced);
+        Schema.Add<V2.LogicalProcess>(V2.Dcp.GroupVersion, V2.LogicalProcess.ObjectKind, "logicalprocesses", ResourceScope.Namespaced);
+        Schema.Add<V2.LogicalContainerExec>(V2.Dcp.GroupVersion, V2.LogicalContainerExec.ObjectKind, "logicalcontainerexecs", ResourceScope.Namespaced);
+        Schema.Add<V2.ServiceEndpoint>(V2.Dcp.GroupVersion, V2.ServiceEndpoint.ObjectKind, "serviceendpoints", ResourceScope.Namespaced);
+        Schema.Add<V2.PhysicalContainerVolume>(V2.Dcp.GroupVersion, V2.PhysicalContainerVolume.ObjectKind, "physicalcontainervolumes", ResourceScope.Namespaced);
+        Schema.Add<V2.LogicalContainerTunnelProxy>(V2.Dcp.GroupVersion, V2.LogicalContainerTunnelProxy.ObjectKind, "logicalcontainertunnelproxies", ResourceScope.Namespaced);
+        Schema.Add<V2.ProjectProcess>(V2.Dcp.GroupVersion, V2.ProjectProcess.ObjectKind, "projectprocesses", ResourceScope.Namespaced);
+        Schema.Add<V2.ProjectContainer>(V2.Dcp.GroupVersion, V2.ProjectContainer.ObjectKind, "projectcontainers", ResourceScope.Namespaced);
     }
 }

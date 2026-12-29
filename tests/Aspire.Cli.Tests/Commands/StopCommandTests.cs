@@ -376,7 +376,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(CliExitCodes.Success, exitCode);
         var displayedMessage = Assert.Single(interactionService.DisplayedMessages);
         Assert.Equal(
-            string.Format(SharedCommandStrings.AppHostNotRunningAtPath, Path.Combine("Resolved.AppHost", "Resolved.AppHost.csproj")),
+            string.Format(SharedCommandStrings.AppHostNotRunningAtPath, Path.Combine("Resolved.AppHost", "Resolved.AppHost.csproj"), "aspire run"),
             displayedMessage.Message);
     }
 
@@ -568,7 +568,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(CliExitCodes.Success, exitCode);
         var displayedMessage = Assert.Single(interactionService.DisplayedMessages);
         Assert.Equal(
-            string.Format(SharedCommandStrings.AppHostNotRunningAtPath, Path.Combine("AppHost", "AppHost.csproj")),
+            string.Format(SharedCommandStrings.AppHostNotRunningAtPath, Path.Combine("AppHost", "AppHost.csproj"), "aspire run"),
             displayedMessage.Message);
     }
 
@@ -766,7 +766,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(CliExitCodes.Success, exitCode);
         AssertDcpCleanupInvocation(processFactory, expectedWorkloadId, deleteVolumes);
-        Assert.Contains(interactionService.DisplayedMessages, message => message.Message == string.Format(SharedCommandStrings.AppHostNotRunningAtPath, Path.Combine("AppHost", "AppHost.csproj")));
+        Assert.Contains(interactionService.DisplayedMessages, message => message.Message == string.Format(SharedCommandStrings.AppHostNotRunningAtPath, Path.Combine("AppHost", "AppHost.csproj"), "aspire run"));
         Assert.Contains(interactionService.DisplayedSuccess, message => message == string.Format(CultureInfo.CurrentCulture, StopCommandStrings.PersistentResourcesCleaned, appHostFile.Name));
     }
 
@@ -884,6 +884,101 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(CliExitCodes.Success, exitCode);
         AssertDcpCleanupInvocation(processFactory, expectedWorkloadId);
+    }
+
+    [Theory]
+    [InlineData("stop")]
+    [InlineData("stop --force --volumes")]
+    public async Task StopCommand_RedirectedInputWithConfiguredSibling_DoesNotStopAppHosts(string arguments)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        workspace.WorkspaceRoot.CreateSubdirectory(".git");
+        var workingDirectory = workspace.WorkspaceRoot.CreateSubdirectory("working");
+        var localAppHostPath = Path.Combine(workingDirectory.FullName, "Local.AppHost.csproj");
+        var configuredAppHostPath = Path.Combine(workspace.WorkspaceRoot.CreateSubdirectory("sibling").FullName, "Configured.AppHost.csproj");
+        await File.WriteAllTextAsync(localAppHostPath, "<Project />");
+        await File.WriteAllTextAsync(configuredAppHostPath, "<Project />");
+        var local = CreateConnection(localAppHostPath, int.MaxValue - 1);
+        var configured = CreateConnection(configuredAppHostPath, int.MaxValue - 2, isInScope: false);
+        local.SocketPath = CreateMatchingSocketFile(localAppHostPath, workspace, 1);
+        configured.SocketPath = CreateMatchingSocketFile(configuredAppHostPath, workspace, 2);
+        var monitor = new TestAuxiliaryBackchannelMonitor();
+        monitor.AddConnection(local.SocketPath, local);
+        monitor.AddConnection(configured.SocketPath, configured);
+        var interactionService = new TestInteractionService();
+        var processFactory = new TestChildProcessFactory();
+        var services = CreateStopForceServices(workspace, interactionService, processFactory, options =>
+        {
+            options.CliHostEnvironmentFactory = _ => new TestCliHostEnvironment(supportsInteractiveTerminalInput: true);
+            options.CliExecutionContextFactory = _ => TestExecutionContextHelper.CreateExecutionContext(workingDirectory, homeDirectory: workspace.WorkspaceRoot);
+            options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
+            options.ProjectLocatorFactory = _ => new TestProjectLocator
+            {
+                GetAppHostFromSettingsAsyncCallback = _ => Task.FromResult<FileInfo?>(new(configuredAppHostPath))
+            };
+        });
+
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+        var exitCode = await command.Parse(arguments).InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(0, local.StopAppHostCallCount);
+        Assert.Equal(0, configured.StopAppHostCallCount);
+        Assert.True(File.Exists(local.SocketPath));
+        Assert.True(File.Exists(configured.SocketPath));
+        Assert.Empty(processFactory.CreatedExecutions);
+        Assert.Equal(CliExitCodes.FailedToFindProject, exitCode);
+        Assert.Equal(
+            string.Format(CultureInfo.InvariantCulture, StopCommandStrings.MultipleAppHostsNonInteractive, "--apphost", "--all"),
+            Assert.Single(interactionService.DisplayedErrors));
+    }
+
+    [Theory]
+    [InlineData("stop", false)]
+    [InlineData("stop --force --volumes", false)]
+    [InlineData("stop", true)]
+    public async Task StopCommand_RedirectedInputWithOnlyOutOfScopeAppHost_ReportsWhyItWasNotSelected(string arguments, bool otherWorktree)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var commonGitDirectory = workspace.WorkspaceRoot.CreateSubdirectory(".git");
+        var workingDirectory = workspace.WorkspaceRoot.CreateSubdirectory("working");
+        var appHostRoot = workspace.WorkspaceRoot.CreateSubdirectory("sibling").FullName;
+        if (otherWorktree)
+        {
+            appHostRoot = Directory.CreateDirectory(Path.Combine(workspace.WorkspaceRoot.FullName, ".worktrees", "feature")).FullName;
+            TestGitWorktree.WriteLinkedWorktreeMetadata(appHostRoot, commonGitDirectory.FullName);
+        }
+
+        var appHostPath = Path.Combine(appHostRoot, "Sibling.AppHost.csproj");
+        await File.WriteAllTextAsync(appHostPath, "<Project />");
+        var sibling = CreateConnection(appHostPath, int.MaxValue - 3, isInScope: false);
+        sibling.SocketPath = CreateMatchingSocketFile(appHostPath, workspace, 3);
+        var monitor = new TestAuxiliaryBackchannelMonitor();
+        monitor.AddConnection(sibling.SocketPath, sibling);
+        var interactionService = new TestInteractionService();
+        var processFactory = new TestChildProcessFactory();
+        var services = CreateStopForceServices(workspace, interactionService, processFactory, options =>
+        {
+            options.CliHostEnvironmentFactory = _ => new TestCliHostEnvironment(supportsInteractiveTerminalInput: true);
+            options.CliExecutionContextFactory = _ => TestExecutionContextHelper.CreateExecutionContext(workingDirectory, homeDirectory: workspace.WorkspaceRoot);
+            options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
+            options.ProjectLocatorFactory = _ => new TestProjectLocator
+            {
+                GetAppHostFromSettingsAsyncCallback = _ => Task.FromResult<FileInfo?>(null)
+            };
+        });
+
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+        var exitCode = await command.Parse(arguments).InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(0, sibling.StopAppHostCallCount);
+        Assert.True(File.Exists(sibling.SocketPath));
+        Assert.Empty(processFactory.CreatedExecutions);
+        Assert.Equal(otherWorktree ? CliExitCodes.FailedToFindProject : CliExitCodes.MissingRequiredArgument, exitCode);
+        Assert.Equal(
+            otherWorktree ? SharedCommandStrings.AppHostNotRunningInCurrentWorktree : SharedCommandStrings.RunningAppHostSelectionUnavailable,
+            Assert.Single(interactionService.DisplayedErrors));
     }
 
     [Fact]
@@ -1163,7 +1258,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
         Assert.False(appHostInfoInspected);
         var displayedMessage = Assert.Single(interactionService.DisplayedMessages);
         Assert.Equal(
-            string.Format(SharedCommandStrings.AppHostNotRunningAtPath, Path.Combine("AppHost", "apphost.ts")),
+            string.Format(SharedCommandStrings.AppHostNotRunningAtPath, Path.Combine("AppHost", "apphost.ts"), "aspire run"),
             displayedMessage.Message);
     }
 

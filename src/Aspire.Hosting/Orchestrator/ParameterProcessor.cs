@@ -26,6 +26,7 @@ public sealed class ParameterProcessor(
     internal const string SaveToUserSecretsName = "SaveToUserSecrets";
     internal const string DeleteFromUserSecretsName = "DeleteFromUserSecrets";
     internal const string SetParameterValueName = "Value";
+    private const string UserSecretsDocsUrl = "https://aka.ms/aspire/user-secrets";
 
     private readonly List<ParameterResource> _unresolvedParameters = [];
     private readonly Dictionary<ParameterResource, long> _unresolvedParameterVersions = [];
@@ -166,6 +167,9 @@ public sealed class ParameterProcessor(
     /// Initializes parameter resources by collecting dependent parameters from the distributed application model
     /// and handles unresolved parameters if interaction service is available.
     /// </summary>
+    /// <remarks>
+    /// When saving parameter values to deployment state in publish mode, parameters with missing values are skipped.
+    /// </remarks>
     /// <param name="model">The distributed application model to collect parameters from.</param>
     /// <param name="waitForResolution">Whether to wait for all parameters to be resolved before completing the returned Task.</param>
     /// <param name="cancellationToken">The cancellation token to observe while waiting for parameters to be resolved.</param>
@@ -370,8 +374,8 @@ public sealed class ParameterProcessor(
             InputType = InputType.Boolean,
             Label = InteractionStrings.ParametersInputsRememberLabel,
             Description = !userSecretsManager.IsAvailable
-                ? InteractionStrings.ParametersInputsRememberDescriptionNotConfigured
-                : InteractionStrings.ParametersInputsRememberDescriptionConfigured,
+                ? string.Format(CultureInfo.CurrentCulture, InteractionStrings.ParametersInputsRememberDescriptionNotConfigured, "aspire secret set <key> <value>", UserSecretsDocsUrl)
+                : string.Format(CultureInfo.CurrentCulture, InteractionStrings.ParametersInputsRememberDescriptionConfigured, UserSecretsDocsUrl),
             EnableDescriptionMarkdown = true,
             Disabled = !userSecretsManager.IsAvailable,
             DynamicLoading = new InputLoadOptions
@@ -409,7 +413,7 @@ public sealed class ParameterProcessor(
             Name = DeleteFromUserSecretsName,
             InputType = InputType.Boolean,
             Label = InteractionStrings.ParametersInputsDeleteLabel,
-            Description = InteractionStrings.ParametersInputsDeleteDescription,
+            Description = string.Format(CultureInfo.CurrentCulture, InteractionStrings.ParametersInputsDeleteDescription, UserSecretsDocsUrl),
             EnableDescriptionMarkdown = true,
             Disabled = !userSecretsManager.IsAvailable,
             DynamicLoading = new InputLoadOptions
@@ -513,13 +517,13 @@ public sealed class ParameterProcessor(
     {
         var parameterSection = await deploymentStateManager.AcquireSectionAsync(parameterResource.ConfigurationKey, cancellationToken).ConfigureAwait(false);
         var hasSavedState = parameterSection.Data.Count > 0;
-        var message = string.Format(CultureInfo.CurrentCulture, InteractionStrings.DeleteParameterMessage, parameterResource.Name);
+        var message = string.Format(CultureInfo.CurrentCulture, InteractionStrings.DeleteParameterMessageWithName, $"`{parameterResource.Name}`");
         var deleteFromUserSecretsInput = new InteractionInput
         {
             Name = DeleteFromUserSecretsName,
             InputType = InputType.Boolean,
             Label = InteractionStrings.ParametersInputsDeleteLabel,
-            Description = InteractionStrings.ParametersInputsDeleteDescription,
+            Description = string.Format(CultureInfo.CurrentCulture, InteractionStrings.ParametersInputsDeleteDescription, UserSecretsDocsUrl),
             EnableDescriptionMarkdown = true
         };
         var inputs = hasSavedState ? [deleteFromUserSecretsInput] : Array.Empty<InteractionInput>();
@@ -584,8 +588,8 @@ public sealed class ParameterProcessor(
             // Default to true if value already exists (was read from user secrets)
             Value = hasExistingValue ? "true" : null,
             Description = !userSecretsManager.IsAvailable
-                ? InteractionStrings.ParametersInputsRememberDescriptionNotConfigured
-                : InteractionStrings.ParametersInputsRememberDescriptionConfigured,
+                ? string.Format(CultureInfo.CurrentCulture, InteractionStrings.ParametersInputsRememberDescriptionNotConfigured, "aspire secret set <key> <value>", UserSecretsDocsUrl)
+                : string.Format(CultureInfo.CurrentCulture, InteractionStrings.ParametersInputsRememberDescriptionConfigured, UserSecretsDocsUrl),
             EnableDescriptionMarkdown = true,
             Disabled = !userSecretsManager.IsAvailable
         };
@@ -837,7 +841,7 @@ public sealed class ParameterProcessor(
 
                 var message = executionContext.IsPublishMode
                     ? InteractionStrings.ParametersInputsMessagePublishMode
-                    : InteractionStrings.ParametersInputsMessage;
+                    : string.Format(CultureInfo.CurrentCulture, InteractionStrings.ParametersInputsMessage, UserSecretsDocsUrl);
 
                 var valuesPrompt = await interactionService.PromptInputsAsync(
                     InteractionStrings.ParametersInputsTitle,
@@ -987,7 +991,17 @@ public sealed class ParameterProcessor(
         {
             try
             {
-                var value = await parameter.GetValueAsync(cancellationToken).ConfigureAwait(false);
+                string? value;
+                try
+                {
+                    value = await parameter.GetValueAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch (MissingParameterValueException)
+                {
+                    // Publish can emit parameter references without requiring their values.
+                    continue;
+                }
+
                 if (!string.IsNullOrEmpty(value))
                 {
                     var slot = await deploymentStateManager.AcquireSectionAsync(parameter.ConfigurationKey, cancellationToken).ConfigureAwait(false);

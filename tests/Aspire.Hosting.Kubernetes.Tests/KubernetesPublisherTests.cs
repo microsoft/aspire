@@ -439,6 +439,29 @@ public class KubernetesPublisherTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task PublishAsync_OnlySerializesConfiguredLifecycleHandler()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path);
+        builder.AddKubernetesEnvironment("env");
+
+        builder.AddContainer("myapp", "nginx:alpine")
+            .PublishAsKubernetesService(resource =>
+            {
+                resource.Workload!.PodTemplate.Spec.Containers[0].Lifecycle = new LifecycleV1
+                {
+                    PreStop = new LifecycleHandlerV1 { Sleep = new SleepActionV1 { Seconds = 5 } },
+                    PostStart = new LifecycleHandlerV1 { Exec = new ExecActionV1 { Command = { "sh", "-c", "echo started" } } }
+                };
+            });
+
+        using var app = builder.Build();
+        app.Run();
+
+        await Verify(await File.ReadAllTextAsync(Path.Combine(workspace.Path, "templates/myapp/deployment.yaml")), "yaml");
+    }
+
+    [Fact]
     public async Task PublishAsync_GeneratesValidHelmChart()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
@@ -924,6 +947,33 @@ public class KubernetesPublisherTests(ITestOutputHelper outputHelper)
         Assert.Equal("3", maxReplicaCount.Value);
         Assert.DoesNotContain("maxReplicaCount: 3.0", content);
         Assert.Contains("enabled: true", content);
+    }
+
+    [Fact]
+    public async Task PublishAsync_ResolvesEndpointsOfExcludedResourceWithBindMount()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path);
+        builder.AddKubernetesEnvironment("env").WithDashboard(false);
+
+        var dependency = builder.AddContainer("dependency", "nginx")
+            .WithHttpEndpoint(targetPort: 8080)
+            .WithBindMount("./data", "/data")
+            .ExcludeFromManifest();
+        var endpoint = dependency.GetEndpoint("http");
+        builder.AddContainer("consumer", "busybox")
+            .WithEnvironment("TARGET", endpoint)
+            .WithEnvironment("TARGET_HOST", endpoint.Property(EndpointProperty.Host))
+            .WithEnvironment("TARGET_PORT", endpoint.Property(EndpointProperty.Port))
+            .WaitFor(dependency);
+
+        using var app = builder.Build();
+        app.Run();
+
+        Assert.Empty(dependency.Resource.Annotations.OfType<DeploymentTargetAnnotation>());
+        var template = Assert.Single(Directory.GetDirectories(Path.Combine(workspace.Path, "templates")));
+        Assert.Equal("consumer", Path.GetFileName(template));
+        await Verify(await File.ReadAllTextAsync(Path.Combine(workspace.Path, "values.yaml")), "yaml");
     }
 
     [Fact]

@@ -7,6 +7,7 @@ using Aspire.Dashboard.Components.Layout;
 using Aspire.Dashboard.Model;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Localization;
+using Microsoft.JSInterop;
 using Icons = Microsoft.FluentUI.AspNetCore.Components.Icons;
 
 namespace Aspire.Dashboard.Components.Pages;
@@ -19,6 +20,7 @@ namespace Aspire.Dashboard.Components.Pages;
 public sealed partial class Overview : ComponentBase, IDisposable
 {
     private ResourcesLayout? _subscribedLayout;
+    private IReadOnlyList<string> _lastRenderedSelection = [];
 
     [Parameter]
     public string? ResourceName { get; set; }
@@ -31,6 +33,9 @@ public sealed partial class Overview : ComponentBase, IDisposable
 
     [Inject]
     public required DashboardCommandExecutor DashboardCommandExecutor { get; init; }
+
+    [Inject]
+    public required IJSRuntime JS { get; init; }
 
     [Inject]
     public required IStringLocalizer<Dashboard.Resources.Resources> Loc { get; init; }
@@ -64,6 +69,20 @@ public sealed partial class Overview : ComponentBase, IDisposable
             _subscribedLayout?.ResourcesChanged -= OnResourcesChanged;
             _subscribedLayout = ResourcesLayout;
             _subscribedLayout?.ResourcesChanged += OnResourcesChanged;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        var selection = ResourcesLayout?.SelectedResourceNames ?? [];
+        var selectionChanged = !selection.SequenceEqual(_lastRenderedSelection, StringComparers.ResourceName);
+        _lastRenderedSelection = selection;
+
+        // The page and its scroll container are reused when the selection changes, so the browser keeps the previous
+        // selection's scroll position. Other renders, such as live resource updates, must leave the position alone.
+        if (selectionChanged && !firstRender)
+        {
+            await JS.InvokeVoidAsync("scrollToTop", ".resource-overview");
         }
     }
 

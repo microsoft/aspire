@@ -12,4 +12,7 @@ public sealed class TestInstrumentUnitResolver : IInstrumentUnitResolver
     {
         return instrument.Unit;
     }
+
+    public MetricValueFormat ResolveValueFormat(OtlpInstrumentSummary instrument, double value) =>
+        MetricValueFormat.ForUnit(instrument.Unit);
 }

@@ -10,8 +10,8 @@
 
 namespace Aspire.Cli.Resources {
     using System;
-
-
+    
+    
     /// <summary>
     ///   A strongly-typed resource class, for looking up localized strings, etc.
     /// </summary>
@@ -23,15 +23,15 @@ namespace Aspire.Cli.Resources {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
     [global::System.Runtime.CompilerServices.CompilerGeneratedAttribute()]
     internal class DeployCommandStrings {
-
+        
         private static global::System.Resources.ResourceManager resourceMan;
-
+        
         private static global::System.Globalization.CultureInfo resourceCulture;
-
+        
         [global::System.Diagnostics.CodeAnalysis.SuppressMessageAttribute("Microsoft.Performance", "CA1811:AvoidUncalledPrivateCode")]
         internal DeployCommandStrings() {
         }
-
+        
         /// <summary>
         ///   Returns the cached ResourceManager instance used by this class.
         /// </summary>
@@ -45,7 +45,7 @@ namespace Aspire.Cli.Resources {
                 return resourceMan;
             }
         }
-
+        
         /// <summary>
         ///   Overrides the current thread's CurrentUICulture property for all
         ///   resource lookups using this strongly typed resource class.
@@ -59,7 +59,7 @@ namespace Aspire.Cli.Resources {
                 resourceCulture = value;
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Clear the deployment cache associated with the current environment and do not save deployment state.
         /// </summary>
@@ -68,7 +68,16 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("ClearCacheOptionDescription", resourceCulture);
             }
         }
-
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The AppHost uses Aspire Hosting version &apos;{0}&apos;, which cannot safely clear deployment state without confirmation. Use --yes to confirm, or update the AppHost to Aspire {1} or later..
+        /// </summary>
+        internal static string ClearCacheRequiresNewerAppHost {
+            get {
+                return ResourceManager.GetString("ClearCacheRequiresNewerAppHost", resourceCulture);
+            }
+        }
+        
         /// <summary>
         ///   Looks up a localized string similar to The deployment was canceled..
         /// </summary>
@@ -77,7 +86,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("DeploymentCanceled", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Deploy an AppHost to its deployment targets.
         /// </summary>
@@ -86,7 +95,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("Description", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to DEPLOYMENT COMPLETED.
         /// </summary>
@@ -95,7 +104,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("OperationCompletedPrefix", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to DEPLOYMENT FAILED.
         /// </summary>
@@ -104,13 +113,22 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("OperationFailedPrefix", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to The optional output path for deployment artifacts.
         /// </summary>
         internal static string OutputPathArgumentDescription {
             get {
                 return ResourceManager.GetString("OutputPathArgumentDescription", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Do not prompt for confirmation before clearing deployment state.
+        /// </summary>
+        internal static string YesOptionDescription {
+            get {
+                return ResourceManager.GetString("YesOptionDescription", resourceCulture);
             }
         }
     }
