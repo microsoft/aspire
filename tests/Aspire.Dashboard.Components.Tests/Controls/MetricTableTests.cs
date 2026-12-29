@@ -8,6 +8,7 @@ using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Otlp.Model.MetricValues;
 using Aspire.Dashboard.Resources;
+using Aspire.Dashboard.Utils;
 using Aspire.Tests.Shared.Telemetry;
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
@@ -138,7 +139,8 @@ public class MetricTableTests : DashboardTestContext
     {
         // The graph ends a second before the current time, which is 2 seconds into the unfinished interval.
         var lastIntervalEnd = new DateTimeOffset(2025, 6, 1, 11, 0, 0, TimeSpan.Zero);
-        var timeProvider = new TestTimeProvider { UtcNow = lastIntervalEnd.AddSeconds(3) };
+        // The character before AM and PM depends on the platform's culture data, so use a time format without them.
+        var timeProvider = new TestTimeProvider { UtcNow = lastIntervalEnd.AddSeconds(3), ConfiguredTimeFormat = TimeFormat.TwentyFourHour };
         FluentUISetupHelpers.AddCommonDashboardServices(this, browserTimeProvider: timeProvider);
         FluentUISetupHelpers.SetupFluentDataGrid(this);
         MetricsSetupHelpers.SetupChartContainer(this);
@@ -157,13 +159,13 @@ public class MetricTableTests : DashboardTestContext
         var cut = MetricsSetupHelpers.RenderChart<MetricTable>(this, model, TimeSpan.FromMinutes(5), enableSummary: true, splitTag: splitTag, filterTag: "region");
         var grid = cut.FindComponent<FluentDataGrid<MetricViewBase>>().Instance;
 
-        cut.WaitForAssertion(() => Assert.Equal([showTotal ? "12:00:10 PM" : "12:00:02 PM", "12:00:00 PM"], GetTimes()));
+        cut.WaitForAssertion(() => Assert.Equal([showTotal ? "12:00:10" : "12:00:02", "12:00:00"], GetTimes()));
         var key = await GetLatestKeyAsync();
 
         // The displayed time moves with the graph, but it's still the same row.
         timeProvider.UtcNow = lastIntervalEnd.AddSeconds(5);
         await cut.InvokeAsync(() => model.UpdateDataAsync(summary, [dimension], hasOverflow: false));
-        cut.WaitForAssertion(() => Assert.Equal([showTotal ? "12:00:10 PM" : "12:00:04 PM", "12:00:00 PM"], GetTimes()));
+        cut.WaitForAssertion(() => Assert.Equal([showTotal ? "12:00:10" : "12:00:04", "12:00:00"], GetTimes()));
         Assert.Equal(key, await GetLatestKeyAsync());
 
         IEnumerable<string> GetTimes() => cut.FindAll("[role='row']").Skip(1).Take(2).Select(row => row.QuerySelector("[role='gridcell']")!.TextContent.Trim());
