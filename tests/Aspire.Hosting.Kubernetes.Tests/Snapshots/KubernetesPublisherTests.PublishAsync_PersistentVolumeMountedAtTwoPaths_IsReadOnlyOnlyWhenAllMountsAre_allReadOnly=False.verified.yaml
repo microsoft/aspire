@@ -29,7 +29,6 @@ spec:
         - name: "data"
           persistentVolumeClaim:
             claimName: "data"
-            readOnly: true
       securityContext:
         fsGroup: 2000
         fsGroupChangePolicy: "OnRootMismatch"
