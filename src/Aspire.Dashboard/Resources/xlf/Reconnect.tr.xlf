@@ -4,37 +4,37 @@
     <body>
       <trans-unit id="ReconnectFailedText">
         <source>Failed to rejoin.&lt;br /&gt;Please retry or reload the page.</source>
-        <target state="needs-review-translation">Yeniden katılma başarısız oldu.&lt;br /&gt; Lütfen yeniden deneyin veya sayfayı yeniden yükleyin.</target>
+        <target state="translated">Yeniden katılma başarısız oldu.&lt;br /&gt; Lütfen yeniden deneyin veya sayfayı yeniden yükleyin.</target>
         <note>Status in the dashboard reconnect dialog after the browser gives up trying to rejoin the dashboard server. Keep the HTML &lt;br /&gt; line break.</note>
       </trans-unit>
       <trans-unit id="ReconnectFirstAttemptText">
         <source>Rejoining the server...</source>
-        <target state="needs-review-translation">Sunucuya yeniden bağlanılıyor...</target>
+        <target state="translated">Sunucuya yeniden bağlanılıyor...</target>
         <note>Status in the dashboard reconnect dialog during the first attempt to reestablish the browser's connection to the dashboard server.</note>
       </trans-unit>
       <trans-unit id="ReconnectRepeatedAttemptText">
         <source>Rejoin failed... trying again in &lt;span id="components-seconds-to-next-attempt"&gt;&lt;/span&gt; seconds.</source>
-        <target state="needs-review-translation">Yeniden katılma başarısız oldu... &lt;span id="components-seconds-to-next-attempt"&gt;&lt;/span&gt; saniye içinde tekrar deneniyor.</target>
+        <target state="translated">Yeniden katılma başarısız oldu... &lt;span id="components-seconds-to-next-attempt"&gt;&lt;/span&gt; saniye içinde tekrar deneniyor.</target>
         <note>Status in the reconnect dialog after a failed attempt while waiting to reconnect to the dashboard server again. Keep the HTML &lt;span id="components-seconds-to-next-attempt"&gt;&lt;/span&gt; unchanged; the browser fills it with the numeric countdown in seconds.</note>
       </trans-unit>
       <trans-unit id="ReconnectRetryButtonText">
         <source>Retry</source>
-        <target state="needs-review-translation">Yeniden dene</target>
+        <target state="translated">Yeniden dene</target>
         <note>Button in the dashboard reconnect dialog that makes another attempt to rejoin the dashboard server after a failure.</note>
       </trans-unit>
       <trans-unit id="ResourceServiceReconnectDisconnectedText">
         <source>Lost connection to the AppHost. Attempting to reconnect...</source>
-        <target state="needs-review-translation">AppHost bağlantısı kesildi. Yeniden bağlanmaya çalışılıyor...</target>
+        <target state="translated">AppHost bağlantısı kesildi. Yeniden bağlanmaya çalışılıyor...</target>
         <note>Status in the reconnect dialog while the dashboard attempts to reconnect to the Aspire AppHost, not the browser-to-dashboard connection. AppHost is an Aspire term.</note>
       </trans-unit>
       <trans-unit id="ResourceServiceReconnectRetryButtonText">
         <source>Retry</source>
-        <target state="needs-review-translation">Yeniden dene</target>
+        <target state="translated">Yeniden dene</target>
         <note>Button in the reconnect dialog that retries connecting the dashboard to the Aspire AppHost resource service.</note>
       </trans-unit>
       <trans-unit id="ResourceServiceReconnectUnsupportedText">
         <source>{0} app requires dashboard {2} or later.&lt;br /&gt;&lt;br /&gt;See &lt;a href="{1}" target="_blank" rel="noreferrer noopener"&gt;upgrade Aspire&lt;/a&gt; for more information.</source>
-        <target state="needs-review-translation">{0} uygulama, pano {2} veya sonraki bir sürümü gerektirir.&lt;br /&gt;&lt;br /&gt;Daha fazla bilgi için &lt;a href="{1}" target="_blank" rel="noreferrer noopener"&gt;yükseltme Aspire&lt;/a&gt; bakın.</target>
+        <target state="translated">{0} uygulama, pano {2} veya sonraki bir sürümü gerektirir.&lt;br /&gt;&lt;br /&gt;Daha fazla bilgi için &lt;a href="{1}" target="_blank" rel="noreferrer noopener"&gt;yükseltme Aspire&lt;/a&gt; bakın.</target>
         <note>Reconnect dialog message when the AppHost requires a newer dashboard. {0} is an HTML span populated with the application name (for example, TestShop); {1} is the upgrade help URL (https://aka.ms/aspire/update-latest); {2} is an HTML span populated with the minimum dashboard version (for example, 13.4.0). Keep the two &lt;br /&gt; tags, the &lt;a&gt; tag and its attributes (with {1} in href), and the Aspire product name unchanged. Translate the visible link text.</note>
       </trans-unit>
     </body>

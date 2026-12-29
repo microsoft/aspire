@@ -254,10 +254,6 @@ public static class AspireKafkaProducerExtensions
         configSection.Bind(settings);
         namedConfigSection.Bind(settings);
 
-        // Manually bind the ProducerConfig until https://github.com/dotnet/runtime/issues/96652 is fixed
-        configSection.GetSection(nameof(KafkaProducerSettings.Config)).Bind(settings.Config);
-        namedConfigSection.GetSection(nameof(KafkaProducerSettings.Config)).Bind(settings.Config);
-
         if (builder.Configuration.TryGetConnectionString(connectionName, out var connectionString))
         {
             settings.ConnectionString = connectionString;

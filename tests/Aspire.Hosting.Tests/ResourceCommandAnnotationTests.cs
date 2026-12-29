@@ -29,6 +29,7 @@ public class ResourceCommandAnnotationTests
     [InlineData("start", "RuntimeUnhealthy", ResourceCommandState.Disabled)]
     [InlineData("start", "", ResourceCommandState.Disabled)]
     [InlineData("start", null, ResourceCommandState.Disabled)]
+    [InlineData("start", "Terminated", ResourceCommandState.Enabled)]
     [InlineData("stop", "Starting", ResourceCommandState.Hidden)]
     [InlineData("stop", "UnresolvedParameters", ResourceCommandState.Hidden)]
     [InlineData("stop", "Stopping", ResourceCommandState.Disabled)]
@@ -42,6 +43,7 @@ public class ResourceCommandAnnotationTests
     [InlineData("stop", "RuntimeUnhealthy", ResourceCommandState.Hidden)]
     [InlineData("stop", "", ResourceCommandState.Hidden)]
     [InlineData("stop", null, ResourceCommandState.Hidden)]
+    [InlineData("stop", "Terminated", ResourceCommandState.Hidden)]
     [InlineData("restart", "Starting", ResourceCommandState.Disabled)]
     [InlineData("restart", "UnresolvedParameters", ResourceCommandState.Disabled)]
     [InlineData("restart", "Stopping", ResourceCommandState.Disabled)]
@@ -55,6 +57,7 @@ public class ResourceCommandAnnotationTests
     [InlineData("restart", "RuntimeUnhealthy", ResourceCommandState.Disabled)]
     [InlineData("restart", "", ResourceCommandState.Disabled)]
     [InlineData("restart", null, ResourceCommandState.Disabled)]
+    [InlineData("restart", "Terminated", ResourceCommandState.Disabled)]
     public void LifeCycleCommands_CommandState(string commandName, string? resourceState, ResourceCommandState commandState)
     {
         // Arrange
@@ -130,6 +133,7 @@ public class ResourceCommandAnnotationTests
     [InlineData("rebuild", "Stopping", ResourceCommandState.Disabled)]
     [InlineData("rebuild", "Running", ResourceCommandState.Enabled)]
     [InlineData("rebuild", "Exited", ResourceCommandState.Enabled)]
+    [InlineData("rebuild", "Terminated", ResourceCommandState.Enabled)]
     [InlineData("rebuild", "Finished", ResourceCommandState.Enabled)]
     [InlineData("rebuild", "FailedToStart", ResourceCommandState.Enabled)]
     [InlineData("rebuild", "Unknown", ResourceCommandState.Disabled)]
@@ -271,6 +275,7 @@ public class ResourceCommandAnnotationTests
     [Theory]
     [InlineData("Stopping", "Finished", "Finished")]
     [InlineData("Stopping", "Exited", "Exited")]
+    [InlineData("Stopping", "Terminated", "Terminated")]
     [InlineData("Stopping", "Stopping", "Stopping")]
     [InlineData("Finished", "Finished", "Finished")]
     [InlineData("FailedToStart", "FailedToStart", "FailedToStart")]
@@ -279,6 +284,22 @@ public class ResourceCommandAnnotationTests
     public void GetRestoredStateAfterRebuild_PrefersTerminalStateReachedAfterStopping(string preRebuildState, string? postStopState, string expected)
     {
         Assert.Equal(expected, CommandsConfigurationExtensions.GetRestoredStateAfterRebuild(preRebuildState, postStopState));
+    }
+
+    [Theory]
+    [InlineData("Running", true)]
+    [InlineData("Starting", true)]
+    [InlineData("Stopping", true)]
+    [InlineData("Waiting", false)]
+    [InlineData("UnresolvedParameters", false)]
+    [InlineData("NotStarted", false)]
+    [InlineData("Finished", false)]
+    [InlineData("Exited", false)]
+    [InlineData("FailedToStart", false)]
+    [InlineData("Terminated", false)]
+    public void IsActiveForRebuild_TreatsStoppedStatesAsInactive(string? preRebuildState, bool expected)
+    {
+        Assert.Equal(expected, CommandsConfigurationExtensions.IsActiveForRebuild(preRebuildState));
     }
 
     [Theory]

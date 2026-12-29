@@ -4,17 +4,17 @@
     <body>
       <trans-unit id="CleanCancelled">
         <source>Certificate clean operation was cancelled by the user.</source>
-        <target state="needs-review-translation">El usuario canceló la operación de limpieza del certificado.</target>
+        <target state="translated">El usuario canceló la operación de limpieza del certificado.</target>
         <note>Warning when the user cancels or declines the development certificate cleanup requested by aspire certs clean.</note>
       </trans-unit>
       <trans-unit id="CleanDescription">
         <source>Remove all HTTPS development certificates</source>
-        <target state="needs-review-translation">Quitar todos los certificados de desarrollo HTTPS</target>
+        <target state="translated">Quitar todos los certificados de desarrollo HTTPS</target>
         <note>CLI help for aspire certs clean; the action removes development certificates rather than revoking an external certificate.</note>
       </trans-unit>
       <trans-unit id="CleanFailure">
         <source>Failed to clean HTTPS development certificates.</source>
-        <target state="needs-review-translation">Error al limpiar los certificados de desarrollo HTTPS.</target>
+        <target state="translated">Error al limpiar los certificados de desarrollo HTTPS.</target>
         <note>Error heading from aspire certs clean when it cannot remove the development certificates; details are displayed separately.</note>
       </trans-unit>
       <trans-unit id="CleanFailureDetailsFormat">
@@ -24,32 +24,32 @@
       </trans-unit>
       <trans-unit id="CleanProgress">
         <source>Cleaning development certificates (may require elevated permissions)...</source>
-        <target state="needs-review-translation">Limpiando certificados de desarrollo (puede requerir permisos elevados)...</target>
+        <target state="translated">Limpiando certificados de desarrollo (puede requerir permisos elevados)...</target>
         <note>Status displayed before aspire certs clean starts removing certificates; the operating system may ask for elevated permissions.</note>
       </trans-unit>
       <trans-unit id="CleanSuccess">
         <source>All HTTPS development certificates cleaned successfully.</source>
-        <target state="needs-review-translation">Todos los certificados de desarrollo HTTPS se limpiaron correctamente.</target>
+        <target state="translated">Todos los certificados de desarrollo HTTPS se limpiaron correctamente.</target>
         <note>Confirmation after aspire certs clean finishes removing HTTPS development certificates.</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>Manage HTTPS development certificates</source>
-        <target state="needs-review-translation">Administración de certificados de desarrollo HTTPS</target>
+        <target state="translated">Administración de certificados de desarrollo HTTPS</target>
         <note>CLI help for the aspire certs command group; these certificates are for local HTTPS development.</note>
       </trans-unit>
       <trans-unit id="TrustCancelled">
         <source>Certificate trust operation was cancelled by the user.</source>
-        <target state="needs-review-translation">El usuario canceló la operación de confianza de certificados.</target>
+        <target state="translated">El usuario canceló la operación de confianza de certificados.</target>
         <note>Warning when the user cancels or declines the CLI's request to trust the HTTPS development certificate.</note>
       </trans-unit>
       <trans-unit id="TrustDescription">
         <source>Trust the HTTPS development certificate, creating one if necessary</source>
-        <target state="needs-review-translation">Confiar en el certificado de desarrollo HTTPS y crear uno si es necesario</target>
+        <target state="translated">Confiar en el certificado de desarrollo HTTPS y crear uno si es necesario</target>
         <note>CLI help for aspire certs trust; the command establishes local trust and can create a development certificate first.</note>
       </trans-unit>
       <trans-unit id="TrustFailure">
         <source>Failed to trust HTTPS development certificate.</source>
-        <target state="needs-review-translation">Error al confiar en el certificado de desarrollo HTTPS.</target>
+        <target state="translated">Error al confiar en el certificado de desarrollo HTTPS.</target>
         <note>Error from aspire certs trust when trust is unsuccessful; a separate result-code message is appended.</note>
       </trans-unit>
       <trans-unit id="TrustFailureDetailsFormat">
@@ -59,17 +59,17 @@
       </trans-unit>
       <trans-unit id="TrustPartialSuccess">
         <source>HTTPS development certificate was partially trusted. Continuing because partial trust is usable for CLI HTTPS diagnostics on Linux; browser trust may still be incomplete.</source>
-        <target state="needs-review-translation">El certificado de desarrollo HTTPS era de confianza parcial. Continuando porque la confianza parcial se puede usar para los diagnósticos de CLI HTTPS en Linux; es posible que la confianza del explorador aún esté incompleta.</target>
+        <target state="translated">El certificado de desarrollo HTTPS era de confianza parcial. Continuando porque la confianza parcial se puede usar para los diagnósticos de CLI HTTPS en Linux; es posible que la confianza del explorador aún esté incompleta.</target>
         <note>Warning from aspire certs trust on Linux when the certificate is trusted enough for CLI diagnostics but may not yet be trusted by browsers.</note>
       </trans-unit>
       <trans-unit id="TrustProgress">
         <source>Trusting development certificate (may require elevated permissions)...</source>
-        <target state="needs-review-translation">Confiar en el certificado de desarrollo (puede requerir permisos elevados)...</target>
+        <target state="translated">Confiar en el certificado de desarrollo (puede requerir permisos elevados)...</target>
         <note>Status displayed before aspire certs trust starts establishing trust; the operating system may ask for elevated permissions.</note>
       </trans-unit>
       <trans-unit id="TrustSuccess">
         <source>HTTPS development certificate trusted successfully.</source>
-        <target state="needs-review-translation">El certificado de desarrollo HTTPS se ha validado correctamente.</target>
+        <target state="translated">El certificado de desarrollo HTTPS se ha validado correctamente.</target>
         <note>Confirmation after aspire certs trust fully establishes local trust for the HTTPS development certificate.</note>
       </trans-unit>
     </body>

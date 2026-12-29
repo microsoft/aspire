@@ -4,37 +4,37 @@
     <body>
       <trans-unit id="AddFilter">
         <source>Add filter</source>
-        <target state="needs-review-translation">Ajouter un filtre</target>
+        <target state="translated">Ajouter un filtre</target>
         <note>Toolbar button on Structured logs, Traces, and Trace detail that opens the dialog to create a structured filter.</note>
       </trans-unit>
       <trans-unit id="ConditionContains">
         <source>contains</source>
-        <target state="needs-review-translation">contient</target>
+        <target state="translated">contient</target>
         <note>Text matching operator in the structured filter dialog and displayed filter expression on log and trace pages. It matches when the field includes the entered text, as in message contains timeout.</note>
       </trans-unit>
       <trans-unit id="ConditionNotContains">
         <source>not contains</source>
-        <target state="needs-review-translation">ne contient pas</target>
+        <target state="translated">ne contient pas</target>
         <note>Text matching operator in the structured filter dialog and displayed filter expression on log and trace pages. It matches when the field does not include the entered text, as in message not contains timeout.</note>
       </trans-unit>
       <trans-unit id="DialogTitleAddFilter">
         <source>Add filter</source>
-        <target state="needs-review-translation">Ajouter un filtre</target>
+        <target state="translated">Ajouter un filtre</target>
         <note>Title of the dialog for creating a structured filter on log and trace pages.</note>
       </trans-unit>
       <trans-unit id="DialogTitleEditFilter">
         <source>Edit filter</source>
-        <target state="needs-review-translation">Modifier le filtre</target>
+        <target state="translated">Modifier le filtre</target>
         <note>Title of the dialog for changing an existing structured filter on log and trace pages.</note>
       </trans-unit>
       <trans-unit id="Filters">
         <source>Filters</source>
-        <target state="needs-review-translation">Filtres</target>
+        <target state="translated">Filtres</target>
         <note>Toolbar menu button on log and trace pages that lists the structured filters currently applied to the results.</note>
       </trans-unit>
       <trans-unit id="NoFilters">
         <source>No filters</source>
-        <target state="needs-review-translation">Aucun filtre</target>
+        <target state="translated">Aucun filtre</target>
         <note>Text in the structured filter toolbar when there are no structured filters. A separate free-text search can still be active.</note>
       </trans-unit>
     </body>

@@ -167,6 +167,9 @@ public sealed class ParameterProcessor(
     /// Initializes parameter resources by collecting dependent parameters from the distributed application model
     /// and handles unresolved parameters if interaction service is available.
     /// </summary>
+    /// <remarks>
+    /// When saving parameter values to deployment state in publish mode, parameters with missing values are skipped.
+    /// </remarks>
     /// <param name="model">The distributed application model to collect parameters from.</param>
     /// <param name="waitForResolution">Whether to wait for all parameters to be resolved before completing the returned Task.</param>
     /// <param name="cancellationToken">The cancellation token to observe while waiting for parameters to be resolved.</param>
@@ -988,7 +991,17 @@ public sealed class ParameterProcessor(
         {
             try
             {
-                var value = await parameter.GetValueAsync(cancellationToken).ConfigureAwait(false);
+                string? value;
+                try
+                {
+                    value = await parameter.GetValueAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch (MissingParameterValueException)
+                {
+                    // Publish can emit parameter references without requiring their values.
+                    continue;
+                }
+
                 if (!string.IsNullOrEmpty(value))
                 {
                     var slot = await deploymentStateManager.AcquireSectionAsync(parameter.ConfigurationKey, cancellationToken).ConfigureAwait(false);

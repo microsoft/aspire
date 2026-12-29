@@ -4,102 +4,102 @@
     <body>
       <trans-unit id="ActionLogMessageText">
         <source>Log message</source>
-        <target state="needs-review-translation">ログ メッセージ</target>
+        <target state="translated">ログ メッセージ</target>
         <note>Action in a structured log row's menu that opens the full log message in a text viewer.</note>
       </trans-unit>
       <trans-unit id="MessageExceededLimitBody">
         <source>A maximum of {0} structured logs are stored. Old structured logs are automatically removed.</source>
-        <target state="needs-review-translation">最大 {0} 件の構造化ログが格納されます。古い構造化ログは自動的に削除されます。</target>
+        <target state="translated">最大 {0} 件の構造化ログが格納されます。古い構造化ログは自動的に削除されます。</target>
         <note>Warning banner text on Structured logs when the live telemetry store is full. {0} is the configured maximum number of retained log entries, such as 100000.</note>
       </trans-unit>
       <trans-unit id="MessageExceededLimitTitle">
         <source>Exceeded structured log limit</source>
-        <target state="needs-review-translation">構造化ログの制限を超えました</target>
+        <target state="translated">構造化ログの制限を超えました</target>
         <note>Heading of the warning banner on Structured logs when the dashboard reaches the storage limit for log entries.</note>
       </trans-unit>
       <trans-unit id="PauseInProgressText">
         <source>Structured logs capture paused at {0}</source>
-        <target state="needs-review-translation">構造化ログ キャプチャが {0} で一時停止されました</target>
+        <target state="translated">構造化ログ キャプチャが {0} で一時停止されました</target>
         <note>Structured log capture-paused warning text; the current dashboard uses the shared pause indicator instead. {0} is the formatted time at which capture was paused, such as 2:30 PM.</note>
       </trans-unit>
       <trans-unit id="StructuredLogsEntryDetails">
         <source>Log entry details</source>
-        <target state="needs-review-translation">ログ エントリの詳細</target>
+        <target state="translated">ログ エントリの詳細</target>
         <note>Fallback title in a trace's log preview when the log has no event name, and accessible label of the button that opens the log entry details.</note>
       </trans-unit>
       <trans-unit id="StructuredLogsHeader">
         <source>Structured logs</source>
-        <target state="needs-review-translation">構造化ログ</target>
+        <target state="translated">構造化ログ</target>
         <note>Page heading, resource view tab, and grid region name for structured telemetry logs, not console output. Also names this signal when capture is paused.</note>
       </trans-unit>
       <trans-unit id="StructuredLogsLevelColumnHeader">
         <source>Level</source>
-        <target state="needs-review-translation">レベル</target>
+        <target state="translated">レベル</target>
         <note>Column heading in the Structured logs table and field label in trace log previews for a log's severity, such as Warning.</note>
       </trans-unit>
       <trans-unit id="StructuredLogsLevels">
         <source>Level</source>
-        <target state="needs-review-translation">レベル</target>
+        <target state="translated">レベル</target>
         <note>Label beside the minimum severity selector in the structured logs toolbar. Level means log severity, not verbose display detail.</note>
       </trans-unit>
       <trans-unit id="StructuredLogsMessageColumnHeader">
         <source>Message</source>
-        <target state="needs-review-translation">メッセージ</target>
+        <target state="translated">メッセージ</target>
         <note>Column heading in the Structured logs table and field label in a trace log preview for the log's message text. Also titles its text viewer.</note>
       </trans-unit>
       <trans-unit id="StructuredLogsMessageFilter">
         <source>Message filter</source>
-        <target state="needs-review-translation">メッセージ フィルター</target>
+        <target state="translated">メッセージ フィルター</target>
         <note>Tooltip on the Structured logs toolbar search field. It filters by text in the log message.</note>
       </trans-unit>
       <trans-unit id="StructuredLogsMinimumLogFilter">
         <source>Minimum log level filter</source>
-        <target state="needs-review-translation">最小のログ レベル フィルター</target>
+        <target state="translated">最小のログ レベル フィルター</target>
         <note>Label for filtering structured logs by minimum severity. The current selector uses a separate visible and accessible label.</note>
       </trans-unit>
       <trans-unit id="StructuredLogsNoLogsFound">
         <source>No structured logs found</source>
-        <target state="needs-review-translation">構造化ログが見つかりません</target>
+        <target state="translated">構造化ログが見つかりません</target>
         <note>Empty-state message in the Structured logs results grid when no log entries match the current selection and filters.</note>
       </trans-unit>
       <trans-unit id="StructuredLogsPageTitle">
         <source>{0} structured logs</source>
-        <target state="needs-review-translation">{0} 件の構造化ログ</target>
+        <target state="translated">{0} 件の構造化ログ</target>
         <note>Browser tab title for the dashboard Structured logs page. {0} is the application name, such as Shop App; keep the application name as supplied.</note>
       </trans-unit>
       <trans-unit id="StructuredLogsResourceColumnHeader">
         <source>Resource</source>
-        <target state="needs-review-translation">リソース</target>
+        <target state="translated">リソース</target>
         <note>Column heading in the Structured logs table for the resource or telemetry source that emitted each entry.</note>
       </trans-unit>
       <trans-unit id="StructuredLogsSelectMinimumLogLevel">
         <source>Select a minimum log level</source>
-        <target state="needs-review-translation">最小ログ レベルを選択してください</target>
+        <target state="translated">最小ログ レベルを選択してください</target>
         <note>Accessible name of the structured logs selector used to choose the lowest severity to display, such as Warning.</note>
       </trans-unit>
       <trans-unit id="StructuredLogsTimestampColumnHeader">
         <source>Timestamp</source>
-        <target state="needs-review-translation">タイムスタンプ</target>
+        <target state="translated">タイムスタンプ</target>
         <note>Column heading in the Structured logs table and field label in trace log previews for the recorded date and time of a log entry.</note>
       </trans-unit>
       <trans-unit id="StructuredLogsTraceColumnHeader">
         <source>Trace</source>
-        <target state="needs-review-translation">トレース</target>
+        <target state="translated">トレース</target>
         <note>Column heading in the Structured logs table for the linked trace ID, when a log entry is associated with a distributed trace.</note>
       </trans-unit>
       <trans-unit id="TotalItemsFooterPluralText">
         <source>Showing &lt;strong&gt;{0} structured logs&lt;/strong&gt;</source>
-        <target state="needs-review-translation">&lt;strong&gt;{0} 個の構造化ログを表示中&lt;/strong&gt;</target>
+        <target state="translated">&lt;strong&gt;{0} 個の構造化ログを表示中&lt;/strong&gt;</target>
         <note>Footer of the Structured logs grid when zero or multiple entries match and the grid can show them all. {0} is the formatted count, such as 0 or 1,200. Keep the HTML &lt;strong&gt; and &lt;/strong&gt; tags around the count phrase unchanged.</note>
       </trans-unit>
       <trans-unit id="TotalItemsFooterSingularText">
         <source>Showing &lt;strong&gt;{0} structured log&lt;/strong&gt;</source>
-        <target state="needs-review-translation">&lt;strong&gt;{0} 個の構造化ログを表示中&lt;/strong&gt;</target>
+        <target state="translated">&lt;strong&gt;{0} 個の構造化ログを表示中&lt;/strong&gt;</target>
         <note>Footer of the Structured logs grid when exactly one log entry matches. {0} is the formatted count, such as 1. Keep the HTML &lt;strong&gt; and &lt;/strong&gt; tags around the count phrase unchanged.</note>
       </trans-unit>
       <trans-unit id="VirtualizedLimitText">
         <source>Showing &lt;strong&gt;{0} of {1} logs&lt;/strong&gt;. Use filters to narrow the results</source>
-        <target state="needs-review-translation">&lt;strong&gt; {0}/{1} 件のログ&lt;/strong&gt;を表示しています。フィルターを使用して結果を絞り込む</target>
+        <target state="translated">&lt;strong&gt; {0}/{1} 件のログ&lt;/strong&gt;を表示しています。フィルターを使用して結果を絞り込む</target>
         <note>Footer of the Structured logs grid when it can show only part of the filtered results. {0} is the formatted count that can be shown, such as 200,000; {1} is the formatted total matching count, such as 235,000. Keep the HTML &lt;strong&gt; and &lt;/strong&gt; tags around the count phrase unchanged.</note>
       </trans-unit>
     </body>

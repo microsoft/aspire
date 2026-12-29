@@ -39,6 +39,8 @@ External HTTP endpoints with an explicit published port default to `http://local
 External HTTP(S) endpoints without a known published port require an explicit input. Internal and non-HTTP(S) endpoint references are rejected.
 Generated input names include a stable suffix for hyphenated endpoint names so different resource/endpoint combinations cannot share an input.
 
+When publishing updates an existing `.env` file, Aspire preserves values written as either `KEY=value` or `KEY: value` and writes entries using `=`.
+
 ### URI-formatted values
 
 When a reference uses `:uri`, `aspire deploy` writes a percent-encoded default to the deployment environment file. For example, `CACHE_PASSWORD_URI_ENCODED_DEFAULT` supplies the password for a Redis URL while Redis itself receives the original `CACHE_PASSWORD`.

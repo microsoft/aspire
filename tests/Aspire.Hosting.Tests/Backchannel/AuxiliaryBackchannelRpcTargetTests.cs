@@ -11,6 +11,7 @@ using Aspire.Tests;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -1435,6 +1436,126 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
                 ? "Stopped waiting for resource 'migrations' to become healthy because it stopped in state 'Finished' with exit code 0."
                 : "Resource 'migrations' failed to reach 'Running' state. Current state: Finished.",
             result.ErrorMessage);
+
+        await app.StopAsync().DefaultTimeout();
+    }
+
+    [Fact]
+    public async Task WaitForResourceAsync_WaitsUntilHealthyAgainWhenResourceTurnsUnhealthyDuringReadyCallback()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+
+        var callbackStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseCallback = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var custom = builder.AddResource(new CustomResource("api"))
+            .OnResourceReady((_, _, _) =>
+            {
+                callbackStarted.TrySetResult();
+                return releaseCallback.Task;
+            });
+
+        using var app = builder.Build();
+        await app.StartAsync().DefaultTimeout();
+
+        var notificationService = app.Services.GetRequiredService<ResourceNotificationService>();
+        await notificationService.PublishUpdateAsync(custom.Resource, s => s with
+        {
+            State = KnownResourceStates.Running
+        }).DefaultTimeout();
+
+        var target = new AuxiliaryBackchannelRpcTarget(
+            NullLogger<AuxiliaryBackchannelRpcTarget>.Instance,
+            app.Services.GetRequiredService<IConfiguration>(),
+            app.Services.GetRequiredService<ProfilingTelemetry>(),
+            app.Services);
+
+        // The current snapshot is replayed synchronously, so the wait has already seen the resource healthy
+        // and is waiting for the ready event when this call returns.
+        var waitTask = target.WaitForResourceAsync(new WaitForResourceRequest
+        {
+            ResourceName = custom.Resource.Name,
+            Status = "healthy",
+            TimeoutSeconds = 30
+        });
+
+        await callbackStarted.Task.DefaultTimeout();
+        await PublishHealthAsync(HealthStatus.Unhealthy);
+        releaseCallback.SetResult();
+        await notificationService.WaitForResourceAsync(
+            custom.Resource.Name,
+            re => re.Snapshot.ResourceReadyEvent is not null).DefaultTimeout();
+
+        await PublishHealthAsync(HealthStatus.Healthy);
+        var result = await waitTask.DefaultTimeout();
+
+        Assert.True(result.Success);
+        Assert.Equal(nameof(HealthStatus.Healthy), result.HealthStatus);
+        Assert.Equal(KnownResourceStates.Running, result.State);
+
+        await app.StopAsync().DefaultTimeout();
+
+        Task PublishHealthAsync(HealthStatus status) =>
+            notificationService.PublishUpdateAsync(custom.Resource, s => s with
+            {
+                HealthReports = [new HealthReportSnapshot("check", status, null, null)]
+            }).DefaultTimeout();
+    }
+
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    [InlineData(null, false)]
+    public async Task WaitForResourceAsync_ReportsExitWhenResourceStopsDuringReadyCallback(int? exitCode, bool expectedSuccess)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+
+        var callbackStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseCallback = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var custom = builder.AddResource(new CustomResource("migrations"))
+            .OnResourceReady((_, _, _) =>
+            {
+                callbackStarted.TrySetResult();
+                return releaseCallback.Task;
+            });
+
+        using var app = builder.Build();
+        await app.StartAsync().DefaultTimeout();
+
+        var notificationService = app.Services.GetRequiredService<ResourceNotificationService>();
+        await notificationService.PublishUpdateAsync(custom.Resource, s => s with
+        {
+            State = KnownResourceStates.Running
+        }).DefaultTimeout();
+
+        var target = new AuxiliaryBackchannelRpcTarget(
+            NullLogger<AuxiliaryBackchannelRpcTarget>.Instance,
+            app.Services.GetRequiredService<IConfiguration>(),
+            app.Services.GetRequiredService<ProfilingTelemetry>(),
+            app.Services);
+
+        var waitTask = target.WaitForResourceAsync(new WaitForResourceRequest
+        {
+            ResourceName = custom.Resource.Name,
+            Status = "healthy",
+            TimeoutSeconds = 30
+        });
+
+        // Stopping the resource cancels its health monitoring, so the callback must already be running
+        // or the ready event may never be published.
+        await callbackStarted.Task.DefaultTimeout();
+        await notificationService.PublishUpdateAsync(custom.Resource, s => s with
+        {
+            State = KnownResourceStates.Finished,
+            ExitCode = exitCode
+        }).DefaultTimeout();
+        releaseCallback.SetResult();
+
+        var result = await waitTask.DefaultTimeout();
+
+        Assert.Equal(expectedSuccess, result.Success);
+        Assert.False(result.TimedOut);
+        Assert.Equal(KnownResourceStates.Finished, result.State);
+        Assert.Equal(exitCode, result.ExitCode);
 
         await app.StopAsync().DefaultTimeout();
     }

@@ -169,33 +169,64 @@ public class ContainerRuntimeCheckTests
             ["ASPIRE_CONTAINER_RUNTIME"] = modern,
             ["DOTNET_ASPIRE_CONTAINER_RUNTIME"] = legacy
         });
-        var logger = new FakeLogger<ContainerRuntimeCheck>();
-        var check = new ContainerRuntimeCheck(logger, environment);
+        var checkedKeys = new List<string>();
+        var check = CreateCheckWithFakeRuntimes(environment, checkedKeys);
 
         var results = await check.CheckAsync(TestContext.Current.CancellationToken);
 
         Assert.NotEmpty(results);
-        var probedKeys = logger.Collector.GetSnapshot()
-            .Where(log => log.Message.StartsWith("Probing container runtime '", StringComparison.Ordinal))
-            .Select(log => log.Message)
-            .Order()
-            .ToArray();
-        var expectedProbes = ContainerRuntimeDetector.GetKnownRuntimes(environment.IsWindows())
-            .Select(probe => $"Probing container runtime '{probe.Name}' ({probe.Executable})...")
-            .Order()
-            .ToArray();
-        Assert.Equal(expectedProbes, probedKeys);
+        var expectedKeys = ContainerRuntimeDetector.GetKnownRuntimes(environment.IsWindows()).Select(probe => probe.Key);
+        Assert.Equal(expectedKeys, checkedKeys);
     }
 
     [Fact]
     public async Task CheckAsync_AutoDetection_ReportsContainerChecks()
     {
-        var check = new ContainerRuntimeCheck(NullLogger<ContainerRuntimeCheck>.Instance, new TestEnvironment());
+        var check = CreateCheckWithFakeRuntimes(new TestEnvironment(), []);
 
         var results = await check.CheckAsync(TestContext.Current.CancellationToken);
 
         Assert.NotEmpty(results);
         Assert.All(results, result => Assert.Equal(EnvironmentCheckCategories.Container, result.Category));
+    }
+
+    [Theory]
+    [InlineData("ASPIRE_CONTAINER_RUNTIME")]
+    [InlineData("DOTNET_ASPIRE_CONTAINER_RUNTIME")]
+    public async Task CheckAsync_ConfiguredRuntime_ChecksOnlyThatRuntime(string variableName)
+    {
+        var environment = new TestEnvironment(new Dictionary<string, string?> { [variableName] = KnownContainerRuntimes.Podman });
+        var checkedKeys = new List<string>();
+        var check = CreateCheckWithFakeRuntimes(environment, checkedKeys);
+
+        var result = Assert.Single(await check.CheckAsync(TestContext.Current.CancellationToken));
+
+        Assert.Equal(EnvironmentCheckCategories.Container, result.Category);
+        Assert.Equal([KnownContainerRuntimes.Podman], checkedKeys);
+    }
+
+    // These tests must not reach the installed runtimes: starting the real wslc.exe boots a VM that
+    // can freeze hosted Windows runners. See https://github.com/microsoft/aspire/issues/21570
+    private static ContainerRuntimeCheck CreateCheckWithFakeRuntimes(TestEnvironment environment, List<string> checkedKeys)
+    {
+        return new ContainerRuntimeCheck(NullLogger<ContainerRuntimeCheck>.Instance, environment)
+        {
+            CheckRuntimeAsync = (key, _, _) =>
+            {
+                checkedKeys.Add(key);
+                var probe = ContainerRuntimeDetector.GetProbe(key);
+                return Task.FromResult(new ContainerRuntimeInfo
+                {
+                    Key = key,
+                    Executable = probe.Executable,
+                    Name = probe.Name,
+                    Priority = probe.Priority,
+                    IsInstalled = true,
+                    IsRunning = false,
+                    Error = $"{probe.Name} is installed but the daemon is not running."
+                });
+            }
+        };
     }
 
     [Theory]
