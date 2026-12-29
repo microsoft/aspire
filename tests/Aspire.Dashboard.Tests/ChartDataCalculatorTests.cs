@@ -1176,22 +1176,22 @@ public class ChartDataCalculatorTests
         var start = s_startTime.UtcDateTime;
         KeyValuePair<string, string>[] firstAttributes = [KeyValuePair.Create("dimension", "first")];
         KeyValuePair<string, string>[] secondAttributes = [KeyValuePair.Create("dimension", "second")];
-        var cachedDimension = new DimensionScope(capacity: 100, firstAttributes);
+        var cachedDimension = new DimensionScope(capacity: 100, firstAttributes) { DimensionId = 1 };
         cachedDimension.Values.Add(new MetricValue<long>(1, start, start.AddSeconds(1)));
         cachedDimension.Values.Add(new MetricValue<long>(2, start.AddSeconds(1), start.AddSeconds(2)));
 
-        var refreshedDimension = new DimensionScope(capacity: 100, firstAttributes);
+        var refreshedDimension = new DimensionScope(capacity: 100, firstAttributes) { DimensionId = 1 };
         refreshedDimension.Values.Add(new MetricValue<long>(1, start, start.AddSeconds(1)));
         refreshedDimension.Values.Add(new MetricValue<long>(2, start.AddSeconds(1), start.AddSeconds(3)));
         refreshedDimension.Values.Add(new MetricValue<long>(3, start.AddSeconds(3), start.AddSeconds(4)));
-        var newDimension = new DimensionScope(capacity: 100, secondAttributes);
+        var newDimension = new DimensionScope(capacity: 100, secondAttributes) { DimensionId = 2 };
         newDimension.Values.Add(new MetricValue<long>(4, start.AddSeconds(3), start.AddSeconds(4)));
 
         var cached = CreateInstrumentData([cachedDimension], OtlpInstrumentType.Gauge, OtlpAggregationTemporality.Cumulative);
         var refreshed = CreateInstrumentData([refreshedDimension, newDimension], OtlpInstrumentType.Gauge, OtlpAggregationTemporality.Cumulative);
         var cursors = new List<MetricDimensionCursor>
         {
-            new() { Attributes = firstAttributes, StartTime = start.AddSeconds(1) }
+            new() { DimensionId = 1, StartTime = start.AddSeconds(1) }
         };
 
         var merged = MetricInstrumentDataCache.Merge(cached, refreshed, cursors, start);
@@ -1248,7 +1248,7 @@ public class ChartDataCalculatorTests
         var merged = MetricInstrumentDataCache.Merge(
             CreateInstrumentData([cachedDimension], OtlpInstrumentType.Sum, OtlpAggregationTemporality.Delta),
             CreateInstrumentData([refreshedDimension], OtlpInstrumentType.Sum, OtlpAggregationTemporality.Delta),
-            [new MetricDimensionCursor { Attributes = [], StartTime = start.AddSeconds(60) }],
+            [new MetricDimensionCursor { DimensionId = cachedDimension.DimensionId, StartTime = start.AddSeconds(60) }],
             start);
 
         Assert.Collection(

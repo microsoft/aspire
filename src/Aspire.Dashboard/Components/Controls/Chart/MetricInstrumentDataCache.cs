@@ -33,7 +33,7 @@ internal static class MetricInstrumentDataCache
             var alignedLookbackStartUnixNano = lookbackStartUnixNano - (lookbackStartUnixNano % pointIntervalUnixNano);
             cursors.Add(new MetricDimensionCursor
             {
-                Attributes = dimension.Attributes,
+                DimensionId = dimension.DimensionId,
                 StartTime = OtlpHelpers.UnixNanoSecondsToDateTime(Math.Min(latestValue.StartTimeUnixNano, alignedLookbackStartUnixNano))
             });
         }
@@ -57,15 +57,15 @@ internal static class MetricInstrumentDataCache
         var dimensions = new List<DimensionScope>(refreshed.Dimensions.Count);
         foreach (var refreshedDimension in refreshed.Dimensions)
         {
-            var cachedDimension = cached.Dimensions.FirstOrDefault(dimension => AttributesEqual(dimension.Attributes, refreshedDimension.Attributes));
-            var cursor = cursors.FirstOrDefault(cursor => AttributesEqual(cursor.Attributes, refreshedDimension.Attributes));
+            var cachedDimension = cached.Dimensions.FirstOrDefault(dimension => dimension.DimensionId == refreshedDimension.DimensionId);
+            var cursor = cursors.FirstOrDefault(cursor => cursor.DimensionId == refreshedDimension.DimensionId);
             if (cachedDimension is null || cursor is null)
             {
                 dimensions.Add(CloneDimension(refreshedDimension, windowStart));
                 continue;
             }
 
-            var mergedDimension = new DimensionScope(refreshedDimension.Capacity, refreshedDimension.Attributes);
+            var mergedDimension = new DimensionScope(refreshedDimension.Capacity, refreshedDimension.Attributes) { DimensionId = refreshedDimension.DimensionId };
             var cursorUnixNano = OtlpHelpers.DateTimeToUnixNanoseconds(cursor.StartTime);
             foreach (var value in cachedDimension.Values)
             {
@@ -98,7 +98,7 @@ internal static class MetricInstrumentDataCache
 
     private static DimensionScope CloneDimension(DimensionScope dimension, DateTime windowStart)
     {
-        var clone = new DimensionScope(dimension.Capacity, dimension.Attributes);
+        var clone = new DimensionScope(dimension.Capacity, dimension.Attributes) { DimensionId = dimension.DimensionId };
         foreach (var value in dimension.Values)
         {
             if (value.End >= windowStart)

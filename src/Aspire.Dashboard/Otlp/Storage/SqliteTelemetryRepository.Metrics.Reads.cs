@@ -312,17 +312,9 @@ public sealed partial class SqliteTelemetryRepository
             dimensionFilters,
             knownAttributeValues,
             out hasOverflow);
-        if (dimensions.Count == 0)
+        if (dimensions.Count == 0 || startTime is null || endTime is null)
         {
-            return [];
-        }
-
-        var results = dimensions
-            .Select(dimension => dimension.Scope)
-            .ToList();
-        if (startTime is null || endTime is null)
-        {
-            return results;
+            return dimensions;
         }
 
         var queryParameters = new DynamicParameters();
@@ -376,11 +368,9 @@ public sealed partial class SqliteTelemetryRepository
                 populateExemplarAttributes)
             : Array.Empty<KeyValuePair<long, MetricsExemplar>>().ToLookup(pair => pair.Key, pair => pair.Value);
 
-        for (var dimensionIndex = 0; dimensionIndex < dimensions.Count; dimensionIndex++)
+        foreach (var dimension in dimensions)
         {
-            var dimensionId = dimensions[dimensionIndex].DimensionId;
-            var dimension = results[dimensionIndex];
-            foreach (var point in points[dimensionId])
+            foreach (var point in points[dimension.DimensionId])
             {
                 MetricValueBase value = point.PointType switch
                 {
@@ -407,7 +397,7 @@ public sealed partial class SqliteTelemetryRepository
                 dimension.Values.Add(value);
             }
         }
-        return results;
+        return dimensions;
 
         // A rollup's increase can overflow, like a delta rollup's sum.
         static MetricIncrease? CreateIncrease(double? increase, long? startTimeUnixNano) =>
@@ -416,7 +406,7 @@ public sealed partial class SqliteTelemetryRepository
                 : null;
     }
 
-    private List<StoredMetricDimension> GetMetricDimensions(
+    private List<DimensionScope> GetMetricDimensions(
         SqliteConnection connection,
         SqliteTransaction transaction,
         IReadOnlyList<CachedInstrument> instruments,
@@ -472,11 +462,12 @@ public sealed partial class SqliteTelemetryRepository
 
         return dimensionIds
             .Where(dimensionId => MatchesDimensionFilters(attributes[dimensionId], applicableFilters))
-            .Select(dimensionId => new StoredMetricDimension(
-                dimensionId,
-                new DimensionScope(
-                    _otlpContext.Options.MaxMetricsCount,
-                    attributes[dimensionId].Select(attribute => KeyValuePair.Create(attribute.AttributeKey, attribute.AttributeValue)).ToArray())))
+            .Select(dimensionId => new DimensionScope(
+                _otlpContext.Options.MaxMetricsCount,
+                attributes[dimensionId].Select(attribute => KeyValuePair.Create(attribute.AttributeKey, attribute.AttributeValue)).ToArray())
+            {
+                DimensionId = dimensionId
+            })
             .ToList();
     }
 
@@ -489,7 +480,7 @@ public sealed partial class SqliteTelemetryRepository
     }
 
     private static string CreateMetricDimensionQueryRangesCte(
-        IReadOnlyList<StoredMetricDimension> dimensions,
+        IReadOnlyList<DimensionScope> dimensions,
         IReadOnlyList<MetricDimensionCursor> dimensionCursors,
         DateTime? defaultStartTime,
         DynamicParameters queryParameters)
@@ -503,8 +494,7 @@ public sealed partial class SqliteTelemetryRepository
             }
 
             var dimension = dimensions[i];
-            var cursor = dimensionCursors.FirstOrDefault(cursor =>
-                cursor.Attributes.SequenceEqual(dimension.Scope.Attributes));
+            var cursor = dimensionCursors.FirstOrDefault(cursor => cursor.DimensionId == dimension.DimensionId);
             queryParameters.Add($"DimensionId{i}", dimension.DimensionId);
             queryParameters.Add($"DimensionStartUnixNano{i}", GetMetricQueryTimeUnixNano(cursor?.StartTime ?? defaultStartTime ?? DateTime.UnixEpoch, upperBound: false));
             sql.Append(CultureInfo.InvariantCulture, $"(@DimensionId{i}, @DimensionStartUnixNano{i})");
@@ -741,8 +731,6 @@ public sealed partial class SqliteTelemetryRepository
         public required string SpanId { get; init; }
         public required string TraceId { get; init; }
     }
-
-    private sealed record StoredMetricDimension(long DimensionId, DimensionScope Scope);
 
     /// <summary>
     /// Identifies a point within a dimension. Reads use it for the effective point or rollup that a stored point belongs to,

@@ -1733,7 +1733,7 @@ public partial class MetricsTests : DashboardTestContext
 
         cut.WaitForAssertion(() => AssertReadings("3 widget", "7 widget"));
         var filterRequest = Assert.Single(requests, request => request.DimensionFilters.Count == 0);
-        Assert.Equal(["GET", "POST"], filterRequest.DimensionCursors.Select(cursor => Assert.Single(cursor.Attributes).Value).Order());
+        Assert.Equal(2, filterRequest.DimensionCursors.Select(cursor => cursor.DimensionId).Distinct().Count());
 
         void AssertReadings(params string[] expected) =>
             Assert.Equal(expected, cut.FindAll(".filter-count").Select(reading => reading.TextContent.Trim()));

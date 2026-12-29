@@ -3275,7 +3275,7 @@ public sealed class SqliteMetricsTests : MetricsTests
             [
                 new MetricDimensionCursor
                 {
-                    Attributes = initialDimension.Attributes,
+                    DimensionId = initialDimension.DimensionId,
                     StartTime = s_queryTestTime.AddMinutes(1.5)
                 }
             ]
@@ -3661,6 +3661,54 @@ public sealed class SqliteMetricsTests : MetricsTests
         static List<(long, DateTime, DateTime, DateTime, ulong, MetricIncrease?, MetricIncrease?)> GetValues(OtlpInstrumentData instrument) =>
             [.. Assert.Single(instrument.Dimensions).Values.Cast<MetricValue<long>>()
                 .Select(value => (value.Value, value.Start, value.FirstEnd, value.End, value.Count, value.Increase, value.EarlierIncrease))];
+    }
+
+    [Fact]
+    public async Task GetInstrumentAsync_RefreshReplicasWithSameAttributes_MatchesFullRead()
+    {
+        using var context = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository();
+        // The second replica is behind, so reading it from the first replica's cursor would miss its next exports.
+        await AddReplicaTotalsAsync("replica1", valuePerSecond: 100, 1, 2, 3, 4, 5);
+        await AddReplicaTotalsAsync("replica2", valuePerSecond: 1, 1, 2, 3);
+        var cached = await GetReplicaTotalsAsync(cursors: []);
+        var cursors = MetricInstrumentDataCache.CreateCursors(cached, refreshLookback: TimeSpan.Zero, dataPointInterval: TimeSpan.FromSeconds(1));
+        await AddReplicaTotalsAsync("replica1", valuePerSecond: 100, 6);
+        await AddReplicaTotalsAsync("replica2", valuePerSecond: 1, 4, 5, 6);
+
+        var full = await GetReplicaTotalsAsync(cursors: []);
+        var refreshed = await GetReplicaTotalsAsync(cursors);
+        var merged = MetricInstrumentDataCache.Merge(cached, refreshed, cursors, s_queryTestTime);
+
+        // The first two totals are in the same second, because a stored total starts at the previous export.
+        Assert.Equal([[200, 300, 400, 500, 600], [2, 3, 4, 5, 6]], full.Dimensions.Select(GetTotals));
+        Assert.Equal(full.Dimensions.Select(GetTotals), merged.Dimensions.Select(GetTotals));
+
+        static long[] GetTotals(DimensionScope dimension) => [.. dimension.Values.Cast<MetricValue<long>>().Select(value => value.Value)];
+
+        async Task AddReplicaTotalsAsync(string instanceId, int valuePerSecond, params int[] seconds)
+        {
+            foreach (var second in seconds)
+            {
+                var metrics = CreateResourceMetrics(CreateSumMetric("test", s_queryTestTime.AddSeconds(second), [KeyValuePair.Create("region", "east")], value: second * valuePerSecond));
+                metrics.Resource = CreateResource(instanceId: instanceId);
+                var addContext = new AddContext();
+                await context.Repository.AddMetricsAsync(addContext, [metrics]);
+                Assert.Equal(1, addContext.SuccessCount);
+            }
+        }
+
+        async Task<OtlpInstrumentData> GetReplicaTotalsAsync(IReadOnlyList<MetricDimensionCursor> cursors) =>
+            (await context.Repository.GetInstrumentAsync(new GetInstrumentRequest
+            {
+                // No instance ID reads all replicas.
+                ResourceKey = new ResourceKey("TestService", InstanceId: null),
+                MeterName = "test-meter",
+                InstrumentName = "test",
+                StartTime = s_queryTestTime,
+                EndTime = s_queryTestTime.AddSeconds(10),
+                DataPointInterval = TimeSpan.FromSeconds(1),
+                DimensionCursors = cursors
+            }, CancellationToken.None))!;
     }
 
     private static async Task AddTotalAsync(SqliteTelemetryRepository repository, double second, double total, double? startSecond = null)

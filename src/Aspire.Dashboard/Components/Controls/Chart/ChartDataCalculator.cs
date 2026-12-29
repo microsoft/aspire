@@ -130,6 +130,11 @@ internal sealed class ChartDataCalculator
     /// Known limitation: a drop takes up to an interval to show fully, which is 24 minutes in a 12 hour graph. A burst that
     /// falls across two intervals can also make this rate briefly higher than either of theirs. This isn't addressed because
     /// a shorter window would bring back the jumps, and the finished intervals show the correct rates.
+    /// Known limitation: the rate of a cumulative counter can be briefly too high after a series starts or restarts, because
+    /// it's divided by the time that exports cover. 100 requests in the first second and none after it is 100 per second, and
+    /// falls to 10 per second over a 10 second interval. This isn't addressed because dividing by the whole interval would make
+    /// steady counters look like they're slowing down. A counter that increases by 10 per second and is exported every 60
+    /// seconds would fall to 2 per second by 8 seconds after an export.
     /// </remarks>
     public double? CalculateLatestRate(List<DimensionScope> dimensions, DateTimeOffset endTime, OtlpAggregationTemporality temporality)
     {
