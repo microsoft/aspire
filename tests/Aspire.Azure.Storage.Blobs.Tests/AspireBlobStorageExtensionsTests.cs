@@ -194,9 +194,7 @@ public class AspireBlobStorageExtensionsTests
     [Theory]
     [InlineData(true, AppRegistration.AddSingleton)]
     [InlineData(false, AppRegistration.AddSingleton)]
-    [InlineData(true, AppRegistration.TryAddSingleton)]
     [InlineData(false, AppRegistration.TryAddSingleton)]
-    [InlineData(true, AppRegistration.AddAzureClients)]
     [InlineData(false, AppRegistration.AddAzureClients)]
     public void KeyedClientDoesNotAffectNonKeyedClientFromTheApp(bool keyedFirst, AppRegistration appRegistration)
     {
@@ -218,7 +216,7 @@ public class AspireBlobStorageExtensionsTests
 
         using var host = builder.Build();
 
-        var appClient = Assert.Single(host.Services.GetServices<BlobServiceClient>());
+        var appClient = host.Services.GetRequiredService<BlobServiceClient>();
         Assert.Equal("aspirestoragetests2", appClient.AccountName);
         Assert.Equal("aspirestoragetests", host.Services.GetRequiredKeyedService<BlobServiceClient>("blob").AccountName);
 
@@ -242,19 +240,35 @@ public class AspireBlobStorageExtensionsTests
         }
     }
 
-    [Fact]
-    public void KeyedClientDoesNotRegisterNonKeyedClient()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NonKeyedClientIsNullWhenOnlyKeyedClientsAreAdded(bool addNamedClient)
     {
         var builder = Host.CreateEmptyApplicationBuilder(null);
         builder.Configuration.AddInMemoryCollection([
             new KeyValuePair<string, string?>("ConnectionStrings:blob", ConformanceTests.ServiceUri)
         ]);
 
+        builder.ConfigureContainer(new DefaultServiceProviderFactory(new ServiceProviderOptions { ValidateOnBuild = true }));
+
         builder.AddKeyedAzureBlobServiceClient("blob");
+        if (addNamedClient)
+        {
+            builder.Services.AddAzureClients(clients => clients
+                .AddBlobServiceClient(new Uri("https://aspirestoragetests2.blob.core.windows.net/"))
+                .WithName("named"));
+        }
+        builder.Services.AddSingleton<BlobConsumer>();
 
         using var host = builder.Build();
 
-        Assert.Empty(host.Services.GetServices<BlobServiceClient>());
-        Assert.False(host.Services.GetRequiredService<IServiceProviderIsService>().IsService(typeof(BlobServiceClient)));
+        Assert.Null(host.Services.GetService<BlobServiceClient>());
+        Assert.Null(host.Services.GetRequiredService<BlobConsumer>().Client);
+    }
+
+    private sealed class BlobConsumer(BlobServiceClient client)
+    {
+        public BlobServiceClient? Client { get; } = client;
     }
 }

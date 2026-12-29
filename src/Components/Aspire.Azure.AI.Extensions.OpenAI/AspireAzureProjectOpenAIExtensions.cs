@@ -49,6 +49,8 @@ public static class AspireAzureProjectOpenAIExtensions
         ArgumentException.ThrowIfNullOrEmpty(connectionName);
 
         var settings = new ProjectOpenAIComponent().AddClient(builder, DefaultConfigSectionName, configureSettings, configureClientBuilder, connectionName, serviceKey: null);
+        // The placeholder of an earlier AddKeyedAzureOpenAIClient would block the alias.
+        builder.Services.Remove(NullClientPlaceholder<OpenAIClient>.Descriptor);
         builder.Services.TryAddSingleton<OpenAIClient>(static sp => sp.GetRequiredService<ProjectOpenAIClient>());
 
         return new(builder, connectionName, null, settings.DisableTracing, settings.DisableMetrics, settings.EnableSensitiveTelemetryData);

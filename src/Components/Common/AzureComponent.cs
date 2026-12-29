@@ -73,8 +73,12 @@ internal abstract class AzureComponent<TSettings, TClient, TClientOptions>
 
         configureSettings?.Invoke(settings);
 
-        ServiceDescriptor? placeholder = null;
-        if (!string.IsNullOrEmpty(serviceKey))
+        if (string.IsNullOrEmpty(serviceKey))
+        {
+            // The placeholder of an earlier keyed client would block this client.
+            builder.Services.Remove(NullClientPlaceholder<TClient>.Descriptor);
+        }
+        else
         {
             // When named client registration is used (.WithName), Microsoft.Extensions.Azure
             // TRIES to register a factory for given client type and later
@@ -82,11 +86,9 @@ internal abstract class AzureComponent<TSettings, TClient, TClientOptions>
             // "Unable to find client registration with type 'SecretClient' and name 'Default'."
             // It's not desired, as Microsoft.Extensions.DependencyInjection keyed services
             // factory methods just return null in such cases.
-            // Microsoft.Extensions.Azure skips that factory if the client type is already registered, so register
-            // a placeholder and remove it once the named client is added. It must not stay registered, because it
-            // would replace or block a real non-keyed client.
-            placeholder = ServiceDescriptor.Singleton<TClient>(static _ => null!);
-            builder.Services.TryAdd(placeholder);
+            // To align the behavior across the Components, a null factory is registered up-front,
+            // unless there already is a non-keyed client, which it would replace.
+            builder.Services.TryAdd(NullClientPlaceholder<TClient>.Descriptor);
         }
 
         builder.Services.AddAzureClients(azureFactoryBuilder =>
@@ -113,12 +115,6 @@ internal abstract class AzureComponent<TSettings, TClient, TClientOptions>
                     static (serviceProvider, serviceKey) => serviceProvider.GetRequiredService<IAzureClientFactory<TClient>>().CreateClient((string)serviceKey!));
             }
         });
-
-        if (placeholder is not null)
-        {
-            // Does nothing if the placeholder wasn't added because there already was a non-keyed client.
-            builder.Services.Remove(placeholder);
-        }
 
         if (GetHealthCheckEnabled(settings))
         {
@@ -161,4 +157,14 @@ internal abstract class AzureComponent<TSettings, TClient, TClientOptions>
 internal interface IConnectionStringSettings
 {
     void ParseConnectionString(string? connectionString);
+}
+
+/// <summary>
+/// The non-keyed registration that makes <typeparamref name="TClient"/> resolve to <see langword="null"/> when only keyed clients are added.
+/// </summary>
+internal static class NullClientPlaceholder<TClient>
+    where TClient : class
+{
+    // One shared instance, so that adding a non-keyed client can find and remove it.
+    public static readonly ServiceDescriptor Descriptor = ServiceDescriptor.Singleton<TClient>(static _ => null!);
 }
