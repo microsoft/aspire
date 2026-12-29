@@ -23,7 +23,8 @@ public sealed class WaitCommandTests(ITestOutputHelper output)
 
         var workspace = TemporaryWorkspace.Create(output);
 
-        using var terminal = CliE2ETestHelpers.CreateDockerTestTerminal(repoRoot, strategy, output, workspace: workspace);
+        // DCP publishes Redis on the Docker host. The frontend needs host networking to reach that loopback port.
+        using var terminal = CliE2ETestHelpers.CreateDockerTestTerminal(repoRoot, strategy, output, mountDockerSocket: true, workspace: workspace, network: "host");
 
         var counter = new SequenceCounter();
         var auto = new Hex1bTerminalAutomator(terminal, defaultTimeout: TimeSpan.FromSeconds(500));
@@ -35,8 +36,7 @@ public sealed class WaitCommandTests(ITestOutputHelper output)
         // Install the Aspire CLI
         await auto.InstallAspireCliAsync(strategy, counter);
 
-        // Keep the frontend's dependency on the API, but don't make this CLI wait test depend on a Redis container.
-        await auto.AspireNewAsync("AspireWaitApp", counter, useRedisCache: false);
+        await auto.AspireNewAsync("AspireWaitApp", counter, useRedisCache: true);
 
         // Navigate to the AppHost directory
         await auto.TypeAsync("cd AspireWaitApp/AspireWaitApp.AppHost");
