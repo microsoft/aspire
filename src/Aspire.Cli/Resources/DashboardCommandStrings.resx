@@ -178,8 +178,8 @@
     <comment>Help for dashboard run --application-name. The name both appears in the UI and distinguishes one application's persisted data from another's.</comment>
   </data>
   <data name="PersistenceModeOptionDescription" xml:space="preserve">
-    <value>The dashboard data persistence mode: None, Run, or Resume</value>
-    <comment>Help for dashboard run --persistence. None, Run and Resume are accepted mode values; keep them unchanged.</comment>
+    <value>The dashboard data persistence mode: None, Run, Resume, or Memory</value>
+    <comment>Help for dashboard run --persistence. None, Run, Resume and Memory are accepted mode values; keep them unchanged.</comment>
   </data>
   <data name="ConfigFilePathOptionDescription" xml:space="preserve">
     <value>The path for a JSON configuration file</value>

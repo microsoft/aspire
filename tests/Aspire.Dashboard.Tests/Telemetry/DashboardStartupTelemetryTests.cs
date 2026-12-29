@@ -16,6 +16,7 @@ public class DashboardStartupTelemetryTests
     [InlineData(true, null, DashboardPersistenceMode.None, "none")]
     [InlineData(true, null, DashboardPersistenceMode.Run, "run")]
     [InlineData(true, null, DashboardPersistenceMode.Resume, "resume")]
+    [InlineData(true, null, DashboardPersistenceMode.Memory, "memory")]
     [InlineData(false, KnownDashboardStartupFailureReasons.AddressInUse, DashboardPersistenceMode.None, "none")]
     [InlineData(false, KnownDashboardStartupFailureReasons.AddressInUse, DashboardPersistenceMode.Run, "run")]
     [InlineData(false, KnownDashboardStartupFailureReasons.AddressInUse, DashboardPersistenceMode.Resume, "resume")]

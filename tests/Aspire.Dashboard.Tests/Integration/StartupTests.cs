@@ -1296,7 +1296,7 @@ public class StartupTests(ITestOutputHelper testOutputHelper)
             {
                 var invalidPersistenceMode = environmentPersistenceMode ?? persistenceMode.ToString();
                 Assert.Equal(
-                    $"Failed to parse dashboard persistence mode '{invalidPersistenceMode}'. Possible values: None, Run, Resume.",
+                    $"Failed to parse dashboard persistence mode '{invalidPersistenceMode}'. Possible values: None, Run, Resume, Memory.",
                     Assert.Single(exception.Failures));
             }
 

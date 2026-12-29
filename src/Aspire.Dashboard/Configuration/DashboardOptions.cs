@@ -42,7 +42,8 @@ public enum DashboardPersistenceMode
 {
     None,
     Run,
-    Resume
+    Resume,
+    Memory
 }
 
 // Don't set values after validating/parsing options.

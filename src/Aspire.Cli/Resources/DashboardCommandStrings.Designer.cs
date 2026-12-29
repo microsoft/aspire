@@ -259,7 +259,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The dashboard data persistence mode: None, Run, or Resume.
+        ///   Looks up a localized string similar to The dashboard data persistence mode: None, Run, Resume, or Memory.
         /// </summary>
         internal static string PersistenceModeOptionDescription {
             get {

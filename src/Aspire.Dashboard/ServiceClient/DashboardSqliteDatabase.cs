@@ -25,6 +25,7 @@ public sealed class DashboardSqliteDatabase : IDisposable
 
     private readonly string _connectionString;
     private readonly ActivitySource _activitySource = new(TracingSqliteConnection.ActivitySourceName);
+    private readonly SqliteConnection? _keepAliveConnection;
     private bool _schemaInitialized;
 
     /// <summary>
@@ -55,10 +56,47 @@ public sealed class DashboardSqliteDatabase : IDisposable
         }.ToString();
     }
 
+    private DashboardSqliteDatabase(string inMemoryDatabaseName)
+    {
+        DatabasePath = inMemoryDatabaseName;
+        IsInMemory = true;
+
+        // Repositories open a connection per operation. A private in-memory database is only visible to the connection
+        // that created it, so use a named database with a shared cache to let every connection see the same data.
+        // See https://www.sqlite.org/inmemorydb.html#sharedmemdb.
+        _connectionString = new SqliteConnectionStringBuilder
+        {
+            DataSource = inMemoryDatabaseName,
+            Mode = SqliteOpenMode.Memory,
+            Cache = SqliteCacheMode.Shared,
+            Pooling = true,
+            ForeignKeys = true,
+            DefaultTimeout = 5
+        }.ToString();
+
+        // SQLite deletes an in-memory database when its last connection closes, and the connection pool closes idle
+        // connections. Hold one connection open so the data lives exactly as long as this instance.
+        _keepAliveConnection = new SqliteConnection(_connectionString);
+        _keepAliveConnection.Open();
+    }
+
     /// <summary>
-    /// Gets the full path to the dashboard database.
+    /// Creates a writable database that is stored in memory and never written to disk.
+    /// </summary>
+    /// <returns>A database whose data is discarded when the returned instance is disposed.</returns>
+    public static DashboardSqliteDatabase CreateInMemory() =>
+        // Named in-memory databases are shared across the process. A unique name keeps instances isolated.
+        new($"aspire-dashboard-{Guid.NewGuid():N}");
+
+    /// <summary>
+    /// Gets the full path to the dashboard database, or its name when the database is in memory.
     /// </summary>
     public string DatabasePath { get; }
+
+    /// <summary>
+    /// Gets a value indicating whether the database is stored in memory instead of in a file.
+    /// </summary>
+    public bool IsInMemory { get; }
 
     /// <summary>
     /// Gets a value indicating whether the database is opened for read-only access.
@@ -95,6 +133,22 @@ public sealed class DashboardSqliteDatabase : IDisposable
         var connection = new TracingSqliteConnection(_connectionString, DatabasePath, _activitySource);
         connection.Open();
 
+        if (IsInMemory)
+        {
+            // temp_store: large sorts and temporary indexes otherwise spill to files in the temporary directory, even
+            // though the database itself is in memory. See https://sqlite.org/tempfiles.html.
+            //
+            // read_uncommitted: without WAL, connections that share a cache take table locks. A reader that spans
+            // several tables and a writer can then each hold a table the other needs, and both retry until they time
+            // out. Reading without table locks avoids that. WriteLock already serializes writers. The cost is that a
+            // read can see part of a batch that is still being written; the next refresh shows all of it.
+            // See https://sqlite.org/sharedcache.html.
+            //
+            // Like synchronous below, both are scoped to the native connection.
+            connection.ConfigureInMemory();
+            return connection;
+        }
+
         // synchronous is scoped to the native connection and is not stored in the database. A pooled native
         // connection retains its value, but Microsoft.Data.Sqlite doesn't expose whether Open created a new
         // native connection or leased one from the pool, so apply it after every logical open. NORMAL avoids
@@ -121,7 +175,11 @@ public sealed class DashboardSqliteDatabase : IDisposable
         SqliteConnection.ClearPool(connection);
     }
 
-    public void Dispose() => _activitySource.Dispose();
+    public void Dispose()
+    {
+        _keepAliveConnection?.Dispose();
+        _activitySource.Dispose();
+    }
 
     /// <summary>
     /// Initializes the dashboard database schema when it has not already been initialized.
@@ -143,7 +201,11 @@ public sealed class DashboardSqliteDatabase : IDisposable
             // and process restarts, so it only needs to be set during database initialization rather than on
             // every open. WAL appends writes sequentially and allows readers to continue while a writer commits.
             // See https://sqlite.org/pragma.html#pragma_journal_mode.
-            connection.Execute("PRAGMA journal_mode = WAL;");
+            // In-memory databases don't support WAL and always keep their journal in memory.
+            if (!IsInMemory)
+            {
+                connection.Execute("PRAGMA journal_mode = WAL;");
+            }
 
             var schemaTableExists = connection.QuerySingle<long>("""
                 SELECT COUNT(*)

@@ -6,13 +6,14 @@
 
 The Aspire Dashboard stores resource snapshots and telemetry in SQLite. Persistence makes completed application runs available after the AppHost and Dashboard processes stop, while retaining the live Dashboard experience for the active run.
 
-The design has three persistence modes:
+The design has four persistence modes:
 
 | Mode | Database lifetime | Historical run selection | Default use |
 |------|-------------------|--------------------------|-------------|
 | `None` | One temporary database per Dashboard process | No | Standalone Dashboard |
 | `Run` | One persistent database per Dashboard process | Yes | AppHost Dashboard |
 | `Resume` | One persistent database reused by later Dashboard processes | No | Explicit opt-in |
+| `Memory` | One in-memory database per Dashboard process; never written to disk | No | Explicit opt-in |
 
 ## Usage examples
 
@@ -58,6 +59,14 @@ docker run --rm -d \
 Restart the container with the same volume, application name, data directory, and persistence mode to continue using the existing database. The Dashboard can remain running through idle periods, and its data remains available after stop and restart, subject to the configured telemetry retention limits.
 
 The AppHost console-log protocol does not identify the AppHost generation that produced a line. Resume prioritizes preserving logs from later AppHost generations, whose line numbers restart at 1. If the Dashboard restarts while the same AppHost remains running, console logs replayed by that AppHost can therefore be persisted again.
+
+### `Memory`: no dashboard data on disk
+
+`None` still writes a temporary database while the Dashboard runs. To keep the live Dashboard without writing its data to disk, select `Memory`. For an AppHost-launched Dashboard, set the environment variable in the AppHost's launch profile:
+
+```bash
+ASPIRE_DASHBOARD_PERSISTENCE_MODE=Memory
+```
 
 ### AppHost resource traits and dashboard customizations
 
@@ -131,7 +140,7 @@ The Dashboard binds persistence settings from configuration or their environment
 |-------------------|----------------------|-------------|
 | `Dashboard:ApplicationName` | `ASPIRE_DASHBOARD_APPLICATION_NAME` | Logical application name that partitions persisted data |
 | `Dashboard:Data:Directory` | `ASPIRE_DASHBOARD_DATA_DIRECTORY` | Root directory for persistent Dashboard data |
-| `Dashboard:Data:PersistenceMode` | `ASPIRE_DASHBOARD_PERSISTENCE_MODE` | `None`, `Run`, or `Resume` |
+| `Dashboard:Data:PersistenceMode` | `ASPIRE_DASHBOARD_PERSISTENCE_MODE` | `None`, `Run`, `Resume`, or `Memory` |
 
 An AppHost-launched Dashboard receives the normalized application name and defaults to `Run`. The AppHost can override the mode with `Aspire:Dashboard:PersistenceMode` or `ASPIRE_DASHBOARD_PERSISTENCE_MODE`.
 
@@ -197,6 +206,10 @@ Later Dashboard processes continue writing to the same database. This mode does 
 
 SQLite can also create `dashboard.db-wal` and `dashboard.db-shm` beside a writable database.
 
+### `Memory`
+
+`Memory` creates no files or directories, and `Dashboard:Data:Directory` is not used. Data is lost when the Dashboard process stops.
+
 ## Run ownership and retention
 
 Each working directory has an adjacent lock file held open with exclusive sharing and `DeleteOnClose`. For `Run` mode, an adjacent lock lets a cooperating process hold the lock while deleting the run directory on Windows. A second Dashboard cannot use the same `Run` directory or `Resume` application database while its owner holds the lock.
@@ -216,6 +229,8 @@ Run discovery orders pinned runs before unpinned runs, then orders each group by
 ## Database lifecycle
 
 All modes use the same SQLite repositories. `None` changes only the directory lifetime.
+
+`Memory` opens a uniquely named SQLite [in-memory database with a shared cache](https://www.sqlite.org/inmemorydb.html#sharedmemdb) and holds one connection open so the data outlives pooled connections. `temp_store` is `MEMORY`, so large sorts don't spill to temporary files. In-memory databases don't support WAL, and shared-cache table locks can make a reader and a writer wait for each other, so connections use `read_uncommitted`: a read can observe part of a batch that is still being written. The telemetry limits bound the number of retained rows, not bytes, so lower them to reduce memory use.
 
 The Dashboard uses the `Microsoft.Data.Sqlite.Core` package and explicitly references `SQLitePCLRaw.bundle_e_sqlite3` so the native SQLite runtime can be updated independently from the managed provider.
 

@@ -188,6 +188,11 @@ internal sealed class DashboardRunStore : IDashboardRunStore, IDisposable
                     throw;
                 }
                 break;
+            case DashboardPersistenceMode.Memory:
+                // Nothing is written to disk, so there is no directory to create, lock, or clean up.
+                CurrentWorkingDirectory = string.Empty;
+                DatabasePath = DatabaseFileName;
+                break;
             default:
                 throw new InvalidOperationException($"Unexpected dashboard persistence mode: {PersistenceMode}");
         }
@@ -393,7 +398,10 @@ internal sealed class DashboardRunStore : IDashboardRunStore, IDisposable
     {
         var runs = new List<DashboardRunDescriptor>
         {
-            CreateDescriptor(_metadata, CurrentWorkingDirectory, isCurrent: true)
+            CreateDescriptor(_metadata, CurrentWorkingDirectory, isCurrent: true) with
+            {
+                IsInMemory = PersistenceMode == DashboardPersistenceMode.Memory
+            }
         };
 
         if (SupportsRunSelection && Directory.Exists(_runsDirectory))
@@ -787,6 +795,11 @@ public sealed record DashboardRunDescriptor(
     bool IsCurrent)
 {
     internal bool IsCompatible => SchemaVersion == DashboardRunStore.SchemaVersion;
+
+    /// <summary>
+    /// Gets a value indicating whether the run is stored in memory, in which case <see cref="DatabasePath"/> isn't a file.
+    /// </summary>
+    internal bool IsInMemory { get; init; }
 
     /// <summary>
     /// Gets or sets a value indicating whether the dashboard run was pruned.

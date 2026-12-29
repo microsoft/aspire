@@ -32,6 +32,51 @@ public sealed class DashboardSqliteDatabaseTests(ITestOutputHelper testOutputHel
         Assert.Equal(1, secondConnection.QuerySingle<int>("PRAGMA synchronous;"));
     }
 
+    [Fact]
+    public async Task InMemory_ConnectionsShareDataUntilDatabaseIsDisposed()
+    {
+        using var otherDatabase = DashboardSqliteDatabase.CreateInMemory();
+        var database = DashboardSqliteDatabase.CreateInMemory();
+        await database.InitializeSchemaAsync(CancellationToken.None);
+
+        // Clearing the pool closes every idle connection. The data must not depend on one of them staying open.
+        database.ClearPool();
+        using (var connection = database.OpenConnection())
+        {
+            Assert.Equal(DashboardSqliteDatabase.SchemaVersion, connection.QuerySingle<int>("SELECT version FROM dashboard_schema;"));
+            Assert.Equal(2, connection.QuerySingle<int>("PRAGMA temp_store;"));
+            Assert.Equal("", connection.QuerySingle<string>("SELECT file FROM pragma_database_list WHERE name = 'main';"));
+        }
+        using (var otherConnection = otherDatabase.OpenConnection())
+        {
+            Assert.Equal(0, otherConnection.QuerySingle<int>("SELECT COUNT(*) FROM sqlite_schema;"));
+        }
+
+        database.ClearPool();
+        database.Dispose();
+        using var reopenedConnection = database.OpenConnection();
+        Assert.Equal(0, reopenedConnection.QuerySingle<int>("SELECT COUNT(*) FROM sqlite_schema;"));
+    }
+
+    [Fact]
+    public async Task InMemory_OpenReadTransaction_DoesNotBlockWriter()
+    {
+        using var database = DashboardSqliteDatabase.CreateInMemory();
+        await database.InitializeSchemaAsync(CancellationToken.None);
+        using var readConnection = database.OpenConnection();
+        using var readTransaction = readConnection.BeginTransaction(deferred: true);
+        Assert.Equal(1, readConnection.QuerySingle<int>("SELECT COUNT(*) FROM dashboard_schema;", transaction: readTransaction));
+
+        // With shared-cache table locks this write waits for the reader until the command times out.
+        using var writeConnection = database.OpenConnection();
+        using var writeTransaction = writeConnection.BeginTransaction();
+        writeConnection.Execute("UPDATE dashboard_schema SET version = version;", transaction: writeTransaction, commandTimeout: 1);
+
+        Assert.Equal(1, readConnection.QuerySingle<int>("SELECT COUNT(*) FROM dashboard_schema;", transaction: readTransaction, commandTimeout: 1));
+        writeTransaction.Commit();
+        database.ClearPool();
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(DashboardSqliteDatabase.SchemaVersion - 1)]

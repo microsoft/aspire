@@ -107,7 +107,7 @@ public sealed class DashboardOptionsTests
 
         Assert.False(result.Succeeded);
         Assert.Equal(
-            $"Failed to parse dashboard persistence mode '{persistenceMode}'. Possible values: None, Run, Resume.",
+            $"Failed to parse dashboard persistence mode '{persistenceMode}'. Possible values: None, Run, Resume, Memory.",
             result.FailureMessage);
     }
 

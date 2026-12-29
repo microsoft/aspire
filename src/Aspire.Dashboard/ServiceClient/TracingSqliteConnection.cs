@@ -19,11 +19,28 @@ internal sealed class TracingSqliteConnection(string connectionString, string da
 {
     internal const string ActivitySourceName = "Aspire.Dashboard.Sqlite";
 
+    private bool _readUncommitted;
+
     internal new TracingSqliteTransaction BeginTransaction() =>
         new(base.BeginTransaction(), Path.GetFileName(databasePath), activitySource);
 
     internal new TracingSqliteTransaction BeginTransaction(IsolationLevel isolationLevel) =>
         new(base.BeginTransaction(isolationLevel), Path.GetFileName(databasePath), activitySource);
+
+    internal new SqliteTransaction BeginTransaction(bool deferred)
+    {
+        var transaction = base.BeginTransaction(deferred);
+        if (_readUncommitted)
+        {
+            // Microsoft.Data.Sqlite turns read_uncommitted off when it begins a serializable transaction.
+            using var command = base.CreateDbCommand();
+            command.Transaction = transaction;
+            command.CommandText = "PRAGMA read_uncommitted = 1;";
+            command.ExecuteNonQuery();
+        }
+
+        return transaction;
+    }
 
     protected override DbCommand CreateDbCommand() => new TracingDbCommand(base.CreateDbCommand(), Path.GetFileName(databasePath), activitySource);
 
@@ -33,6 +50,15 @@ internal sealed class TracingSqliteConnection(string connectionString, string da
     {
         using var command = base.CreateDbCommand();
         command.CommandText = "PRAGMA synchronous = NORMAL;";
+        command.ExecuteNonQuery();
+    }
+
+    internal void ConfigureInMemory()
+    {
+        _readUncommitted = true;
+
+        using var command = base.CreateDbCommand();
+        command.CommandText = "PRAGMA temp_store = MEMORY; PRAGMA read_uncommitted = 1;";
         command.ExecuteNonQuery();
     }
 
