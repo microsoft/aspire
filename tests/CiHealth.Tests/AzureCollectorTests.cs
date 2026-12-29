@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Net;
+using System.Net.Http.Headers;
 using System.Text.Json.Nodes;
 using Xunit;
 
@@ -20,6 +21,28 @@ public class AzureCollectorTests
         Assert.Null(AzureSnapshot.LatestRelease(["release/19", "release/19.0.1", "release/20.0-preview"]));
     }
 
+    [Fact]
+    public async Task SendsStableSdkRequestAndRetainsExactQueueTimesAtBothBoundaries()
+    {
+        var start = AzureSnapshot.Start(s_cutoff);
+        using var client = CreateClient((_, query) =>
+        {
+            Assert.Contains($"minTime={start.AddTicks(-1):O}", Uri.UnescapeDataString(query));
+            Assert.Contains($"maxTime={s_cutoff.AddTicks(1):O}", Uri.UnescapeDataString(query));
+            return Page(Build(1, "main", "2026-09-30T23:59:59.9999999Z"),
+                Build(2, "main", "2026-10-01T00:00:00.0000000Z"),
+                Build(3, "main", "2026-12-29T01:02:03.0000000Z"),
+                Build(4, "main", "2026-12-29T01:02:03.0000001Z"));
+        }, request => Assert.Equal("application/json; api-version=7.1", request.Headers.Accept.ToString()));
+        var lane = AzureSnapshot.Populations(null)[0]!.AsObject();
+
+        var rows = await client.ListAsync(lane, s_cutoff, TestContext.Current.CancellationToken);
+
+        Assert.Collection(rows,
+            row => Assert.Equal("2026-10-01T00:00:00.0000000Z", row["queueTime"]!.GetValue<string>()),
+            row => Assert.Equal("2026-12-29T01:02:03.0000000Z", row["queueTime"]!.GetValue<string>()));
+    }
+
     [Theory]
     [InlineData(2)]
     [InlineData(3)]
@@ -31,7 +54,7 @@ public class AzureCollectorTests
         const string initialStamp = "2026-12-29T01:02:02.1234507Z";
         var timelineCalls = 0;
         var paginated = false;
-        using var http = new HttpClient(new BuildHandler((path, query) =>
+        using var client = CreateClient((path, query) =>
         {
             if (path.EndsWith("/timeline", StringComparison.Ordinal))
             {
@@ -63,9 +86,8 @@ public class AzureCollectorTests
             var page = Page(Build(10, "main", initialStamp));
             page.Headers.Add("x-ms-continuationtoken", "cursor+/");
             return page;
-        }));
+        });
 
-        var client = new AzureBuildClient(http);
         var prior = await AzureCollector.CollectAsync(client, new(RepositoryId, "release/13.6"), s_cutoff, null, _ => { }, token);
         if (priorVersion < 4)
         {
@@ -133,15 +155,15 @@ public class AzureCollectorTests
     public async Task RepeatedContinuationFailsInsteadOfClaimingCompleteCoverage()
     {
         var cursor = 0;
-        using var http = new HttpClient(new BuildHandler((_, _) =>
+        using var client = CreateClient((_, _) =>
         {
             var page = Page(Build(++cursor, "main", "2026-12-29T01:00:00Z"));
             page.Headers.Add("x-ms-continuationtoken", "unchanged");
             return page;
-        }));
+        });
 
         var error = await Assert.ThrowsAsync<InvalidDataException>(() => AzureCollector.CollectAsync(
-            new AzureBuildClient(http), new(RepositoryId, null), s_cutoff, null, _ => { }, TestContext.Current.CancellationToken));
+            client, new(RepositoryId, null), s_cutoff, null, _ => { }, TestContext.Current.CancellationToken));
         Assert.Equal("Azure build pagination did not advance.", error.Message);
     }
 
@@ -151,17 +173,90 @@ public class AzureCollectorTests
     [InlineData("first", "second")]
     public async Task MalformedContinuationStopsCollectionBeforeRequestingAnotherPage(string first, string? second = null)
     {
-        using var http = new HttpClient(new BuildHandler((_, _) =>
+        using var client = CreateClient((_, _) =>
         {
             var page = Page(Build(1, "main", "2026-12-29T01:00:00Z"));
             string[] values = second is null ? [first] : [first, second];
             Assert.True(page.Headers.TryAddWithoutValidation("x-ms-continuationtoken", values));
             return page;
-        }));
-        var client = new AzureBuildClient(http);
+        });
         var error = await Assert.ThrowsAsync<InvalidDataException>(() => AzureCollector.CollectAsync(
             client, new(RepositoryId, null), s_cutoff, null, _ => { }, TestContext.Current.CancellationToken));
         Assert.Equal("Invalid Azure continuation header.", error.Message);
+        Assert.Equal(1, client.Requests);
+    }
+
+    [Fact]
+    public async Task RejectsMalformedDiscoveryWithoutReportingProviderContent()
+    {
+        using var client = CreateClient((_, _) => throw new InvalidOperationException("Unexpected Build request."),
+            discovery: """{"count":1,"value":[{"id":"synthetic-private-data"}]}""");
+
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => client.RepositoryIdAsync(TestContext.Current.CancellationToken));
+
+        Assert.Equal("Azure DevOps Build API discovery or version negotiation failed.", error.Message);
+        Assert.Equal(0, client.Requests);
+    }
+
+    [Fact]
+    public async Task RejectsUnexpectedBuildRouteBeforeSendingCredentials()
+    {
+        using var client = CreateClient((_, _) => throw new InvalidOperationException("Unexpected Build request."),
+            discovery: """
+                {"count":1,"value":[
+                  {"id":"dbeaf647-6167-421a-bda9-c9327b25e2e6","area":"Build","resourceName":"Definitions",
+                   "routeTemplate":"{project}/_apis/build/synthetic-private-data/{definitionId}",
+                   "resourceVersion":8,"minVersion":"1.0","maxVersion":"7.2","releasedVersion":"7.1"}
+                ]}
+                """);
+
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => client.RepositoryIdAsync(TestContext.Current.CancellationToken));
+
+        Assert.Equal("Azure DevOps SDK request is outside the configured Build API.", error.Message);
+    }
+
+    [Theory]
+    [InlineData("count", "Azure build page count does not match its rows.")]
+    [InlineData("duplicate", "Azure build listing has a mismatched or duplicate build.")]
+    public async Task RejectsInvalidPageInsteadOfClaimingCompleteCoverage(string invalid, string message)
+    {
+        using var client = CreateClient((_, query) =>
+        {
+            var build = Build(1, "main", "2026-12-29T01:00:00Z");
+            if (invalid == "count")
+            {
+                return new(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(new JsonObject { ["count"] = 0, ["value"] = new JsonArray(build) }.ToJsonString()),
+                };
+            }
+            var page = Page(build);
+            if (!query.Contains("continuationToken=", StringComparison.Ordinal))
+            {
+                page.Headers.Add("x-ms-continuationtoken", "next");
+            }
+            return page;
+        });
+
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => client.ListAsync(AzureSnapshot.Populations(null)[0]!.AsObject(),
+            s_cutoff, TestContext.Current.CancellationToken));
+
+        Assert.Equal(message, error.Message);
+        Assert.Equal(invalid == "count" ? 1 : 2, client.Requests);
+    }
+
+    [Fact]
+    public async Task RejectsRedirectWithoutReportingProviderContentOrDestination()
+    {
+        using var client = CreateClient((_, _) => new(HttpStatusCode.Redirect)
+        {
+            Headers = { Location = new Uri("https://example.invalid/synthetic-private-data") },
+            Content = new StringContent("synthetic-private-data"),
+        });
+
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => client.RepositoryIdAsync(TestContext.Current.CancellationToken));
+
+        Assert.Equal("Azure DevOps build/definitions/1602 returned HTTP 302.", error.Message);
         Assert.Equal(1, client.Requests);
     }
 
@@ -185,7 +280,7 @@ public class AzureCollectorTests
     [InlineData("https://dev.azure.com/dnceng/internal/_git/other", false)]
     public async Task RequiresTheOfficialDefinitionToPointToTheSnapshotRepository(string url, bool trusted)
     {
-        using var http = new HttpClient(new BuildHandler((path, _) =>
+        using var client = CreateClient((path, _) =>
         {
             Assert.Equal("/dnceng/internal/_apis/build/definitions/1602", path);
             return new(HttpStatusCode.OK)
@@ -195,8 +290,7 @@ public class AzureCollectorTests
                     ["id"] = 1602, ["repository"] = new JsonObject { ["type"] = "TfsGit", ["id"] = RepositoryId, ["url"] = url },
                 }.ToJsonString()),
             };
-        }));
-        var client = new AzureBuildClient(http);
+        });
         var token = TestContext.Current.CancellationToken;
         if (trusted)
         {
@@ -232,14 +326,39 @@ public class AzureCollectorTests
             """),
     };
 
-    private sealed class BuildHandler(Func<string, string, HttpResponseMessage> response) : HttpMessageHandler
+    private static AzureBuildClient CreateClient(Func<string, string, HttpResponseMessage> response,
+        Action<HttpRequestMessage>? inspect = null, string? discovery = null)
+        => new(new BuildHandler(response, inspect, discovery), new AuthenticationHeaderValue("Bearer", "synthetic-token"));
+
+    private sealed class BuildHandler(Func<string, string, HttpResponseMessage> response, Action<HttpRequestMessage>? inspect,
+        string? discovery) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Assert.Equal("dev.azure.com", request.RequestUri!.Host);
-            Assert.StartsWith("/dnceng/internal/_apis/build/", request.RequestUri.AbsolutePath);
+            Assert.Equal("Bearer synthetic-token", request.Headers.Authorization?.ToString());
+            if (request.Method == HttpMethod.Options)
+            {
+                Assert.Equal("/dnceng/_apis/", request.RequestUri.AbsolutePath);
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    RequestMessage = request,
+                    Content = new StringContent(discovery ?? """
+                        {"count":3,"value":[
+                          {"id":"0cd358e1-9217-4d94-8269-1c1ee6f93dcf","area":"Build","resourceName":"Builds","routeTemplate":"{project}/_apis/build/{resource}/{buildId}","resourceVersion":8,"minVersion":"1.0","maxVersion":"7.2","releasedVersion":"7.1"},
+                          {"id":"dbeaf647-6167-421a-bda9-c9327b25e2e6","area":"Build","resourceName":"Definitions","routeTemplate":"{project}/_apis/build/{resource}/{definitionId}","resourceVersion":8,"minVersion":"1.0","maxVersion":"7.2","releasedVersion":"7.1"},
+                          {"id":"8baac422-4c6e-4de5-8532-db96d92acffa","area":"build","resourceName":"Timeline","routeTemplate":"{project}/_apis/{area}/builds/{buildId}/{resource}/{timelineId}","resourceVersion":3,"minVersion":"2.0","maxVersion":"7.2","releasedVersion":"7.1"}
+                        ]}
+                        """, new MediaTypeHeaderValue("application/json")),
+                });
+            }
+            var path = request.RequestUri.AbsolutePath.ToLowerInvariant();
+            Assert.StartsWith("/dnceng/internal/_apis/build/", path);
             Assert.Equal(HttpMethod.Get, request.Method);
-            return Task.FromResult(response(request.RequestUri.AbsolutePath, request.RequestUri.Query));
+            inspect?.Invoke(request);
+            var result = response(path, request.RequestUri.Query);
+            result.RequestMessage = request;
+            return Task.FromResult(result);
         }
     }
 }

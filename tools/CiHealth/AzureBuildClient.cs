@@ -5,15 +5,31 @@ using System.Globalization;
 using System.Net.Http.Headers;
 using System.Text.Json.Nodes;
 using Aspire.TestTools;
+using Microsoft.TeamFoundation.Build.WebApi;
+using Microsoft.VisualStudio.Services.Common;
+using Microsoft.VisualStudio.Services.WebApi;
 using static CiHealth.SeedValidation;
 
 namespace CiHealth;
 
-internal sealed class AzureBuildClient(HttpClient http)
+internal sealed class AzureBuildClient : BuildHttpClient
 {
     internal const int OfficialDefinition = 1602;
+    private const string ProjectApiPath = "/" + AzureSnapshot.Organization + "/" + AzureSnapshot.Project + "/_apis/";
+    private static readonly Uri s_organization = new($"https://dev.azure.com/{AzureSnapshot.Organization}/");
+    private static readonly ApiResourceVersion s_version = ApiResourceVersion.Get("7.1");
+    private static readonly Guid s_definitions = new("dbeaf647-6167-421a-bda9-c9327b25e2e6");
+    private static readonly Guid s_builds = new("0cd358e1-9217-4d94-8269-1c1ee6f93dcf");
+    private static readonly Guid s_timeline = new("8baac422-4c6e-4de5-8532-db96d92acffa");
     private int _requests;
     public int Requests => _requests;
+
+    internal AzureBuildClient(HttpMessageHandler transport, AuthenticationHeaderValue credentials)
+        : base(s_organization, new ScopedBuildTransport(transport, credentials), disposeHandler: true)
+    {
+        Client.Timeout = TimeSpan.FromSeconds(60);
+        Client.MaxResponseContentBufferSize = 16 * 1024 * 1024;
+    }
 
     internal static async Task<AuthenticationHeaderValue> GetCredentialsAsync(CancellationToken token)
     {
@@ -33,7 +49,8 @@ internal sealed class AzureBuildClient(HttpClient http)
 
     public async Task<string> RepositoryIdAsync(CancellationToken token)
     {
-        using var response = await GetAsync(FormattableString.Invariant($"build/definitions/{OfficialDefinition}?api-version=7.1"), token).ConfigureAwait(false);
+        using var response = await GetAsync(s_definitions, new { project = AzureSnapshot.Project, definitionId = OfficialDefinition },
+            FormattableString.Invariant($"build/definitions/{OfficialDefinition}"), token).ConfigureAwait(false);
         var definition = await ReadAsync(response, token).ConfigureAwait(false);
         var repository = Object(definition, "repository");
         var id = Text(repository, "id");
@@ -48,15 +65,23 @@ internal sealed class AzureBuildClient(HttpClient http)
         var definition = Number(lane, "definition_id");
         var branch = $"refs/heads/{Text(lane, "branch")}";
         var start = AzureSnapshot.Start(cutoff);
-        var url = FormattableString.Invariant($"build/builds?definitions={definition}&branchName={Uri.EscapeDataString(branch)}&queryOrder=queueTimeAscending&minTime={Uri.EscapeDataString(start.AddTicks(-1).ToString("O", CultureInfo.InvariantCulture))}&maxTime={Uri.EscapeDataString(cutoff.AddTicks(1).ToString("O", CultureInfo.InvariantCulture))}&$top=100&api-version=7.1");
+        List<KeyValuePair<string, string>> query =
+        [
+            new("definitions", definition.ToString(CultureInfo.InvariantCulture)),
+            new("branchName", branch),
+            new("queryOrder", "queueTimeAscending"),
+            new("minTime", start.AddTicks(-1).ToString("O", CultureInfo.InvariantCulture)),
+            new("maxTime", cutoff.AddTicks(1).ToString("O", CultureInfo.InvariantCulture)),
+            new("$top", "100"),
+        ];
         List<JsonObject> builds = [];
         HashSet<long> seen = [];
         HashSet<string> tokens = new(StringComparer.Ordinal);
         string? continuation = null;
         do
         {
-            var path = continuation is null ? url : $"{url}&continuationToken={Uri.EscapeDataString(continuation)}";
-            using var response = await GetAsync(path, token).ConfigureAwait(false);
+            var pageQuery = continuation is null ? query : [.. query, new("continuationToken", continuation)];
+            using var response = await GetAsync(s_builds, new { project = AzureSnapshot.Project }, "build/builds", token, pageQuery).ConfigureAwait(false);
             var body = await ReadAsync(response, token).ConfigureAwait(false);
             var rows = Array(body, "value");
             Require(Number(body, "count", minimum: 0) == rows.Count, "Azure build page count does not match its rows.");
@@ -80,7 +105,8 @@ internal sealed class AzureBuildClient(HttpClient http)
 
     public async Task<JsonObject> TimelineAsync(long id, CancellationToken token)
     {
-        using var response = await GetAsync(FormattableString.Invariant($"build/builds/{id}/timeline?api-version=7.1"), token).ConfigureAwait(false);
+        using var response = await GetAsync(s_timeline, new { project = AzureSnapshot.Project, buildId = id },
+            FormattableString.Invariant($"build/builds/{id}/timeline"), token).ConfigureAwait(false);
         Require(Continuation(response) is null, "Azure returned an incomplete build timeline.");
         return await ReadAsync(response, token).ConfigureAwait(false);
     }
@@ -95,22 +121,57 @@ internal sealed class AzureBuildClient(HttpClient http)
             throw new InvalidDataException("Invalid Azure continuation header.");
     }
 
-    private async Task<HttpResponseMessage> GetAsync(string path, CancellationToken token)
+    private async Task<HttpResponseMessage> GetAsync(Guid locationId, object routeValues, string expectedPath, CancellationToken token,
+        IEnumerable<KeyValuePair<string, string>>? query = null)
     {
-        Interlocked.Increment(ref _requests);
-        var response = await http.GetAsync(AzureSnapshot.ApiBase + "_apis/" + path, token).ConfigureAwait(false);
-        if (!response.IsSuccessStatusCode)
+        // Typed Build models normalize timestamps, and IPagedList exposes only one cursor.
+        // Use the SDK's route and version handling without losing the wire JSON or headers.
+        try
         {
-            var status = (int)response.StatusCode;
-            response.Dispose();
-            throw new InvalidDataException($"Azure DevOps {path.Split('?')[0]} returned HTTP {status}.");
+            var location = await GetResourceLocationAsync(locationId, cancellationToken: token).ConfigureAwait(false);
+            using var request = CreateRequestMessage(HttpMethod.Get, location, routeValues, s_version, queryParameters: query);
+            Require(string.Equals(request.RequestUri?.AbsolutePath, ProjectApiPath + expectedPath, StringComparison.OrdinalIgnoreCase),
+                "Azure DevOps SDK request is outside the configured Build API.");
+            Interlocked.Increment(ref _requests);
+            return await SendAsync(request, cancellationToken: token).ConfigureAwait(false);
         }
-        return response;
+        catch (Exception error) when (error is VssServiceException or Newtonsoft.Json.JsonException)
+        {
+            throw new InvalidDataException("Azure DevOps Build API discovery or version negotiation failed.", error);
+        }
     }
 
     private static async Task<JsonObject> ReadAsync(HttpResponseMessage response, CancellationToken token)
     {
         using var stream = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
         return AsObject(await JsonNode.ParseAsync(stream, cancellationToken: token).ConfigureAwait(false));
+    }
+
+    private sealed class ScopedBuildTransport(HttpMessageHandler inner, AuthenticationHeaderValue credentials) : DelegatingHandler(inner)
+    {
+        private const string DiscoveryPath = "/" + AzureSnapshot.Organization + "/_apis/";
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var uri = request.RequestUri;
+            var path = uri?.AbsolutePath;
+            var discovery = request.Method == HttpMethod.Options;
+            Require(uri is not null && uri.Scheme == s_organization.Scheme && uri.IdnHost == s_organization.IdnHost &&
+                uri.IsDefaultPort && uri.UserInfo.Length == 0 && path is not null &&
+                ((discovery && path == DiscoveryPath && uri.Query.Length == 0) ||
+                (request.Method == HttpMethod.Get && path.StartsWith(ProjectApiPath + "build/", StringComparison.Ordinal))),
+                "Azure DevOps SDK request is outside the configured Build API.");
+            request.Headers.Authorization = credentials;
+            var response = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                // Don't let SDK error parsing expose the provider's body or request query.
+                var status = (int)response.StatusCode;
+                response.Dispose();
+                var operation = discovery ? "Build API discovery" : request.RequestUri!.AbsolutePath[ProjectApiPath.Length..].ToLowerInvariant();
+                throw new InvalidDataException($"Azure DevOps {operation} returned HTTP {status}.");
+            }
+            return response;
+        }
     }
 }

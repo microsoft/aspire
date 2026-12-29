@@ -74,8 +74,7 @@ internal static class Program
         var expected = await store.LookupAsync(token).ConfigureAwait(false);
         progress.Stage = "read-prior-azure-snapshot";
         var prior = await store.ReadAsync(expected, cutoff, token).ConfigureAwait(false);
-        using var http = await CreateAzureHttpAsync(progress, token).ConfigureAwait(false);
-        var client = new AzureBuildClient(http);
+        using var client = await CreateAzureClientAsync(progress, token).ConfigureAwait(false);
         progress.Azure = client;
         progress.Stage = "select-azure-release";
         var repositoryId = await client.RepositoryIdAsync(token).ConfigureAwait(false);
@@ -107,8 +106,7 @@ internal static class Program
         }
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromMinutes(4));
-        using var http = await CreateAzureHttpAsync(progress, deadline.Token).ConfigureAwait(false);
-        var client = new AzureBuildClient(http);
+        using var client = await CreateAzureClientAsync(progress, deadline.Token).ConfigureAwait(false);
         progress.Azure = client;
         progress.Stage = "resolve-azure-repository";
         var repositoryId = await client.RepositoryIdAsync(deadline.Token).ConfigureAwait(false);
@@ -119,17 +117,11 @@ internal static class Program
         Console.WriteLine(JsonSerializer.Serialize(new { head }));
     }
 
-    private static async Task<HttpClient> CreateAzureHttpAsync(Progress progress, CancellationToken token)
+    private static async Task<AzureBuildClient> CreateAzureClientAsync(Progress progress, CancellationToken token)
     {
         progress.Stage = "authenticate-azure";
         var credentials = await AzureBuildClient.GetCredentialsAsync(token).ConfigureAwait(false);
-        var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
-        {
-            Timeout = TimeSpan.FromSeconds(60),
-            MaxResponseContentBufferSize = 16 * 1024 * 1024,
-        };
-        http.DefaultRequestHeaders.Authorization = credentials;
-        return http;
+        return new AzureBuildClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }, credentials);
     }
 
     private static void RequireOutsideGitHubActions()

@@ -11,6 +11,12 @@ API access; Git uses the configured Azure DevOps credential helper separately.
 Publication additionally requires write access to `memory/ci-health` in the
 internal Aspire repository.
 
+The official Azure DevOps .NET client discovers Build API routes at the
+organization endpoint, then fetches data from the internal project. It keeps the
+original JSON and continuation headers so validation sees all cursor values
+and preserves the exact source timestamps. The `api_requests` receipt counts
+Build data requests, not route discovery.
+
 ```sh
 dotnet run --project tools/CiHealth -- collect-azure --out-dir /path/to/private/new-audit
 dotnet run --project tools/CiHealth -- publish-azure \
