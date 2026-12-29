@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "Foundry hosted-agent deploy auth and retry fix",
+  "mergedAt": "2026-12-28T19:52:01Z",
+  "number": 23384,
+  "runDate": "2026-12-29T00:10:00Z",
+  "status": "included",
+  "title": "[automated] Fix Foundry hosted-agent deploy failing with \"Pipeline failed unexpectedly\""
+}

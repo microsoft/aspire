@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "CI-only fix for runner freezes",
+  "mergedAt": "2026-12-28T19:51:00Z",
+  "number": 23601,
+  "runDate": "2026-12-29T00:10:00Z",
+  "status": "excluded",
+  "title": "[automated] Stop Windows CI runners from freezing when tests start wslc.exe"
+}

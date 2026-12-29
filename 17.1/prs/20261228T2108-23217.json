@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "Test-only change",
+  "mergedAt": "2026-12-28T21:08:27Z",
+  "number": 23217,
+  "runDate": "2026-12-29T00:10:00Z",
+  "status": "excluded",
+  "title": "[automated] Retry initial Azure SQL emulator startup after AppLoader crash"
+}

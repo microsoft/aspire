@@ -1,0 +1,19 @@
+{
+  "area": "Integrations",
+  "areaEmoji": "🔌",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "Hosted-agent deployment now acquires the Foundry data-plane token before provisioning and retries transient \"Project not found\" errors, preventing intermittent deploy failures.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🛠️",
+  "firstMergedAt": "2026-12-28T19:52:01Z",
+  "lastMergedAt": "2026-12-28T19:52:01Z",
+  "name": "Foundry hosted-agent deploy more reliable",
+  "owner": "radical",
+  "prs": [
+    23384
+  ]
+}

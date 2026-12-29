@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "Repository CI tooling",
+  "mergedAt": "2026-12-28T19:52:16Z",
+  "number": 23283,
+  "runDate": "2026-12-29T00:10:00Z",
+  "status": "excluded",
+  "title": "Publish CI health snapshots with a C# collector"
+}

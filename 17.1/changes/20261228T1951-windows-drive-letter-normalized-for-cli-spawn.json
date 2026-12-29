@@ -1,0 +1,19 @@
+{
+  "area": "Extensions",
+  "areaEmoji": "🧩",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "The VS Code extension now uppercases the Windows drive letter of the working directory and --apphost path, avoiding Blazor build failures from mismatched path casing.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🔠",
+  "firstMergedAt": "2026-12-28T19:51:31Z",
+  "lastMergedAt": "2026-12-28T19:51:31Z",
+  "name": "Windows drive letter normalized for CLI launches",
+  "owner": "radical",
+  "prs": [
+    23458
+  ]
+}
