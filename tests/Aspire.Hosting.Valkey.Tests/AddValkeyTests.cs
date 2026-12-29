@@ -157,15 +157,19 @@ public class AddValkeyTests(ITestOutputHelper testOutputHelper)
             File.SetUnixFileMode(stubPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 #pragma warning restore CA1416
 
+            // Run the stub by its quoted absolute path instead of prepending its directory to PATH,
+            // which splits when TMPDIR contains ':' and could resolve another valkey-server.
+            var quotedStubPath = $"'{stubPath.Replace("'", "'\\''")}'";
             var startInfo = new ProcessStartInfo(resource.Resource.Entrypoint!)
             {
                 RedirectStandardOutput = true
             };
             foreach (var argument in configuration.Arguments)
             {
-                startInfo.ArgumentList.Add(argument.Value);
+                startInfo.ArgumentList.Add(argument.Value.StartsWith("valkey-server ", StringComparison.Ordinal)
+                    ? quotedStubPath + argument.Value["valkey-server".Length..]
+                    : argument.Value);
             }
-            startInfo.Environment["PATH"] = $"{directory.FullName}:{Environment.GetEnvironmentVariable("PATH")}";
             startInfo.Environment["VALKEY_PASSWORD"] = "p@ss";
 
             using var process = Process.Start(startInfo)!;
