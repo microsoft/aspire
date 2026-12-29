@@ -62,5 +62,6 @@
   </resheader>
   <data name="ApplicatorDescription" xml:space="preserve">
     <value>Configure OpenCode to use the Aspire MCP server</value>
+    <comment>Action label for the former agent initialization option that writes MCP server settings into OpenCode configuration. Keep OpenCode and Aspire as product names and MCP as the protocol acronym.</comment>
   </data>
 </root>

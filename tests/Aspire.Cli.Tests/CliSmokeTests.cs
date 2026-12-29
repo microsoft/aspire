@@ -526,7 +526,7 @@ public class CliSmokeTests(ITestOutputHelper outputHelper)
         var logPath = Path.Combine(reservedDirectory, "debug.log");
         File.WriteAllText(logPath, "existing");
         var requestedPath = logPath.ToUpperInvariant();
-        var expectedError = string.Format(System.Globalization.CultureInfo.CurrentCulture, ErrorStrings.ReservedLogFilePath, requestedPath);
+        var expectedError = string.Format(System.Globalization.CultureInfo.CurrentCulture, ErrorStrings.ReservedLogFilePath, requestedPath, "--log-file", "logs", "cli");
         var options = CreateIsolatedCliOptions(workspace.Path, home.FullName);
         options.StartInfo.RedirectStandardError = true;
 

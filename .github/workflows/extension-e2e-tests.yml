@@ -21,7 +21,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22.x'
 
@@ -565,7 +565,7 @@ jobs:
         run: ./eng/scripts/ci-resource-monitor.ps1 -Mode Start -OutputDirectory "${{ github.workspace }}/extension/.test-results/resource-monitor"
 
       - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22.x'
 
@@ -1147,14 +1147,22 @@ jobs:
         shell: pwsh
         run: '"ASPIRE_CONTAINER_RUNTIME=docker" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append'
 
+      - name: Hide wslc (Windows)
+        # Tests can bypass the pin above. Starting wslc.exe can freeze the runner; see the script.
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./eng/scripts/hide-wslc.ps1
+
       - name: Restore Windows VS Code and ChromeDriver downloads
         if: matrix.rid == 'win-x64'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           # Persist Windows tool downloads, not sibling mutable shard NuGet state or Git metadata.
           # The runner validates restored entries; misses keep its bounded download retries.
+          # The key covers tool identity (default VS Code version, ExTester version via yarn.lock) and
+          # the cache layout (e2e-download-cache.js), not the runner, so retry-policy edits keep the cache.
           path: .git/aspire-extension-e2e-cache/v*/win32-x64
-          key: extension-e2e-download-v1-${{ matrix.rid }}-${{ hashFiles('extension/scripts/run-e2e.js', 'extension/scripts/e2e-download-cache.js', 'extension/yarn.lock') }}
+          key: extension-e2e-download-v1-${{ matrix.rid }}-${{ hashFiles('extension/scripts/e2e-vscode-version.json', 'extension/scripts/e2e-download-cache.js', 'extension/yarn.lock') }}
 
       - name: Run extension E2E tests
         working-directory: extension

@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Text.Json.Nodes;
 using Aspire.Cli.Commands;
 using Aspire.Cli.Configuration;
@@ -14,6 +15,7 @@ using Aspire.Cli.Tests.Telemetry;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Shared.UserSecrets;
+using Aspire.TestUtilities;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -449,13 +451,14 @@ public class SecretCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData(new[] { "positional-secret", "--envvar", "API_KEY" }, nameof(SecretCommandStrings.ConflictingValueSources))]
-    [InlineData(new[] { "", "--envvar", "API_KEY" }, nameof(SecretCommandStrings.ConflictingValueSources))]
-    [InlineData(new[] { "--non-interactive" }, nameof(SecretCommandStrings.ValueSourceRequired))]
-    [InlineData(new[] { "--envvar", "" }, nameof(SecretCommandStrings.EnvvarSourceNameRequired))]
-    [InlineData(new[] { "--envvar", " \t " }, nameof(SecretCommandStrings.EnvvarSourceNameRequired))]
+    [UseCulture("en-US")]
+    [InlineData(new[] { "positional-secret", "--envvar", "API_KEY" }, "Specify either a positional secret value or --envvar, not both.")]
+    [InlineData(new[] { "", "--envvar", "API_KEY" }, "Specify either a positional secret value or --envvar, not both.")]
+    [InlineData(new[] { "--non-interactive" }, "Specify a positional secret value or --envvar <variable-name>.")]
+    [InlineData(new[] { "--envvar", "" }, "--envvar requires a nonempty environment variable name.")]
+    [InlineData(new[] { "--envvar", " \t " }, "--envvar requires a nonempty environment variable name.")]
     [InlineData(new[] { "--envvar" }, null)]
-    public async Task SecretSetCommand_InvalidSources_AreRejectedBeforeExecution(string[] sourceArguments, string? resourceName)
+    public async Task SecretSetCommand_InvalidSources_AreRejectedBeforeExecution(string[] sourceArguments, string? expectedError)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var outputWriter = new TestOutputTextWriter(outputHelper);
@@ -475,9 +478,9 @@ public class SecretCommandTests(ITestOutputHelper outputHelper)
 
             var result = command.Parse(["secret", "set", "Parameters:api_key", .. sourceArguments]);
             var error = Assert.Single(result.Errors);
-            if (resourceName is not null)
+            if (expectedError is not null)
             {
-                Assert.Equal(SecretCommandStrings.ResourceManager.GetString(resourceName), error.Message);
+                Assert.Equal(expectedError, error.Message);
             }
             var exitCode = await result.InvokeAsync(new InvocationConfiguration { Output = outputWriter, Error = outputWriter }).DefaultTimeout();
 
@@ -1026,10 +1029,10 @@ public class SecretCommandTests(ITestOutputHelper outputHelper)
         else
         {
             Assert.Equal(CliExitCodes.FailedToFindProject, exitCode);
-            var expectedMessage = specifyDirectory
+            var messageFormat = specifyDirectory
                 ? InteractionServiceStrings.ProjectOptionSpecifiedDirectoryContainsNoAppHosts
                 : InteractionServiceStrings.ProjectOptionNotSpecifiedNoAppHostsFound;
-            Assert.Equal([expectedMessage], interaction.DisplayedErrors);
+            Assert.Equal([string.Format(CultureInfo.CurrentCulture, messageFormat, "--apphost")], interaction.DisplayedErrors);
         }
     }
 
@@ -1131,10 +1134,10 @@ public class SecretCommandTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(specifyDirectory != replacePathDuringDiscovery, Directory.Exists(appHostPath));
         Assert.Equal(CliExitCodes.FailedToFindProject, exitCode);
-        var expectedMessage = specifyDirectory
+        var messageFormat = specifyDirectory
             ? InteractionServiceStrings.ProjectOptionSpecifiedDirectoryContainsNoAppHosts
             : InteractionServiceStrings.ProjectOptionDoesntExist;
-        Assert.Equal([expectedMessage], interaction.DisplayedErrors);
+        Assert.Equal([string.Format(CultureInfo.CurrentCulture, messageFormat, "--apphost")], interaction.DisplayedErrors);
     }
 
     [Theory]
@@ -1178,7 +1181,7 @@ public class SecretCommandTests(ITestOutputHelper outputHelper)
 
         Assert.Contains(Path.Combine("host", "apphost.cs"), discoveredPaths);
         Assert.Equal(CliExitCodes.FailedToFindProject, exitCode);
-        Assert.Equal([InteractionServiceStrings.ProjectOptionSpecifiedDirectoryContainsNoAppHosts], interaction.DisplayedErrors);
+        Assert.Equal([string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.ProjectOptionSpecifiedDirectoryContainsNoAppHosts, "--apphost")], interaction.DisplayedErrors);
     }
 
     [Theory]
@@ -1209,7 +1212,7 @@ public class SecretCommandTests(ITestOutputHelper outputHelper)
         var exitCode = await command.Parse($"secret {arguments}").InvokeAsync().DefaultTimeout();
 
         Assert.Equal(CliExitCodes.FailedToFindProject, exitCode);
-        Assert.Equal([InteractionServiceStrings.ProjectOptionNotSpecifiedNoAppHostsFound], interaction.DisplayedErrors);
+        Assert.Equal([string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.ProjectOptionNotSpecifiedNoAppHostsFound, "--apphost")], interaction.DisplayedErrors);
     }
 
     private ServiceProvider CreateSecretTestServices(

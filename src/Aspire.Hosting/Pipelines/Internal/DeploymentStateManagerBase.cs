@@ -130,12 +130,19 @@ internal abstract class DeploymentStateManagerBase<T>(ILogger<T> logger) : IDepl
             AllowTrailingCommas = true,
         };
 
-        if (JsonNode.Parse(fileContent, documentOptions: jsonDocumentOptions) is not JsonObject flattenedState)
+        try
         {
-            throw new InvalidDataException("Deployment state must contain a JSON object.");
-        }
+            if (JsonNode.Parse(fileContent, documentOptions: jsonDocumentOptions) is not JsonObject flattenedState)
+            {
+                throw new InvalidDataException("Deployment state must contain a JSON object.");
+            }
 
-        return JsonFlattener.UnflattenJsonObject(flattenedState);
+            return JsonFlattener.UnflattenJsonObject(flattenedState);
+        }
+        catch (ArgumentException ex)
+        {
+            throw new InvalidDataException("Deployment state contains duplicate JSON properties.", ex);
+        }
     }
 
     /// <inheritdoc/>

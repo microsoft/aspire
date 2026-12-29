@@ -100,7 +100,10 @@ internal static class AspireSkillsRemoteConfiguration
     }
 
     public static bool HasOpenCodeCatalog(JsonObject root, IReadOnlyList<SkillSource> sources)
-        => ReadOpenCodeSkills(root)?.Any(value =>
+        => HasOpenCodeCatalog(ReadOpenCodeSkills(root), sources);
+
+    public static bool HasOpenCodeCatalog(JsonArray? urls, IReadOnlyList<SkillSource> sources)
+        => urls?.Any(value =>
             IsOpenCodeCatalog(String(value), SkillSource.BuiltIn) ||
             sources.Any(source => IsOpenCodeCatalog(String(value), source))) is true;
 

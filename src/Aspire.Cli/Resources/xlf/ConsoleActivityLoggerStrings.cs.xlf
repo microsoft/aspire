@@ -4,58 +4,58 @@
     <body>
       <trans-unit id="ActivityStarting">
         <source>Starting...</source>
-        <target state="translated">Spouštění...</target>
-        <note />
+        <target state="needs-review-translation">Spouštění...</target>
+        <note>Default initial status for a CLI pipeline activity when there is no supplied display name or custom start message.</note>
       </trans-unit>
       <trans-unit id="ActivityStartingWithName">
         <source>Starting {0}...</source>
-        <target state="translated">Spouští se {0}…</target>
-        <note />
+        <target state="needs-review-translation">Spouští se {0}…</target>
+        <note>Default initial status for a named CLI pipeline activity. {0} is the activity display name (for example, Publish artifacts).</note>
       </trans-unit>
       <trans-unit id="PipelineFailed">
         <source>Pipeline failed</source>
-        <target state="translated">Kanál selhal</target>
-        <note />
+        <target state="needs-review-translation">Kanál selhal</target>
+        <note>Final CLI pipeline status heading for a failed run, not the status of an individual step.</note>
       </trans-unit>
       <trans-unit id="PipelineSucceeded">
         <source>Pipeline succeeded</source>
-        <target state="translated">Kanál byl úspěšně dokončen</target>
-        <note />
+        <target state="needs-review-translation">Kanál byl úspěšně dokončen</target>
+        <note>Final CLI pipeline status heading for a successful run, not the status of an individual step.</note>
       </trans-unit>
       <trans-unit id="SummaryFailed">
         <source>{0} failed</source>
-        <target state="translated">Počet neúspěšných: {0}</target>
-        <note />
+        <target state="needs-review-translation">Počet neúspěšných: {0}</target>
+        <note>Failure count in the final CLI pipeline summary. {0} is the number of failed steps (for example, 2), not an error code.</note>
       </trans-unit>
       <trans-unit id="SummaryLogLevelHelp">
         <source>For more details, add --pipeline-log-level debug/trace to the command.</source>
-        <target state="translated">Další podrobnosti získáte přidáním --pipeline-log-level debug/trace do příkazu.</target>
-        <note />
+        <target state="needs-review-translation">Další podrobnosti získáte přidáním --pipeline-log-level debug/trace do příkazu.</target>
+        <note>Hint after a CLI pipeline failure when more verbose logging is not already enabled. Keep --pipeline-log-level and the accepted values debug and trace unchanged; the slash indicates alternatives.</note>
       </trans-unit>
       <trans-unit id="SummaryStepsSucceeded">
         <source>{0} steps succeeded</source>
-        <target state="translated">Počet úspěšně dokončených kroků: {0}</target>
-        <note />
+        <target state="needs-review-translation">Počet úspěšně dokončených kroků: {0}</target>
+        <note>Success segment of the final CLI pipeline summary when no positive total is available. {0} is the number of steps that succeeded (for example, 3).</note>
       </trans-unit>
       <trans-unit id="SummaryStepsSucceededWithTotal">
         <source>{0}/{1} steps succeeded</source>
-        <target state="translated">Úspěšně dokončené kroky: {0}/{1}</target>
-        <note />
+        <target state="needs-review-translation">Úspěšně dokončené kroky: {0}/{1}</target>
+        <note>Success segment of the final CLI pipeline summary when the total step count is known. {0} is the number of successful steps (for example, 3). {1} is the total number of steps (for example, 5). The slash presents a count out of a total, not a path.</note>
       </trans-unit>
       <trans-unit id="SummaryTotalTime">
         <source>Total time: {0}</source>
-        <target state="translated">Celková doba: {0}</target>
-        <note />
+        <target state="needs-review-translation">Celková doba: {0}</target>
+        <note>Elapsed-time segment of the final CLI pipeline summary. {0} is the already formatted pipeline duration (for example, 2.50s).</note>
       </trans-unit>
       <trans-unit id="SummaryWarningsPlural">
         <source>{0} warnings</source>
-        <target state="translated">{0} upozornění</target>
-        <note />
+        <target state="needs-review-translation">{0} upozornění</target>
+        <note>Warning segment of the final CLI pipeline summary for multiple warning steps. {0} is the number of warning steps (for example, 2).</note>
       </trans-unit>
       <trans-unit id="SummaryWarningsSingular">
         <source>{0} warning</source>
-        <target state="translated">{0} upozornění</target>
-        <note />
+        <target state="needs-review-translation">{0} upozornění</target>
+        <note>Warning segment of the final CLI pipeline summary for exactly one warning step. {0} is the number of warning steps, always 1.</note>
       </trans-unit>
     </body>
   </file>

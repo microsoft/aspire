@@ -30,7 +30,7 @@ internal sealed class TerminalTapePlayCommand : BaseCommand
     private readonly TimeProvider _timeProvider;
     private readonly Argument<string> _resourceArgument = new("resource")
     {
-        Description = TerminalCommandStrings.ResourceArgumentDescription
+        Description = string.Format(CultureInfo.CurrentCulture, TerminalCommandStrings.ResourceArgumentDescription, "aspire ps", "aspire describe")
     };
     private readonly Option<string> _tapeFileOption = new("--tape-file")
     {

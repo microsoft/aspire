@@ -119,69 +119,84 @@
   </resheader>
   <data name="StructuredLogsPageTitle" xml:space="preserve">
     <value>{0} structured logs</value>
-    <comment>{0} is an application name</comment>
+    <comment>Browser tab title for the dashboard Structured logs page. {0} is the application name, such as Shop App; keep the application name as supplied.</comment>
   </data>
   <data name="StructuredLogsHeader" xml:space="preserve">
     <value>Structured logs</value>
+    <comment>Page heading, resource view tab, and grid region name for structured telemetry logs, not console output. Also names this signal when capture is paused.</comment>
   </data>
   <data name="StructuredLogsMinimumLogFilter" xml:space="preserve">
     <value>Minimum log level filter</value>
+    <comment>Label for filtering structured logs by minimum severity. The current selector uses a separate visible and accessible label.</comment>
   </data>
   <data name="StructuredLogsSelectMinimumLogLevel" xml:space="preserve">
     <value>Select a minimum log level</value>
+    <comment>Accessible name of the structured logs selector used to choose the lowest severity to display, such as Warning.</comment>
   </data>
 
   <data name="StructuredLogsEntryDetails" xml:space="preserve">
     <value>Log entry details</value>
+    <comment>Fallback title in a trace's log preview when the log has no event name, and accessible label of the button that opens the log entry details.</comment>
   </data>
   <data name="StructuredLogsResourceColumnHeader" xml:space="preserve">
     <value>Resource</value>
+    <comment>Column heading in the Structured logs table for the resource or telemetry source that emitted each entry.</comment>
   </data>
   <data name="StructuredLogsLevelColumnHeader" xml:space="preserve">
     <value>Level</value>
+    <comment>Column heading in the Structured logs table and field label in trace log previews for a log's severity, such as Warning.</comment>
   </data>
   <data name="StructuredLogsTimestampColumnHeader" xml:space="preserve">
     <value>Timestamp</value>
+    <comment>Column heading in the Structured logs table and field label in trace log previews for the recorded date and time of a log entry.</comment>
   </data>
   <data name="StructuredLogsMessageColumnHeader" xml:space="preserve">
     <value>Message</value>
+    <comment>Column heading in the Structured logs table and field label in a trace log preview for the log's message text. Also titles its text viewer.</comment>
   </data>
   <data name="StructuredLogsTraceColumnHeader" xml:space="preserve">
     <value>Trace</value>
+    <comment>Column heading in the Structured logs table for the linked trace ID, when a log entry is associated with a distributed trace.</comment>
   </data>
   <data name="StructuredLogsNoLogsFound" xml:space="preserve">
     <value>No structured logs found</value>
+    <comment>Empty-state message in the Structured logs results grid when no log entries match the current selection and filters.</comment>
   </data>
 
   <data name="StructuredLogsMessageFilter" xml:space="preserve">
     <value>Message filter</value>
+    <comment>Tooltip on the Structured logs toolbar search field. It filters by text in the log message.</comment>
   </data>
   <data name="StructuredLogsLevels" xml:space="preserve">
     <value>Level</value>
+    <comment>Label beside the minimum severity selector in the structured logs toolbar. Level means log severity, not verbose display detail.</comment>
   </data>
   <data name="MessageExceededLimitBody" xml:space="preserve">
     <value>A maximum of {0} structured logs are stored. Old structured logs are automatically removed.</value>
-    <comment>{0} is the max count</comment>
+    <comment>Warning banner text on Structured logs when the live telemetry store is full. {0} is the configured maximum number of retained log entries, such as 100000.</comment>
   </data>
   <data name="MessageExceededLimitTitle" xml:space="preserve">
     <value>Exceeded structured log limit</value>
+    <comment>Heading of the warning banner on Structured logs when the dashboard reaches the storage limit for log entries.</comment>
   </data>
   <data name="VirtualizedLimitText" xml:space="preserve">
     <value>Showing &lt;strong&gt;{0} of {1} logs&lt;/strong&gt;. Use filters to narrow the results</value>
-    <comment>{0} is the displayed count. {1} is the total count. This is raw markup, so &lt;strong&gt; and &lt;/strong&gt; should not be modified.</comment>
+    <comment>Footer of the Structured logs grid when it can show only part of the filtered results. {0} is the formatted count that can be shown, such as 200,000; {1} is the formatted total matching count, such as 235,000. Keep the HTML &lt;strong&gt; and &lt;/strong&gt; tags around the count phrase unchanged.</comment>
   </data>
   <data name="ActionLogMessageText" xml:space="preserve">
     <value>Log message</value>
+    <comment>Action in a structured log row's menu that opens the full log message in a text viewer.</comment>
   </data>
   <data name="PauseInProgressText" xml:space="preserve">
     <value>Structured logs capture paused at {0}</value>
+    <comment>Structured log capture-paused warning text; the current dashboard uses the shared pause indicator instead. {0} is the formatted time at which capture was paused, such as 2:30 PM.</comment>
   </data>
   <data name="TotalItemsFooterSingularText" xml:space="preserve">
     <value>Showing &lt;strong&gt;{0} structured log&lt;/strong&gt;</value>
-    <comment>{0} is a number. This is raw markup, so &lt;strong&gt; and &lt;/strong&gt; should not be modified</comment>
+    <comment>Footer of the Structured logs grid when exactly one log entry matches. {0} is the formatted count, such as 1. Keep the HTML &lt;strong&gt; and &lt;/strong&gt; tags around the count phrase unchanged.</comment>
   </data>
   <data name="TotalItemsFooterPluralText" xml:space="preserve">
     <value>Showing &lt;strong&gt;{0} structured logs&lt;/strong&gt;</value>
-    <comment>{0} is a number. This is raw markup, so &lt;strong&gt; and &lt;/strong&gt; should not be modified</comment>
+    <comment>Footer of the Structured logs grid when zero or multiple entries match and the grid can show them all. {0} is the formatted count, such as 0 or 1,200. Keep the HTML &lt;strong&gt; and &lt;/strong&gt; tags around the count phrase unchanged.</comment>
   </data>
 </root>

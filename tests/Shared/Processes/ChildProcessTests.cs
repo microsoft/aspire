@@ -1048,9 +1048,8 @@ public class ChildProcessTests(ProcessTestFixture fixture)
     public async Task DisposeAsync_StopsReadingOutputHeldOpenByDescendant(bool readAsData, int? characterLimit)
     {
         using var readiness = new ProcessTestReadiness();
-        using var writeRequest = new NamedPipeServerStream($"{readiness.Name}-cleanup", PipeDirection.Out, 1,
+        using var writeRequest = new NamedPipeServerStream($"{readiness.Name}-cleanup", PipeDirection.InOut, 1,
             PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-        var resultPath = Path.Combine(fixture.CreateDirectory().FullName, "write-result");
         var output = new ConcurrentQueue<string>();
         var holderReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         void OnOutput(string text)
@@ -1061,7 +1060,7 @@ public class ChildProcessTests(ProcessTestFixture fixture)
                 holderReady.TrySetResult();
             }
         }
-        var process = ProcessTestFixture.CreateProcess(fixture.CreateStartInfo("hold-pipe", readiness.Name, resultPath), new ChildProcessOptions
+        var process = ProcessTestFixture.CreateProcess(fixture.CreateStartInfo("hold-pipe", readiness.Name), new ChildProcessOptions
         {
             // The descendant keeps stdout open, so draining ends at this idle budget rather than EOF.
             OutputDrainIdleTimeout = TimeSpan.FromMilliseconds(200),
@@ -1098,11 +1097,8 @@ public class ChildProcessTests(ProcessTestFixture fixture)
             await writeRequest.FlushAsync(TestContext.Current.CancellationToken);
             using var resultTimeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
             resultTimeout.CancelAfter(TestConstants.LongTimeoutTimeSpan);
-            while (!File.Exists(resultPath) || new FileInfo(resultPath).Length == 0)
-            {
-                await Task.Delay(50, resultTimeout.Token);
-            }
-            Assert.Equal("broken", await File.ReadAllTextAsync(resultPath, TestContext.Current.CancellationToken));
+            using var resultReader = new StreamReader(writeRequest, leaveOpen: true);
+            Assert.Equal("broken", await resultReader.ReadLineAsync(resultTimeout.Token));
             Assert.Equal(characterLimit is not null ? [] : [readAsData ? "holder:ready\n" : "holder:ready"], output);
         }
         finally

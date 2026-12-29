@@ -88,10 +88,10 @@ internal sealed class DeprecatedAgentConfigCheck(
                         Category = EnvironmentCheckCategories.Environment,
                         Name = GetCheckName(location.AgentName),
                         Status = EnvironmentCheckStatus.Warning,
-                        Message = string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.DeprecatedConfigWarning, location.AgentName),
+                        Message = string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.DeprecatedConfigWarning, location.AgentName, "mcp start"),
                         Fix = canRepair
                             ? string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.DeprecatedConfigFix, "aspire agent init", location.GetPickerLabel())
-                            : string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.DeprecatedConfigManualFix, location.RelativePath)
+                            : string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.DeprecatedConfigManualFix, location.RelativePath, "mcp start", "agent mcp")
                     });
                 }
             }

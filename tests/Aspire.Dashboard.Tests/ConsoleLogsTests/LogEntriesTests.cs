@@ -506,6 +506,19 @@ public class LogEntriesTests
         IEnumerable<(int, string?)> GetNumberedLogs() => logEntries.GetEntries().Select(e => (e.LineNumber, e.Content));
     }
 
+    [Theory]
+    [InlineData(">")]
+    [InlineData("<")]
+    [InlineData("?")]
+    public void CreateLogEntry_PrivateSequence_IsRemovedAndKeepsStyle(string prefix)
+    {
+        var parser = new LogParser(ConsoleColor.Black, encodeForHtml: true);
+
+        var entry = parser.CreateLogEntry($"\x1B[31mte\x1B[{prefix}4;mxt", isErrorOutput: false, resourcePrefix: null);
+
+        Assert.Equal("<span class=\"ansi-fg-red\">text</span>", entry.Content);
+    }
+
     [Fact]
     public void CreateLogEntry_AnsiAndUrl_HasUrlAnchor()
     {

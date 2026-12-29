@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -289,7 +290,7 @@ internal sealed class RunModeProvisioningContextProvider(
             var inputs = CreateProvisioningInputs(forcePrompt, cancellationToken);
             var result = await _interactionService.PromptInputsAsync(
                 AzureProvisioningStrings.InputsTitle,
-                AzureProvisioningStrings.InputsMessage,
+                string.Format(CultureInfo.CurrentCulture, AzureProvisioningStrings.InputsMessage, "https://aka.ms/aspire/azure/provisioning"),
                 inputs,
                 new InputsDialogInteractionOptions
                 {

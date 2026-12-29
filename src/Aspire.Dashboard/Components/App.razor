@@ -21,6 +21,11 @@
     <link rel="stylesheet" href="@Assets["css/layout.css"]" />
     <link rel="stylesheet" href="@Assets["css/highlight.css"]" />
     <link rel="stylesheet" href="@Assets["css/markdown.css"]" />
+    @* The scoped CSS bundle pulls in Fluent UI's bundle with an @import, which the browser only discovers after
+       the bundle itself arrives. Scripts don't run until every pending stylesheet has loaded, so that extra
+       request delayed blazor.web.js, and so the circuit, by a network round trip. Preloading starts it in parallel
+       with the other stylesheets without changing the cascade order. *@
+    <link rel="preload" as="style" href="@Assets["_content/Microsoft.FluentUI.AspNetCore.Components/Microsoft.FluentUI.AspNetCore.Components.bundle.scp.css"]" />
     <link rel="stylesheet" href="@Assets["Aspire.Dashboard.styles.css"]" />
     <script src="@Assets["js/app-theme-bootstrap.js"]"></script>
     <script src="@Assets["js/app-dashboard-experience.js"]"></script>

@@ -314,7 +314,7 @@ internal sealed class ConfigCommand : BaseCommand
                         InteractionService.DisplayMarkupLine($"    [dim]{feature.Description.EscapeMarkup()}[/]");
                     }
                     InteractionService.DisplayEmptyLine();
-                    InteractionService.DisplayMarkupLine($"  [dim]{ConfigCommandStrings.SetFeatureHint.EscapeMarkup()}[/]");
+                    InteractionService.DisplayMarkupLine($"  [dim]{string.Format(CultureInfo.CurrentCulture, ConfigCommandStrings.SetFeatureHint, "aspire config set features.<name> true|false").EscapeMarkup()}[/]");
                 }
                 else
                 {

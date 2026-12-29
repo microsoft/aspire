@@ -930,6 +930,42 @@ public class AzureWebPubSubExtensionsTests(ITestOutputHelper output)
         return visited;
     }
 
+    [Fact]
+    public async Task ExistingHubNameFromAnotherResourceOutputDoesNotGrantConsumersAccessToThatResource()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        builder.AddAzureContainerAppEnvironment("env");
+        var keyVault = builder.AddAzureKeyVault("kv");
+        var wps = builder.AddAzureWebPubSub("wps1");
+        var hub = wps.AddHub("chat")
+            .WithAnnotation(new ExistingAzureResourceAnnotation(keyVault.GetOutput("hubName")));
+        var serviceA = builder.AddProject<ProjectA>("serviceA", o => o.ExcludeLaunchProfile = true)
+            .WithReference(hub);
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        // The workload reads the hub name from the hub's module, so only the Web PubSub service grants access.
+        var roleAssignment = Assert.Single(serviceA.Resource.Annotations.OfType<RoleAssignmentAnnotation>());
+        Assert.Same(wps.Resource, roleAssignment.Target);
+
+        var (_, hubBicep) = await AzureManifestUtils.GetManifestWithBicep(hub.Resource, skipPreparer: true);
+        await Verify(hubBicep, "bicep");
+    }
+
+    [Fact]
+    public void ExcludedExistingHubReadsOutputBackedNameFromItsSource()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var names = builder.AddBicepTemplateString("names", "output hubName string = 'prod-chat'");
+        var hub = builder.AddAzureWebPubSub("wps1").AddHub("chat")
+            .WithAnnotation(new ExistingAzureResourceAnnotation(names.GetOutput("hubName")))
+            .ExcludeFromManifest();
+
+        // An excluded hub's module isn't published, so consumers can't read the name from it.
+        Assert.Equal("Endpoint={wps1.outputs.endpoint};Hub={names.outputs.hubName}", hub.Resource.ConnectionStringExpression.ValueExpression);
+    }
+
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "ExecuteBeforeStartHooksAsync")]
     private static extern Task ExecuteBeforeStartHooksAsync(DistributedApplication app, CancellationToken cancellationToken);
 

@@ -1,0 +1,95 @@
+﻿{
+  "process": {
+    "spec": {
+      "processName": "demo/{{ identity }}/server:1",
+      "process": {
+        "executablePath": "/usr/bin/server",
+        "args": [
+          "{{ portForServing \u0022http\u0022 }}"
+        ],
+        "env": [
+          {
+            "name": "ADDRESS",
+            "value": "{{ addressForServing \u0022http\u0022 }}"
+          }
+        ]
+      }
+    },
+    "status": {
+      "effectiveArgs": [
+        "8081",
+        ""
+      ],
+      "effectiveEnv": [
+        {
+          "name": "ADDRESS",
+          "value": "localhost"
+        },
+        {
+          "name": "INHERITED",
+          "value": "ambient"
+        },
+        {
+          "name": "EMPTY",
+          "value": ""
+        }
+      ]
+    },
+    "metadata": {
+      "name": "resource",
+      "namespace": "app"
+    }
+  },
+  "container": {
+    "spec": {
+      "container": {
+        "entrypoint": "/override",
+        "command": [
+          "{{ portForServing \u0022http\u0022 }}",
+          ""
+        ],
+        "runArgs": [
+          "--env-file",
+          "/config/a file.env",
+          "--label",
+          "literal={{ portForServing \u0022http\u0022 }}"
+        ],
+        "env": [
+          {
+            "name": "ADDRESS",
+            "value": "{{ addressForServing \u0022http\u0022 }}"
+          }
+        ]
+      }
+    },
+    "status": {
+      "effectiveCommand": [
+        "8081",
+        ""
+      ],
+      "effectiveEntrypoint": [
+        "/image-entrypoint",
+        "--serve"
+      ],
+      "effectiveEnv": [
+        {
+          "name": "ADDRESS",
+          "value": "localhost"
+        },
+        {
+          "name": "IMAGE_DEFAULT",
+          "value": "image"
+        },
+        {
+          "name": "ENV_FILE_VALUE",
+          "value": "file"
+        },
+        {
+          "name": "EMPTY",
+          "value": ""
+        }
+      ]
+    },
+    "metadata": {}
+  }
+}

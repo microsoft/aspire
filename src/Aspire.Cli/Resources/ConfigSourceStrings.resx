@@ -62,24 +62,31 @@
   </resheader>
   <data name="UseSourceOptionDescription" xml:space="preserve">
     <value>Use the proposed Git configuration source. Specify false to decline it.</value>
+    <comment>CLI help for --use-config-source in aspire new, init, update, and template source list. Keep the Boolean argument false unchanged.</comment>
   </data>
   <data name="RefreshOptionDescription" xml:space="preserve">
     <value>Apply allowed settings from the nearest local saved Git configuration source, replacing local edits to supplied settings, without updating packages or the CLI.</value>
+    <comment>Help for --config-source in aspire update; this mode refreshes settings from the saved Git source without changing package versions or the CLI.</comment>
   </data>
   <data name="InvalidRepository" xml:space="preserve">
     <value>The configuration source must be an absolute local repository path or an HTTPS or SSH Git repository address without passwords, tokens, queries, or fragments.</value>
+    <comment>Validation error when the Git repository address for a configuration source is neither an accepted local path nor an accepted remote address.</comment>
   </data>
   <data name="InvalidPath" xml:space="preserve">
     <value>The configuration file must be a nonempty repository-relative path using '/' separators, without '.', '..', or empty path segments.</value>
+    <comment>Validation error for a configuration file path within the source repository. Keep the path syntax literals '/', '.', and '..' unchanged.</comment>
   </data>
   <data name="InvalidRef" xml:space="preserve">
     <value>The configuration source ref must be a branch name or full commit SHA, not an empty value, tag, revision expression, or command option.</value>
+    <comment>Validation error for the Git revision of a configuration source; ref means a branch or full commit SHA in this context, not a file path.</comment>
   </data>
   <data name="MissingFile" xml:space="preserve">
     <value>The configuration file is missing or is not a Git blob at the selected Git branch or commit.</value>
+    <comment>Error when the selected Git branch or commit does not contain a regular file at the configuration path; blob is the Git object type for file contents.</comment>
   </data>
   <data name="InvalidConfiguration" xml:space="preserve">
     <value>The source configuration must be a valid Aspire JSON object.</value>
+    <comment>Error when the loaded source file cannot be used as an Aspire configuration JSON object.</comment>
   </data>
   <data name="NestedSource" xml:space="preserve">
     <value>A source configuration file cannot declare another configSource.</value>
@@ -87,6 +94,7 @@
   </data>
   <data name="GitTimeout" xml:space="preserve">
     <value>The configuration source Git operation timed out. Check repository access and Git credentials, then retry.</value>
+    <comment>Error when a Git operation for an Aspire configuration source exceeds its time limit.</comment>
   </data>
   <data name="GitNotFound" xml:space="preserve">
     <value>Git could not be started. Ensure Git is installed and available on PATH to use this configuration source.</value>
@@ -94,9 +102,11 @@
   </data>
   <data name="AuthenticationFailed" xml:space="preserve">
     <value>Git could not authenticate to the configuration source. Configure your Git credential helper or SSH authentication and retry.</value>
+    <comment>Error when Git authentication fails while reading an Aspire configuration source.</comment>
   </data>
   <data name="RepositoryUnavailable" xml:space="preserve">
     <value>Git could not read the configuration source repository. Check repository access, network connectivity, and Git authentication, then retry.</value>
+    <comment>Error when Git cannot access the repository that supplies an Aspire configuration source.</comment>
   </data>
   <data name="NoCandidate" xml:space="preserve">
     <value>No configuration source is available. Set {0} to a Git repository address.</value>
@@ -108,15 +118,19 @@
   </data>
   <data name="ConfigurationFile" xml:space="preserve">
     <value>Configuration file</value>
+    <comment>Label next to the repository-relative configuration file path in the proposed source details.</comment>
   </data>
   <data name="SourceOrigin" xml:space="preserve">
     <value>Source origin</value>
+    <comment>Label in the proposed source details for how Aspire discovered the source, such as an environment variable or an employee default, not the Git remote name.</comment>
   </data>
   <data name="Explanation" xml:space="preserve">
     <value>A configuration source was detected on your machine. It lets an organization share Aspire settings to customize your development experience.</value>
+    <comment>Introduction shown above details of an available Git configuration source before Aspire asks whether to use its settings.</comment>
   </data>
   <data name="ReadmeLink" xml:space="preserve">
     <value>Read more about this configuration source</value>
+    <comment>Clickable text for the configuration source README link shown with source details; translate the link text, not the destination URL supplied by the caller.</comment>
   </data>
   <data name="AccessHelp" xml:space="preserve">
     <value>For help accessing this configuration source, see {0}.</value>
@@ -135,21 +149,27 @@ Source origin: {3}</value>
   </data>
   <data name="DefaultBranch" xml:space="preserve">
     <value>default branch</value>
+    <comment>Fallback value for the Git ref in configuration source details when no branch or commit was specified; a description, not a literal branch name.</comment>
   </data>
   <data name="EmployeeOrigin" xml:space="preserve">
     <value>Microsoft employee default</value>
+    <comment>Value under Source origin when Aspire offered the default configuration source for Microsoft employees rather than an explicitly configured source.</comment>
   </data>
   <data name="NewUseSourcePrompt" xml:space="preserve">
     <value>Create app using configuration from this source?</value>
+    <comment>Yes/no prompt in aspire new asking whether to use the proposed Git configuration source when creating an app.</comment>
   </data>
   <data name="InitUseSourcePrompt" xml:space="preserve">
     <value>Initialize Aspire using configuration from this source?</value>
+    <comment>Yes/no prompt in aspire init asking whether to apply the proposed Git configuration source while initializing Aspire in an existing project.</comment>
   </data>
   <data name="UpdateUseSourcePrompt" xml:space="preserve">
     <value>Update app to use configuration from this source?</value>
+    <comment>Yes/no prompt in aspire update asking whether an AppHost should adopt the proposed Git configuration source.</comment>
   </data>
   <data name="TemplateSourceListUseSourcePrompt" xml:space="preserve">
     <value>Include template sources from this configuration source?</value>
+    <comment>Yes/no prompt in aspire template source list asking whether to include template sources defined in the proposed Git configuration source.</comment>
   </data>
   <data name="ConsentRequired" xml:space="preserve">
     <value>A configuration source is available, but confirmation can't be requested in non-interactive mode. Specify --use-config-source to use it, or --use-config-source false to use the standard Aspire configuration.</value>
@@ -157,6 +177,7 @@ Source origin: {3}</value>
   </data>
   <data name="NoBinding" xml:space="preserve">
     <value>No configuration source to update.</value>
+    <comment>Information from aspire update --config-source when there is no saved association with a configuration source to refresh.</comment>
   </data>
   <data name="InvalidBinding" xml:space="preserve">
     <value>The configSource binding must contain a Git repository address and a repository-relative configuration file path.</value>
@@ -164,6 +185,7 @@ Source origin: {3}</value>
   </data>
   <data name="InvalidCache" xml:space="preserve">
     <value>The configuration source cache is invalid. Restore or remove its cache entry and retry.</value>
+    <comment>Error when Aspire cannot use the saved cache entry for a Git configuration source; the cache is distinct from the AppHost's settings file.</comment>
   </data>
   <data name="UpdateAvailable" xml:space="preserve">
     <value>A new version of the configuration source is available. Run `aspire update --config-source` to apply it.</value>
@@ -171,9 +193,11 @@ Source origin: {3}</value>
   </data>
   <data name="Updated" xml:space="preserve">
     <value>Configuration updated to the latest version from its source.</value>
+    <comment>Success message from aspire update --config-source after applying settings from the saved source and changing the local configuration.</comment>
   </data>
   <data name="AlreadyUpToDate" xml:space="preserve">
     <value>Configuration is already up to date with its source.</value>
+    <comment>Result of aspire update --config-source when applying the saved source does not change the local configuration.</comment>
   </data>
   <data name="AppliedVersionMissing" xml:space="preserve">
     <value>A saved configuration source has no recorded applied version. Run `aspire update --config-source` to save its allowed settings and establish the applied version.</value>
@@ -185,12 +209,15 @@ Source origin: {3}</value>
   </data>
   <data name="CheckFailedWithoutDetails" xml:space="preserve">
     <value>The configuration source update check failed. Continuing with the saved configuration.</value>
+    <comment>Warning when the configuration-source update check fails without displaying exception details and Aspire continues with the saved settings.</comment>
   </data>
   <data name="ConfigLockFailed" xml:space="preserve">
     <value>The settings file could not be locked. No source settings were applied. Retry when other configuration writers have finished.</value>
+    <comment>Error when Aspire cannot obtain exclusive access to the settings file before applying a configuration source.</comment>
   </data>
   <data name="BindingChanged" xml:space="preserve">
     <value>The saved configuration source changed while fetching. No source settings were applied. Retry using the saved source binding.</value>
+    <comment>Error when the stored association with a configuration source changes while Aspire is fetching from it; the fetched settings were not written.</comment>
   </data>
   <data name="IncompatibleOptions" xml:space="preserve">
     <value>--config-source cannot be combined with --self, --migrate, --dry-run, --channel, --quality, or --nuget-config-dir.</value>
@@ -198,21 +225,27 @@ Source origin: {3}</value>
   </data>
   <data name="DoctorAvailable" xml:space="preserve">
     <value>A configuration source is available on this machine.</value>
+    <comment>Machine-level configuration-source status in aspire doctor when a source is available.</comment>
   </data>
   <data name="DoctorUnavailable" xml:space="preserve">
     <value>No configuration source is available on this machine.</value>
+    <comment>Machine-level configuration-source status in aspire doctor when no source is available.</comment>
   </data>
   <data name="DoctorCandidateFailed" xml:space="preserve">
     <value>The machine configuration source could not be resolved.</value>
+    <comment>Machine-level check in aspire doctor when a possible configuration source cannot be determined, distinct from knowing there is no source.</comment>
   </data>
   <data name="DoctorBound" xml:space="preserve">
     <value>AppHost uses a saved configuration source.</value>
+    <comment>Per-AppHost status in aspire doctor when the project has a saved association with a configuration source.</comment>
   </data>
   <data name="DoctorOptOut" xml:space="preserve">
     <value>AppHost has explicitly opted out of configuration sources.</value>
+    <comment>Per-AppHost status in aspire doctor when the project explicitly declined configuration sources, not when it has yet to choose.</comment>
   </data>
   <data name="DoctorUnbound" xml:space="preserve">
     <value>A configuration source is available, but this AppHost has not selected a configuration source.</value>
+    <comment>Per-AppHost status in aspire doctor when a source is available but the project has not chosen one.</comment>
   </data>
   <data name="DoctorAdoptFix" xml:space="preserve">
     <value>Run 'aspire update' to choose whether this AppHost should use the available configuration source.</value>
@@ -232,5 +265,6 @@ Settings file: {1}</value>
   </data>
   <data name="DoctorProjectFailed" xml:space="preserve">
     <value>The AppHost configuration source could not be inspected.</value>
+    <comment>Per-AppHost diagnostic in aspire doctor when the project's configuration-source settings cannot be checked.</comment>
   </data>
 </root>

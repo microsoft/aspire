@@ -512,7 +512,10 @@ internal class PackagingService : IPackagingService
         return string.Format(
             CultureInfo.CurrentCulture,
             PackagingStrings.StagingChannelUnavailableOnDailyCli,
-            GetEffectiveIdentityChannel());
+            GetEffectiveIdentityChannel(),
+            "staging",
+            OverrideStagingFeedConfigKey,
+            $"aspire config set -g {OverrideStagingFeedConfigKey} <feed-url>");
     }
 
     private bool IsStagingChannelSynthesisAllowed()

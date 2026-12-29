@@ -183,21 +183,24 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
 
     private string FormatTooltip(string name, double yValue, DateTimeOffset xValue)
     {
-        return $"<b>{HttpUtility.HtmlEncode(InstrumentViewModel.Instrument?.Name)}</b><br />{HttpUtility.HtmlEncode(name)}: {FormatHelpers.FormatNumberWithOptionalDecimalPlaces(yValue, maxDecimalPlaces: 6, CultureInfo.CurrentCulture)}<br />Time: {FormatHelpers.FormatTime(TimeProvider, xValue)}";
+        var value = FormatHelpers.FormatNumberWithOptionalDecimalPlaces(yValue, maxDecimalPlaces: 6, CultureInfo.CurrentCulture);
+        return $"<b>{HttpUtility.HtmlEncode(InstrumentViewModel.Instrument?.Name)}</b><br />{FormatTooltipField(name, value)}<br />{FormatTooltipTime(xValue)}";
     }
+
+    protected string FormatTooltipField(string label, string value) =>
+        HttpUtility.HtmlEncode(string.Format(CultureInfo.CurrentCulture, Loc[nameof(ControlsStrings.PlotlyChartTooltipFieldFormat)], label, value));
+
+    protected string FormatTooltipTime(DateTimeOffset time) =>
+        FormatTooltipField(Loc[nameof(ControlsStrings.PlotlyChartTime)], FormatHelpers.FormatTime(TimeProvider, time));
 
     private async Task UpdateChartAsync(bool tickUpdate, DateTimeOffset inProgressDataTime)
     {
-        // Unit comes from the instrument and they're not localized.
-        // The hardcoded "Count" label isn't localized for consistency.
-        const string CountUnit = "Count";
-
         Debug.Assert(InstrumentViewModel.MatchedDimensions != null);
         Debug.Assert(InstrumentViewModel.Instrument != null);
 
         var unit = !InstrumentViewModel.ShowCount
-            ? GetDisplayedUnit(InstrumentViewModel.Instrument)
-            : CountUnit;
+            ? InstrumentUnitResolver.ResolveSeriesName(InstrumentViewModel.Instrument, Loc)
+            : Loc[nameof(ControlsStrings.PlotlyChartCount)];
 
         var showChangePerInterval = ChartDataCalculator.IsMonotonicCounter(InstrumentViewModel.Instrument) && !InstrumentViewModel.ShowRunningTotal;
         if (showChangePerInterval)
@@ -276,9 +279,6 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
                     }
                 }
             }
-
-            // HTML-encode trace names because Plotly renders HTML in legend text.
-            trace.Name = HttpUtility.HtmlEncode(trace.Name);
         }
 
         // Resolve exemplar spans using the telemetry repository and span cache.
@@ -337,11 +337,6 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
         isTimeFrozen = false;
         // Compensate for delay in receiving metrics from services.
         return TimeProvider.GetUtcNow().Subtract(TimeSpan.FromSeconds(1));
-    }
-
-    private string GetDisplayedUnit(OtlpInstrumentSummary instrument)
-    {
-        return InstrumentUnitResolver.ResolveDisplayedUnit(instrument, capitalize: true, pluralize: true);
     }
 
     protected abstract Task OnChartUpdatedAsync(List<ChartTrace> traces, List<DateTimeOffset> xValues, List<ChartExemplar> exemplars, bool tickUpdate, DateTimeOffset inProgressDataTime, CancellationToken cancellationToken);

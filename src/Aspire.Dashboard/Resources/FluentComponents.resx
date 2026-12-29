@@ -1,0 +1,568 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <!-- 
+    Microsoft ResX Schema 
+    
+    Version 2.0
+    
+    The primary goals of this format is to allow a simple XML format 
+    that is mostly human readable. The generation and parsing of the 
+    various data types are done through the TypeConverter classes 
+    associated with the data types.
+    
+    Example:
+    
+    ... ado.net/XML headers & schema ...
+    <resheader name="resmimetype">text/microsoft-resx</resheader>
+    <resheader name="version">2.0</resheader>
+    <resheader name="reader">System.Resources.ResXResourceReader, System.Windows.Forms, ...</resheader>
+    <resheader name="writer">System.Resources.ResXResourceWriter, System.Windows.Forms, ...</resheader>
+    <data name="Name1"><value>this is my long string</value><comment>this is a comment</comment></data>
+    <data name="Color1" type="System.Drawing.Color, System.Drawing">Blue</data>
+    <data name="Bitmap1" mimetype="application/x-microsoft.net.object.binary.base64">
+        <value>[base64 mime encoded serialized .NET Framework object]</value>
+    </data>
+    <data name="Icon1" type="System.Drawing.Icon, System.Drawing" mimetype="application/x-microsoft.net.object.bytearray.base64">
+        <value>[base64 mime encoded string representing a byte array form of the .NET Framework object]</value>
+        <comment>This is a comment</comment>
+    </data>
+                
+    There are any number of "resheader" rows that contain simple 
+    name/value pairs.
+    
+    Each data row contains a name, and value. The row also contains a 
+    type or mimetype. Type corresponds to a .NET class that support 
+    text/value conversion through the TypeConverter architecture. 
+    Classes that don't support this are serialized and stored with the 
+    mimetype set.
+    
+    The mimetype is used for serialized objects, and tells the 
+    ResXResourceReader how to depersist the object. This is currently not 
+    extensible. For a given mimetype the value must be set accordingly:
+    
+    Note - application/x-microsoft.net.object.binary.base64 is the format 
+    that the ResXResourceWriter will generate, however the reader can 
+    read any of the formats listed below.
+    
+    mimetype: application/x-microsoft.net.object.binary.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Binary.BinaryFormatter
+            : and then encoded with base64 encoding.
+    
+    mimetype: application/x-microsoft.net.object.soap.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Soap.SoapFormatter
+            : and then encoded with base64 encoding.
+
+    mimetype: application/x-microsoft.net.object.bytearray.base64
+    value   : The object must be serialized into a byte array 
+            : using a System.ComponentModel.TypeConverter
+            : and then encoded with base64 encoding.
+    -->
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3" />
+              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AppBar_MoreItems" xml:space="preserve">
+    <value>View more apps</value>
+    <comment>Accessible label of the app bar button that shows apps that do not fit.</comment>
+  </data>
+  <data name="AutoComplete_MaximumSelectedOptionsMessage" xml:space="preserve">
+    <value>The maximum number of {0} selected items has been reached.</value>
+    <comment>Message shown in an autocomplete field when no more options can be selected. {0} is the maximum number of selected items (for example, 3).</comment>
+  </data>
+  <data name="AutoComplete_RemoveSelectedItem" xml:space="preserve">
+    <value>Remove {0}</value>
+    <comment>Accessible label of the button that removes a selected option from an autocomplete field. {0} is the option text (for example, apiservice).</comment>
+  </data>
+  <data name="Calendar_FieldMustBeADate" xml:space="preserve">
+    <value>The {0} field must be a date.</value>
+    <comment>Validation message for a date field. {0} is the field label (for example, Start date).</comment>
+  </data>
+  <data name="ColorPickerInput_InvalidHexMessage" xml:space="preserve">
+    <value>Invalid hexadecimal color value</value>
+    <comment>Validation message shown when a color picker field does not contain a valid hexadecimal color such as #FF0000.</comment>
+  </data>
+  <data name="ColorPickerInput_OpenPickerTitle" xml:space="preserve">
+    <value>Open color picker</value>
+    <comment>Accessible title of the button that opens a color picker.</comment>
+  </data>
+  <data name="DataGrid_EmptyContent" xml:space="preserve">
+    <value>No data to show.</value>
+    <comment>Message shown in a Fluent UI data grid that has no rows, for example an empty resource or log list.</comment>
+  </data>
+  <data name="DataGrid_ErrorContent" xml:space="preserve">
+    <value>An error occurred while retrieving data.</value>
+    <comment>Message shown in a Fluent UI data grid when loading its rows failed.</comment>
+  </data>
+  <data name="DataGrid_LoadingContent" xml:space="preserve">
+    <value>Loading...</value>
+    <comment>Message shown in a Fluent UI data grid while its rows load.</comment>
+  </data>
+  <data name="DataGrid_OptionsMenu" xml:space="preserve">
+    <value>Column options</value>
+    <comment>Accessible label of the button that opens a Fluent UI data grid column menu.</comment>
+  </data>
+  <data name="DataGrid_ReorderMenu" xml:space="preserve">
+    <value>Reorder columns</value>
+    <comment>Menu item in a Fluent UI data grid column menu that moves columns.</comment>
+  </data>
+  <data name="DataGrid_ReorderMoveLeft" xml:space="preserve">
+    <value>Move left</value>
+    <comment>Button that moves a Fluent UI data grid column one position left.</comment>
+  </data>
+  <data name="DataGrid_ReorderMoveRight" xml:space="preserve">
+    <value>Move right</value>
+    <comment>Button that moves a Fluent UI data grid column one position right.</comment>
+  </data>
+  <data name="DataGrid_ReorderMoveToEnd" xml:space="preserve">
+    <value>Move to end</value>
+    <comment>Button that moves a Fluent UI data grid column to the last position.</comment>
+  </data>
+  <data name="DataGrid_ReorderMoveToStart" xml:space="preserve">
+    <value>Move to start</value>
+    <comment>Button that moves a Fluent UI data grid column to the first position.</comment>
+  </data>
+  <data name="DataGrid_ResizeDiscrete" xml:space="preserve">
+    <value>Column width</value>
+    <comment>Label of the Fluent UI data grid control that changes a column width in steps.</comment>
+  </data>
+  <data name="DataGrid_ResizeExact" xml:space="preserve">
+    <value>Column width (in pixels)</value>
+    <comment>Label of the Fluent UI data grid field where the user types a column width in pixels.</comment>
+  </data>
+  <data name="DataGrid_ResizeGrow" xml:space="preserve">
+    <value>Grow column width</value>
+    <comment>Button that makes a Fluent UI data grid column wider.</comment>
+  </data>
+  <data name="DataGrid_ResizeMenu" xml:space="preserve">
+    <value>Resize</value>
+    <comment>Menu item in a Fluent UI data grid column menu that resizes the column. "Resize" is an action.</comment>
+  </data>
+  <data name="DataGrid_ResizeReset" xml:space="preserve">
+    <value>Reset column widths</value>
+    <comment>Button that restores the default Fluent UI data grid column widths. "Reset" is an action.</comment>
+  </data>
+  <data name="DataGrid_ResizeShrink" xml:space="preserve">
+    <value>Shrink column width</value>
+    <comment>Button that makes a Fluent UI data grid column narrower.</comment>
+  </data>
+  <data name="DataGrid_ResizeSubmit" xml:space="preserve">
+    <value>Set column widths</value>
+    <comment>Button that applies the column width typed by the user in a Fluent UI data grid.</comment>
+  </data>
+  <data name="DataGrid_SelectColumn_AllChecked" xml:space="preserve">
+    <value>All rows are selected</value>
+    <comment>Accessible state of the select-all checkbox in a Fluent UI data grid when every row is selected.</comment>
+  </data>
+  <data name="DataGrid_SelectColumn_AllIndeterminate" xml:space="preserve">
+    <value>Some rows are selected</value>
+    <comment>Accessible state of the select-all checkbox in a Fluent UI data grid when some rows are selected.</comment>
+  </data>
+  <data name="DataGrid_SelectColumn_AllUnchecked" xml:space="preserve">
+    <value>No rows are selected</value>
+    <comment>Accessible state of the select-all checkbox in a Fluent UI data grid when no row is selected.</comment>
+  </data>
+  <data name="DataGrid_SelectColumn_RowChecked" xml:space="preserve">
+    <value>Row selected</value>
+    <comment>Accessible state of a row checkbox in a Fluent UI data grid. Describes a state, not an action.</comment>
+  </data>
+  <data name="DataGrid_SelectColumn_RowUnchecked" xml:space="preserve">
+    <value>Row not selected</value>
+    <comment>Accessible state of a row checkbox in a Fluent UI data grid. Describes a state, not an action.</comment>
+  </data>
+  <data name="DataGrid_SortAnnouncement" xml:space="preserve">
+    <value>Sorted by {0}</value>
+    <comment>Screen reader announcement after a Fluent UI data grid is sorted. {0} is a list of columns and directions joined with the sort separator (for example, "Name ascending, then by State descending").</comment>
+  </data>
+  <data name="DataGrid_SortAnnouncementCleared" xml:space="preserve">
+    <value>Sorting cleared</value>
+    <comment>Screen reader announcement after all sorting is removed from a Fluent UI data grid.</comment>
+  </data>
+  <data name="DataGrid_SortAnnouncementSeparator" xml:space="preserve">
+    <value>, then by </value>
+    <comment>Separator between columns in the Fluent UI data grid sort announcement, including its surrounding spaces and leading comma.</comment>
+  </data>
+  <data name="DataGrid_SortAscending" xml:space="preserve">
+    <value>Sort ascending</value>
+    <comment>Accessible label of a Fluent UI data grid control that sorts the column in ascending order.</comment>
+  </data>
+  <data name="DataGrid_SortColumnAscending" xml:space="preserve">
+    <value>{0} ascending</value>
+    <comment>Part of a Fluent UI data grid screen reader announcement. {0} is the column title (for example, Name).</comment>
+  </data>
+  <data name="DataGrid_SortColumnDescending" xml:space="preserve">
+    <value>{0} descending</value>
+    <comment>Part of a Fluent UI data grid screen reader announcement. {0} is the column title (for example, Name).</comment>
+  </data>
+  <data name="DataGrid_SortDescending" xml:space="preserve">
+    <value>Sort descending</value>
+    <comment>Accessible label of a Fluent UI data grid control that sorts the column in descending order.</comment>
+  </data>
+  <data name="DataGrid_SortDirectionAscending" xml:space="preserve">
+    <value>ascending</value>
+    <comment>Sort direction inserted into the Fluent UI data grid sort level label. Lowercase because it appears mid-sentence.</comment>
+  </data>
+  <data name="DataGrid_SortDirectionDescending" xml:space="preserve">
+    <value>descending</value>
+    <comment>Sort direction inserted into the Fluent UI data grid sort level label. Lowercase because it appears mid-sentence.</comment>
+  </data>
+  <data name="DataGrid_SortLevel" xml:space="preserve">
+    <value>Sorted {0}, sort level {1} of {2}</value>
+    <comment>Accessible description of a sorted Fluent UI data grid column. {0} is the translated sort direction ("ascending" or "descending"). {1} is the sort level of this column (for example, 1). {2} is the total number of sorted columns (for example, 2).</comment>
+  </data>
+  <data name="DataGrid_SortMenu" xml:space="preserve">
+    <value>Sort</value>
+    <comment>Menu item in a Fluent UI data grid column menu that sorts by that column. "Sort" is an action.</comment>
+  </data>
+  <data name="DataGrid_SortMenuAddToSort" xml:space="preserve">
+    <value>Add</value>
+    <comment>Button in the Fluent UI data grid multi-column sort menu that adds the column as another sort level. "Add" is an action.</comment>
+  </data>
+  <data name="DataGrid_SortMenuAscending" xml:space="preserve">
+    <value>Sort (ascending)</value>
+    <comment>Menu item in a Fluent UI data grid column menu that sorts the column in ascending order.</comment>
+  </data>
+  <data name="DataGrid_SortMenuClearAllSorts" xml:space="preserve">
+    <value>Clear all</value>
+    <comment>Button in the Fluent UI data grid sort menu that removes sorting from every column. "Clear all" is an action.</comment>
+  </data>
+  <data name="DataGrid_SortMenuClearSort" xml:space="preserve">
+    <value>Clear</value>
+    <comment>Button in the Fluent UI data grid sort menu that removes sorting from this column. "Clear" is an action.</comment>
+  </data>
+  <data name="DataGrid_SortMenuDescending" xml:space="preserve">
+    <value>Sort (descending)</value>
+    <comment>Menu item in a Fluent UI data grid column menu that sorts the column in descending order.</comment>
+  </data>
+  <data name="DataGrid_SortMenuResetAllSorts" xml:space="preserve">
+    <value>Reset</value>
+    <comment>Button in the Fluent UI data grid sort menu that restores the default sort order. "Reset" is an action.</comment>
+  </data>
+  <data name="DataGrid_ToggleNesting" xml:space="preserve">
+    <value>Toggle nesting</value>
+    <comment>Accessible label of the button that expands or collapses child rows in a Fluent UI data grid.</comment>
+  </data>
+  <data name="DataGrid_ToggleRowDetails" xml:space="preserve">
+    <value>Toggle row details</value>
+    <comment>Accessible label of the button that shows or hides the details of a Fluent UI data grid row.</comment>
+  </data>
+  <data name="DatePicker_ButtonTitle" xml:space="preserve">
+    <value>Show date picker</value>
+    <comment>Accessible title of the button that opens a date picker.</comment>
+  </data>
+  <data name="ErrorBoundary_Close" xml:space="preserve">
+    <value>Close</value>
+    <comment>Button that dismisses an unexpected-error message. "Close" is an action.</comment>
+  </data>
+  <data name="ErrorBoundary_Message" xml:space="preserve">
+    <value>An unhandled error has occurred. Please, contact your IT support.</value>
+    <comment>Body of the message Fluent UI shows when a component fails unexpectedly.</comment>
+  </data>
+  <data name="ErrorBoundary_Title" xml:space="preserve">
+    <value>An error occurred</value>
+    <comment>Title of the message Fluent UI shows when a component fails unexpectedly.</comment>
+  </data>
+  <data name="Field_ErrorMessage" xml:space="preserve">
+    <value>An error occurred</value>
+    <comment>Default message shown under a Fluent UI form field in an error state.</comment>
+  </data>
+  <data name="Field_SuccessMessage" xml:space="preserve">
+    <value>Valid data</value>
+    <comment>Default message shown under a Fluent UI form field whose value is valid.</comment>
+  </data>
+  <data name="Field_WarningMessage" xml:space="preserve">
+    <value>Please, check this value</value>
+    <comment>Default message shown under a Fluent UI form field in a warning state.</comment>
+  </data>
+  <data name="FluentInputBase_Required" xml:space="preserve">
+    <value>Required</value>
+    <comment>Appended to the accessible label of a required form field, after a comma. "Required" describes a state.</comment>
+  </data>
+  <data name="FluentInputBase_RequiredMessage" xml:space="preserve">
+    <value>This field is required</value>
+    <comment>Validation message shown under a required form field that is empty.</comment>
+  </data>
+  <data name="FluentInputFile_LoadingBefore" xml:space="preserve">
+    <value>Loading...</value>
+    <comment>Status shown in a file upload control before uploading starts.</comment>
+  </data>
+  <data name="FluentInputFile_LoadingCanceled" xml:space="preserve">
+    <value>Canceled</value>
+    <comment>Status shown in a file upload control when the upload was canceled. "Canceled" describes a state.</comment>
+  </data>
+  <data name="FluentInputFile_LoadingCompleted" xml:space="preserve">
+    <value>Completed</value>
+    <comment>Status shown in a file upload control when all files are uploaded. "Completed" describes a state.</comment>
+  </data>
+  <data name="FluentInputFile_LoadingInProgress" xml:space="preserve">
+    <value>Loading {0}/{1} - {2}</value>
+    <comment>Progress shown in a file upload control. {0} is the one-based number of the file being uploaded (for example, 2 for the second file). {1} is the total number of files (for example, 5). {2} is the name of the file being uploaded (for example, logs.json).</comment>
+  </data>
+  <data name="LabelInfo_InfoActionText" xml:space="preserve">
+    <value>Learn more</value>
+    <comment>Link next to a field label that opens more help.</comment>
+  </data>
+  <data name="LabelInfo_InfoText" xml:space="preserve">
+    <value>More information</value>
+    <comment>Accessible label of the information icon next to a field label.</comment>
+  </data>
+  <data name="LayoutHamburger_Close" xml:space="preserve">
+    <value>Close</value>
+    <comment>Fluent UI button that closes the navigation menu. "Close" is an action.</comment>
+  </data>
+  <data name="LayoutHamburger_Title" xml:space="preserve">
+    <value>Menu</value>
+    <comment>Accessible title of the Fluent UI hamburger button that opens the navigation menu.</comment>
+  </data>
+  <data name="MessageBar_Dismiss" xml:space="preserve">
+    <value>Hide this message</value>
+    <comment>Accessible label of the button that closes a message bar.</comment>
+  </data>
+  <data name="MessageBox_ButtonCancel" xml:space="preserve">
+    <value>Cancel</value>
+    <comment>Button that cancels a Fluent UI dialog. "Cancel" is an action.</comment>
+  </data>
+  <data name="MessageBox_ButtonNo" xml:space="preserve">
+    <value>No</value>
+    <comment>Button in a Fluent UI confirmation dialog that declines the action.</comment>
+  </data>
+  <data name="MessageBox_ButtonOk" xml:space="preserve">
+    <value>OK</value>
+    <comment>Button that dismisses a Fluent UI message dialog.</comment>
+  </data>
+  <data name="MessageBox_ButtonYes" xml:space="preserve">
+    <value>Yes</value>
+    <comment>Button in a Fluent UI confirmation dialog that accepts the action, for example "Stop the resource?".</comment>
+  </data>
+  <data name="MessageBox_Confirmation" xml:space="preserve">
+    <value>Confirmation</value>
+    <comment>Default title of a Fluent UI confirmation dialog that asks the user to confirm an action.</comment>
+  </data>
+  <data name="MessageBox_Error" xml:space="preserve">
+    <value>Error</value>
+    <comment>Default title of a Fluent UI error message dialog.</comment>
+  </data>
+  <data name="MessageBox_Information" xml:space="preserve">
+    <value>Information</value>
+    <comment>Default title of a Fluent UI information message dialog.</comment>
+  </data>
+  <data name="MessageBox_Success" xml:space="preserve">
+    <value>Success</value>
+    <comment>Default title of a Fluent UI success message dialog.</comment>
+  </data>
+  <data name="MessageBox_Warning" xml:space="preserve">
+    <value>Warning</value>
+    <comment>Default title of a Fluent UI warning message dialog.</comment>
+  </data>
+  <data name="Nav_ToggleTitle" xml:space="preserve">
+    <value>Toggle navigation</value>
+    <comment>Accessible title of the button that expands or collapses the navigation pane.</comment>
+  </data>
+  <data name="Paginator_GoFirstPage" xml:space="preserve">
+    <value>Go to first page</value>
+    <comment>Accessible label of the paginator button that goes to the first page.</comment>
+  </data>
+  <data name="Paginator_GoLastPage" xml:space="preserve">
+    <value>Go to last page</value>
+    <comment>Accessible label of the paginator button that goes to the last page.</comment>
+  </data>
+  <data name="Paginator_GoNextPage" xml:space="preserve">
+    <value>Go to next page</value>
+    <comment>Accessible label of the paginator button that goes to the next page.</comment>
+  </data>
+  <data name="Paginator_GoPreviousPage" xml:space="preserve">
+    <value>Go to previous page</value>
+    <comment>Accessible label of the paginator button that goes to the previous page.</comment>
+  </data>
+  <data name="Paginator_Status" xml:space="preserve">
+    <value>Page {0} of {1}</value>
+    <comment>Paginator status. {0} is the current page number (for example, 2). {1} is the total number of pages (for example, 7).</comment>
+  </data>
+  <data name="Paginator_SummaryItem" xml:space="preserve">
+    <value>{0} item</value>
+    <comment>Paginator summary when there is exactly one item. {0} is the item count (1).</comment>
+  </data>
+  <data name="Paginator_SummaryItems" xml:space="preserve">
+    <value>{0} items</value>
+    <comment>Paginator summary when there are several items. {0} is the item count (for example, 42).</comment>
+  </data>
+  <data name="Paginator_SummaryNoItems" xml:space="preserve">
+    <value>No items</value>
+    <comment>Paginator summary when there are no items.</comment>
+  </data>
+  <data name="PresenceStatus_Available" xml:space="preserve">
+    <value>available</value>
+    <comment>Presence status of a person shown next to their avatar. Lowercase in English because it appears after the name; describes a state.</comment>
+  </data>
+  <data name="PresenceStatus_Away" xml:space="preserve">
+    <value>away</value>
+    <comment>Presence status of a person shown next to their avatar. Lowercase in English because it appears after the name; describes a state.</comment>
+  </data>
+  <data name="PresenceStatus_Blocked" xml:space="preserve">
+    <value>blocked</value>
+    <comment>Presence status of a person shown next to their avatar. Lowercase in English because it appears after the name; describes a state.</comment>
+  </data>
+  <data name="PresenceStatus_Busy" xml:space="preserve">
+    <value>busy</value>
+    <comment>Presence status of a person shown next to their avatar. Lowercase in English because it appears after the name; describes a state.</comment>
+  </data>
+  <data name="PresenceStatus_DoNotDisturb" xml:space="preserve">
+    <value>do not disturb</value>
+    <comment>Presence status of a person shown next to their avatar. Lowercase in English because it appears after the name; describes a state.</comment>
+  </data>
+  <data name="PresenceStatus_Offline" xml:space="preserve">
+    <value>offline</value>
+    <comment>Presence status of a person shown next to their avatar. Lowercase in English because it appears after the name; describes a state.</comment>
+  </data>
+  <data name="PresenceStatus_OutOfOffice" xml:space="preserve">
+    <value>out of office</value>
+    <comment>Presence status of a person shown next to their avatar. Lowercase in English because it appears after the name; describes a state.</comment>
+  </data>
+  <data name="PresenceStatus_Unknown" xml:space="preserve">
+    <value>unknown</value>
+    <comment>Presence status of a person shown next to their avatar. Lowercase in English because it appears after the name; describes a state.</comment>
+  </data>
+  <data name="ProfileMenu_Title" xml:space="preserve">
+    <value>Profile menu</value>
+    <comment>Accessible title of the user profile menu.</comment>
+  </data>
+  <data name="SortableList_ItemDropped" xml:space="preserve">
+    <value>Dropped, position {0} of {1}</value>
+    <comment>Screen reader announcement when the user drops an item in a reorderable list. {0} is the final position (for example, 3). {1} is the number of items (for example, 5).</comment>
+  </data>
+  <data name="SortableList_ItemGrabbed" xml:space="preserve">
+    <value>Grabbed, position {0} of {1}</value>
+    <comment>Screen reader announcement when the user picks up an item in a reorderable list. {0} is the item position (for example, 2). {1} is the number of items (for example, 5).</comment>
+  </data>
+  <data name="SortableList_ItemMoved" xml:space="preserve">
+    <value>Moved to position {0} of {1}</value>
+    <comment>Screen reader announcement while moving an item in a reorderable list. {0} is the new position (for example, 3). {1} is the number of items (for example, 5).</comment>
+  </data>
+  <data name="Tabs_MoreItems" xml:space="preserve">
+    <value>View {0} more tabs</value>
+    <comment>Accessible label of the button that shows tabs that do not fit. {0} is the number of hidden tabs (for example, 3).</comment>
+  </data>
+  <data name="TimeAgo_DayAgo" xml:space="preserve">
+    <value>{0} day ago</value>
+    <comment>Relative time, singular form. {0} is the number of days (for example, 1).</comment>
+  </data>
+  <data name="TimeAgo_DaysAgo" xml:space="preserve">
+    <value>{0} days ago</value>
+    <comment>Relative time, plural form. {0} is the number of days (for example, 5).</comment>
+  </data>
+  <data name="TimeAgo_HourAgo" xml:space="preserve">
+    <value>{0} hour ago</value>
+    <comment>Relative time, singular form. {0} is the number of hours (for example, 1).</comment>
+  </data>
+  <data name="TimeAgo_HoursAgo" xml:space="preserve">
+    <value>{0} hours ago</value>
+    <comment>Relative time, plural form. {0} is the number of hours (for example, 5).</comment>
+  </data>
+  <data name="TimeAgo_MinuteAgo" xml:space="preserve">
+    <value>{0} minute ago</value>
+    <comment>Relative time, singular form. {0} is the number of minutes (for example, 1).</comment>
+  </data>
+  <data name="TimeAgo_MinutesAgo" xml:space="preserve">
+    <value>{0} minutes ago</value>
+    <comment>Relative time, plural form. {0} is the number of minutes (for example, 5).</comment>
+  </data>
+  <data name="TimeAgo_MonthAgo" xml:space="preserve">
+    <value>{0} month ago</value>
+    <comment>Relative time, singular form. {0} is the number of months (for example, 1).</comment>
+  </data>
+  <data name="TimeAgo_MonthsAgo" xml:space="preserve">
+    <value>{0} months ago</value>
+    <comment>Relative time, plural form. {0} is the number of months (for example, 5).</comment>
+  </data>
+  <data name="TimeAgo_SecondAgo" xml:space="preserve">
+    <value>Just now</value>
+    <comment>Relative time shown for something that happened 10 seconds ago or less.</comment>
+  </data>
+  <data name="TimeAgo_SecondsAgo" xml:space="preserve">
+    <value>{0} seconds ago</value>
+    <comment>Relative time, plural form, used after more than 10 seconds. {0} is the number of seconds (for example, 30).</comment>
+  </data>
+  <data name="TimeAgo_YearAgo" xml:space="preserve">
+    <value>{0} year ago</value>
+    <comment>Relative time, singular form. {0} is the number of years (for example, 1).</comment>
+  </data>
+  <data name="TimeAgo_YearsAgo" xml:space="preserve">
+    <value>{0} years ago</value>
+    <comment>Relative time, plural form. {0} is the number of years (for example, 5).</comment>
+  </data>
+  <data name="Toast_Dismiss" xml:space="preserve">
+    <value>Close</value>
+    <comment>Accessible label of the button that closes a toast notification. "Close" is an action.</comment>
+  </data>
+  <data name="TreeItem_LoadingMessage" xml:space="preserve">
+    <value>Loading...</value>
+    <comment>Placeholder shown in a tree view while child items load.</comment>
+  </data>
+  <data name="Wizard_LabelButtonDone" xml:space="preserve">
+    <value>Done</value>
+    <comment>Button in a wizard that finishes the last step. "Done" is an action.</comment>
+  </data>
+  <data name="Wizard_LabelButtonNext" xml:space="preserve">
+    <value>Next</value>
+    <comment>Button in a wizard that goes to the next step.</comment>
+  </data>
+  <data name="Wizard_LabelButtonPrevious" xml:space="preserve">
+    <value>Previous</value>
+    <comment>Button in a wizard that goes back to the previous step.</comment>
+  </data>
+</root>

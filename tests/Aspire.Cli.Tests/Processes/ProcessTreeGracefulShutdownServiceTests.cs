@@ -10,7 +10,10 @@ using Aspire.Cli.Processes;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Shared;
+using Microsoft.AspNetCore.InternalTesting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Aspire.Cli.Tests.Processes;
@@ -283,13 +286,16 @@ public class ProcessTreeGracefulShutdownServiceTests(ITestOutputHelper outputHel
         using var cliProcess = StartSignalIgnoringShellProcess();
         try
         {
+            var timeProvider = new FakeTimeProvider();
             var signaler = CreateService(
                 workspace,
                 dcpDirectory.FullName,
                 new TestChildProcessFactory(),
-                timeProvider: new FakeTimeProvider());
+                timeProvider: timeProvider);
 
-            var result = await signaler.StopAppHostAsync(
+            // StopAppHostAsync runs synchronously through the already-stopped AppHost monitor and
+            // parks on the fake timer before returning, so this Advance releases the grace window.
+            var stopTask = signaler.StopAppHostAsync(
                 new AppHostInformation
                 {
                     AppHostPath = Path.Combine(workspace.WorkspaceRoot.FullName, "apphost.cs"),
@@ -299,7 +305,9 @@ public class ProcessTreeGracefulShutdownServiceTests(ITestOutputHelper outputHel
                     CliStartedAt = GetRuntimeProcessStartTime(cliProcess)
                 },
                 requestRpcStopAsync: null,
-                CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(2));
+                CancellationToken.None);
+            timeProvider.Advance(TimeSpan.FromSeconds(3));
+            var result = await stopTask.WaitAsync(TimeSpan.FromSeconds(2));
 
             Assert.True(result);
             await cliProcess.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(2));
@@ -322,13 +330,16 @@ public class ProcessTreeGracefulShutdownServiceTests(ITestOutputHelper outputHel
         using var cliProcess = StartSignalIgnoringShellProcess();
         try
         {
+            var timeProvider = new FakeTimeProvider();
             var signaler = CreateService(
                 workspace,
                 dcpDirectory.FullName,
                 new TestChildProcessFactory(),
-                timeProvider: new FakeTimeProvider());
+                timeProvider: timeProvider);
 
-            var result = await signaler.StopAppHostAsync(
+            // StopAppHostAsync runs synchronously through the already-stopped AppHost monitor and
+            // parks on the fake timer before returning, so this Advance releases the grace window.
+            var stopTask = signaler.StopAppHostAsync(
                 new AppHostInformation
                 {
                     AppHostPath = Path.Combine(workspace.WorkspaceRoot.FullName, "apphost.cs"),
@@ -338,7 +349,9 @@ public class ProcessTreeGracefulShutdownServiceTests(ITestOutputHelper outputHel
                     CliStartedAt = GetRuntimeProcessStartTime(cliProcess).AddSeconds(1)
                 },
                 requestRpcStopAsync: null,
-                CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(2));
+                CancellationToken.None);
+            timeProvider.Advance(TimeSpan.FromSeconds(3));
+            var result = await stopTask.WaitAsync(TimeSpan.FromSeconds(2));
 
             Assert.True(result);
             await cliProcess.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(2));
@@ -388,13 +401,309 @@ public class ProcessTreeGracefulShutdownServiceTests(ITestOutputHelper outputHel
         }
     }
 
+    [Fact]
+    public async Task StopAppHostAsync_LauncherCliExitsOnItsOwnAfterAppHostStops()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The shell processes are Unix-specific.");
+
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var dcpDirectory = workspace.WorkspaceRoot.CreateSubdirectory("dcp");
+        File.WriteAllText(BundleDiscovery.GetDcpExecutablePath(dcpDirectory.FullName), string.Empty);
+        var pollInterval = TimeSpan.FromMilliseconds(250);
+        var timeProvider = new SignalingFakeTimeProvider(pollInterval);
+        var logger = new FakeLogger<ProcessTreeGracefulShutdownService>();
+        var signaler = CreateService(workspace, dcpDirectory.FullName, new TestChildProcessFactory(), timeProvider: timeProvider, logger: logger);
+
+        using var appHostProcess = StartShellProcess("read -r release", redirectStandardInput: true);
+        using var cliProcess = StartShellProcess("read -r release", redirectStandardInput: true);
+        try
+        {
+            var appHostInfo = new AppHostInformation
+            {
+                AppHostPath = Path.Combine(workspace.WorkspaceRoot.FullName, "apphost.cs"),
+                ProcessId = appHostProcess.Id,
+                StartedAt = GetRuntimeProcessStartTime(appHostProcess),
+                CliProcessId = cliProcess.Id,
+                CliStartedAt = GetRuntimeProcessStartTime(cliProcess)
+            };
+            appHostProcess.StandardInput.WriteLine("exit");
+            await appHostProcess.WaitForExitAsync().DefaultTimeout();
+
+            var stopTask = signaler.StopAppHostAsync(appHostInfo, requestRpcStopAsync: null, CancellationToken.None);
+            // With the AppHost gone, the first poll means the service observed the launcher alive.
+            var firstPoll = timeProvider.TimerCreated.Task;
+            Assert.Same(firstPoll, await Task.WhenAny(firstPoll, stopTask).DefaultTimeout());
+            Assert.False(cliProcess.HasExited);
+
+            cliProcess.StandardInput.WriteLine("exit");
+            await cliProcess.WaitForExitAsync().DefaultTimeout();
+            Assert.Equal(0, cliProcess.ExitCode);
+
+            timeProvider.Advance(pollInterval);
+            Assert.True(await stopTask.DefaultTimeout());
+
+            // The launcher was observed exiting within the signal delay, so it is neither signalled
+            // nor force-killed: its PID is free and could belong to an unrelated process.
+            Assert.Empty(GetShutdownHandleMessages(logger));
+        }
+        finally
+        {
+            await StopProcessAsync(appHostProcess);
+            await StopProcessAsync(cliProcess);
+        }
+    }
+
+    [Fact]
+    public async Task StopAppHostAsync_RequestsLauncherCliShutdownWhenItOutlivesAppHost()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The SIGTERM-based launcher stop path is Unix-specific.");
+
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var dcpDirectory = workspace.WorkspaceRoot.CreateSubdirectory("dcp");
+        File.WriteAllText(BundleDiscovery.GetDcpExecutablePath(dcpDirectory.FullName), string.Empty);
+        var pollInterval = TimeSpan.FromMilliseconds(250);
+        var timeProvider = new SignalingFakeTimeProvider(pollInterval);
+        using var pollStarted = new SemaphoreSlim(0);
+        timeProvider.TimerCreatedCallback = () => pollStarted.Release();
+        var logger = new FakeLogger<ProcessTreeGracefulShutdownService>();
+        var signaler = CreateService(workspace, dcpDirectory.FullName, new TestChildProcessFactory(), timeProvider: timeProvider, logger: logger);
+
+        // Models a launcher that keeps running after its AppHost exits (for example, one waiting on
+        // `dotnet watch`) but terminates on SIGTERM.
+        using var cliProcess = StartTerminatingShellProcess();
+        try
+        {
+            var stopTask = signaler.StopAppHostAsync(
+                new AppHostInformation
+                {
+                    AppHostPath = Path.Combine(workspace.WorkspaceRoot.FullName, "apphost.cs"),
+                    // The AppHost is already gone, so only the launcher shutdown handle remains.
+                    ProcessId = int.MaxValue,
+                    StartedAt = null,
+                    CliProcessId = cliProcess.Id,
+                    CliStartedAt = GetRuntimeProcessStartTime(cliProcess)
+                },
+                requestRpcStopAsync: null,
+                CancellationToken.None);
+
+            // The polls at 0 ms and 250 ms fall inside the signal delay, which gives a normal launcher
+            // time to exit on its own.
+            await pollStarted.WaitAsync().DefaultTimeout();
+            timeProvider.Advance(pollInterval);
+            await pollStarted.WaitAsync().DefaultTimeout();
+            Assert.Empty(GetShutdownHandleMessages(logger));
+
+            timeProvider.Advance(pollInterval);
+            await pollStarted.WaitAsync().DefaultTimeout();
+            await cliProcess.WaitForExitAsync().DefaultTimeout();
+            Assert.Equal(143, cliProcess.ExitCode);
+
+            timeProvider.Advance(pollInterval);
+            Assert.True(await stopTask.DefaultTimeout());
+            Assert.Collection(
+                GetShutdownHandleMessages(logger),
+                message => Assert.Equal($"Shutdown handle process {cliProcess.Id} is still running. Requesting graceful shutdown.", message));
+        }
+        finally
+        {
+            await StopProcessAsync(cliProcess);
+        }
+    }
+
+    [Fact]
+    public async Task StopAppHostAsync_ForceKillsLauncherCliThatIgnoresShutdownRequest()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The signal-ignoring shell process is Unix-specific.");
+
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var dcpDirectory = workspace.WorkspaceRoot.CreateSubdirectory("dcp");
+        File.WriteAllText(BundleDiscovery.GetDcpExecutablePath(dcpDirectory.FullName), string.Empty);
+        var pollInterval = TimeSpan.FromMilliseconds(250);
+        var timeProvider = new SignalingFakeTimeProvider(pollInterval);
+        using var pollStarted = new SemaphoreSlim(0);
+        timeProvider.TimerCreatedCallback = () => pollStarted.Release();
+        var logger = new FakeLogger<ProcessTreeGracefulShutdownService>();
+        var signaler = CreateService(workspace, dcpDirectory.FullName, new TestChildProcessFactory(), timeProvider: timeProvider, logger: logger);
+
+        // Wait until the trap is installed. Fake time makes the launcher SIGTERM arrive within
+        // milliseconds of real time, which can otherwise beat `/bin/sh` to the trap and kill it.
+        using var cliProcess = StartShellProcess("trap '' TERM; echo ready; exec sleep 60");
+        try
+        {
+            Assert.Equal("ready", await cliProcess.StandardOutput.ReadLineAsync().DefaultTimeout());
+
+            var stopTask = signaler.StopAppHostAsync(
+                new AppHostInformation
+                {
+                    AppHostPath = Path.Combine(workspace.WorkspaceRoot.FullName, "apphost.cs"),
+                    // The AppHost is already gone, so only the launcher shutdown handle remains.
+                    ProcessId = int.MaxValue,
+                    StartedAt = null,
+                    CliProcessId = cliProcess.Id,
+                    CliStartedAt = GetRuntimeProcessStartTime(cliProcess)
+                },
+                requestRpcStopAsync: null,
+                CancellationToken.None);
+
+            // Step through every poll in the 3 second grace period (0 ms, 250 ms, ..., 2750 ms).
+            for (var i = 0; i < 12; i++)
+            {
+                await pollStarted.WaitAsync().DefaultTimeout();
+                timeProvider.Advance(pollInterval);
+            }
+
+            Assert.True(await stopTask.DefaultTimeout());
+            await cliProcess.WaitForExitAsync().DefaultTimeout();
+            Assert.Equal(137, cliProcess.ExitCode);
+            Assert.Collection(
+                GetShutdownHandleMessages(logger),
+                message => Assert.Equal($"Shutdown handle process {cliProcess.Id} is still running. Requesting graceful shutdown.", message),
+                message => Assert.Equal($"Forcing remaining shutdown handle process {cliProcess.Id} to terminate.", message));
+        }
+        finally
+        {
+            await StopProcessAsync(cliProcess);
+        }
+    }
+
+    [Fact]
+    public async Task StopAppHostAsync_ForceKillsLauncherCliAfterShutdownHandleGracePeriod()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The signal-ignoring shell process is Unix-specific.");
+
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var dcpDirectory = workspace.WorkspaceRoot.CreateSubdirectory("dcp");
+        File.WriteAllText(BundleDiscovery.GetDcpExecutablePath(dcpDirectory.FullName), string.Empty);
+        using var cliProcess = StartSignalIgnoringShellProcess();
+        try
+        {
+            var timeProvider = new FakeTimeProvider();
+            var signaler = CreateService(
+                workspace,
+                dcpDirectory.FullName,
+                new TestChildProcessFactory(),
+                timeProvider: timeProvider);
+
+            var stopTask = signaler.StopAppHostAsync(
+                new AppHostInformation
+                {
+                    AppHostPath = Path.Combine(workspace.WorkspaceRoot.FullName, "apphost.cs"),
+                    // The AppHost is already gone, so only the launcher shutdown handle remains.
+                    ProcessId = int.MaxValue,
+                    StartedAt = null,
+                    CliProcessId = cliProcess.Id,
+                    CliStartedAt = GetRuntimeProcessStartTime(cliProcess)
+                },
+                requestRpcStopAsync: null,
+                CancellationToken.None);
+            // Skip the grace window deterministically; this test only covers the fallback kill.
+            timeProvider.Advance(TimeSpan.FromSeconds(3));
+            var result = await stopTask.WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.True(result);
+            await cliProcess.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(2));
+            Assert.NotEqual(0, cliProcess.ExitCode);
+        }
+        finally
+        {
+            await StopProcessAsync(cliProcess);
+        }
+    }
+
+    [Fact]
+    public async Task StopAppHostAsync_CancellationDuringShutdownHandleWaitStillForceKillsLauncherCli()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The signal-ignoring shell process is Unix-specific.");
+
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var dcpDirectory = workspace.WorkspaceRoot.CreateSubdirectory("dcp");
+        File.WriteAllText(BundleDiscovery.GetDcpExecutablePath(dcpDirectory.FullName), string.Empty);
+        using var cliProcess = StartSignalIgnoringShellProcess();
+        try
+        {
+            var timeProvider = new SignalingFakeTimeProvider(TimeSpan.FromMilliseconds(250));
+            var signaler = CreateService(workspace, dcpDirectory.FullName, new TestChildProcessFactory(), timeProvider: timeProvider);
+            using var cancellationTokenSource = new CancellationTokenSource();
+
+            var stopTask = signaler.StopAppHostAsync(
+                new AppHostInformation
+                {
+                    AppHostPath = Path.Combine(workspace.WorkspaceRoot.FullName, "apphost.cs"),
+                    // The AppHost is already gone, so the stop path reaches the launcher wait immediately.
+                    ProcessId = int.MaxValue,
+                    StartedAt = null,
+                    CliProcessId = cliProcess.Id,
+                    CliStartedAt = GetRuntimeProcessStartTime(cliProcess)
+                },
+                requestRpcStopAsync: null,
+                cancellationTokenSource.Token);
+
+            // Leave fake time frozen: only cancellation can end the pending poll.
+            await timeProvider.TimerCreated.Task.DefaultTimeout();
+            cancellationTokenSource.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => stopTask).DefaultTimeout();
+
+            // Cancellation must not leak the launcher: cleanup still runs before the exception surfaces.
+            await cliProcess.WaitForExitAsync().DefaultTimeout();
+            Assert.NotEqual(0, cliProcess.ExitCode);
+        }
+        finally
+        {
+            await StopProcessAsync(cliProcess);
+        }
+    }
+
+    [Fact]
+    public async Task StopAppHostAsync_ForceKillsLauncherCliWhenGracePeriodElapsesDuringLivenessCheck()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The signal-ignoring shell process is Unix-specific.");
+
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var dcpDirectory = workspace.WorkspaceRoot.CreateSubdirectory("dcp");
+        File.WriteAllText(BundleDiscovery.GetDcpExecutablePath(dcpDirectory.FullName), string.Empty);
+        using var cliProcess = StartSignalIgnoringShellProcess();
+        try
+        {
+            // The first elapsed-time read is inside the window; the next one lands past it,
+            // simulating a deadline crossed while the liveness probe runs.
+            var timeProvider = new ElapsedTimeJumpingProvider();
+            var signaler = CreateService(
+                workspace,
+                dcpDirectory.FullName,
+                new TestChildProcessFactory(),
+                timeProvider: timeProvider);
+
+            var result = await signaler.StopAppHostAsync(
+                new AppHostInformation
+                {
+                    AppHostPath = Path.Combine(workspace.WorkspaceRoot.FullName, "apphost.cs"),
+                    // The AppHost is already gone, so only the launcher shutdown handle remains.
+                    ProcessId = int.MaxValue,
+                    StartedAt = null,
+                    CliProcessId = cliProcess.Id,
+                    CliStartedAt = GetRuntimeProcessStartTime(cliProcess)
+                },
+                requestRpcStopAsync: null,
+                CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.True(result);
+            await cliProcess.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(2));
+            Assert.NotEqual(0, cliProcess.ExitCode);
+        }
+        finally
+        {
+            await StopProcessAsync(cliProcess);
+        }
+    }
+
     private static ProcessTreeGracefulShutdownService CreateService(
         TemporaryWorkspace workspace,
         string dcpDirectory,
         TestChildProcessFactory childProcessFactory,
         IBundleService? bundleService = null,
         TimeProvider? timeProvider = null,
-        IEnvironment? environment = null)
+        IEnvironment? environment = null,
+        ILogger<ProcessTreeGracefulShutdownService>? logger = null)
     {
         var executionContext = new CliExecutionContext(
             workspace.WorkspaceRoot,
@@ -410,36 +719,33 @@ public class ProcessTreeGracefulShutdownServiceTests(ITestOutputHelper outputHel
             bundleService ?? new NullBundleService(),
             new LayoutProcessRunner(childProcessFactory),
             executionContext, environment ?? new TestEnvironment(),
-            NullLogger<ProcessTreeGracefulShutdownService>.Instance,
+            logger ?? NullLogger<ProcessTreeGracefulShutdownService>.Instance,
             timeProvider ?? TimeProvider.System);
     }
 
-    private static Process StartSignalIgnoringShellProcess()
+    private static List<string> GetShutdownHandleMessages(FakeLogger<ProcessTreeGracefulShutdownService> logger)
     {
-        var startInfo = new ProcessStartInfo("/bin/sh")
-        {
-            RedirectStandardError = true,
-            RedirectStandardOutput = true,
-            UseShellExecute = false
-        };
-        startInfo.ArgumentList.Add("-c");
-        startInfo.ArgumentList.Add("trap '' TERM; exec sleep 60");
-
-        var process = Process.Start(startInfo);
-        Assert.NotNull(process);
-        return process;
+        return logger.Collector.GetSnapshot()
+            .Select(record => record.Message)
+            .Where(message => message.Contains("shutdown handle", StringComparison.OrdinalIgnoreCase))
+            .ToList();
     }
 
-    private static Process StartTerminatingShellProcess()
+    private static Process StartSignalIgnoringShellProcess() => StartShellProcess("trap '' TERM; exec sleep 60");
+
+    private static Process StartTerminatingShellProcess() => StartShellProcess("exec sleep 60");
+
+    private static Process StartShellProcess(string command, bool redirectStandardInput = false)
     {
         var startInfo = new ProcessStartInfo("/bin/sh")
         {
+            RedirectStandardInput = redirectStandardInput,
             RedirectStandardError = true,
             RedirectStandardOutput = true,
             UseShellExecute = false
         };
         startInfo.ArgumentList.Add("-c");
-        startInfo.ArgumentList.Add("exec sleep 60");
+        startInfo.ArgumentList.Add(command);
 
         var process = Process.Start(startInfo);
         Assert.NotNull(process);
@@ -481,5 +787,19 @@ public class ProcessTreeGracefulShutdownServiceTests(ITestOutputHelper outputHel
         }
 
         public bool IsBundleModeAvailable(string? projectDirectory = null) => true;
+    }
+
+    private sealed class ElapsedTimeJumpingProvider : TimeProvider
+    {
+        private int _timestampReads;
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp()
+        {
+            // The first two reads anchor and enter the grace window; the next read jumps past it so
+            // the deadline is crossed between the loop check and the remaining-time calculation.
+            return _timestampReads++ < 2 ? 0 : 4 * TimeSpan.TicksPerSecond;
+        }
     }
 }

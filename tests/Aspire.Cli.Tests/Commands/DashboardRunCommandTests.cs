@@ -43,7 +43,7 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(CliExitCodes.DashboardFailure, exitCode);
         var errorMessage = Assert.Single(testInteractionService.DisplayedErrors);
-        Assert.Equal(DashboardCommandStrings.BundleLayoutNotFound, errorMessage);
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, DashboardCommandStrings.BundleLayoutNotFound, "aspire dashboard", "aspire setup --force"), errorMessage);
     }
 
     [Fact]
@@ -206,7 +206,7 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
         var exitCode = await result.InvokeAsync().DefaultTimeout();
 
         Assert.Equal(CliExitCodes.DashboardFailure, exitCode);
-        Assert.Equal(DashboardCommandStrings.ManagedBinaryNotFound, Assert.Single(testInteractionService.DisplayedErrors));
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, DashboardCommandStrings.ManagedBinaryNotFound, "aspire setup --force"), Assert.Single(testInteractionService.DisplayedErrors));
         Assert.Empty(childProcessFactory.CreatedExecutions);
     }
 

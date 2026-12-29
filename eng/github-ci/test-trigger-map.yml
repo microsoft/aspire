@@ -23,6 +23,7 @@
 #   job:winget-installer       tests.yml prepare_winget_installer_artifacts
 #   job:homebrew-installer     tests.yml prepare_homebrew_installer_artifacts
 #   job:nix-package            tests.yml nix_package
+#   job:xlf-handbacks          tests.yml xlf_handbacks (report-only translation check)
 #   job:cli-starter-validation tests.yml cli_starter_validation_* (6 platforms)
 #   job:native-dashboard-validation tests.yml native_dashboard_validation_* (6 platforms)
 #   job:deployment-e2e         deployment-tests.yml      (schedule/dispatch-only today)
@@ -186,6 +187,9 @@ path_rules:
       - eng/WarningPolicy.proj
       - eng/build.ps1
       - eng/build.sh
+      # Arcade loads these hooks as part of the repository build.
+      - eng/restore-toolset.ps1
+      - eng/restore-toolset.sh
     targets: [ALL]
     reason: shared MSBuild/build infrastructure is imported across the build and test graph
 
@@ -196,12 +200,11 @@ path_rules:
     targets: [ALL]
     reason: shared Arcade/build infrastructure can affect build, restore, and test execution across the repo
 
-  # The build-time RESX translator note check is imported by every project from the root
-  # Directory.Build.targets, so its task, targets, and baseline can fail any build.
+  # The build-time RESX translator note check is shared by all projects under src/.
   - paths:
       - eng/ResxTranslatorNotes/**
     targets: [ALL]
-    reason: build-time translator note check runs in every project build
+    reason: build-time translator note check runs in every src project build
 
   # RepoTesting is imported by all tests. Other evaluated shared inputs and imports belong to Layer 1;
   # runtime-only fixtures have narrow rules below, and unknown shared inputs still fall back to ALL.
@@ -231,6 +234,11 @@ path_rules:
       - .github/actions/unlock-macos-keychain/**
     targets: [ALL]
     reason: macOS test keychain setup is shared across regular run-tests lanes, so keep it conservative
+
+  - paths:
+      - eng/scripts/hide-wslc.ps1
+    targets: [DOTNET_TESTS, job:extension-e2e, job:extension-unit]
+    reason: Windows test jobs run this script before their tests
 
   # Matrix, enumeration, and runner infrastructure can silently omit or misclassify arbitrary tests.
   - paths:
@@ -264,6 +272,11 @@ path_rules:
       - .github/workflows/build-cli-native-archives.yml
     targets: [CLI_ARCHIVE_CONSUMERS]
     reason: this reusable workflow only produces native CLI archives, so only jobs/tests that list build_cli_archive_* or require CLI archives are affected
+
+  - paths:
+      - build.cmd
+    targets: [test:Aspire.Templates.Tests, job:cli-starter-validation, job:extension-e2e, job:native-dashboard-validation, job:winget-installer]
+    reason: Bundle.proj invokes build.cmd to produce the Windows CLI archives consumed by these tests and jobs
 
   # --- convention misses: integration dirs whose covering test is NOT the same-named one ------
   - paths: [src/Aspire.Hosting.Azure.*/**]
@@ -379,6 +392,7 @@ path_rules:
     reason: the reusable workflow, PR installer, scenario script, and diagnostics staging script implement starter validation
   - paths:
       - .github/workflows/native-dashboard-validation.yml
+      - dotnet.cmd
       - eng/scripts/test-native-dashboard.ps1
       - tests/Aspire.Dashboard.Tests/Aspire.Dashboard.Tests.csproj
       - tests/Aspire.Dashboard.Playwright.Tests/Aspire.Dashboard.Playwright.Tests.csproj
@@ -589,6 +603,18 @@ path_rules:
     targets: [test:Aspire.Templates.Tests, job:native-dashboard-validation, job:polyglot]
     reason: shared bundle phases produce RID runtime packages and the standalone Dashboard archive
 
+  # OneLoc handback PRs change only XLF files, including the VS Code extension catalogs.
+  - paths:
+      - src/**/*.xlf
+      - extension/loc/xlf/*.xlf
+    targets: [job:xlf-handbacks]
+    reason: report translations that break text preserved from the English source
+
+  - paths:
+      - eng/scripts/check-xlf-handbacks.cs
+    targets: [test:Infrastructure.Tests, job:xlf-handbacks]
+    reason: checker behavior tests and the PR XLF report
+
   - paths:
       - tools/AnalyzeCiFailure/**
       - .github/workflows/analyze-ci-failure*
@@ -620,6 +646,11 @@ path_rules:
       - eng/Signing.props
       - eng/Publishing.props
       # Script behavior and packaging fixtures.
+      - build.cmd
+      - dotnet.cmd
+      - restore.cmd
+      - playground/AspireWithMaui/restore.cmd
+      - playground/AspireWithMaui/restore.sh
       - eng/scripts/ci-resource-monitor.ps1
       - eng/scripts/cli-starter-validation.ps1
       - eng/scripts/download-native-archives.ps1

@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Globalization;
+using System.Web;
 using Aspire.Dashboard.Components.Controls.Chart;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Otlp.Model;
@@ -21,6 +22,13 @@ public abstract class LiveSparklinesBase : ComponentBase, IAsyncDisposable
     private const int SparklinePointCount = 30;
     internal const double SparklineWidth = 100;
     internal const double SparklineHeight = 32;
+
+    // Keep magnitude suffixes invariant: a translated abbreviation can imply a different scale
+    // (for example, "billion" can mean 10^12 instead of 10^9). The number itself is localized.
+    private const string TrillionSuffix = "T";
+    private const string BillionSuffix = "B";
+    private const string MillionSuffix = "M";
+    private const string ThousandSuffix = "K";
 
     // Sparklines refresh less often than the main chart: a meter can have dozens of instruments
     // and each refresh queries the telemetry store once per instrument.
@@ -161,9 +169,11 @@ public abstract class LiveSparklinesBase : ComponentBase, IAsyncDisposable
         return _sparklines.TryGetValue((GetResourceKey(instrument), instrument.GetKey()), out var data) ? data : SparklineData.Empty;
     }
 
-    protected string FormatUnit(OtlpInstrumentSummary instrument, double value)
+    protected MarkupString FormatInstrumentValue(OtlpInstrumentSummary instrument, double value, string numberClass)
     {
-        return InstrumentUnitResolver.ResolveDisplayedUnit(instrument, capitalize: false, pluralize: value != 1);
+        var number = HttpUtility.HtmlEncode(FormatCompactValue(value, CultureInfo.CurrentCulture));
+        return InstrumentUnitResolver.ResolveValueFormat(instrument, value)
+            .FormatWithNumberMarkup(new MarkupString($"<span class=\"metric-instrument-value-number {HttpUtility.HtmlAttributeEncode(numberClass)}\">{number}</span>"));
     }
 
     private async Task RefreshPeriodicallyAsync(CancellationToken cancellationToken)
@@ -386,21 +396,20 @@ public abstract class LiveSparklinesBase : ComponentBase, IAsyncDisposable
 
     internal static string FormatCompactValue(double value, CultureInfo culture)
     {
-        // Cards have limited room, so large values use a short suffix, e.g. 125300000 -> "125.3M".
         // Small values keep their decimals because durations such as 0.004 seconds are meaningful.
         var abs = Math.Abs(value);
         var (scaled, suffix) = abs switch
         {
-            >= 1e12 => (value / 1e12, "T"),
-            >= 1e9 => (value / 1e9, "B"),
-            >= 1e6 => (value / 1e6, "M"),
-            >= 1e4 => (value / 1e3, "K"),
-            _ => (value, string.Empty)
+            // Gauges can report infinity, which shouldn't get a trillions suffix.
+            double.PositiveInfinity => (value, null),
+            >= 1e12 => (value / 1e12, TrillionSuffix),
+            >= 1e9 => (value / 1e9, BillionSuffix),
+            >= 1e6 => (value / 1e6, MillionSuffix),
+            >= 1e4 => (value / 1e3, ThousandSuffix),
+            _ => (value, null)
         };
 
-        return suffix.Length > 0
-            ? FormatHelpers.FormatNumberWithOptionalDecimalPlaces(scaled, maxDecimalPlaces: 1, culture) + suffix
-            : FormatHelpers.FormatNumberWithOptionalDecimalPlaces(scaled, maxDecimalPlaces: 3, culture);
+        return FormatHelpers.FormatNumberWithOptionalDecimalPlaces(scaled, maxDecimalPlaces: suffix is null ? 3 : 1, culture) + suffix;
     }
 
     /// <summary>

@@ -117,6 +117,57 @@ public class ProgramTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData("run -- --debug --log-level Warning", false, null)]
+    [InlineData("run --debug -- -l Trace", true, LogLevel.Debug)]
+    [InlineData("run -l Warning -- -d", false, LogLevel.Warning)]
+    public void ParseLoggingOptions_OnlyInspectsCliArguments(string commandLine, bool expectedDebug, LogLevel? expectedLevel)
+    {
+        var result = Program.ParseLoggingOptions(commandLine.Split(' '));
+
+        Assert.Equal(expectedDebug, result.DebugMode);
+        Assert.Equal(expectedLevel, result.ConsoleLogLevel);
+    }
+
+    [Theory]
+    [InlineData("run --non-interactive -- sample", true)]
+    [InlineData("run --non-interactive false", false)]
+    [InlineData("--non-interactive false run", false)]
+    [InlineData("run --non-interactive=true", true)]
+    [InlineData("run --non-interactive=false", false)]
+    [InlineData("run --non-interactive:True", true)]
+    [InlineData("run --non-interactive false -- --non-interactive=true", false)]
+    [InlineData("run --non-interactive -- false", true)]
+    [InlineData("run -- --non-interactive", false)]
+    public void HasNonInteractiveOption_OnlyInspectsCliArguments(string commandLine, bool expected)
+    {
+        Assert.Equal(expected, Program.HasNonInteractiveOption(commandLine.Split(' ')));
+    }
+
+    [Theory]
+    [InlineData("run --non-interactive false --non-interactive=true")]
+    [InlineData("run --non-interactive=true --non-interactive false")]
+    [InlineData("run --non-interactive=false --non-interactive")]
+    [InlineData("run --non-interactive --non-interactive=false")]
+    public void HasNonInteractiveOption_MatchesParserForRepeatedOptions(string commandLine)
+    {
+        var args = commandLine.Split(' ');
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
+        using var provider = services.BuildServiceProvider();
+        var parseResult = provider.GetRequiredService<Aspire.Cli.Commands.RootCommand>().Parse(args);
+
+        Assert.Equal(
+            parseResult.Errors.Count == 0 && parseResult.GetValue(Aspire.Cli.Commands.RootCommand.NonInteractiveOption),
+            Program.HasNonInteractiveOption(args));
+    }
+
+    [Fact]
+    public void ParseLogFileOption_ReturnsNull_WhenArgsAreNull()
+    {
+        Assert.Null(Program.ParseLogFileOption(null));
+    }
+
+    [Theory]
     [InlineData("--log-level=Error")]
     [InlineData("--log-level:Error")]
     [InlineData("-l=Error")]
@@ -246,6 +297,14 @@ public class ProgramTests(ITestOutputHelper outputHelper)
         Assert.Empty(parseResult.Errors);
         Assert.Equal(["stray"], parseResult.UnmatchedTokens);
         Assert.False(Program.ShouldDiscardLogOnSuccess(CliExitCodes.Success, cancellationRequested: false, parseResult));
+    }
+
+    [Fact]
+    public void ParseLogFileOption_DoesNotUseDelimiterAsValue()
+    {
+        var result = Program.ParseLogFileOption(["run", "--log-file", "--", "app-argument"]);
+
+        Assert.Null(result);
     }
 
     [Fact]

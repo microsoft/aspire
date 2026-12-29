@@ -25,7 +25,7 @@ public sealed class LifecycleHandlerV1
     /// Kubernetes lifecycle hooks or probes for custom actions such as health checks or running scripts.
     /// </remarks>
     [YamlMember(Alias = "exec")]
-    public ExecActionV1 Exec { get; set; } = new();
+    public ExecActionV1? Exec { get; set; }
 
     /// <summary>
     /// Gets or sets a sleep action configuration for a lifecycle handler.
@@ -36,7 +36,7 @@ public sealed class LifecycleHandlerV1
     /// proceeding to the next operation.
     /// </remarks>
     [YamlMember(Alias = "sleep")]
-    public SleepActionV1 Sleep { get; set; } = new();
+    public SleepActionV1? Sleep { get; set; }
 
     /// <summary>
     /// Represents the HTTP GET action associated with a lifecycle handler in Kubernetes resources.
@@ -47,7 +47,7 @@ public sealed class LifecycleHandlerV1
     /// host, port, and optional HTTP headers.
     /// </remarks>
     [YamlMember(Alias = "httpGet")]
-    public HttpGetActionV1 HttpGet { get; set; } = new();
+    public HttpGetActionV1? HttpGet { get; set; }
 
     /// <summary>
     /// Gets or sets the TcpSocketActionV1 property.
@@ -58,5 +58,5 @@ public sealed class LifecycleHandlerV1
     /// within Kubernetes resources to establish a connection on the given host and port.
     /// </remarks>
     [YamlMember(Alias = "tcpSocket")]
-    public TcpSocketActionV1 TcpSocket { get; set; } = new();
+    public TcpSocketActionV1? TcpSocket { get; set; }
 }

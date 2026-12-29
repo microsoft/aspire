@@ -119,412 +119,530 @@
   </resheader>
   <data name="MainLayoutAspireRepoLink" xml:space="preserve">
     <value>Aspire repo</value>
+    <comment>Link in the dashboard Help dialog and legacy navigation to the Aspire source repository on GitHub. Aspire is the product name; keep it unchanged.</comment>
   </data>
   <data name="MainLayoutAspireDashboardHelpLink" xml:space="preserve">
     <value>Dashboard documentation</value>
+    <comment>Link in the dashboard Help dialog to the online dashboard documentation; also used as the title of the legacy documentation dialog.</comment>
   </data>
   <data name="MainLayoutKeyboardShortcuts" xml:space="preserve">
     <value>Keyboard shortcuts</value>
+    <comment>Section heading in the dashboard Help dialog above the list of keyboard shortcuts.</comment>
   </data>
   <data name="MainLayoutHelp" xml:space="preserve">
     <value>Help</value>
+    <comment>Tooltip and accessible name for the dashboard header button that opens Help; also the Help dialog title and mobile menu action.</comment>
   </data>
   <data name="MainLayoutLaunchSettings" xml:space="preserve">
     <value>Settings</value>
+    <comment>Tooltip and accessible name for the dashboard header button that opens settings; also the corresponding mobile menu action.</comment>
   </data>
   <data name="MainLayoutUnhandledErrorMessage" xml:space="preserve">
     <value>An unhandled error has occurred.</value>
+    <comment>Banner message at the bottom of the dashboard after an unexpected UI error, next to a link that reloads the page.</comment>
   </data>
   <data name="MainLayoutUnhandledErrorReload" xml:space="preserve">
     <value>Reload</value>
+    <comment>Link in the dashboard UI error banner. This action reloads the current page.</comment>
   </data>
   <data name="MainLayoutSettingsDialogTitle" xml:space="preserve">
     <value>Settings</value>
+    <comment>Title of the dialog for dashboard preferences such as language and display options.</comment>
   </data>
   <data name="MainLayoutSettingsDialogClose" xml:space="preserve">
     <value>Close</value>
+    <comment>Button that dismisses a dashboard dialog, including Settings, Help, Recordings, and the notification center.</comment>
   </data>
   <data name="MainLayoutLaunchNotifications" xml:space="preserve">
     <value>Notifications</value>
+    <comment>Tooltip and accessible name for the dashboard header button that opens the notification center; also the corresponding mobile menu action.</comment>
   </data>
   <data name="MainLayoutNotificationCenterTitle" xml:space="preserve">
     <value>Notifications</value>
+    <comment>Title of the dashboard dialog that lists notifications.</comment>
   </data>
   <data name="NavMenuResourcesTab" xml:space="preserve">
     <value>Resources</value>
+    <comment>Main navigation link to the Aspire app's resource list.</comment>
   </data>
   <data name="NavMenuTelemetrySourcesTab" xml:space="preserve">
     <value>Telemetry sources</value>
+    <comment>Navigation and resource-pane group label for apps sending telemetry that aren't represented by an AppHost resource. Also labels the telemetry-only dashboard sidebar.</comment>
   </data>
   <data name="NavMenuConsoleLogsTab" xml:space="preserve">
     <value>Console logs</value>
+    <comment>Resource view tab and legacy navigation link for process output (standard output and standard error), not structured telemetry logs.</comment>
   </data>
   <data name="NavMenuTerminalsTab" xml:space="preserve">
     <value>Terminals</value>
+    <comment>Resource view tab and legacy navigation link for interactive terminal sessions.</comment>
   </data>
   <data name="NavMenuStructuredLogsTab" xml:space="preserve">
     <value>Structured logs</value>
+    <comment>Legacy navigation link and accessibility label for structured log telemetry, as distinct from process console output.</comment>
   </data>
   <data name="NavMenuTracesTab" xml:space="preserve">
     <value>Traces</value>
+    <comment>Resource view tab and legacy navigation link for distributed traces; also names this signal when describing a telemetry source.</comment>
   </data>
   <data name="NavMenuMetricsTab" xml:space="preserve">
     <value>Metrics</value>
+    <comment>Resource view tab and legacy navigation link for metric telemetry; also names this signal when describing a telemetry source.</comment>
   </data>
   <data name="MainLayoutAspire" xml:space="preserve">
     <value>Aspire</value>
+    <comment>Tooltip and accessible name for the Aspire logo link in the dashboard header. Keep the product name Aspire unchanged.</comment>
   </data>
   <data name="MessageUnsecuredEndpointTelemetryBody" xml:space="preserve">
     <value>Untrusted apps can send telemetry to the dashboard.</value>
+    <comment>Body of the dashboard unsecured-endpoint warning when unauthenticated apps can submit telemetry to the dashboard.</comment>
   </data>
   <data name="MessageUnsecuredEndpointLink" xml:space="preserve">
     <value>More information</value>
+    <comment>Link in the dashboard unsecured-endpoint warning that opens documentation about securing the endpoints.</comment>
   </data>
   <data name="PageLayoutViewFilters" xml:space="preserve">
     <value>View filters</value>
+    <comment>Default button label on narrow dashboard pages. The button opens a panel with filters and other toolbar controls.</comment>
   </data>
   <data name="MessageUnsecuredEndpointTitle" xml:space="preserve">
     <value>Endpoint is unsecured</value>
+    <comment>Heading of the dashboard warning banner for an unsecured telemetry ingestion or data API endpoint.</comment>
   </data>
   <data name="MessageUnsecuredEndpointApiBody" xml:space="preserve">
     <value>Untrusted apps can access telemetry data via the API.</value>
+    <comment>Body of the dashboard unsecured-endpoint warning when unauthenticated apps can read telemetry through the dashboard API.</comment>
   </data>
   <data name="MainLayoutLaunchAIAgents" xml:space="preserve">
     <value>AI agents</value>
+    <comment>Legacy dashboard header and mobile menu action that opens setup information for AI agents; also the title of that dialog.</comment>
   </data>
   <data name="DashboardRunMenuTitle" xml:space="preserve">
     <value>Select dashboard run</value>
+    <comment>Tooltip for the legacy dashboard header menu that lets users switch between the current live run and saved runs.</comment>
   </data>
   <data name="DashboardRunMenuAccessibleLabel" xml:space="preserve">
     <value>Select run: {0}</value>
+    <comment>Accessible name of the legacy dashboard run selector. {0} is the selected run label: the localized Live run label or a formatted run start time, such as 2:30 PM.</comment>
   </data>
   <data name="DashboardRunMenuCurrent" xml:space="preserve">
     <value>Live run</value>
+    <comment>Label for the active run in the legacy dashboard run menu. It represents live data rather than a saved run.</comment>
   </data>
   <data name="DashboardRunMenuIncompatibleTooltip" xml:space="preserve">
     <value>This run can't be viewed because it was created by an incompatible version of the dashboard.</value>
+    <comment>Tooltip on a disabled saved-run option in the legacy dashboard run menu.</comment>
   </data>
   <data name="DashboardRunMenuUnpin" xml:space="preserve">
     <value>Unpin run</value>
+    <comment>Accessible name of the secondary button on a pinned item in the legacy run menu. The action makes the run eligible for automatic deletion again.</comment>
   </data>
   <data name="DashboardRunMenuPin" xml:space="preserve">
     <value>Pin run</value>
+    <comment>Accessible name of the secondary button on an unpinned item in the legacy run menu. The action protects the run from automatic deletion.</comment>
   </data>
   <data name="DashboardRunMenuHelp" xml:space="preserve">
     <value>Learn about runs</value>
+    <comment>Link at the bottom of the legacy dashboard run menu to documentation about live and saved runs.</comment>
   </data>
   <data name="DashboardRunMenuHelpTooltip" xml:space="preserve">
     <value>Switch between the live run and read-only data from previous runs. Pin a run to keep it from being automatically deleted.</value>
+    <comment>Tooltip for the help link in the legacy dashboard run menu; explains run switching and why a user might pin a run.</comment>
   </data>
   <data name="DashboardRunSelectTitle" xml:space="preserve">
     <value>Recordings</value>
+    <comment>Title of the Recordings dialog and its radio group; also the header history button's tooltip when the live view is selected.</comment>
   </data>
   <data name="DashboardRunSelectAccessibleLabel" xml:space="preserve">
     <value>Recordings, viewing {0}</value>
+    <comment>Accessible name of the history button and the recording indicator button in the dashboard header. {0} identifies the current view: a localized Live view label or a recording's formatted start date and time, such as Dec 23, 2026, 9:42 AM.</comment>
   </data>
   <data name="DashboardRunSelectCurrent" xml:space="preserve">
     <value>Live view</value>
+    <comment>Label for the live run option in the Recordings dialog and for the live view in the history button's accessible name.</comment>
   </data>
   <data name="ResourceStartedAgeNow" xml:space="preserve">
     <value>now</value>
-    <comment>Short relative start time shown in a resource row, for a resource started less than a minute ago</comment>
+    <comment>Relative time for an event less than a minute ago. Appears after Started or Stopped in a resource row and alongside the capture-paused indicator.</comment>
   </data>
   <data name="ResourceStartedAgeMinutes" xml:space="preserve">
     <value>{0}m ago</value>
-    <comment>Short relative start time shown in a resource row. {0} is the number of minutes</comment>
+    <comment>Compact relative time after Started or Stopped in a resource row. {0} is the number of minutes elapsed, such as 7; use a short minute unit.</comment>
   </data>
   <data name="ResourceStartedAgeHours" xml:space="preserve">
     <value>{0}h ago</value>
-    <comment>Short relative start time shown in a resource row. {0} is the number of hours</comment>
+    <comment>Compact relative time after Started or Stopped in a resource row. {0} is the number of hours elapsed, such as 3; use a short hour unit.</comment>
   </data>
   <data name="ResourceStartedAgeDays" xml:space="preserve">
     <value>{0}d ago</value>
-    <comment>Short relative start time shown in a resource row. {0} is the number of days</comment>
+    <comment>Compact relative time after Started or Stopped in a resource row. {0} is the number of days elapsed, such as 2; use a short day unit.</comment>
   </data>
   <data name="DashboardRunSelectMomentAgo" xml:space="preserve">
     <value>a moment ago</value>
+    <comment>Relative start time shown for a recording less than a minute old in the Recordings dialog.</comment>
   </data>
   <data name="DashboardRunSelectMinuteAgo" xml:space="preserve">
     <value>1 minute ago</value>
+    <comment>Singular relative age in the Recordings dialog and next to a capture-paused indicator. Used for an event between one and two minutes ago.</comment>
   </data>
   <data name="DashboardRunSelectMinutesAgo" xml:space="preserve">
     <value>{0} minutes ago</value>
-    <comment>{0} is the number of minutes</comment>
+    <comment>Relative age in the Recordings dialog and next to a capture-paused indicator. {0} is the elapsed whole minutes, such as 5.</comment>
   </data>
   <data name="DashboardRunSelectHoursAgo" xml:space="preserve">
     <value>{0}h ago</value>
-    <comment>{0} is the number of hours</comment>
+    <comment>Compact relative age in the Recordings dialog and next to a capture-paused indicator. {0} is the elapsed whole hours, such as 3; use a short hour unit.</comment>
   </data>
   <data name="DashboardRunSelectDayAgo" xml:space="preserve">
     <value>1 day ago</value>
+    <comment>Singular relative age of a recording or a capture pause. Used for an event between one and two days ago.</comment>
   </data>
   <data name="DashboardRunSelectDaysAgo" xml:space="preserve">
     <value>{0} days ago</value>
-    <comment>{0} is the number of days</comment>
+    <comment>Relative age in the Recordings dialog and next to a capture-paused indicator. {0} is the elapsed whole days, such as 4.</comment>
   </data>
   <data name="DashboardRunSelectRecordings" xml:space="preserve">
     <value>Past recordings</value>
+    <comment>Heading in the Recordings dialog for read-only recordings of previous application runs, separate from the live view.</comment>
   </data>
   <data name="DashboardRunSelectNoRecordings" xml:space="preserve">
     <value>No existing recordings</value>
+    <comment>Empty-state message under Past recordings in the Recordings dialog. The live view can still be available.</comment>
   </data>
   <data name="DashboardRunSelectPin" xml:space="preserve">
     <value>Protect from deletion</value>
+    <comment>Tooltip and accessible name for the button that protects a recording from automatic deletion.</comment>
   </data>
   <data name="DashboardRunSelectUnpin" xml:space="preserve">
     <value>Allow deletion</value>
+    <comment>Tooltip and accessible name for the button that makes a protected recording eligible for automatic deletion again; it does not delete the recording immediately.</comment>
   </data>
   <data name="DashboardRunSelectIncompatibleTooltip" xml:space="preserve">
     <value>This recording can't be viewed because it was created by an incompatible version of the dashboard.</value>
+    <comment>Tooltip on a disabled recording in the Recordings dialog; the recording was created by a dashboard version that can't be read.</comment>
   </data>
   <data name="DashboardRunSelectHelp" xml:space="preserve">
     <value>Learn about recordings</value>
+    <comment>Link at the bottom of the Recordings dialog to documentation about live views and recordings.</comment>
   </data>
   <data name="DashboardRunSelectHelpTooltip" xml:space="preserve">
     <value>Switch between the live view and read-only recordings of previous runs. Protect a recording from deletion to keep it when older recordings are automatically removed.</value>
+    <comment>Introductory paragraph at the top of the Recordings dialog. Explains switching views and protecting a recording.</comment>
   </data>
   <data name="NavMenuLandmark" xml:space="preserve">
     <value>Main navigation</value>
+    <comment>Accessible landmark name for the dashboard's desktop main navigation, not a clickable item.</comment>
   </data>
   <data name="NavMenuNoParameters" xml:space="preserve">
     <value>No parameters</value>
+    <comment>Empty-state text for a dashboard parameter list with no Aspire parameter resources. This label is not currently used in the UI.</comment>
   </data>
   <data name="NavMenuParametersTab" xml:space="preserve">
     <value>Parameters</value>
+    <comment>Label for the dashboard's parameter resources tab and sidebar section; these are application configuration inputs.</comment>
   </data>
   <data name="NavMenuGraphTab" xml:space="preserve">
     <value>Graph</value>
+    <comment>Navigation tab label for a graph of application resources and their relationships, not a metrics chart. This label is not currently used in the UI.</comment>
   </data>
   <data name="ResourcePaneLandmark" xml:space="preserve">
     <value>Resources</value>
+    <comment>Accessible name of the dashboard resource list sidebar and the resource tree inside it.</comment>
   </data>
   <data name="ResourcePaneExpand" xml:space="preserve">
     <value>Expand resource list</value>
+    <comment>Tooltip and accessible name of the desktop control that expands the collapsed resource list sidebar.</comment>
   </data>
   <data name="ResourcePaneCollapse" xml:space="preserve">
     <value>Collapse resource list</value>
+    <comment>Tooltip and accessible name of the desktop control that collapses the resource list sidebar.</comment>
   </data>
   <data name="ResourcePaneOpen" xml:space="preserve">
     <value>Show resource list</value>
+    <comment>Accessible description of the dashboard header control that opens the resource list drawer on a narrow screen.</comment>
   </data>
   <data name="ResourcePaneClose" xml:space="preserve">
     <value>Hide resource list</value>
+    <comment>Tooltip and accessible name for the button that dismisses the resource list drawer on a narrow screen.</comment>
   </data>
   <data name="ResourcePaneGrouping" xml:space="preserve">
     <value>Group by</value>
+    <comment>Heading of the resource list's grouping menu, where users choose how rows are grouped.</comment>
   </data>
   <data name="ResourcePaneChildResources" xml:space="preserve">
     <value>Child resources</value>
+    <comment>Heading in the ungrouped resource list View options menu, above the actions to expand or collapse all child resources.</comment>
   </data>
   <data name="ResourcePaneGroupingNone" xml:space="preserve">
     <value>None</value>
+    <comment>Option in the resource list grouping menu that leaves resources ungrouped.</comment>
   </data>
   <data name="ResourcePaneGroupingResourceType" xml:space="preserve">
     <value>Resource type</value>
+    <comment>Option in the resource list grouping menu that groups resources by kind, such as the container resource type.</comment>
   </data>
   <data name="ResourcePaneGroupingState" xml:space="preserve">
     <value>State</value>
+    <comment>Option in the resource list grouping menu that groups resources by lifecycle state, such as running or stopped.</comment>
   </data>
   <data name="ResourcePaneResourceActions" xml:space="preserve">
     <value>Actions for {0}</value>
+    <comment>Tooltip for the resource sidebar's overflow menu on a resource or group row. {0} is the row's display name, such as checkout-api or Running.</comment>
   </data>
   <data name="ResourcePaneUnviewedErrors" xml:space="preserve">
     <value>{0} unviewed error logs</value>
+    <comment>Tooltip and accessible description of the error badge on a resource row. {0} is the number of error log entries not yet viewed, such as 3.</comment>
   </data>
   <data name="ResourcePaneTelemetryOnlyGroup" xml:space="preserve">
     <value>Telemetry sources</value>
+    <comment>Resource sidebar group label for services that send telemetry but are not AppHost resources. This separate label is not currently used in the UI.</comment>
   </data>
   <data name="ResourcePaneCountSingular" xml:space="preserve">
     <value>{0} resource</value>
+    <comment>Singular resource count in a dashboard resource list summary or group label. {0} is the resource count, such as 1, excluding parameters and telemetry-only sources.</comment>
   </data>
   <data name="ResourcePaneCountPlural" xml:space="preserve">
     <value>{0} resources</value>
+    <comment>Plural or zero resource count in a dashboard resource list summary or group label. {0} is the resource count, such as 5 or 0, excluding parameters and telemetry-only sources.</comment>
   </data>
   <data name="ResourcePaneParameterCountSingular" xml:space="preserve">
     <value>{0} parameter</value>
+    <comment>Singular parameter count in a dashboard resource list summary or group label. {0} is the number of Aspire parameter resources, such as 1.</comment>
   </data>
   <data name="ResourcePaneParameterCountPlural" xml:space="preserve">
     <value>{0} parameters</value>
+    <comment>Plural parameter count in a dashboard resource list summary or group label. {0} is the number of Aspire parameter resources, such as 4.</comment>
   </data>
   <data name="ResourcePaneMixedCount" xml:space="preserve">
     <value>{0}, {1}</value>
+    <comment>Joins independently localized counts in the resource list summary or group label. {0} is the summary so far, such as 4 resources, 2 parameters; {1} is the next count phrase, such as 1 telemetry source.</comment>
   </data>
   <data name="ResourceHeaderStarted" xml:space="preserve">
     <value>Started</value>
+    <comment>Time label in a resource list row, followed by a relative start time such as 7m ago. This describes when the resource started, not an action.</comment>
   </data>
   <data name="ResourceHeaderStopped" xml:space="preserve">
     <value>Stopped</value>
-    <comment>Precedes how long ago a stopped resource stopped, such as "Stopped 1 minute ago".</comment>
+    <comment>Time label in a resource list row, followed by a relative stop time such as 1m ago. This describes when the resource stopped, not an action.</comment>
   </data>
   <data name="ResourcePaneNestedCount" xml:space="preserve">
     <value>Nested resources: {0}</value>
-    <comment>{0} is the number of resources nested under a collapsed resource in the resource list.</comment>
+    <comment>Accessible description on a collapsed resource row in the resource list. {0} is the number of child rows hidden beneath it, such as 3.</comment>
   </data>
   <data name="ResourceHeaderNotFound" xml:space="preserve">
     <value>Resource not found</value>
+    <comment>Status text under the selected resource name when the dashboard can't find that resource, for example after a replica was replaced.</comment>
   </data>
   <data name="ResourceHeaderShowReplacement" xml:space="preserve">
     <value>Show {0}</value>
-    <comment>{0} is a resource's name. Links from a replica that was replaced, such as after a restart, to the replicas of the same resource that run now.</comment>
+    <comment>Link in the resource header when the selected replica has been replaced. {0} is the replacement resource's display name, such as checkout-api. The link opens the same view for the replacement replica or replicas.</comment>
   </data>
   <data name="ResourceHeaderAllResources" xml:space="preserve">
     <value>All resources</value>
+    <comment>Title and resource list scope label when no individual Aspire resource is selected and the dashboard is showing the full application.</comment>
   </data>
   <data name="TelemetryHeaderAllSources" xml:space="preserve">
     <value>All sources</value>
+    <comment>Title and resource list scope label for viewing all telemetry sources in a dashboard without an AppHost resource connection.</comment>
   </data>
   <data name="TelemetryHeaderSelectedSources" xml:space="preserve">
     <value>{0} sources selected</value>
+    <comment>Header label for a multi-selection of telemetry sources. {0} is the number selected, such as 3. This label is not currently used in the UI.</comment>
   </data>
   <data name="TelemetryPaneCountSingular" xml:space="preserve">
     <value>{0} telemetry source</value>
+    <comment>Singular count in the telemetry sources sidebar or application summary. {0} is the number of telemetry-only sources, such as 1.</comment>
   </data>
   <data name="TelemetryPaneCountPlural" xml:space="preserve">
     <value>{0} telemetry sources</value>
+    <comment>Plural or zero count in the telemetry sources sidebar or application summary. {0} is the number of telemetry-only sources, such as 6 or 0.</comment>
   </data>
   <data name="TelemetryPaneNoSources" xml:space="preserve">
     <value>No telemetry sources</value>
+    <comment>Empty-state message in the telemetry sources sidebar when there are no sources to list.</comment>
   </data>
   <data name="ResourceTabsLandmark" xml:space="preserve">
     <value>Resource views</value>
+    <comment>Accessible name for the resource view tabs and label for the compact menu that switches between those views.</comment>
   </data>
   <data name="ResourcePaneFilterDone" xml:space="preserve">
     <value>OK</value>
+    <comment>Button at the bottom of dashboard filter popovers that closes the popover. Filter changes are already applied as they are made.</comment>
   </data>
   <data name="ResourcePaneFilterReset" xml:space="preserve">
     <value>Reset</value>
+    <comment>Button at the bottom of dashboard filter popovers that restores default filter choices.</comment>
+  </data>
+  <data name="ResourcePaneResetFilters" xml:space="preserve">
+    <value>Reset filters</value>
+    <comment>Tooltip and accessible name of an icon button beside the search box in the Dashboard resource picker. It's an action that clears every active resource filter</comment>
   </data>
   <data name="ResourceTabHome" xml:space="preserve">
     <value>Home</value>
+    <comment>Mobile navigation menu item that returns to the standalone resource list, not the current resource's Overview tab.</comment>
   </data>
   <data name="ResourceTabsMore" xml:space="preserve">
     <value>More views</value>
+    <comment>Tooltip for the overflow button that opens resource view tabs that do not fit in the tab strip.</comment>
   </data>
   <data name="ResourceTabUnavailable" xml:space="preserve">
     <value>Not available for this resource</value>
+    <comment>Tooltip on a dashboard resource view tab or menu item that has no applicable content for the selected resource. The tab can still be opened.</comment>
   </data>
   <data name="ResourcePaneNoStructuredLogs" xml:space="preserve">
     <value>No structured logs are currently available for this resource. Select to open its logs view.</value>
+    <comment>Tooltip or accessible explanation for a selected resource without structured log telemetry yet. The resource's Structured logs view can still be opened.</comment>
   </data>
   <data name="ResourcePaneNoTraces" xml:space="preserve">
     <value>No traces are currently available for this resource. Select to open its traces view.</value>
+    <comment>Tooltip or accessible explanation for a selected resource without distributed traces yet. The resource's Traces view can still be opened.</comment>
   </data>
   <data name="ResourcePaneNoMetrics" xml:space="preserve">
     <value>No metrics are currently available for this resource. Select to open its metrics view.</value>
+    <comment>Tooltip or accessible explanation for a selected resource without metric telemetry yet. The resource's Metrics view can still be opened.</comment>
   </data>
   <data name="ResourcePaneParameterNoConsoleLogs" xml:space="preserve">
     <value>Parameters do not produce console logs.</value>
     <comment>Message shown in the Console logs pane when a parameter resource is selected. "Parameters" refers to Aspire parameter resources, which have no process and therefore no console output.</comment>
   </data>
-  <data name="ResourcePaneParameterNoStructuredLogs" xml:space="preserve">
-    <value>Parameters do not produce structured logs. Select to view this parameter's overview.</value>
+  <data name="ResourcePaneParameterWithoutStructuredLogs" xml:space="preserve">
+    <value>Parameters do not produce structured logs.</value>
+    <comment>Tooltip on a parameter row in the resource list while the Structured logs tab is open. "Parameters" refers to Aspire parameter resources, which have no process and therefore no telemetry.</comment>
   </data>
-  <data name="ResourcePaneParameterNoTraces" xml:space="preserve">
-    <value>Parameters do not produce traces. Select to view this parameter's overview.</value>
+  <data name="ResourcePaneParameterWithoutTraces" xml:space="preserve">
+    <value>Parameters do not produce traces.</value>
+    <comment>Tooltip on a parameter row in the resource list while the Traces tab is open. "Parameters" refers to Aspire parameter resources, which have no process and therefore no telemetry.</comment>
   </data>
-  <data name="ResourcePaneParameterNoMetrics" xml:space="preserve">
-    <value>Parameters do not produce metrics. Select to view this parameter's overview.</value>
+  <data name="ResourcePaneParameterWithoutMetrics" xml:space="preserve">
+    <value>Parameters do not produce metrics.</value>
+    <comment>Tooltip on a parameter row in the resource list while the Metrics tab is open. "Parameters" refers to Aspire parameter resources, which have no process and therefore no telemetry.</comment>
   </data>
-  <data name="ResourcePaneParameterNoTerminal" xml:space="preserve">
-    <value>Parameters do not support terminal sessions. Select to view this parameter's overview.</value>
+  <data name="ResourcePaneParameterWithoutTerminal" xml:space="preserve">
+    <value>Parameters do not support terminal sessions.</value>
+    <comment>Tooltip on a parameter row in the resource list while the Terminal tab is open. "Parameters" refers to Aspire parameter resources, which have no process and therefore no interactive terminal.</comment>
   </data>
   <data name="ResourcePaneTelemetrySourceNoConsoleLogs" xml:space="preserve">
     <value>Telemetry sources do not produce console logs.</value>
+    <comment>Unavailable-view explanation for a telemetry-only source in the Console logs view. The source sends telemetry but has no AppHost process output.</comment>
   </data>
   <data name="ResourceTabOverview" xml:space="preserve">
     <value>Overview</value>
+    <comment>Resource view tab showing the selected resource's summary and details.</comment>
   </data>
   <data name="ResourceHeaderSelectedResources" xml:space="preserve">
     <value>{0} selected resources</value>
+    <comment>Page header for a multi-selection in the dashboard resource list. {0} is the number of selected items when they are not all parameters, such as 3.</comment>
   </data>
   <data name="ResourceHeaderSelectedParameters" xml:space="preserve">
     <value>{0} selected parameters</value>
+    <comment>Page header when multiple selected resource list items are all Aspire parameters. {0} is the number of selected parameters, such as 2.</comment>
   </data>
   <data name="ResourcePaneResize" xml:space="preserve">
     <value>Resize resource list</value>
+    <comment>Accessible name of the draggable separator that changes the width of the desktop resource list sidebar.</comment>
   </data>
   <data name="NavMenuTagsTab" xml:space="preserve">
     <value>Tags</value>
+    <comment>Name of the Tags grouping option and section in the resource sidebar. Tags are labels users assign to related resources.</comment>
   </data>
   <data name="NavMenuExtensionsTab" xml:space="preserve">
     <value>Extensions</value>
+    <comment>Title of the dashboard Extensions placeholder page and its browser tab. Extensions are add-on views and tools.</comment>
   </data>
   <data name="ResourcePaneUntaggedGroup" xml:space="preserve">
     <value>Untagged</value>
+    <comment>Resource sidebar group name for resources that have no tags assigned when grouping by tags.</comment>
   </data>
   <data name="ResourcePaneNoTagsTitle" xml:space="preserve">
     <value>No tags yet</value>
+    <comment>Heading of the empty Tags section in the dashboard resource sidebar when no resource tags exist yet.</comment>
   </data>
   <data name="ResourcePaneNoTagsDescription" xml:space="preserve">
     <value>Add tags to a resource from its overview to group related resources here.</value>
+    <comment>Text under the empty Tags heading in the dashboard resource sidebar. Directs users to the resource's Overview to add tags.</comment>
   </data>
   <data name="ResourcePaneTagGroupLabel" xml:space="preserve">
     <value>{0}, {1}</value>
+    <comment>Accessible name of the button that expands or collapses a group in the resource sidebar. {0} is the group name, such as backend; {1} is the localized count phrase for its contents, such as 3 resources.</comment>
   </data>
-  <data name="ResourcePaneTagGroupToggle" xml:space="preserve">
-    <value>Expand or collapse {0}</value>
-    <comment>{0} is the group name</comment>
+  <data name="ResourcePaneGroupSelectAll" xml:space="preserve">
+    <value>Select all</value>
+    <comment>Action in the menu of a group header in the Dashboard's resource list. Selects every resource, parameter or telemetry source in that group.</comment>
   </data>
   <data name="PlaceholderPageComingSoon" xml:space="preserve">
     <value>Coming soon</value>
+    <comment>Status badge on dashboard placeholder pages such as Extensions, indicating the feature is not available yet.</comment>
   </data>
   <data name="TerminalsPageDescription" xml:space="preserve">
     <value>Open and switch between the terminals of your resources from one place.</value>
+    <comment>Description for a dashboard Terminals placeholder about switching between resources' interactive terminals. This text is not currently used by the Terminals page.</comment>
   </data>
   <data name="ExtensionsPageDescription" xml:space="preserve">
     <value>Extend the dashboard with views and tools for your app.</value>
+    <comment>Description beneath the heading on the dashboard Extensions placeholder page. Explains what extensions will provide.</comment>
   </data>
   <data name="ResourcePaneReorderUnavailable" xml:space="preserve">
     <value>Clear search, filters and grouping, and move resources within the same parent.</value>
+    <comment>Warning toast after a resource row can't be reordered. Users can reorder only siblings in an unfiltered, ungrouped resource list.</comment>
   </data>
   <data name="BrowserStorageSaveFailed" xml:space="preserve">
     <value>Couldn't save the change. Check that browser storage is available and try again.</value>
+    <comment>Warning toast when the dashboard can't save a change such as a resource tag, resource order, collapsed group, or metric pin in browser storage.</comment>
   </data>
   <data name="ResourcePaneMovedBefore" xml:space="preserve">
     <value>{0} moved before {1}.</value>
-    <comment>{0} is the moved resource name; {1} is the target resource name.</comment>
+    <comment>Screen reader status after moving a resource row or group before another in the resource list. {0} is the moved resource or group name, such as api; {1} is the target name, such as worker.</comment>
   </data>
   <data name="ResourcePaneMovedAfter" xml:space="preserve">
     <value>{0} moved after {1}.</value>
-    <comment>{0} is the moved resource name; {1} is the target resource name.</comment>
+    <comment>Screen reader status after moving a resource row or group after another in the resource list. {0} is the moved resource or group name, such as api; {1} is the target name, such as worker.</comment>
   </data>
   <data name="ResourcePaneGroupReorderUnavailable" xml:space="preserve">
     <value>Clear search and filters, and try reordering groups again.</value>
+    <comment>Warning toast when a group in the resource sidebar can't be reordered while search or filters are active.</comment>
   </data>
   <data name="NavMenuToggleExpand" xml:space="preserve">
     <value>Expand navigation labels</value>
+    <comment>Tooltip and accessible name of the legacy dashboard sidebar button that expands icon-only navigation to show text labels.</comment>
   </data>
   <data name="NavMenuToggleCollapse" xml:space="preserve">
     <value>Collapse navigation to icons</value>
+    <comment>Tooltip and accessible name of the legacy dashboard sidebar button that hides the navigation labels, leaving icons visible.</comment>
   </data>
   <data name="ResourcePaneChildOf" xml:space="preserve">
     <value>Child of {0}</value>
-    <comment>{0} is the parent resource name. This is hierarchy, not a dependency.</comment>
+    <comment>Accessible description of a child resource row. {0} is its parent's resource name, such as postgres. This is hierarchy, not a startup dependency.</comment>
   </data>
   <data name="ResourcePaneDependsOn" xml:space="preserve">
     <value>Depends on {0}</value>
-    <comment>{0} lists logical resource names that this resource waits for.</comment>
+    <comment>Accessible description of a resource row with startup dependencies. {0} is a list of the logical resource names it waits for, such as redis, postgres.</comment>
   </data>
   <data name="ResourcePaneReferences" xml:space="preserve">
     <value>References {0}</value>
-    <comment>{0} lists logical resource names referenced by this resource. A reference does not imply waiting for startup.</comment>
+    <comment>Accessible description of a resource row with references. {0} is a list of logical resource names it references, such as redis, postgres. A reference does not imply waiting for startup.</comment>
   </data>
   <data name="ResourcePaneActivityIncomingTooltip" xml:space="preserve">
     <value>{0} incoming traces in the last {1} minutes</value>
+    <comment>Tooltip and accessible description for the incoming traces link on a resource row. {0} is the formatted incoming trace count, such as 24 or 500+ for a sample; the plus sign comes from the count. {1} is the activity window in minutes, such as 5.</comment>
   </data>
   <data name="ResourcePaneActivityIncomingSingleTooltip" xml:space="preserve">
     <value>{0} incoming trace in the last {1} minutes</value>
+    <comment>Tooltip and accessible description for the incoming traces link on a resource row when there is exactly one unsampled trace. {0} is the formatted count, such as 1; {1} is the activity window in minutes, such as 5.</comment>
   </data>
   <data name="ResourcePaneActivityFailedTooltip" xml:space="preserve">
     <value>{0} failed traces in the last {1} minutes</value>
+    <comment>Tooltip and accessible description for the failed traces link on a resource row. {0} is the formatted failed trace count, such as 3 or 3+ for a sample; the plus sign comes from the count. {1} is the activity window in minutes, such as 5.</comment>
   </data>
   <data name="ResourcePaneActivityFailedSingleTooltip" xml:space="preserve">
     <value>{0} failed trace in the last {1} minutes</value>
+    <comment>Tooltip and accessible description for the failed traces link on a resource row when there is exactly one unsampled failure. {0} is the formatted failed count, such as 1; {1} is the activity window in minutes, such as 5.</comment>
   </data>
   <data name="ResourcePaneActivityP95Tooltip" xml:space="preserve">
     <value>P95 latency: {0} in the last {1} minutes</value>
+    <comment>Tooltip and accessible description for the latency link on a resource row. P95 is standard notation for the 95th percentile; keep it unchanged. {0} is a formatted latency, such as 120 ms; {1} is the activity window in minutes, such as 5.</comment>
   </data>
   <data name="ResourcePaneActivitySampledP95Tooltip" xml:space="preserve">
     <value>Sample p95 latency: {0} in the last {1} minutes</value>
+    <comment>Tooltip and accessible description for the latency link on a resource row when the percentile is based on a sample of traces. Keep the 95th-percentile notation p95. {0} is a formatted latency, such as 120 ms; {1} is the activity window in minutes, such as 5.</comment>
   </data>
 </root>
