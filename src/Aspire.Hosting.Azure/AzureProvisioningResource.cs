@@ -366,7 +366,7 @@ public class AzureProvisioningResource(string name, Action<AzureResourceInfrastr
             }
 
 #pragma warning disable CS0618 // Type or member is obsolete
-            var isSecure = aspireParameter.Value is ParameterResource { Secret: true } || aspireParameter.Value is BicepSecretOutputReference;
+            var isSecure = AzureProvisioningResourceExtensions.ContainsSecret(aspireParameter.Value) || aspireParameter.Value is BicepSecretOutputReference;
 #pragma warning restore CS0618 // Type or member is obsolete
             var parameter = new ProvisioningParameter(aspireParameter.Key, typeof(string)) { IsSecure = isSecure };
             infrastructure.Add(parameter);
