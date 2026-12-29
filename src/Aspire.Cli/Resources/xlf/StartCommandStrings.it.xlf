@@ -4,7 +4,7 @@
     <body>
       <trans-unit id="Description">
         <source>Start an AppHost in the background</source>
-        <target state="needs-review-translation">Avviare un AppHost in background</target>
+        <target state="translated">Avviare un AppHost in background</target>
         <note>Description of `aspire start` in CLI help. The command starts a background AppHost and returns control to the shell after startup.</note>
       </trans-unit>
     </body>

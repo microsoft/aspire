@@ -19,7 +19,7 @@
       </trans-unit>
       <trans-unit id="StagingChannelUnavailableOnDailyCli">
         <source>The '{1}' channel cannot be resolved from a CLI with identity '{0}'. Daily, local, and per-PR CLI builds do not have a deterministic staging feed. Install a staging or stable Aspire CLI, or set '{2}' (for example: {3}) to point at the staging feed you want to use.</source>
-        <target state="new">The '{1}' channel cannot be resolved from a CLI with identity '{0}'. Daily, local, and per-PR CLI builds do not have a deterministic staging feed. Install a staging or stable Aspire CLI, or set '{2}' (for example: {3}) to point at the staging feed you want to use.</target>
+        <target state="translated">Nie można rozpoznać kanału „{1}” za pomocą interfejsu wiersza polecenia z tożsamością „{0}”. Kompilacje CLI z kanałów daily, local i per-PR nie mają deterministycznego źródła kanału staging. Zainstaluj interfejs Aspire CLI z kanału staging lub stable albo ustaw wartość „{2}” (na przykład: {3}), aby wskazać źródło kanału staging, którego chcesz użyć.</target>
         <note>Error when the CLI cannot resolve a staging feed. {0} is its running build identity (for example, daily). {1} is the fixed channel name staging. {2} is the configuration key overrideStagingFeed. {3} is the full command, for example aspire config set -g overrideStagingFeed &lt;feed-url&gt;.</note>
       </trans-unit>
     </body>
