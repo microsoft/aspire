@@ -905,7 +905,7 @@
     private void RenderTableRow(RenderTreeBuilder __builder, ResourceRowContext item)
     {
         var resource = item.Resource;
-        <div class="@GetRowClass(item, "resource-row-table") @(ViewPreferences.ShowAllResourceUrls && item.Urls.Count > 1 ? "resource-row-expanded-urls" : null)"
+        <div class="@GetRowClass(item, "resource-row-table") @(ViewPreferences.ShowAllResourceUrls && !resource.IsParameter && item.Urls.Count > 0 ? "resource-row-expanded-urls" : null)"
              data-selection-all="@(IsAllSelected ? "true" : null)"
              data-resource-name="@resource.Name"
              data-resource-parent="@GetReorderParentName(resource)"
