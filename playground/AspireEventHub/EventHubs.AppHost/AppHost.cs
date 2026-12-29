@@ -11,7 +11,7 @@ var eventHub = builder.AddAzureEventHubs("eventhubns")
 
 builder.AddDotnetProject("consumer", "../EventHubsConsumer/EventHubsConsumer.csproj")
     .WithReference(eventHub).WaitFor(eventHub)
-    .WithReference(blob);
+    .WithReference(blob).WaitFor(blob);
 
 builder.AddDotnetProject("api", "../EventHubsApi/EventHubsApi.csproj")
     .WithExternalHttpEndpoints()
