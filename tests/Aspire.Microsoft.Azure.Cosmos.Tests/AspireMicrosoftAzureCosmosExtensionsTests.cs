@@ -109,6 +109,29 @@ public class AspireMicrosoftAzureCosmosExtensionsTests
         Assert.Equal(expectedEndpoint, container.Database.Client.Endpoint.ToString());
     }
 
+    [Theory]
+    [InlineData("", "configdb", "configcontainer")]
+    [InlineData("Database=;Container=;", "configdb", "configcontainer")]
+    [InlineData("Database=testdb;Container=testcontainer;", "testdb", "testcontainer")]
+    public void AddAzureCosmosContainer_UsesConfiguredNamesUnlessInConnectionString(string connectionStringNames, string expectedDatabase, string expectedContainer)
+    {
+        var builder = Host.CreateEmptyApplicationBuilder(null);
+
+        PopulateConfiguration(builder.Configuration, $"AccountEndpoint=https://localhost:8081/;AccountKey=fake;{connectionStringNames}");
+        builder.Configuration.AddInMemoryCollection([
+            new KeyValuePair<string, string?>("Aspire:Microsoft:Azure:Cosmos:cosmos:DatabaseName", "configdb"),
+            new KeyValuePair<string, string?>("Aspire:Microsoft:Azure:Cosmos:cosmos:ContainerName", "configcontainer")
+        ]);
+
+        builder.AddAzureCosmosContainer("cosmos");
+
+        using var host = builder.Build();
+        var container = host.Services.GetRequiredService<Container>();
+
+        Assert.Equal(expectedContainer, container.Id);
+        Assert.Equal(expectedDatabase, container.Database.Id);
+    }
+
     [Fact]
     public void AddKeyedAzureCosmosDatabase_RegistersDatabaseService()
     {
