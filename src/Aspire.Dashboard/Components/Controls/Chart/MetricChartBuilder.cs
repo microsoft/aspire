@@ -114,8 +114,12 @@ internal sealed class MetricChartBuilder
 
         var (totals, rates) = SetCounterValues(trace, _dimensions, view);
 
+        // The summary has the same rate as the end of the graph, including when the graph shows totals.
+        var displayedRates = view == MetricChartView.Rate ? trace.Values : ReplaceUnfinishedRate(rates, _dimensions);
+        var latestRate = displayedRates[^1] ?? GetLatestInRange(displayedRates);
+
         // A cumulative total is a current value, like a level. A delta total comes from the graph.
-        return (data, (IsDelta ? GetLatestTotal(totals) : FindLatestLevel(), GetLatestInRange(rates)));
+        return (data, (IsDelta ? GetLatestTotal(totals) : FindLatestLevel(), latestRate));
     }
 
     /// <summary>
@@ -253,13 +257,15 @@ internal sealed class MetricChartBuilder
     {
         var (totals, rates) = _calculator.CalculateCounterSeries(dimensions, _graphEnd, _instrument.AggregationTemporality, trace.Values);
 
-        // The rate of the unfinished interval is replaced. It's left empty when nothing was exported in the interval, so that
-        // a series that stopped reporting ends at its last finished interval.
-        trace.Values = view != MetricChartView.Rate ? totals
-            : rates[^1] is null ? rates
-            : [.. rates[..^1], _calculator.CalculateLatestRate(dimensions, _time.GraphEnd, _instrument.AggregationTemporality)];
+        trace.Values = view == MetricChartView.Rate ? ReplaceUnfinishedRate(rates, dimensions) : totals;
         return (totals, rates);
     }
+
+    // Replaces the rate of the unfinished interval with the rate up to the end of the graph. It's left empty when nothing was
+    // exported in the interval, so that a series that stopped reporting ends at its last finished interval.
+    private List<double?> ReplaceUnfinishedRate(List<double?> rates, List<DimensionScope> dimensions) => rates[^1] is null
+        ? rates
+        : [.. rates[..^1], _calculator.CalculateLatestRate(dimensions, _time.GraphEnd, _instrument.AggregationTemporality)];
 
     // Known limitation: a filter that only matches series that have stopped reporting shows their last level as the current
     // value, while the filter's reading for the same tag value is empty. Whether a series stopped is decided by comparing it

@@ -63,6 +63,11 @@ internal static class MetricDimensionFilters
     /// <summary>
     /// Gets the display text of a dimension value.
     /// </summary>
+    /// <remarks>
+    /// Known limitation: a tag whose real value is the text "(Unset)" or "(Empty)" looks the same as a missing or empty tag.
+    /// They're still filtered and split separately because the text is only for display. This isn't addressed because apps
+    /// are unlikely to use those values.
+    /// </remarks>
     public static string GetValueText(string? value, IStringLocalizer<ControlsStrings> loc) => value switch
     {
         null => loc[nameof(ControlsStrings.LabelValueUnset)],

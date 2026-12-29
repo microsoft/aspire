@@ -300,6 +300,12 @@ public class ChartFiltersTests : DashboardTestContext
 
         cut.WaitForAssertion(() => Assert.Equal([(expectedZero, type == OtlpInstrumentType.Histogram ? null : expectedZero), ("\u2014", null), (expectedTotal, expectedTotalTooltip)],
             cut.FindAll(".filter-count").Select(badge => (badge.TextContent.Trim(), badge.GetAttribute("data-tooltip")))));
+
+        // The badge can't be focused, so the checkbox has the original value too.
+        string[] expectedCheckboxTooltips = type == OtlpInstrumentType.Histogram
+            ? ["GET", "POST", "PUT"]
+            : [$"GET: {expectedZero}", "POST", $"PUT: {expectedTotalTooltip}"];
+        Assert.Equal(expectedCheckboxTooltips, cut.FindAll(".filter-option fluent-checkbox").Select(checkbox => checkbox.GetAttribute("data-tooltip")));
     }
 
     [Theory]

@@ -160,7 +160,7 @@ public class PlotlyChartTests : DashboardTestContext
         Assert.Equal(showTotal ? [20d, 40d, 62d] : [2d, 2d, 3.8d], trace.Y[^3..]);
         Assert.Equal([lastIntervalEnd.AddSeconds(-10), lastIntervalEnd, showTotal ? lastIntervalEnd.AddSeconds(10) : graphEnd], trace.X[^3..]);
         Assert.Equal("62", cut.Find(".metric-chart-summary-value").TextContent.Trim());
-        Assert.StartsWith("2 ", cut.Find(".metric-chart-current").TextContent.Trim());
+        Assert.StartsWith("3.8 ", cut.Find(".metric-chart-current").TextContent.Trim());
     }
 
     [Fact]

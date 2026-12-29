@@ -29,12 +29,14 @@
 }
 
 <div id="metric-table-container" class="metric-table-container">
-    @* Keep focus on the same timestamp and series as the live window moves. *@
+    @* Keep focus on the same timestamp and series as the live window moves.
+       The minimum column width fits a time and a value with its arrow. The table scrolls sideways on narrow screens instead
+       of cutting them off. *@
     <FluentDataGrid Class="aspire-spaced-grid"
         ItemsProvider="@EnumerableGridItemsProvider.Create(() => _metricsView)"
         ItemSize="46"
         Virtualize="true"
-        GridTemplateColumns="@($"repeat({columnCount}, minmax(0, 1fr))")"
+        GridTemplateColumns="@($"repeat({columnCount}, minmax(100px, 1fr))")"
         ItemKey="@(item => (_displayedSplitTag, item.DateTime, item.SplitSeriesIndex))">
         <ChildContent>
             <AspireTemplateColumn Title="@Loc[nameof(ControlsStrings.MetricTableStartColumnHeader)]">

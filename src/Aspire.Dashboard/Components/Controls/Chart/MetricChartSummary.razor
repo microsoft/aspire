@@ -2,6 +2,9 @@
 
 @using Aspire.Dashboard.Resources
 
+@* Known limitation: the tooltips with the values in their original unit can't be opened with a keyboard, because the values
+   can't be focused. This isn't addressed because the tooltips only have a more exact form of the values that are already
+   shown, and focusable values would add tab stops that don't do anything before the summary's buttons. *@
 <div class="metric-chart-summary">
     <div>
         <div class="metric-chart-summary-value" data-tooltip="@GetPrimaryTooltip()">@FormatPrimaryValue()</div>

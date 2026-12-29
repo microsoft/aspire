@@ -25,16 +25,18 @@
         {
             var isChecked = Filter.SelectedValues.Contains(tag);
             var badgeId = _badgeValues is not null ? $"{AnchorId}-value-{index}" : null;
+            var (badgeText, badgeTooltip) = _badgeValues is not null ? FormatBadgeValue(_badgeValues, tag.Value) : default;
             <div class="filter-option" @key="tag.Value">
+                @* The badge can't be focused, so the checkbox's tooltip also has the badge's original value for keyboard users.
+                   Making every badge focusable would double the number of tab stops. *@
                 <FluentCheckbox Label="@tag.Text"
                                 Class="aspire-checkbox"
-                                data-tooltip="@tag.Text"
+                                data-tooltip="@(badgeTooltip is null ? tag.Text : $"{tag.Text}: {badgeTooltip}")"
                                 aria-describedby="@badgeId"
                                 @bind-Value:get="isChecked"
                                 @bind-Value:set="c => OnTagSelectionChangedAsync(tag, c)" />
-                @if (_badgeValues is not null)
+                @if (badgeText is not null)
                 {
-                    var (badgeText, badgeTooltip) = FormatBadgeValue(_badgeValues, tag.Value);
                     <span id="@badgeId" class="filter-count metric-filter-value" data-tooltip="@badgeTooltip">@badgeText</span>
                 }
             </div>
