@@ -6747,30 +6747,30 @@ public class ContainerResource extends ResourceBuilderBase {
     }
 
     /** Adds a label (a key/value pair of metadata) to the container, or replaces the value of a label set earlier. */
-    public ContainerResource withLabel(String key, String value) {
+    public ContainerResource withContainerLabel(String key, String value) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
         reqArgs.put("key", AspireClient.serializeValue(key));
         reqArgs.put("value", AspireClient.serializeValue(value));
-        getClient().invokeCapability("Aspire.Hosting/withLabel", reqArgs);
+        getClient().invokeCapability("Aspire.Hosting/withContainerLabel", reqArgs);
         return this;
     }
 
     /** Adds labels (key/value pairs of metadata) to the container, replacing the values of labels set earlier with the same names. */
-    public ContainerResource withLabels(AspireDict<String, String> labels) {
+    public ContainerResource withContainerLabels(AspireDict<String, String> labels) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
         reqArgs.put("labels", AspireClient.serializeValue(labels));
-        getClient().invokeCapability("Aspire.Hosting/withLabels", reqArgs);
+        getClient().invokeCapability("Aspire.Hosting/withContainerLabels", reqArgs);
         return this;
     }
 
     /** Suppresses a container label, so that it is never applied to the container, whether it is set before or after this call. */
-    public ContainerResource suppressLabel(String key) {
+    public ContainerResource suppressContainerLabel(String key) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
         reqArgs.put("key", AspireClient.serializeValue(key));
-        getClient().invokeCapability("Aspire.Hosting/suppressLabel", reqArgs);
+        getClient().invokeCapability("Aspire.Hosting/suppressContainerLabel", reqArgs);
         return this;
     }
 
@@ -24642,30 +24642,30 @@ public class TestDatabaseResource extends ContainerResource {
     }
 
     /** Adds a label (a key/value pair of metadata) to the container, or replaces the value of a label set earlier. */
-    public TestDatabaseResource withLabel(String key, String value) {
+    public TestDatabaseResource withContainerLabel(String key, String value) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
         reqArgs.put("key", AspireClient.serializeValue(key));
         reqArgs.put("value", AspireClient.serializeValue(value));
-        getClient().invokeCapability("Aspire.Hosting/withLabel", reqArgs);
+        getClient().invokeCapability("Aspire.Hosting/withContainerLabel", reqArgs);
         return this;
     }
 
     /** Adds labels (key/value pairs of metadata) to the container, replacing the values of labels set earlier with the same names. */
-    public TestDatabaseResource withLabels(AspireDict<String, String> labels) {
+    public TestDatabaseResource withContainerLabels(AspireDict<String, String> labels) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
         reqArgs.put("labels", AspireClient.serializeValue(labels));
-        getClient().invokeCapability("Aspire.Hosting/withLabels", reqArgs);
+        getClient().invokeCapability("Aspire.Hosting/withContainerLabels", reqArgs);
         return this;
     }
 
     /** Suppresses a container label, so that it is never applied to the container, whether it is set before or after this call. */
-    public TestDatabaseResource suppressLabel(String key) {
+    public TestDatabaseResource suppressContainerLabel(String key) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
         reqArgs.put("key", AspireClient.serializeValue(key));
-        getClient().invokeCapability("Aspire.Hosting/suppressLabel", reqArgs);
+        getClient().invokeCapability("Aspire.Hosting/suppressContainerLabel", reqArgs);
         return this;
     }
 
@@ -27052,30 +27052,30 @@ public class TestRedisResource extends ContainerResource {
     }
 
     /** Adds a label (a key/value pair of metadata) to the container, or replaces the value of a label set earlier. */
-    public TestRedisResource withLabel(String key, String value) {
+    public TestRedisResource withContainerLabel(String key, String value) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
         reqArgs.put("key", AspireClient.serializeValue(key));
         reqArgs.put("value", AspireClient.serializeValue(value));
-        getClient().invokeCapability("Aspire.Hosting/withLabel", reqArgs);
+        getClient().invokeCapability("Aspire.Hosting/withContainerLabel", reqArgs);
         return this;
     }
 
     /** Adds labels (key/value pairs of metadata) to the container, replacing the values of labels set earlier with the same names. */
-    public TestRedisResource withLabels(AspireDict<String, String> labels) {
+    public TestRedisResource withContainerLabels(AspireDict<String, String> labels) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
         reqArgs.put("labels", AspireClient.serializeValue(labels));
-        getClient().invokeCapability("Aspire.Hosting/withLabels", reqArgs);
+        getClient().invokeCapability("Aspire.Hosting/withContainerLabels", reqArgs);
         return this;
     }
 
     /** Suppresses a container label, so that it is never applied to the container, whether it is set before or after this call. */
-    public TestRedisResource suppressLabel(String key) {
+    public TestRedisResource suppressContainerLabel(String key) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
         reqArgs.put("key", AspireClient.serializeValue(key));
-        getClient().invokeCapability("Aspire.Hosting/suppressLabel", reqArgs);
+        getClient().invokeCapability("Aspire.Hosting/suppressContainerLabel", reqArgs);
         return this;
     }
 
@@ -29717,30 +29717,30 @@ public class TestVaultResource extends ContainerResource {
     }
 
     /** Adds a label (a key/value pair of metadata) to the container, or replaces the value of a label set earlier. */
-    public TestVaultResource withLabel(String key, String value) {
+    public TestVaultResource withContainerLabel(String key, String value) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
         reqArgs.put("key", AspireClient.serializeValue(key));
         reqArgs.put("value", AspireClient.serializeValue(value));
-        getClient().invokeCapability("Aspire.Hosting/withLabel", reqArgs);
+        getClient().invokeCapability("Aspire.Hosting/withContainerLabel", reqArgs);
         return this;
     }
 
     /** Adds labels (key/value pairs of metadata) to the container, replacing the values of labels set earlier with the same names. */
-    public TestVaultResource withLabels(AspireDict<String, String> labels) {
+    public TestVaultResource withContainerLabels(AspireDict<String, String> labels) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
         reqArgs.put("labels", AspireClient.serializeValue(labels));
-        getClient().invokeCapability("Aspire.Hosting/withLabels", reqArgs);
+        getClient().invokeCapability("Aspire.Hosting/withContainerLabels", reqArgs);
         return this;
     }
 
     /** Suppresses a container label, so that it is never applied to the container, whether it is set before or after this call. */
-    public TestVaultResource suppressLabel(String key) {
+    public TestVaultResource suppressContainerLabel(String key) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
         reqArgs.put("key", AspireClient.serializeValue(key));
-        getClient().invokeCapability("Aspire.Hosting/suppressLabel", reqArgs);
+        getClient().invokeCapability("Aspire.Hosting/suppressContainerLabel", reqArgs);
         return this;
     }
 

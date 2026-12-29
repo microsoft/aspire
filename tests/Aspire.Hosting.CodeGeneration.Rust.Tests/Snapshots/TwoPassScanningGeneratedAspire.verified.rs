@@ -5465,32 +5465,32 @@ impl ContainerResource {
     }
 
     /// Adds a label (a key/value pair of metadata) to the container, or replaces the value of a label set earlier.
-    pub fn with_label(&self, key: &str, value: &str) -> Result<ContainerResource, Box<dyn std::error::Error>> {
+    pub fn with_container_label(&self, key: &str, value: &str) -> Result<ContainerResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
         args.insert("key".to_string(), serde_json::to_value(&key).unwrap_or(Value::Null));
         args.insert("value".to_string(), serde_json::to_value(&value).unwrap_or(Value::Null));
-        let result = self.client.invoke_capability("Aspire.Hosting/withLabel", args)?;
+        let result = self.client.invoke_capability("Aspire.Hosting/withContainerLabel", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(ContainerResource::new(handle, self.client.clone()))
     }
 
     /// Adds labels (key/value pairs of metadata) to the container, replacing the values of labels set earlier with the same names.
-    pub fn with_labels(&self, labels: AspireDict<String, String>) -> Result<ContainerResource, Box<dyn std::error::Error>> {
+    pub fn with_container_labels(&self, labels: AspireDict<String, String>) -> Result<ContainerResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
         args.insert("labels".to_string(), labels.handle().to_json());
-        let result = self.client.invoke_capability("Aspire.Hosting/withLabels", args)?;
+        let result = self.client.invoke_capability("Aspire.Hosting/withContainerLabels", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(ContainerResource::new(handle, self.client.clone()))
     }
 
     /// Suppresses a container label, so that it is never applied to the container, whether it is set before or after this call.
-    pub fn suppress_label(&self, key: &str) -> Result<ContainerResource, Box<dyn std::error::Error>> {
+    pub fn suppress_container_label(&self, key: &str) -> Result<ContainerResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
         args.insert("key".to_string(), serde_json::to_value(&key).unwrap_or(Value::Null));
-        let result = self.client.invoke_capability("Aspire.Hosting/suppressLabel", args)?;
+        let result = self.client.invoke_capability("Aspire.Hosting/suppressContainerLabel", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(ContainerResource::new(handle, self.client.clone()))
     }
@@ -18394,32 +18394,32 @@ impl TestDatabaseResource {
     }
 
     /// Adds a label (a key/value pair of metadata) to the container, or replaces the value of a label set earlier.
-    pub fn with_label(&self, key: &str, value: &str) -> Result<ContainerResource, Box<dyn std::error::Error>> {
+    pub fn with_container_label(&self, key: &str, value: &str) -> Result<ContainerResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
         args.insert("key".to_string(), serde_json::to_value(&key).unwrap_or(Value::Null));
         args.insert("value".to_string(), serde_json::to_value(&value).unwrap_or(Value::Null));
-        let result = self.client.invoke_capability("Aspire.Hosting/withLabel", args)?;
+        let result = self.client.invoke_capability("Aspire.Hosting/withContainerLabel", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(ContainerResource::new(handle, self.client.clone()))
     }
 
     /// Adds labels (key/value pairs of metadata) to the container, replacing the values of labels set earlier with the same names.
-    pub fn with_labels(&self, labels: AspireDict<String, String>) -> Result<ContainerResource, Box<dyn std::error::Error>> {
+    pub fn with_container_labels(&self, labels: AspireDict<String, String>) -> Result<ContainerResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
         args.insert("labels".to_string(), labels.handle().to_json());
-        let result = self.client.invoke_capability("Aspire.Hosting/withLabels", args)?;
+        let result = self.client.invoke_capability("Aspire.Hosting/withContainerLabels", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(ContainerResource::new(handle, self.client.clone()))
     }
 
     /// Suppresses a container label, so that it is never applied to the container, whether it is set before or after this call.
-    pub fn suppress_label(&self, key: &str) -> Result<ContainerResource, Box<dyn std::error::Error>> {
+    pub fn suppress_container_label(&self, key: &str) -> Result<ContainerResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
         args.insert("key".to_string(), serde_json::to_value(&key).unwrap_or(Value::Null));
-        let result = self.client.invoke_capability("Aspire.Hosting/suppressLabel", args)?;
+        let result = self.client.invoke_capability("Aspire.Hosting/suppressContainerLabel", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(ContainerResource::new(handle, self.client.clone()))
     }
@@ -20118,32 +20118,32 @@ impl TestRedisResource {
     }
 
     /// Adds a label (a key/value pair of metadata) to the container, or replaces the value of a label set earlier.
-    pub fn with_label(&self, key: &str, value: &str) -> Result<ContainerResource, Box<dyn std::error::Error>> {
+    pub fn with_container_label(&self, key: &str, value: &str) -> Result<ContainerResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
         args.insert("key".to_string(), serde_json::to_value(&key).unwrap_or(Value::Null));
         args.insert("value".to_string(), serde_json::to_value(&value).unwrap_or(Value::Null));
-        let result = self.client.invoke_capability("Aspire.Hosting/withLabel", args)?;
+        let result = self.client.invoke_capability("Aspire.Hosting/withContainerLabel", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(ContainerResource::new(handle, self.client.clone()))
     }
 
     /// Adds labels (key/value pairs of metadata) to the container, replacing the values of labels set earlier with the same names.
-    pub fn with_labels(&self, labels: AspireDict<String, String>) -> Result<ContainerResource, Box<dyn std::error::Error>> {
+    pub fn with_container_labels(&self, labels: AspireDict<String, String>) -> Result<ContainerResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
         args.insert("labels".to_string(), labels.handle().to_json());
-        let result = self.client.invoke_capability("Aspire.Hosting/withLabels", args)?;
+        let result = self.client.invoke_capability("Aspire.Hosting/withContainerLabels", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(ContainerResource::new(handle, self.client.clone()))
     }
 
     /// Suppresses a container label, so that it is never applied to the container, whether it is set before or after this call.
-    pub fn suppress_label(&self, key: &str) -> Result<ContainerResource, Box<dyn std::error::Error>> {
+    pub fn suppress_container_label(&self, key: &str) -> Result<ContainerResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
         args.insert("key".to_string(), serde_json::to_value(&key).unwrap_or(Value::Null));
-        let result = self.client.invoke_capability("Aspire.Hosting/suppressLabel", args)?;
+        let result = self.client.invoke_capability("Aspire.Hosting/suppressContainerLabel", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(ContainerResource::new(handle, self.client.clone()))
     }
@@ -22102,32 +22102,32 @@ impl TestVaultResource {
     }
 
     /// Adds a label (a key/value pair of metadata) to the container, or replaces the value of a label set earlier.
-    pub fn with_label(&self, key: &str, value: &str) -> Result<ContainerResource, Box<dyn std::error::Error>> {
+    pub fn with_container_label(&self, key: &str, value: &str) -> Result<ContainerResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
         args.insert("key".to_string(), serde_json::to_value(&key).unwrap_or(Value::Null));
         args.insert("value".to_string(), serde_json::to_value(&value).unwrap_or(Value::Null));
-        let result = self.client.invoke_capability("Aspire.Hosting/withLabel", args)?;
+        let result = self.client.invoke_capability("Aspire.Hosting/withContainerLabel", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(ContainerResource::new(handle, self.client.clone()))
     }
 
     /// Adds labels (key/value pairs of metadata) to the container, replacing the values of labels set earlier with the same names.
-    pub fn with_labels(&self, labels: AspireDict<String, String>) -> Result<ContainerResource, Box<dyn std::error::Error>> {
+    pub fn with_container_labels(&self, labels: AspireDict<String, String>) -> Result<ContainerResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
         args.insert("labels".to_string(), labels.handle().to_json());
-        let result = self.client.invoke_capability("Aspire.Hosting/withLabels", args)?;
+        let result = self.client.invoke_capability("Aspire.Hosting/withContainerLabels", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(ContainerResource::new(handle, self.client.clone()))
     }
 
     /// Suppresses a container label, so that it is never applied to the container, whether it is set before or after this call.
-    pub fn suppress_label(&self, key: &str) -> Result<ContainerResource, Box<dyn std::error::Error>> {
+    pub fn suppress_container_label(&self, key: &str) -> Result<ContainerResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
         args.insert("key".to_string(), serde_json::to_value(&key).unwrap_or(Value::Null));
-        let result = self.client.invoke_capability("Aspire.Hosting/suppressLabel", args)?;
+        let result = self.client.invoke_capability("Aspire.Hosting/suppressContainerLabel", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(ContainerResource::new(handle, self.client.clone()))
     }

@@ -681,7 +681,7 @@ internal sealed class ContainerCreator : IObjectCreator<Container, ContainerNetw
         foreach (var (key, value) in labels)
         {
             // DCP's validation rejects a label with an empty value (and with it the whole container), although
-            // `docker run --label key=` accepts one. WithLabel validates its value up front; a callback can still
+            // `docker run --label key=` accepts one. WithContainerLabel validates its value up front; a callback can still
             // produce one, so leave just that label off rather than fail the container.
             // See Container.ValidateCreate in https://github.com/microsoft/dcp/blob/main/api/v1/container_types.go.
             if (string.IsNullOrEmpty(value))

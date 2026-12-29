@@ -1152,12 +1152,12 @@ public static class ContainerResourceBuilderExtensions
     /// </para>
     /// <para>
     /// Labels are applied in the order they were set, so setting the same <paramref name="key"/> again (with this method,
-    /// <see cref="WithLabels{T}(IResourceBuilder{T}, IDictionary{string, string})"/> or a callback) replaces the earlier value:
-    /// the last one wins. A label suppressed with <see cref="SuppressLabel{T}(IResourceBuilder{T}, string)"/> is never applied.
+    /// <see cref="WithContainerLabels{T}(IResourceBuilder{T}, IDictionary{string, string})"/> or a callback) replaces the earlier value:
+    /// the last one wins. A label suppressed with <see cref="SuppressContainerLabel{T}(IResourceBuilder{T}, string)"/> is never applied.
     /// </para>
     /// <para>
     /// The value must not be empty, although <c>docker run --label key=</c> accepts one: the orchestrator that runs containers for the
-    /// AppHost rejects a label with an empty value. To keep a label off a container, use <see cref="SuppressLabel{T}(IResourceBuilder{T}, string)"/>.
+    /// AppHost rejects a label with an empty value. To keep a label off a container, use <see cref="SuppressContainerLabel{T}(IResourceBuilder{T}, string)"/>.
     /// </para>
     /// <para>
     /// When the AppHost runs a container, the orchestrator adds labels of its own, named with the <c>com.microsoft.developer.usvc-dev.</c>
@@ -1170,20 +1170,20 @@ public static class ContainerResourceBuilderExtensions
     /// environment, ports or volumes, or after it is removed.
     /// </para>
     /// <example>
-    /// Group the AppHost's containers in Docker Desktop, which groups containers by their Docker Compose project label:
+    /// Add labels to identify the app and team that own a container:
     /// <code language="csharp">
     /// var builder = DistributedApplication.CreateBuilder(args);
     ///
     /// builder.AddContainer("cache", "redis")
-    ///        .WithLabel("com.docker.compose.project", "my-app")
-    ///        .WithLabel("com.example.team", "payments");
+    ///        .WithContainerLabel("com.example.app", "my-app")
+    ///        .WithContainerLabel("com.example.team", "payments");
     ///
     /// builder.Build().Run();
     /// </code>
     /// </example>
     /// </remarks>
     [AspireExport]
-    public static IResourceBuilder<T> WithLabel<T>(this IResourceBuilder<T> builder, string key, string value) where T : ContainerResource
+    public static IResourceBuilder<T> WithContainerLabel<T>(this IResourceBuilder<T> builder, string key, string value) where T : ContainerResource
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
@@ -1203,14 +1203,14 @@ public static class ContainerResourceBuilderExtensions
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="labels"/> is <see langword="null"/> or contains a <see langword="null"/> value.</exception>
     /// <exception cref="ArgumentException">Thrown when <paramref name="labels"/> contains a key that is empty or whitespace, or an empty value.</exception>
     /// <remarks>
-    /// This is the same as calling <see cref="WithLabel{T}(IResourceBuilder{T}, string, string)"/> for each entry; its remarks apply.
+    /// This is the same as calling <see cref="WithContainerLabel{T}(IResourceBuilder{T}, string, string)"/> for each entry; its remarks apply.
     /// <example>
     /// Add several labels to a container:
     /// <code language="csharp">
     /// var builder = DistributedApplication.CreateBuilder(args);
     ///
     /// builder.AddContainer("cache", "redis")
-    ///        .WithLabels(new Dictionary&lt;string, string&gt;
+    ///        .WithContainerLabels(new Dictionary&lt;string, string&gt;
     ///        {
     ///            ["com.example.service"] = "cache",
     ///            ["com.example.environment"] = "staging",
@@ -1222,7 +1222,7 @@ public static class ContainerResourceBuilderExtensions
     /// </example>
     /// </remarks>
     [AspireExport]
-    public static IResourceBuilder<T> WithLabels<T>(this IResourceBuilder<T> builder, IDictionary<string, string> labels) where T : ContainerResource
+    public static IResourceBuilder<T> WithContainerLabels<T>(this IResourceBuilder<T> builder, IDictionary<string, string> labels) where T : ContainerResource
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(labels);
@@ -1253,8 +1253,8 @@ public static class ContainerResourceBuilderExtensions
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="callback"/> is <see langword="null"/>.</exception>
     /// <remarks>
     /// <para>
-    /// Callbacks and <see cref="WithLabel{T}(IResourceBuilder{T}, string, string)"/> calls are applied in the order they were added, so a
-    /// later one replaces a label set by an earlier one. The remarks on <see cref="WithLabel{T}(IResourceBuilder{T}, string, string)"/> apply.
+    /// Callbacks and <see cref="WithContainerLabel{T}(IResourceBuilder{T}, string, string)"/> calls are applied in the order they were added, so a
+    /// later one replaces a label set by an earlier one. The remarks on <see cref="WithContainerLabel{T}(IResourceBuilder{T}, string, string)"/> apply.
     /// A label with an empty value is left off a container that the AppHost runs, with a warning in the resource's log.
     /// </para>
     /// <example>
@@ -1263,7 +1263,7 @@ public static class ContainerResourceBuilderExtensions
     /// var builder = DistributedApplication.CreateBuilder(args);
     ///
     /// builder.AddContainer("cache", "redis")
-    ///        .WithLabel(context =>
+    ///        .WithContainerLabel(context =>
     ///        {
     ///            context.Labels["com.example.mode"] = context.ExecutionContext.IsPublishMode ? "publish" : "run";
     ///        });
@@ -1272,8 +1272,8 @@ public static class ContainerResourceBuilderExtensions
     /// </code>
     /// </example>
     /// </remarks>
-    [AspireExportIgnore(Reason = "ContainerLabelCallbackContext is not exported to ATS; polyglot AppHosts use withLabel or withLabels.")]
-    public static IResourceBuilder<T> WithLabel<T>(this IResourceBuilder<T> builder, Action<ContainerLabelCallbackContext> callback) where T : ContainerResource
+    [AspireExportIgnore(Reason = "ContainerLabelCallbackContext is not exported to ATS; polyglot AppHosts use withContainerLabel or withContainerLabels.")]
+    public static IResourceBuilder<T> WithContainerLabel<T>(this IResourceBuilder<T> builder, Action<ContainerLabelCallbackContext> callback) where T : ContainerResource
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(callback);
@@ -1292,8 +1292,8 @@ public static class ContainerResourceBuilderExtensions
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="callback"/> is <see langword="null"/>.</exception>
     /// <remarks>
     /// <para>
-    /// Callbacks and <see cref="WithLabel{T}(IResourceBuilder{T}, string, string)"/> calls are applied in the order they were added, so a
-    /// later one replaces a label set by an earlier one. The remarks on <see cref="WithLabel{T}(IResourceBuilder{T}, string, string)"/> apply.
+    /// Callbacks and <see cref="WithContainerLabel{T}(IResourceBuilder{T}, string, string)"/> calls are applied in the order they were added, so a
+    /// later one replaces a label set by an earlier one. The remarks on <see cref="WithContainerLabel{T}(IResourceBuilder{T}, string, string)"/> apply.
     /// A label with an empty value is left off a container that the AppHost runs, with a warning in the resource's log.
     /// </para>
     /// <example>
@@ -1302,7 +1302,7 @@ public static class ContainerResourceBuilderExtensions
     /// var builder = DistributedApplication.CreateBuilder(args);
     ///
     /// builder.AddContainer("cache", "redis")
-    ///        .WithLabel(async context =>
+    ///        .WithContainerLabel(async context =>
     ///        {
     ///            context.Labels["com.example.config-hash"] = await ComputeConfigHashAsync(context.CancellationToken);
     ///        });
@@ -1311,8 +1311,8 @@ public static class ContainerResourceBuilderExtensions
     /// </code>
     /// </example>
     /// </remarks>
-    [AspireExportIgnore(Reason = "ContainerLabelCallbackContext is not exported to ATS; polyglot AppHosts use withLabel or withLabels.")]
-    public static IResourceBuilder<T> WithLabel<T>(this IResourceBuilder<T> builder, Func<ContainerLabelCallbackContext, Task> callback) where T : ContainerResource
+    [AspireExportIgnore(Reason = "ContainerLabelCallbackContext is not exported to ATS; polyglot AppHosts use withContainerLabel or withContainerLabels.")]
+    public static IResourceBuilder<T> WithContainerLabel<T>(this IResourceBuilder<T> builder, Func<ContainerLabelCallbackContext, Task> callback) where T : ContainerResource
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(callback);
@@ -1332,7 +1332,7 @@ public static class ContainerResourceBuilderExtensions
     /// <exception cref="ArgumentException">Thrown when <paramref name="key"/> is empty or whitespace.</exception>
     /// <remarks>
     /// <para>
-    /// Suppression doesn't depend on call order: it is applied after every <see cref="WithLabel{T}(IResourceBuilder{T}, string, string)"/>
+    /// Suppression doesn't depend on call order: it is applied after every <see cref="WithContainerLabel{T}(IResourceBuilder{T}, string, string)"/>
     /// call and label callback has run, so a suppressed label stays off the container even when it is set later, by this AppHost or
     /// by an integration. It applies both when the AppHost runs the container and when the container is published to Docker Compose.
     /// Suppressing a label that is never set has no effect.
@@ -1347,15 +1347,15 @@ public static class ContainerResourceBuilderExtensions
     /// var builder = DistributedApplication.CreateBuilder(args);
     ///
     /// builder.AddContainer("cache", "redis")
-    ///        .SuppressLabel("com.docker.compose.project")
-    ///        .WithLabel("com.docker.compose.project", "my-app"); // Not applied: the label is suppressed.
+    ///        .SuppressContainerLabel("com.example.team")
+    ///        .WithContainerLabel("com.example.team", "payments"); // Not applied: the label is suppressed.
     ///
     /// builder.Build().Run();
     /// </code>
     /// </example>
     /// </remarks>
     [AspireExport]
-    public static IResourceBuilder<T> SuppressLabel<T>(this IResourceBuilder<T> builder, string key) where T : ContainerResource
+    public static IResourceBuilder<T> SuppressContainerLabel<T>(this IResourceBuilder<T> builder, string key) where T : ContainerResource
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrWhiteSpace(key);

@@ -10,7 +10,7 @@ namespace Aspire.Hosting.ApplicationModel;
 /// </summary>
 /// <remarks>
 /// Kept separate from <see cref="ContainerLabelCallbackAnnotation"/> so suppression does not depend on call order: a callback
-/// cannot see or undo it, and a label set after <c>SuppressLabel</c> is still removed.
+/// cannot see or undo it, and a label set after <c>SuppressContainerLabel</c> is still removed.
 /// </remarks>
 [DebuggerDisplay("Type = {GetType().Name,nq}, Name = {Name}")]
 internal sealed class ContainerLabelSuppressionAnnotation(string name) : IResourceAnnotation

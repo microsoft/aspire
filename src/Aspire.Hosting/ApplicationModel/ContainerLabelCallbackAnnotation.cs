@@ -19,7 +19,7 @@ namespace Aspire.Hosting.ApplicationModel;
 /// To read the labels a resource would get, use
 /// <see cref="ResourceExtensions.GetContainerLabelsAsync(IResource, DistributedApplicationExecutionContext, Microsoft.Extensions.Logging.ILogger, CancellationToken)"/>,
 /// which runs the callbacks and then removes labels suppressed with
-/// <see cref="ContainerResourceBuilderExtensions.SuppressLabel{T}(IResourceBuilder{T}, string)"/>.
+/// <see cref="ContainerResourceBuilderExtensions.SuppressContainerLabel{T}(IResourceBuilder{T}, string)"/>.
 /// </para>
 /// </remarks>
 [DebuggerDisplay("{DebuggerToString(),nq}")]
@@ -56,7 +56,7 @@ public sealed class ContainerLabelCallbackAnnotation : IResourceAnnotation
     }
 
     // A label with a fixed value is a callback too, so that a single annotation type carries every label and the order
-    // of WithLabel and callback calls decides which value wins, as it does for environment variables.
+    // of WithContainerLabel and callback calls decides which value wins, as it does for environment variables.
     internal ContainerLabelCallbackAnnotation(string name, string value)
         : this(context => context.Labels[name] = value)
     {

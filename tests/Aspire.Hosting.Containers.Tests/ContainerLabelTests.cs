@@ -10,18 +10,18 @@ namespace Aspire.Hosting.Containers.Tests;
 public class ContainerLabelTests
 {
     [Fact]
-    public async Task WithLabelAndCallbacksSetLabels()
+    public async Task WithContainerLabelAndCallbacksSetLabels()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var container = builder.AddContainer("app", "image")
-            .WithLabel("com.example.service", "app")
-            .WithLabels(new Dictionary<string, string>
+            .WithContainerLabel("com.example.service", "app")
+            .WithContainerLabels(new Dictionary<string, string>
             {
                 ["com.example.owner"] = "team-xyz",
                 ["com.example.environment"] = "staging"
             })
-            .WithLabel(context => context.Labels["com.example.resource"] = context.Resource.Name)
-            .WithLabel(async context =>
+            .WithContainerLabel(context => context.Labels["com.example.resource"] = context.Resource.Name)
+            .WithContainerLabel(async context =>
             {
                 await Task.Yield();
                 context.Labels["com.example.mode"] = context.ExecutionContext.IsPublishMode ? "publish" : "run";
@@ -40,14 +40,14 @@ public class ContainerLabelTests
     }
 
     [Fact]
-    public async Task WithLabelReplacesEarlierValue()
+    public async Task WithContainerLabelReplacesEarlierValue()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var container = builder.AddContainer("app", "image")
-            .WithLabel("com.example.a", "first")
-            .WithLabel("com.example.b", "first")
-            .WithLabel(context => context.Labels["com.example.a"] = "second")
-            .WithLabel("com.example.b", "second");
+            .WithContainerLabel("com.example.a", "first")
+            .WithContainerLabel("com.example.b", "first")
+            .WithContainerLabel(context => context.Labels["com.example.a"] = "second")
+            .WithContainerLabel("com.example.b", "second");
 
         var labels = await GetLabelsAsync(container.Resource);
 
@@ -61,24 +61,24 @@ public class ContainerLabelTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task SuppressLabelRemovesLabelWhateverTheCallOrder(bool suppressFirst)
+    public async Task SuppressContainerLabelRemovesLabelWhateverTheCallOrder(bool suppressFirst)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var container = builder.AddContainer("app", "image");
 
         if (suppressFirst)
         {
-            container.SuppressLabel("com.docker.compose.project");
+            container.SuppressContainerLabel("com.docker.compose.project");
         }
 
         container
-            .WithLabel("com.docker.compose.project", "my-app")
-            .WithLabel(context => context.Labels["com.docker.compose.project"] = "from-callback")
-            .WithLabel("com.example.kept", "yes");
+            .WithContainerLabel("com.docker.compose.project", "my-app")
+            .WithContainerLabel(context => context.Labels["com.docker.compose.project"] = "from-callback")
+            .WithContainerLabel("com.example.kept", "yes");
 
         if (!suppressFirst)
         {
-            container.SuppressLabel("com.docker.compose.project");
+            container.SuppressContainerLabel("com.docker.compose.project");
         }
 
         var labels = await GetLabelsAsync(container.Resource);
@@ -92,16 +92,16 @@ public class ContainerLabelTests
         using var builder = TestDistributedApplicationBuilder.Create();
         var container = builder.AddContainer("app", "image");
 
-        Assert.Throws<ArgumentNullException>(() => container.WithLabel(null!, "value"));
-        Assert.Throws<ArgumentException>(() => container.WithLabel(" ", "value"));
-        Assert.Throws<ArgumentNullException>(() => container.WithLabel("key", (string)null!));
-        Assert.Throws<ArgumentException>(() => container.WithLabel("key", ""));
-        Assert.Throws<ArgumentNullException>(() => container.WithLabel((Action<ContainerLabelCallbackContext>)null!));
-        Assert.Throws<ArgumentNullException>(() => container.WithLabels(null!));
-        Assert.Throws<ArgumentException>(() => container.SuppressLabel(""));
+        Assert.Throws<ArgumentNullException>(() => container.WithContainerLabel(null!, "value"));
+        Assert.Throws<ArgumentException>(() => container.WithContainerLabel(" ", "value"));
+        Assert.Throws<ArgumentNullException>(() => container.WithContainerLabel("key", (string)null!));
+        Assert.Throws<ArgumentException>(() => container.WithContainerLabel("key", ""));
+        Assert.Throws<ArgumentNullException>(() => container.WithContainerLabel((Action<ContainerLabelCallbackContext>)null!));
+        Assert.Throws<ArgumentNullException>(() => container.WithContainerLabels(null!));
+        Assert.Throws<ArgumentException>(() => container.SuppressContainerLabel(""));
 
         // An invalid entry rejects the whole dictionary, so none of its labels are added.
-        Assert.Throws<ArgumentException>(() => container.WithLabels(new Dictionary<string, string> { ["valid"] = "value", ["empty"] = "" }));
+        Assert.Throws<ArgumentException>(() => container.WithContainerLabels(new Dictionary<string, string> { ["valid"] = "value", ["empty"] = "" }));
 
         Assert.Empty(container.Resource.Annotations.OfType<ContainerLabelCallbackAnnotation>());
     }

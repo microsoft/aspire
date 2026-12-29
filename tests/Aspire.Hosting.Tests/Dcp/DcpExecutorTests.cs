@@ -5690,10 +5690,10 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
         var builder = DistributedApplication.CreateBuilder();
         builder.AddContainer("NoLabels", "container");
         builder.AddContainer("Labeled", "container")
-            .SuppressLabel("com.example.suppressed")
-            .WithLabel("com.docker.compose.project", "my-app")
-            .WithLabel("com.example.suppressed", "value")
-            .WithLabel(context =>
+            .SuppressContainerLabel("com.example.suppressed")
+            .WithContainerLabel("com.docker.compose.project", "my-app")
+            .WithContainerLabel("com.example.suppressed", "value")
+            .WithContainerLabel(context =>
             {
                 context.Labels["com.example.resource"] = context.Resource.Name;
                 context.Labels["com.example.empty"] = "";
@@ -5747,7 +5747,7 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
         // container creation must not wait on anything beyond the executable's own allocation.
         var endpoint = executable.GetEndpoint("http");
         builder.AddContainer("Labeled", "container")
-            .WithLabel(async context =>
+            .WithContainerLabel(async context =>
             {
                 context.Labels[labelKey] = await endpoint.GetValueAsync(context.CancellationToken)
                     ?? throw new InvalidOperationException("The executable endpoint did not resolve to a URL.");

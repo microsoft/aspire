@@ -1488,7 +1488,7 @@ public class CapabilityDispatcherTests
     }
 
     [Fact]
-    public async Task Invoke_WithLabels_BindsJsonObjectAndAppliesLabels()
+    public async Task Invoke_WithContainerLabels_BindsJsonObjectAndAppliesLabels()
     {
         var appBuilder = DistributedApplication.CreateBuilder();
         var container = appBuilder.AddContainer("api", "my-api");
@@ -1501,7 +1501,7 @@ public class CapabilityDispatcherTests
             ["labels"] = JsonNode.Parse("""{"a":"1","b":"$x"}""")
         };
 
-        await dispatcher.InvokeAsync("Aspire.Hosting/withLabels", args, cancellationToken: TestContext.Current.CancellationToken);
+        await dispatcher.InvokeAsync("Aspire.Hosting/withContainerLabels", args, cancellationToken: TestContext.Current.CancellationToken);
 
         var labels = await container.Resource.GetContainerLabelsAsync(
             new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run),

@@ -409,16 +409,16 @@ public class DockerComposePublisherTests(ITestOutputHelper outputHelper)
         builder.AddDockerComposeEnvironment("docker-compose").WithDashboard(false);
 
         builder.AddContainer("cache", "redis")
-               .SuppressLabel("com.example.suppressed")
-               .WithLabel("com.docker.compose.project", "my-app")
-               .WithLabel("com.example.static-dollar", "$HOME")
-               .WithLabels(new Dictionary<string, string>
+               .SuppressContainerLabel("com.example.suppressed")
+               .WithContainerLabel("com.docker.compose.project", "my-app")
+               .WithContainerLabel("com.example.static-dollar", "$HOME")
+               .WithContainerLabels(new Dictionary<string, string>
                {
                    ["com.example.owner"] = "team-xyz",
                    ["com.example.suppressed"] = "value",
                    ["com.example.paired-dollar"] = "$$HOME"
                })
-               .WithLabel(context =>
+               .WithContainerLabel(context =>
                {
                    context.Labels["com.example.mode"] = context.ExecutionContext.IsPublishMode ? "publish" : "run";
                    context.Labels["com.example.dynamic-dollar"] = "${ASPIRE_LABEL_CHECK}";

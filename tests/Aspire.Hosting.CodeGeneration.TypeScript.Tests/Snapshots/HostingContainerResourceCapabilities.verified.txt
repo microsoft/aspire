@@ -224,8 +224,8 @@
     ]
   },
   {
-    CapabilityId: Aspire.Hosting/suppressLabel,
-    MethodName: suppressLabel,
+    CapabilityId: Aspire.Hosting/suppressContainerLabel,
+    MethodName: suppressContainerLabel,
     TargetType: {
       TypeId: Aspire.Hosting/Aspire.Hosting.ApplicationModel.ContainerResource,
       IsInterface: false
@@ -492,6 +492,34 @@
   {
     CapabilityId: Aspire.Hosting/withContainerFilesCallback,
     MethodName: withContainerFilesCallback,
+    TargetType: {
+      TypeId: Aspire.Hosting/Aspire.Hosting.ApplicationModel.ContainerResource,
+      IsInterface: false
+    },
+    ExpandedTargetTypes: [
+      {
+        TypeId: Aspire.Hosting/Aspire.Hosting.ApplicationModel.ContainerResource,
+        IsInterface: false
+      }
+    ]
+  },
+  {
+    CapabilityId: Aspire.Hosting/withContainerLabel,
+    MethodName: withContainerLabel,
+    TargetType: {
+      TypeId: Aspire.Hosting/Aspire.Hosting.ApplicationModel.ContainerResource,
+      IsInterface: false
+    },
+    ExpandedTargetTypes: [
+      {
+        TypeId: Aspire.Hosting/Aspire.Hosting.ApplicationModel.ContainerResource,
+        IsInterface: false
+      }
+    ]
+  },
+  {
+    CapabilityId: Aspire.Hosting/withContainerLabels,
+    MethodName: withContainerLabels,
     TargetType: {
       TypeId: Aspire.Hosting/Aspire.Hosting.ApplicationModel.ContainerResource,
       IsInterface: false
@@ -996,34 +1024,6 @@
   {
     CapabilityId: Aspire.Hosting/withImageTag,
     MethodName: withImageTag,
-    TargetType: {
-      TypeId: Aspire.Hosting/Aspire.Hosting.ApplicationModel.ContainerResource,
-      IsInterface: false
-    },
-    ExpandedTargetTypes: [
-      {
-        TypeId: Aspire.Hosting/Aspire.Hosting.ApplicationModel.ContainerResource,
-        IsInterface: false
-      }
-    ]
-  },
-  {
-    CapabilityId: Aspire.Hosting/withLabel,
-    MethodName: withLabel,
-    TargetType: {
-      TypeId: Aspire.Hosting/Aspire.Hosting.ApplicationModel.ContainerResource,
-      IsInterface: false
-    },
-    ExpandedTargetTypes: [
-      {
-        TypeId: Aspire.Hosting/Aspire.Hosting.ApplicationModel.ContainerResource,
-        IsInterface: false
-      }
-    ]
-  },
-  {
-    CapabilityId: Aspire.Hosting/withLabels,
-    MethodName: withLabels,
     TargetType: {
       TypeId: Aspire.Hosting/Aspire.Hosting.ApplicationModel.ContainerResource,
       IsInterface: false
