@@ -447,6 +447,8 @@ public class DockerComposePublisherTests(ITestOutputHelper outputHelper)
             .WithEnvironment("VALUE_FROM_PARAMETER", parameter)
             .WithContainerLabel("com.example.parameter", ReferenceExpression.Create($"{parameter.Resource}"))
             .WithContainerLabel("com.example.endpoint", web.GetEndpoint("http"))
+            .WithContainerLabel("com.example.interpolated", $"{web.GetEndpoint("http")}/$path?v={parameter}")
+            .WithContainerLabel("com.example.nested", ReferenceExpression.Create($"{ReferenceExpression.Create($"$HOME-{parameter.Resource}")}"))
             .WithContainerLabel("com.example.literal", "$x");
         using var app = builder.Build();
 
@@ -456,6 +458,9 @@ public class DockerComposePublisherTests(ITestOutputHelper outputHelper)
         Assert.Contains("VALUE_FROM_PARAMETER: \"${LABEL_VALUE}\"", compose);
         Assert.Contains("com.example.parameter: \"${LABEL_VALUE}\"", compose);
         Assert.Contains("com.example.endpoint: \"http://web:8080\"", compose);
+        // Only literal dollars are escaped, wherever they are in the expression; generated placeholders aren't.
+        Assert.Contains("com.example.interpolated: \"http://web:8080/$$path?v=${LABEL_VALUE}\"", compose);
+        Assert.Contains("com.example.nested: \"$$HOME-${LABEL_VALUE}\"", compose);
         Assert.Contains("com.example.literal: \"$$x\"", compose);
     }
 

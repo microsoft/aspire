@@ -107,6 +107,20 @@ public class ContainerLabelTests
     }
 
     [Fact]
+    public async Task WithContainerLabelInterpolatedStringKeepsReferences()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var web = builder.AddContainer("web", "image").WithHttpEndpoint(targetPort: 8080);
+        var container = builder.AddContainer("app", "image")
+            .WithContainerLabel("com.example.health", $"{web.GetEndpoint("http")}/health");
+
+        var label = Assert.Single(await GetLabelsAsync(container.Resource));
+        var expression = Assert.IsType<ReferenceExpression>(label.Value);
+        Assert.Equal("{web.bindings.http.url}/health", expression.ValueExpression);
+        Assert.Contains(container.Resource.Annotations.OfType<ResourceRelationshipAnnotation>(), r => r.Resource == web.Resource);
+    }
+
+    [Fact]
     public void LabelMethodsValidateArguments()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
@@ -116,6 +130,7 @@ public class ContainerLabelTests
         Assert.Throws<ArgumentException>(() => container.WithContainerLabel(" ", "value"));
         Assert.Throws<ArgumentNullException>(() => container.WithContainerLabel("key", (string)null!));
         Assert.Throws<ArgumentException>(() => container.WithContainerLabel("key", ""));
+        Assert.Throws<ArgumentException>(() => container.WithContainerLabel(" ", $"{container.Resource.Name}"));
         Assert.Throws<ArgumentNullException>(() => container.WithContainerLabel((Action<ContainerLabelCallbackContext>)null!));
         Assert.Throws<ArgumentNullException>(() => container.WithContainerLabels(null!));
         Assert.Throws<ArgumentException>(() => container.SuppressContainerLabel(""));

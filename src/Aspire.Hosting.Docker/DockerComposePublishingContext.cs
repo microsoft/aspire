@@ -108,9 +108,7 @@ internal sealed class DockerComposePublishingContext(
                 foreach (var (key, value) in labels)
                 {
                     // Escape literal dollars without changing Compose's generated placeholders.
-                    var resolved = value is string literal
-                        ? literal.Replace("$", "$$", StringComparison.Ordinal)
-                        : (await serviceResource.ProcessValueAsync(value, configuration).ConfigureAwait(false))?.ToString();
+                    var resolved = (await serviceResource.ProcessValueAsync(value, configuration, escapeLiteralDollars: true).ConfigureAwait(false))?.ToString();
 
                     if (string.IsNullOrEmpty(resolved))
                     {

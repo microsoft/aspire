@@ -912,6 +912,11 @@ public class AzureAppServiceTests(ITestOutputHelper outputHelper)
         builder.AddDockerfile("unlabeled", workspace.Path)
             .WithHttpEndpoint(targetPort: 8080)
             .WithExternalHttpEndpoints();
+        builder.AddDockerfile("suppressed", workspace.Path)
+            .WithHttpEndpoint(targetPort: 8080)
+            .WithExternalHttpEndpoints()
+            .WithContainerLabel("com.example.team", "payments")
+            .SuppressContainerLabel("com.example.team");
 
         using var app = builder.Build();
 

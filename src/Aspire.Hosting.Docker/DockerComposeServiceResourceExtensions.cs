@@ -10,13 +10,23 @@ using Microsoft.Extensions.Configuration;
 
 internal static class DockerComposeServiceResourceExtensions
 {
-    internal static async Task<object> ProcessValueAsync(this DockerComposeServiceResource resource, object value, IConfiguration configuration)
+    /// <summary>
+    /// Resolves a value to what is written to the Compose file, with placeholders such as <c>${NAME}</c> for values supplied at deployment.
+    /// </summary>
+    /// <param name="resource">The Compose service the value is for.</param>
+    /// <param name="value">The value to resolve.</param>
+    /// <param name="configuration">The configuration used to resolve endpoint inputs.</param>
+    /// <param name="escapeLiteralDollars">
+    /// Whether to write <c>$</c> as <c>$$</c> in strings and in the literal text of expressions, so Compose keeps it instead of
+    /// interpolating it. Generated placeholders are never escaped.
+    /// </param>
+    internal static async Task<object> ProcessValueAsync(this DockerComposeServiceResource resource, object value, IConfiguration configuration, bool escapeLiteralDollars)
     {
         while (true)
         {
             if (value is string s)
             {
-                return s;
+                return EscapeLiteral(s);
             }
 
             if (value is EndpointReference ep)
@@ -79,12 +89,12 @@ internal static class DockerComposeServiceResourceExtensions
                     var branch = string.Equals(conditionStr, expr.MatchValue, StringComparison.OrdinalIgnoreCase)
                         ? expr.WhenTrue!
                         : expr.WhenFalse!;
-                    return await resource.ProcessValueAsync(branch, configuration).ConfigureAwait(false);
+                    return await resource.ProcessValueAsync(branch, configuration, escapeLiteralDollars).ConfigureAwait(false);
                 }
 
                 if (expr is { Format: "{0}", ValueProviders.Count: 1 })
                 {
-                    return (await resource.ProcessValueAsync(expr.ValueProviders[0], configuration).ConfigureAwait(false)).ToString() ?? string.Empty;
+                    return (await resource.ProcessValueAsync(expr.ValueProviders[0], configuration, escapeLiteralDollars).ConfigureAwait(false)).ToString() ?? string.Empty;
                 }
 
                 var args = new object[expr.ValueProviders.Count];
@@ -92,11 +102,11 @@ internal static class DockerComposeServiceResourceExtensions
 
                 foreach (var vp in expr.ValueProviders)
                 {
-                    var val = await resource.ProcessValueAsync(vp, configuration).ConfigureAwait(false);
+                    var val = await resource.ProcessValueAsync(vp, configuration, escapeLiteralDollars).ConfigureAwait(false);
                     args[index++] = val ?? throw new InvalidOperationException("Value is null");
                 }
 
-                return string.Format(CultureInfo.InvariantCulture, expr.Format, args);
+                return string.Format(CultureInfo.InvariantCulture, EscapeLiteral(expr.Format), args);
             }
 
             // If we don't know how to process the value, we just return it as an external reference
@@ -107,6 +117,10 @@ internal static class DockerComposeServiceResourceExtensions
 
             return value; // todo: we need to never get here really...
         }
+
+        // https://docs.docker.com/reference/compose-file/interpolation/: "$$" is a literal dollar sign.
+        string EscapeLiteral(string literal) =>
+            escapeLiteralDollars ? literal.Replace("$", "$$", StringComparison.Ordinal) : literal;
 
         ParameterResource GetEndpointInput(EndpointReferenceExpression reference, DockerComposeServiceResource.EndpointMapping mapping)
         {

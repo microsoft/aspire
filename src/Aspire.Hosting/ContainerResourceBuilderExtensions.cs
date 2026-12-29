@@ -1193,6 +1193,37 @@ public static class ContainerResourceBuilderExtensions
     }
 
     /// <summary>
+    /// Adds a container label whose value is an interpolated string that can reference endpoints, parameters and other resources.
+    /// </summary>
+    /// <typeparam name="T">The type of container resource.</typeparam>
+    /// <param name="builder">The resource builder for the container resource.</param>
+    /// <param name="key">The name of the label.</param>
+    /// <param name="value">The interpolated string to resolve when the container is created or published.</param>
+    /// <returns>The <see cref="IResourceBuilder{T}"/>.</returns>
+    /// <remarks>
+    /// <example>
+    /// Label a container with the URL of another container's endpoint:
+    /// <code language="csharp">
+    /// var builder = DistributedApplication.CreateBuilder(args);
+    ///
+    /// var web = builder.AddContainer("web", "nginx")
+    ///                  .WithHttpEndpoint(targetPort: 80);
+    ///
+    /// builder.AddContainer("cache", "redis")
+    ///        .WithContainerLabel("com.example.health", $"{web.GetEndpoint("http")}/health");
+    ///
+    /// builder.Build().Run();
+    /// </code>
+    /// </example>
+    /// </remarks>
+    [AspireExportIgnore(Reason = "ExpressionInterpolatedStringHandler is a C# compiler-specific type — not ATS-compatible.")]
+    public static IResourceBuilder<T> WithContainerLabel<T>(this IResourceBuilder<T> builder, string key, in ReferenceExpression.ExpressionInterpolatedStringHandler value) where T : ContainerResource
+    {
+        // Without this overload, $"{endpoint}" binds to the string overload and writes the endpoint's type name.
+        return builder.WithContainerLabel(key, value.GetExpression());
+    }
+
+    /// <summary>
     /// Adds a container label whose value is a reference expression.
     /// </summary>
     /// <typeparam name="T">The type of container resource.</typeparam>

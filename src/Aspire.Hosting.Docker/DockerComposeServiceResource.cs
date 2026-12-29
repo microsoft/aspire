@@ -224,7 +224,7 @@ public class DockerComposeServiceResource : Resource, IResourceWithParent<Docker
 
         foreach (var kv in EnvironmentVariables)
         {
-            var value = await this.ProcessValueAsync(kv.Value, configuration).ConfigureAwait(false);
+            var value = await this.ProcessValueAsync(kv.Value, configuration, escapeLiteralDollars: false).ConfigureAwait(false);
 
             env[kv.Key] = value?.ToString() ?? string.Empty;
         }
@@ -241,7 +241,7 @@ public class DockerComposeServiceResource : Resource, IResourceWithParent<Docker
 
         foreach (var arg in Args)
         {
-            var value = await this.ProcessValueAsync(arg, configuration).ConfigureAwait(false);
+            var value = await this.ProcessValueAsync(arg, configuration, escapeLiteralDollars: false).ConfigureAwait(false);
 
             if (value is not string str)
             {

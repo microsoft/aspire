@@ -87,8 +87,10 @@ internal sealed class ContainerAppEnvironmentContext(
             await context.ProcessResourceAsync(cancellationToken).ConfigureAwait(false);
 
             // Azure Container Apps has no equivalent of runtime container labels, so tell the user
-            // instead of dropping them silently.
-            if (resource.HasAnnotationOfType<ContainerLabelCallbackAnnotation>())
+            // instead of dropping them silently. Evaluate the labels rather than looking for annotations, so
+            // labels that are suppressed or only set in run mode don't cause a warning.
+            var labels = await resource.GetContainerLabelsAsync(ExecutionContext, Logger, cancellationToken).ConfigureAwait(false);
+            if (labels.Count > 0)
             {
                 Logger.LogWarning(
                     "Container labels on resource '{ResourceName}' aren't supported by Azure Container Apps and won't be applied.",

@@ -57,6 +57,11 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
         builder.AddContainer("api", "myimage")
             .WithContainerLabel("com.example.team", "payments");
         builder.AddContainer("unlabeled", "myimage");
+        builder.AddContainer("suppressed", "myimage")
+            .WithContainerLabel("com.example.team", "payments")
+            .SuppressContainerLabel("com.example.team");
+        builder.AddContainer("runonly", "myimage")
+            .WithContainerLabel(AddLabelInRunMode);
 
         using var app = builder.Build();
 
@@ -64,6 +69,14 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
 
         var warning = Assert.Single(sink.Writes, w => w.LogLevel == LogLevel.Warning && w.Message?.Contains("Container labels") == true);
         Assert.Equal("Container labels on resource 'api' aren't supported by Azure Container Apps and won't be applied.", warning.Message);
+
+        static void AddLabelInRunMode(ContainerLabelCallbackContext context)
+        {
+            if (context.ExecutionContext.IsRunMode)
+            {
+                context.Labels["com.example.team"] = "payments";
+            }
+        }
     }
 
     [Fact]
