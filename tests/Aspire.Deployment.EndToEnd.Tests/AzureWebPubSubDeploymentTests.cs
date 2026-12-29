@@ -15,19 +15,30 @@ public sealed class AzureWebPubSubDeploymentTests(ITestOutputHelper output)
 {
     [Fact]
     public Task DeployWebPubSubCallbackToContainerApps() =>
-        DeployAsync(useAppService: false, nameof(DeployWebPubSubCallbackToContainerApps));
+        DeployAsync(DeploymentTarget.ContainerApps, nameof(DeployWebPubSubCallbackToContainerApps));
 
     [Fact]
     public Task DeployWebPubSubCallbackToAppService() =>
-        DeployAsync(useAppService: true, nameof(DeployWebPubSubCallbackToAppService));
+        DeployAsync(DeploymentTarget.AppService, nameof(DeployWebPubSubCallbackToAppService));
 
-    private async Task DeployAsync(bool useAppService, string testName)
+    [Fact]
+    public Task DeployWebPubSubCallbackWithExplicitFrontDoorOrigin() =>
+        DeployAsync(DeploymentTarget.FrontDoor, nameof(DeployWebPubSubCallbackWithExplicitFrontDoorOrigin));
+
+    private async Task DeployAsync(DeploymentTarget target, string testName)
     {
+        var useAppService = target == DeploymentTarget.AppService;
+        var useFrontDoor = target == DeploymentTarget.FrontDoor;
         var subscriptionId = DotnetProjectDeploymentHelpers.GetSubscriptionId();
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         cts.CancelAfter(TimeSpan.FromMinutes(45));
         using var workspace = TemporaryWorkspace.Create(output);
-        var resourceGroupName = DeploymentE2ETestHelpers.GenerateResourceGroupName(useAppService ? "wps-appservice" : "wps-aca");
+        var resourceGroupName = DeploymentE2ETestHelpers.GenerateResourceGroupName(target switch
+        {
+            DeploymentTarget.AppService => "wps-appservice",
+            DeploymentTarget.FrontDoor => "wps-frontdoor",
+            _ => "wps-aca"
+        });
         var startTime = DateTime.UtcNow;
         const string projectName = "WebPubSubCallback";
         var marker = $"webpubsub-{Guid.NewGuid():N}";
@@ -57,6 +68,29 @@ public sealed class AzureWebPubSubDeploymentTests(ITestOutputHelper output)
 
             var projectDir = Path.Combine(workspace.WorkspaceRoot.FullName, projectName);
             var appHostFile = Path.Combine(projectDir, "apphost.cs");
+            var handlerConfiguration = """var handler = callback.GetEndpoint("http");""";
+            if (useFrontDoor)
+            {
+                await DotnetProjectDeploymentHelpers.AddPackageAsync(auto, counter, "Aspire.Hosting.Azure.FrontDoor");
+                await auto.RunCommandAsync("dotnet new web -n Original --no-restore", counter, TimeSpan.FromMinutes(2));
+                File.Delete(Path.Combine(projectDir, "Original", "Properties", "launchSettings.json"));
+
+                // Both apps are origins. Only the second implements the webhook, so inferring the
+                // first app's URL instead of preserving the override cannot pass the delivery probe.
+                handlerConfiguration = """
+                    var original = builder.AddDotnetProject("original", "Original/Original.csproj")
+                        .WithHttpEndpoint(targetPort: 8080)
+                        .WithExternalHttpEndpoints();
+                    var frontDoor = builder.AddAzureFrontDoor("frontdoor").WithOrigin(original).WithOrigin(callback);
+                    var handler = original.GetEndpoint("http");
+                    #pragma warning disable ASPIREAZURE003
+                    original.WithAnnotation(new Aspire.Hosting.Azure.AzureDeployedEndpointUrlAnnotation("http")
+                    {
+                        Url = frontDoor.Resource.GetEndpointUrl(callback.Resource.Name)
+                    });
+                    #pragma warning restore ASPIREAZURE003
+                    """;
+            }
             var environment = useAppService
                 ? "builder.AddAzureAppServiceEnvironment(\"infra\");"
                 : "builder.AddAzureContainerAppEnvironment(\"infra\");";
@@ -76,7 +110,8 @@ public sealed class AzureWebPubSubDeploymentTests(ITestOutputHelper output)
                     .WithEnvironment("PUBSUB_ENDPOINT", pubsub.Resource.ConnectionStringExpression)
                     .WithEnvironment("CALLBACK_PROBE_HASH", probeHash);
                 {{{callbackConfiguration}}}
-                hub.AddEventHandler($"{callback.GetEndpoint("http")}/callbacks/{{hub}}/{{event}}?source=deployment",
+                {{{handlerConfiguration}}}
+                hub.AddEventHandler($"{handler}/callbacks/{{hub}}/{{event}}?source=deployment",
                     systemEvents: ["connected"]);
                 builder.Build().Run();
                 """);
@@ -115,6 +150,8 @@ public sealed class AzureWebPubSubDeploymentTests(ITestOutputHelper output)
                 var connected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
                 var app = builder.Build();
+                // Front Door probes the origin root before forwarding webhook requests.
+                app.MapMethods("/", ["GET", "HEAD"], () => Results.Ok());
                 // Web PubSub substitutes "validate" for {event} in the CloudEvents OPTIONS request.
                 // https://learn.microsoft.com/azure/azure-web-pubsub/howto-develop-eventhandler#upstream-and-validation
                 app.MapMethods("/callbacks/chat/{event}", ["OPTIONS"], (HttpContext context) =>
@@ -203,6 +240,16 @@ public sealed class AzureWebPubSubDeploymentTests(ITestOutputHelper output)
             var hostCommand = useAppService
                 ? $"az webapp list -g {resourceGroupName} --query \"[?starts_with(name, 'callback')].defaultHostName | [0]\" -o tsv"
                 : $"az containerapp list -g {resourceGroupName} --query \"[?starts_with(name, 'callback')].properties.configuration.ingress.fqdn | [0]\" -o tsv";
+            // Read the expected URL independently of the hub. Publish appends a timestamp to
+            // the deployment name (e.g. frontdoor-1798500000). Keep the bearer probe on the app itself.
+            var expectedOrigin = useFrontDoor
+                ? $$"""
+                    deployment=$(az deployment group list -g {{resourceGroupName}} --query "[?starts_with(name, 'frontdoor-')].name | [0]" -o tsv)
+                    [ -n "$deployment" ]
+                    origin=$(az deployment group show -g {{resourceGroupName}} -n "$deployment" --query properties.outputs.callback_endpointUrl.value -o tsv)
+                    [ -n "$origin" ]
+                    """
+                : "origin=\"https://$host\"";
             await DotnetProjectDeploymentHelpers.RunScriptAsync(auto, counter, $$"""
                 set -euo pipefail
                 az() { command az "$@" --subscription {{subscriptionId}}; }
@@ -211,15 +258,18 @@ public sealed class AzureWebPubSubDeploymentTests(ITestOutputHelper output)
                 pubsub_id=$(az resource list -g {{resourceGroupName}} --resource-type Microsoft.SignalRService/WebPubSub --query '[0].id' -o tsv)
                 [ -n "$pubsub_id" ]
                 actual=$(az rest --method get --url "https://management.azure.com$pubsub_id/hubs/chat?api-version=2024-03-01" --query 'properties.eventHandlers[0].urlTemplate' -o tsv)
-                expected="https://$host/callbacks/{hub}/{event}?source=deployment"
+                {{expectedOrigin}}
+                expected="$origin/callbacks/{hub}/{event}?source=deployment"
                 if [ "$actual" != "$expected" ]; then
                     printf 'Expected callback: %s\nActual callback: %s\n' "$expected" "$actual"
                     exit 1
                 fi
-                printf 'https://%s' "$host" > {{AspireCliShellCommandHelpers.QuoteBashArg(urlFile)}}
+                printf 'https://%s\n%s\n' "$host" "$origin" > {{AspireCliShellCommandHelpers.QuoteBashArg(urlFile)}}
                 """, TimeSpan.FromMinutes(3));
-            var url = File.ReadAllText(urlFile);
-            await DotnetProjectDeploymentHelpers.VerifyResponseAsync($"{url}/deployment-marker", marker, cts.Token);
+            var urls = File.ReadAllLines(urlFile);
+            var url = urls[0];
+            // Front Door routes can take time to propagate after ARM reports success.
+            await DotnetProjectDeploymentHelpers.VerifyResponseAsync($"{urls[1]}/deployment-marker", marker, cts.Token);
             using var httpClient = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromMinutes(3) };
             // The deployed verifier is not itself a valid bearer.
             using var rejectedRequest = new HttpRequestMessage(HttpMethod.Post, $"{url}/verify-callback");
@@ -249,5 +299,12 @@ public sealed class AzureWebPubSubDeploymentTests(ITestOutputHelper output)
         {
             await DotnetProjectDeploymentHelpers.CleanupAsync(resourceGroupName, subscriptionId, output);
         }
+    }
+
+    private enum DeploymentTarget
+    {
+        ContainerApps,
+        AppService,
+        FrontDoor
     }
 }
