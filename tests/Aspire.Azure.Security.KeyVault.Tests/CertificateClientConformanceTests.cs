@@ -86,7 +86,8 @@ public class CertificateClientConformanceTests : ConformanceTests<CertificateCli
         }
     }
 
-    // The Certificates client does not register health checks.
+    // The Certificates client does not register health checks. Secrets status coverage remains disabled
+    // until https://github.com/Xabaril/AspNetCore.Diagnostics.HealthChecks/issues/2279 is fixed.
     protected override void SetHealthCheck(AzureSecurityKeyVaultSettings options, bool enabled)
         => throw new NotImplementedException();
 
