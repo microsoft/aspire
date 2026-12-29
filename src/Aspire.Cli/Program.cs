@@ -1480,7 +1480,7 @@ public class Program
                 }
                 else if (!isDetachedChildLog && AutomaticLogFiles.IsReservedLogFilePath(customPath, loggingOptions.LogsDirectory))
                 {
-                    logPathError = string.Format(CultureInfo.CurrentCulture, ErrorStrings.ReservedLogFilePath, customPath);
+                    logPathError = string.Format(CultureInfo.CurrentCulture, ErrorStrings.ReservedLogFilePath, customPath, "--log-file", "logs", "cli");
                 }
 
                 destination = logPathError is null

@@ -4,22 +4,22 @@
     <body>
       <trans-unit id="Description">
         <source>Restore dependencies and generate SDK code for an AppHost</source>
-        <target state="needs-review-translation">Restauración de dependencias y generación de código SDK para un AppHost</target>
+        <target state="translated">Restauración de dependencias y generación de código SDK para un AppHost</target>
         <note>Description of `aspire restore` in CLI help. This command prepares dependencies and the generated SDK for an AppHost.</note>
       </trans-unit>
       <trans-unit id="UnrecognizedAppHostType">
         <source>Unrecognized AppHost type.</source>
-        <target state="needs-review-translation">Tipo de AppHost no reconocido.</target>
+        <target state="translated">Tipo de AppHost no reconocido.</target>
         <note>Error from `aspire restore` when the selected AppHost's project type cannot be identified or handled.</note>
       </trans-unit>
       <trans-unit id="RestoringSdkCode">
         <source>Restoring SDK code...</source>
-        <target state="needs-review-translation">Restaurando el código del SDK...</target>
+        <target state="translated">Restaurando el código del SDK...</target>
         <note>CLI progress message while `aspire restore` generates or refreshes the AppHost SDK.</note>
       </trans-unit>
       <trans-unit id="RestoreSucceeded">
         <source>SDK code restored successfully for {0}.</source>
-        <target state="needs-review-translation">El código del SDK se restauró correctamente para {0}.</target>
+        <target state="translated">El código del SDK se restauró correctamente para {0}.</target>
         <note>Success message after `aspire restore` refreshes the SDK. {0} is the AppHost project or configuration file name, for example `apphost.mts` or `aspire.config.json`.</note>
       </trans-unit>
     </body>

@@ -9,7 +9,7 @@
       </trans-unit>
       <trans-unit id="AlreadyUpToDate">
         <source>Configuration is already up to date with its source.</source>
-        <target state="needs-review-translation">組態已與其來源同步，無須更新。</target>
+        <target state="translated">組態已與其來源同步，無須更新。</target>
         <note>Result of aspire update --config-source when applying the saved source does not change the local configuration.</note>
       </trans-unit>
       <trans-unit id="AppliedVersionMissing">
@@ -19,12 +19,12 @@
       </trans-unit>
       <trans-unit id="AuthenticationFailed">
         <source>Git could not authenticate to the configuration source. Configure your Git credential helper or SSH authentication and retry.</source>
-        <target state="needs-review-translation">Git 無法向設定來源進行驗證。請設定 Git 認證協助程式或 SSH 驗證，然後重試。</target>
+        <target state="translated">Git 無法向設定來源進行驗證。請設定 Git 認證協助程式或 SSH 驗證，然後重試。</target>
         <note>Error when Git authentication fails while reading an Aspire configuration source.</note>
       </trans-unit>
       <trans-unit id="BindingChanged">
         <source>The saved configuration source changed while fetching. No source settings were applied. Retry using the saved source binding.</source>
-        <target state="needs-review-translation">擷取期間，已儲存的設定來源有所變更。未套用任何來源設定。請使用已儲存的來源繫結重試。</target>
+        <target state="translated">擷取期間，已儲存的設定來源有所變更。未套用任何來源設定。請使用已儲存的來源繫結重試。</target>
         <note>Error when the stored association with a configuration source changes while Aspire is fetching from it; the fetched settings were not written.</note>
       </trans-unit>
       <trans-unit id="Candidate">
@@ -45,17 +45,17 @@ Source origin: {3}</source>
       </trans-unit>
       <trans-unit id="CheckFailedWithoutDetails">
         <source>The configuration source update check failed. Continuing with the saved configuration.</source>
-        <target state="needs-review-translation">設定來源更新檢查失敗。繼續使用已儲存的設定。</target>
+        <target state="translated">設定來源更新檢查失敗。繼續使用已儲存的設定。</target>
         <note>Warning when the configuration-source update check fails without displaying exception details and Aspire continues with the saved settings.</note>
       </trans-unit>
       <trans-unit id="ConfigLockFailed">
         <source>The settings file could not be locked. No source settings were applied. Retry when other configuration writers have finished.</source>
-        <target state="needs-review-translation">無法鎖定設定檔。未套用任何來源設定。請等候其他設定寫入者完成後再重試。</target>
+        <target state="translated">無法鎖定設定檔。未套用任何來源設定。請等候其他設定寫入者完成後再重試。</target>
         <note>Error when Aspire cannot obtain exclusive access to the settings file before applying a configuration source.</note>
       </trans-unit>
       <trans-unit id="ConfigurationFile">
         <source>Configuration file</source>
-        <target state="needs-review-translation">設定檔</target>
+        <target state="translated">設定檔</target>
         <note>Label next to the repository-relative configuration file path in the proposed source details.</note>
       </trans-unit>
       <trans-unit id="ConsentRequired">
@@ -65,7 +65,7 @@ Source origin: {3}</source>
       </trans-unit>
       <trans-unit id="DefaultBranch">
         <source>default branch</source>
-        <target state="needs-review-translation">預設分支</target>
+        <target state="translated">預設分支</target>
         <note>Fallback value for the Git ref in configuration source details when no branch or commit was specified; a description, not a literal branch name.</note>
       </trans-unit>
       <trans-unit id="DoctorAdoptFix">
@@ -75,7 +75,7 @@ Source origin: {3}</source>
       </trans-unit>
       <trans-unit id="DoctorAvailable">
         <source>A configuration source is available on this machine.</source>
-        <target state="needs-review-translation">此電腦上有可用的設定來源。</target>
+        <target state="translated">此電腦上有可用的設定來源。</target>
         <note>Machine-level configuration-source status in aspire doctor when a source is available.</note>
       </trans-unit>
       <trans-unit id="DoctorBindingDetails">
@@ -91,17 +91,17 @@ Applied version: {3}</source>
       </trans-unit>
       <trans-unit id="DoctorBound">
         <source>AppHost uses a saved configuration source.</source>
-        <target state="needs-review-translation">AppHost 使用已儲存的設定來源。</target>
+        <target state="translated">AppHost 使用已儲存的設定來源。</target>
         <note>Per-AppHost status in aspire doctor when the project has a saved association with a configuration source.</note>
       </trans-unit>
       <trans-unit id="DoctorCandidateFailed">
         <source>The machine configuration source could not be resolved.</source>
-        <target state="needs-review-translation">無法解析電腦的設定來源。</target>
+        <target state="translated">無法解析電腦的設定來源。</target>
         <note>Machine-level check in aspire doctor when a possible configuration source cannot be determined, distinct from knowing there is no source.</note>
       </trans-unit>
       <trans-unit id="DoctorOptOut">
         <source>AppHost has explicitly opted out of configuration sources.</source>
-        <target state="needs-review-translation">AppHost 已明確選擇不使用設定來源。</target>
+        <target state="translated">AppHost 已明確選擇不使用設定來源。</target>
         <note>Per-AppHost status in aspire doctor when the project explicitly declined configuration sources, not when it has yet to choose.</note>
       </trans-unit>
       <trans-unit id="DoctorProjectDetails">
@@ -113,27 +113,27 @@ Settings file: {1}</source>
       </trans-unit>
       <trans-unit id="DoctorProjectFailed">
         <source>The AppHost configuration source could not be inspected.</source>
-        <target state="needs-review-translation">無法檢查此 AppHost 的設定來源。</target>
+        <target state="translated">無法檢查此 AppHost 的設定來源。</target>
         <note>Per-AppHost diagnostic in aspire doctor when the project's configuration-source settings cannot be checked.</note>
       </trans-unit>
       <trans-unit id="DoctorUnavailable">
         <source>No configuration source is available on this machine.</source>
-        <target state="needs-review-translation">此電腦上沒有可用的設定來源。</target>
+        <target state="translated">此電腦上沒有可用的設定來源。</target>
         <note>Machine-level configuration-source status in aspire doctor when no source is available.</note>
       </trans-unit>
       <trans-unit id="DoctorUnbound">
         <source>A configuration source is available, but this AppHost has not selected a configuration source.</source>
-        <target state="needs-review-translation">有可用的設定來源，但此 AppHost 尚未選取設定來源。</target>
+        <target state="translated">有可用的設定來源，但此 AppHost 尚未選取設定來源。</target>
         <note>Per-AppHost status in aspire doctor when a source is available but the project has not chosen one.</note>
       </trans-unit>
       <trans-unit id="EmployeeOrigin">
         <source>Microsoft employee default</source>
-        <target state="needs-review-translation">Microsoft 員工預設值</target>
+        <target state="translated">Microsoft 員工預設值</target>
         <note>Value under Source origin when Aspire offered the default configuration source for Microsoft employees rather than an explicitly configured source.</note>
       </trans-unit>
       <trans-unit id="Explanation">
         <source>A configuration source was detected on your machine. It lets an organization share Aspire settings to customize your development experience.</source>
-        <target state="needs-review-translation">在您的電腦上偵測到設定來源。它可讓組織分享 Aspire 設定，以為您的開發體驗提供自訂內容。</target>
+        <target state="translated">在您的電腦上偵測到設定來源。它可讓組織分享 Aspire 設定，以為您的開發體驗提供自訂內容。</target>
         <note>Introduction shown above details of an available Git configuration source before Aspire asks whether to use its settings.</note>
       </trans-unit>
       <trans-unit id="FeatureDisabled">
@@ -148,7 +148,7 @@ Settings file: {1}</source>
       </trans-unit>
       <trans-unit id="GitTimeout">
         <source>The configuration source Git operation timed out. Check repository access and Git credentials, then retry.</source>
-        <target state="needs-review-translation">設定來源的 Git 作業逾時。請檢查存放庫存取權和 Git 認證，然後重試。</target>
+        <target state="translated">設定來源的 Git 作業逾時。請檢查存放庫存取權和 Git 認證，然後重試。</target>
         <note>Error when a Git operation for an Aspire configuration source exceeds its time limit.</note>
       </trans-unit>
       <trans-unit id="IncompatibleOptions">
@@ -158,7 +158,7 @@ Settings file: {1}</source>
       </trans-unit>
       <trans-unit id="InitUseSourcePrompt">
         <source>Initialize Aspire using configuration from this source?</source>
-        <target state="needs-review-translation">要使用此來源的組態初始化 Aspire 嗎?</target>
+        <target state="translated">要使用此來源的組態初始化 Aspire 嗎?</target>
         <note>Yes/no prompt in aspire init asking whether to apply the proposed Git configuration source while initializing Aspire in an existing project.</note>
       </trans-unit>
       <trans-unit id="InvalidBinding">
@@ -168,17 +168,17 @@ Settings file: {1}</source>
       </trans-unit>
       <trans-unit id="InvalidCache">
         <source>The configuration source cache is invalid. Restore or remove its cache entry and retry.</source>
-        <target state="needs-review-translation">設定來源快取無效。請還原或移除其快取項目，然後重試。</target>
+        <target state="translated">設定來源快取無效。請還原或移除其快取項目，然後重試。</target>
         <note>Error when Aspire cannot use the saved cache entry for a Git configuration source; the cache is distinct from the AppHost's settings file.</note>
       </trans-unit>
       <trans-unit id="InvalidConfiguration">
         <source>The source configuration must be a valid Aspire JSON object.</source>
-        <target state="needs-review-translation">來源設定必須是有效的 Aspire JSON 物件。</target>
+        <target state="translated">來源設定必須是有效的 Aspire JSON 物件。</target>
         <note>Error when the loaded source file cannot be used as an Aspire configuration JSON object.</note>
       </trans-unit>
       <trans-unit id="InvalidPath">
         <source>The configuration file must be a nonempty repository-relative path using '/' separators, without '.', '..', or empty path segments.</source>
-        <target state="needs-review-translation">設定檔必須是使用 '/' 分隔符號的非空存放庫相對路徑，且不得包含 '.'、'..' 或空的路徑區段。</target>
+        <target state="translated">設定檔必須是使用 '/' 分隔符號的非空存放庫相對路徑，且不得包含 '.'、'..' 或空的路徑區段。</target>
         <note>Validation error for a configuration file path within the source repository. Keep the path syntax literals '/', '.', and '..' unchanged.</note>
       </trans-unit>
       <trans-unit id="InvalidReadmeUrl">
@@ -188,17 +188,17 @@ Settings file: {1}</source>
       </trans-unit>
       <trans-unit id="InvalidRef">
         <source>The configuration source ref must be a branch name or full commit SHA, not an empty value, tag, revision expression, or command option.</source>
-        <target state="needs-review-translation">設定來源 ref 必須是分支名稱或完整的認可 SHA，不得是空值、標籤、修訂版本運算式或命令選項。</target>
+        <target state="translated">設定來源 ref 必須是分支名稱或完整的認可 SHA，不得是空值、標籤、修訂版本運算式或命令選項。</target>
         <note>Validation error for the Git revision of a configuration source; ref means a branch or full commit SHA in this context, not a file path.</note>
       </trans-unit>
       <trans-unit id="InvalidRepository">
         <source>The configuration source must be an absolute local repository path or an HTTPS or SSH Git repository address without passwords, tokens, queries, or fragments.</source>
-        <target state="needs-review-translation">設定來源必須是絕對的本機存放庫路徑，或是不含密碼、權杖、查詢字串或片段的 HTTPS 或 SSH Git 存放庫位址。</target>
+        <target state="translated">設定來源必須是絕對的本機存放庫路徑，或是不含密碼、權杖、查詢字串或片段的 HTTPS 或 SSH Git 存放庫位址。</target>
         <note>Validation error when the Git repository address for a configuration source is neither an accepted local path nor an accepted remote address.</note>
       </trans-unit>
       <trans-unit id="MissingFile">
         <source>The configuration file is missing or is not a Git blob at the selected Git branch or commit.</source>
-        <target state="needs-review-translation">在選取的 Git 分支或認可中，找不到設定檔，或該檔案不是 Git Blob。</target>
+        <target state="translated">在選取的 Git 分支或認可中，找不到設定檔，或該檔案不是 Git Blob。</target>
         <note>Error when the selected Git branch or commit does not contain a regular file at the configuration path; blob is the Git object type for file contents.</note>
       </trans-unit>
       <trans-unit id="NestedSource">
@@ -208,12 +208,12 @@ Settings file: {1}</source>
       </trans-unit>
       <trans-unit id="NewUseSourcePrompt">
         <source>Create app using configuration from this source?</source>
-        <target state="needs-review-translation">要使用此來源的組態建立應用程式嗎?</target>
+        <target state="translated">要使用此來源的組態建立應用程式嗎?</target>
         <note>Yes/no prompt in aspire new asking whether to use the proposed Git configuration source when creating an app.</note>
       </trans-unit>
       <trans-unit id="NoBinding">
         <source>No configuration source to update.</source>
-        <target state="needs-review-translation">沒有可更新的設定來源。</target>
+        <target state="translated">沒有可更新的設定來源。</target>
         <note>Information from aspire update --config-source when there is no saved association with a configuration source to refresh.</note>
       </trans-unit>
       <trans-unit id="NoCandidate">
@@ -223,27 +223,27 @@ Settings file: {1}</source>
       </trans-unit>
       <trans-unit id="ReadmeLink">
         <source>Read more about this configuration source</source>
-        <target state="needs-review-translation">深入了解此組態來源</target>
+        <target state="translated">深入了解此組態來源</target>
         <note>Clickable text for the configuration source README link shown with source details; translate the link text, not the destination URL supplied by the caller.</note>
       </trans-unit>
       <trans-unit id="RefreshOptionDescription">
         <source>Apply allowed settings from the nearest local saved Git configuration source, replacing local edits to supplied settings, without updating packages or the CLI.</source>
-        <target state="needs-review-translation">套用最近的本機已儲存 Git 設定來源中的允許設定，取代所提供設定的本機編輯內容；不更新套件或命令列介面。</target>
+        <target state="translated">套用最近的本機已儲存 Git 設定來源中的允許設定，取代所提供設定的本機編輯內容；不更新套件或命令列介面。</target>
         <note>Help for --config-source in aspire update; this mode refreshes settings from the saved Git source without changing package versions or the CLI.</note>
       </trans-unit>
       <trans-unit id="RepositoryUnavailable">
         <source>Git could not read the configuration source repository. Check repository access, network connectivity, and Git authentication, then retry.</source>
-        <target state="needs-review-translation">Git 無法讀取設定來源存放庫。請檢查存放庫存取、網路連線能力及 Git 驗證，然後重試。</target>
+        <target state="translated">Git 無法讀取設定來源存放庫。請檢查存放庫存取、網路連線能力及 Git 驗證，然後重試。</target>
         <note>Error when Git cannot access the repository that supplies an Aspire configuration source.</note>
       </trans-unit>
       <trans-unit id="SourceOrigin">
         <source>Source origin</source>
-        <target state="needs-review-translation">來源起點</target>
+        <target state="translated">來源起點</target>
         <note>Label in the proposed source details for how Aspire discovered the source, such as an environment variable or an employee default, not the Git remote name.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceListUseSourcePrompt">
         <source>Include template sources from this configuration source?</source>
-        <target state="needs-review-translation">要包含此組態來源中的範本來源嗎？</target>
+        <target state="translated">要包含此組態來源中的範本來源嗎？</target>
         <note>Yes/no prompt in aspire template source list asking whether to include template sources defined in the proposed Git configuration source.</note>
       </trans-unit>
       <trans-unit id="UpdateAvailable">
@@ -253,17 +253,17 @@ Settings file: {1}</source>
       </trans-unit>
       <trans-unit id="UpdateUseSourcePrompt">
         <source>Update app to use configuration from this source?</source>
-        <target state="needs-review-translation">要更新應用程式以使用此來源的組態嗎?</target>
+        <target state="translated">要更新應用程式以使用此來源的組態嗎?</target>
         <note>Yes/no prompt in aspire update asking whether an AppHost should adopt the proposed Git configuration source.</note>
       </trans-unit>
       <trans-unit id="Updated">
         <source>Configuration updated to the latest version from its source.</source>
-        <target state="needs-review-translation">已將組態從其來源更新至最新版本。</target>
+        <target state="translated">已將組態從其來源更新至最新版本。</target>
         <note>Success message from aspire update --config-source after applying settings from the saved source and changing the local configuration.</note>
       </trans-unit>
       <trans-unit id="UseSourceOptionDescription">
         <source>Use the proposed Git configuration source. Specify false to decline it.</source>
-        <target state="needs-review-translation">使用建議的 Git 設定來源。若不要使用，請指定 false。</target>
+        <target state="translated">使用建議的 Git 設定來源。若不要使用，請指定 false。</target>
         <note>CLI help for --use-config-source in aspire new, init, update, and template source list. Keep the Boolean argument false unchanged.</note>
       </trans-unit>
     </body>

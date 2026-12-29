@@ -682,7 +682,7 @@ public class CertificateServiceTests(ITestOutputHelper outputHelper)
             })
             .Build();
 
-        return new CliHostEnvironment(configuration, nonInteractive: false, isOutputRedirected: false);
+        return new CliHostEnvironment(configuration, nonInteractive: false, isInputRedirected: false, isOutputRedirected: false, isErrorRedirected: false);
     }
 
     private ServiceProvider CreateServiceProvider(TemporaryWorkspace workspace, TestCertificateToolRunner toolRunner, bool nonInteractive = false, IEnvironment? environment = null, ICliHostEnvironment? hostEnvironment = null)

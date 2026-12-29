@@ -107,7 +107,7 @@ internal sealed class TelemetryTracesCommand : BaseCommand
         // Validate --limit value
         if (limit.HasValue && limit.Value < 1)
         {
-            return CommandResult.Failure(CliExitCodes.InvalidCommand, TelemetryCommandStrings.LimitMustBePositive);
+            return CommandResult.Failure(CliExitCodes.InvalidCommand, string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.LimitMustBePositive, "--limit"));
         }
 
         await using var dashboardApi = await TelemetryCommandHelpers.GetDashboardApiAsync(

@@ -9,7 +9,7 @@
       </trans-unit>
       <trans-unit id="AlreadyUpToDate">
         <source>Configuration is already up to date with its source.</source>
-        <target state="needs-review-translation">Konfiguracja jest już aktualna z jej źródłem.</target>
+        <target state="translated">Konfiguracja jest już aktualna z jej źródłem.</target>
         <note>Result of aspire update --config-source when applying the saved source does not change the local configuration.</note>
       </trans-unit>
       <trans-unit id="AppliedVersionMissing">
@@ -19,12 +19,12 @@
       </trans-unit>
       <trans-unit id="AuthenticationFailed">
         <source>Git could not authenticate to the configuration source. Configure your Git credential helper or SSH authentication and retry.</source>
-        <target state="needs-review-translation">Git nie mógł uwierzytelnić się w źródle konfiguracji. Skonfiguruj pomocnika poświadczeń Git lub uwierzytelnianie SSH i spróbuj ponownie.</target>
+        <target state="translated">Git nie mógł uwierzytelnić się w źródle konfiguracji. Skonfiguruj pomocnika poświadczeń Git lub uwierzytelnianie SSH i spróbuj ponownie.</target>
         <note>Error when Git authentication fails while reading an Aspire configuration source.</note>
       </trans-unit>
       <trans-unit id="BindingChanged">
         <source>The saved configuration source changed while fetching. No source settings were applied. Retry using the saved source binding.</source>
-        <target state="needs-review-translation">Zapisane źródło konfiguracji zmieniło się podczas pobierania. Nie zastosowano żadnych ustawień źródła. Ponów próbę, używając zapisanego powiązania źródłowego.</target>
+        <target state="translated">Zapisane źródło konfiguracji zmieniło się podczas pobierania. Nie zastosowano żadnych ustawień źródła. Ponów próbę, używając zapisanego powiązania źródłowego.</target>
         <note>Error when the stored association with a configuration source changes while Aspire is fetching from it; the fetched settings were not written.</note>
       </trans-unit>
       <trans-unit id="Candidate">
@@ -45,17 +45,17 @@ Odwołanie do konfiguracji: {2}
       </trans-unit>
       <trans-unit id="CheckFailedWithoutDetails">
         <source>The configuration source update check failed. Continuing with the saved configuration.</source>
-        <target state="needs-review-translation">Sprawdzanie aktualizacji źródła konfiguracji nie powiodło się. Kontynuowanie z zapisaną konfiguracją.</target>
+        <target state="translated">Sprawdzanie aktualizacji źródła konfiguracji nie powiodło się. Kontynuowanie z zapisaną konfiguracją.</target>
         <note>Warning when the configuration-source update check fails without displaying exception details and Aspire continues with the saved settings.</note>
       </trans-unit>
       <trans-unit id="ConfigLockFailed">
         <source>The settings file could not be locked. No source settings were applied. Retry when other configuration writers have finished.</source>
-        <target state="needs-review-translation">Nie można zablokować pliku ustawień. Nie zastosowano ustawień ze źródła. Spróbuj ponownie, gdy inne procesy zapisujące konfigurację zakończą pracę.</target>
+        <target state="translated">Nie można zablokować pliku ustawień. Nie zastosowano ustawień ze źródła. Spróbuj ponownie, gdy inne procesy zapisujące konfigurację zakończą pracę.</target>
         <note>Error when Aspire cannot obtain exclusive access to the settings file before applying a configuration source.</note>
       </trans-unit>
       <trans-unit id="ConfigurationFile">
         <source>Configuration file</source>
-        <target state="needs-review-translation">Plik konfiguracji</target>
+        <target state="translated">Plik konfiguracji</target>
         <note>Label next to the repository-relative configuration file path in the proposed source details.</note>
       </trans-unit>
       <trans-unit id="ConsentRequired">
@@ -65,7 +65,7 @@ Odwołanie do konfiguracji: {2}
       </trans-unit>
       <trans-unit id="DefaultBranch">
         <source>default branch</source>
-        <target state="needs-review-translation">gałąź domyślna</target>
+        <target state="translated">gałąź domyślna</target>
         <note>Fallback value for the Git ref in configuration source details when no branch or commit was specified; a description, not a literal branch name.</note>
       </trans-unit>
       <trans-unit id="DoctorAdoptFix">
@@ -75,7 +75,7 @@ Odwołanie do konfiguracji: {2}
       </trans-unit>
       <trans-unit id="DoctorAvailable">
         <source>A configuration source is available on this machine.</source>
-        <target state="needs-review-translation">Na tym komputerze jest dostępne źródło konfiguracji.</target>
+        <target state="translated">Na tym komputerze jest dostępne źródło konfiguracji.</target>
         <note>Machine-level configuration-source status in aspire doctor when a source is available.</note>
       </trans-unit>
       <trans-unit id="DoctorBindingDetails">
@@ -91,17 +91,17 @@ Zastosowana wersja: {3}</target>
       </trans-unit>
       <trans-unit id="DoctorBound">
         <source>AppHost uses a saved configuration source.</source>
-        <target state="needs-review-translation">Plik AppHost korzysta z zapisanego źródła konfiguracji.</target>
+        <target state="translated">Plik AppHost korzysta z zapisanego źródła konfiguracji.</target>
         <note>Per-AppHost status in aspire doctor when the project has a saved association with a configuration source.</note>
       </trans-unit>
       <trans-unit id="DoctorCandidateFailed">
         <source>The machine configuration source could not be resolved.</source>
-        <target state="needs-review-translation">Nie można rozpoznać źródła konfiguracji komputera.</target>
+        <target state="translated">Nie można rozpoznać źródła konfiguracji komputera.</target>
         <note>Machine-level check in aspire doctor when a possible configuration source cannot be determined, distinct from knowing there is no source.</note>
       </trans-unit>
       <trans-unit id="DoctorOptOut">
         <source>AppHost has explicitly opted out of configuration sources.</source>
-        <target state="needs-review-translation">Dla pliku AppHost jawnie wyłączono używanie źródeł konfiguracji.</target>
+        <target state="translated">Dla pliku AppHost jawnie wyłączono używanie źródeł konfiguracji.</target>
         <note>Per-AppHost status in aspire doctor when the project explicitly declined configuration sources, not when it has yet to choose.</note>
       </trans-unit>
       <trans-unit id="DoctorProjectDetails">
@@ -113,27 +113,27 @@ Plik ustawień: {1}</target>
       </trans-unit>
       <trans-unit id="DoctorProjectFailed">
         <source>The AppHost configuration source could not be inspected.</source>
-        <target state="needs-review-translation">Nie można sprawdzić źródła konfiguracji pliku AppHost.</target>
+        <target state="translated">Nie można sprawdzić źródła konfiguracji pliku AppHost.</target>
         <note>Per-AppHost diagnostic in aspire doctor when the project's configuration-source settings cannot be checked.</note>
       </trans-unit>
       <trans-unit id="DoctorUnavailable">
         <source>No configuration source is available on this machine.</source>
-        <target state="needs-review-translation">Brak dostępnego źródła konfiguracji na tym komputerze.</target>
+        <target state="translated">Brak dostępnego źródła konfiguracji na tym komputerze.</target>
         <note>Machine-level configuration-source status in aspire doctor when no source is available.</note>
       </trans-unit>
       <trans-unit id="DoctorUnbound">
         <source>A configuration source is available, but this AppHost has not selected a configuration source.</source>
-        <target state="needs-review-translation">Źródło konfiguracji jest dostępne, ale dla tego pliku AppHost nie wybrano źródła konfiguracji.</target>
+        <target state="translated">Źródło konfiguracji jest dostępne, ale dla tego pliku AppHost nie wybrano źródła konfiguracji.</target>
         <note>Per-AppHost status in aspire doctor when a source is available but the project has not chosen one.</note>
       </trans-unit>
       <trans-unit id="EmployeeOrigin">
         <source>Microsoft employee default</source>
-        <target state="needs-review-translation">Domyślne ustawienie dla pracowników firmy Microsoft</target>
+        <target state="translated">Domyślne ustawienie dla pracowników firmy Microsoft</target>
         <note>Value under Source origin when Aspire offered the default configuration source for Microsoft employees rather than an explicitly configured source.</note>
       </trans-unit>
       <trans-unit id="Explanation">
         <source>A configuration source was detected on your machine. It lets an organization share Aspire settings to customize your development experience.</source>
-        <target state="needs-review-translation">Na maszynie wykryto źródła konfiguracji. Dzięki niej organizacja może udostępniać ustawienia Aspire w celu dostosowywania środowiska programistycznego.</target>
+        <target state="translated">Na maszynie wykryto źródła konfiguracji. Dzięki niej organizacja może udostępniać ustawienia Aspire w celu dostosowywania środowiska programistycznego.</target>
         <note>Introduction shown above details of an available Git configuration source before Aspire asks whether to use its settings.</note>
       </trans-unit>
       <trans-unit id="FeatureDisabled">
@@ -148,7 +148,7 @@ Plik ustawień: {1}</target>
       </trans-unit>
       <trans-unit id="GitTimeout">
         <source>The configuration source Git operation timed out. Check repository access and Git credentials, then retry.</source>
-        <target state="needs-review-translation">Upłynął limit czasu operacji Git dotyczącej źródła konfiguracji. Sprawdź dostęp do repozytorium i poświadczenia Git, a następnie spróbuj ponownie.</target>
+        <target state="translated">Upłynął limit czasu operacji Git dotyczącej źródła konfiguracji. Sprawdź dostęp do repozytorium i poświadczenia Git, a następnie spróbuj ponownie.</target>
         <note>Error when a Git operation for an Aspire configuration source exceeds its time limit.</note>
       </trans-unit>
       <trans-unit id="IncompatibleOptions">
@@ -158,7 +158,7 @@ Plik ustawień: {1}</target>
       </trans-unit>
       <trans-unit id="InitUseSourcePrompt">
         <source>Initialize Aspire using configuration from this source?</source>
-        <target state="needs-review-translation">Zainicjować łańcuch narzędzi Aspire przy użyciu konfiguracji z tego źródła?</target>
+        <target state="translated">Zainicjować łańcuch narzędzi Aspire przy użyciu konfiguracji z tego źródła?</target>
         <note>Yes/no prompt in aspire init asking whether to apply the proposed Git configuration source while initializing Aspire in an existing project.</note>
       </trans-unit>
       <trans-unit id="InvalidBinding">
@@ -168,17 +168,17 @@ Plik ustawień: {1}</target>
       </trans-unit>
       <trans-unit id="InvalidCache">
         <source>The configuration source cache is invalid. Restore or remove its cache entry and retry.</source>
-        <target state="needs-review-translation">Pamięć podręczna źródła konfiguracji jest nieprawidłowa. Przywróć lub usuń wpis w pamięci podręcznej i ponów próbę.</target>
+        <target state="translated">Pamięć podręczna źródła konfiguracji jest nieprawidłowa. Przywróć lub usuń wpis w pamięci podręcznej i ponów próbę.</target>
         <note>Error when Aspire cannot use the saved cache entry for a Git configuration source; the cache is distinct from the AppHost's settings file.</note>
       </trans-unit>
       <trans-unit id="InvalidConfiguration">
         <source>The source configuration must be a valid Aspire JSON object.</source>
-        <target state="needs-review-translation">Konfiguracja źródłowa musi być prawidłowym obiektem JSON Aspire.</target>
+        <target state="translated">Konfiguracja źródłowa musi być prawidłowym obiektem JSON Aspire.</target>
         <note>Error when the loaded source file cannot be used as an Aspire configuration JSON object.</note>
       </trans-unit>
       <trans-unit id="InvalidPath">
         <source>The configuration file must be a nonempty repository-relative path using '/' separators, without '.', '..', or empty path segments.</source>
-        <target state="needs-review-translation">Plik konfiguracyjny musi zawierać niepustą ścieżkę względną względem repozytorium, używającą separatorów „/” i niezawierającą elementów „.”, „..” ani pustych segmentów.</target>
+        <target state="translated">Plik konfiguracyjny musi zawierać niepustą ścieżkę względną względem repozytorium, używającą separatorów „/” i niezawierającą elementów „.”, „..” ani pustych segmentów.</target>
         <note>Validation error for a configuration file path within the source repository. Keep the path syntax literals '/', '.', and '..' unchanged.</note>
       </trans-unit>
       <trans-unit id="InvalidReadmeUrl">
@@ -188,17 +188,17 @@ Plik ustawień: {1}</target>
       </trans-unit>
       <trans-unit id="InvalidRef">
         <source>The configuration source ref must be a branch name or full commit SHA, not an empty value, tag, revision expression, or command option.</source>
-        <target state="needs-review-translation">Odwołanie do źródła konfiguracji musi być nazwą gałęzi lub pełnym identyfikatorem SHA zatwierdzenia, a nie pustą wartością, tagiem, wyrażeniem rewizji ani opcją polecenia.</target>
+        <target state="translated">Odwołanie do źródła konfiguracji musi być nazwą gałęzi lub pełnym identyfikatorem SHA zatwierdzenia, a nie pustą wartością, tagiem, wyrażeniem rewizji ani opcją polecenia.</target>
         <note>Validation error for the Git revision of a configuration source; ref means a branch or full commit SHA in this context, not a file path.</note>
       </trans-unit>
       <trans-unit id="InvalidRepository">
         <source>The configuration source must be an absolute local repository path or an HTTPS or SSH Git repository address without passwords, tokens, queries, or fragments.</source>
-        <target state="needs-review-translation">Źródłem konfiguracji musi być bezwzględna lokalna ścieżka do repozytorium albo adres repozytorium Git w formacie HTTPS lub SSH, bez haseł, tokenów, parametrów zapytania ani fragmentów.</target>
+        <target state="translated">Źródłem konfiguracji musi być bezwzględna lokalna ścieżka do repozytorium albo adres repozytorium Git w formacie HTTPS lub SSH, bez haseł, tokenów, parametrów zapytania ani fragmentów.</target>
         <note>Validation error when the Git repository address for a configuration source is neither an accepted local path nor an accepted remote address.</note>
       </trans-unit>
       <trans-unit id="MissingFile">
         <source>The configuration file is missing or is not a Git blob at the selected Git branch or commit.</source>
-        <target state="needs-review-translation">Pliku konfiguracyjnego brakuje albo w wybranej gałęzi lub zatwierdzeniu Git nie jest on obiektem blob Git.</target>
+        <target state="translated">Pliku konfiguracyjnego brakuje albo w wybranej gałęzi lub zatwierdzeniu Git nie jest on obiektem blob Git.</target>
         <note>Error when the selected Git branch or commit does not contain a regular file at the configuration path; blob is the Git object type for file contents.</note>
       </trans-unit>
       <trans-unit id="NestedSource">
@@ -208,12 +208,12 @@ Plik ustawień: {1}</target>
       </trans-unit>
       <trans-unit id="NewUseSourcePrompt">
         <source>Create app using configuration from this source?</source>
-        <target state="needs-review-translation">Utworzyć aplikację przy użyciu konfiguracji z tego źródła?</target>
+        <target state="translated">Utworzyć aplikację przy użyciu konfiguracji z tego źródła?</target>
         <note>Yes/no prompt in aspire new asking whether to use the proposed Git configuration source when creating an app.</note>
       </trans-unit>
       <trans-unit id="NoBinding">
         <source>No configuration source to update.</source>
-        <target state="needs-review-translation">Brak źródła konfiguracji do zaktualizowania.</target>
+        <target state="translated">Brak źródła konfiguracji do zaktualizowania.</target>
         <note>Information from aspire update --config-source when there is no saved association with a configuration source to refresh.</note>
       </trans-unit>
       <trans-unit id="NoCandidate">
@@ -223,27 +223,27 @@ Plik ustawień: {1}</target>
       </trans-unit>
       <trans-unit id="ReadmeLink">
         <source>Read more about this configuration source</source>
-        <target state="needs-review-translation">Przeczytaj więcej o tym źródle konfiguracji</target>
+        <target state="translated">Przeczytaj więcej o tym źródle konfiguracji</target>
         <note>Clickable text for the configuration source README link shown with source details; translate the link text, not the destination URL supplied by the caller.</note>
       </trans-unit>
       <trans-unit id="RefreshOptionDescription">
         <source>Apply allowed settings from the nearest local saved Git configuration source, replacing local edits to supplied settings, without updating packages or the CLI.</source>
-        <target state="needs-review-translation">Zastosuj dozwolone ustawienia z najbliższych zapisanych lokalnych i globalnych źródeł konfiguracji Git, zastępując lokalne zmiany w dostarczonych ustawieniach. Nie aktualizuj pakietów ani interfejsu wiersza polecenia.</target>
+        <target state="translated">Zastosuj dozwolone ustawienia z najbliższych zapisanych lokalnych i globalnych źródeł konfiguracji Git, zastępując lokalne zmiany w dostarczonych ustawieniach. Nie aktualizuj pakietów ani interfejsu wiersza polecenia.</target>
         <note>Help for --config-source in aspire update; this mode refreshes settings from the saved Git source without changing package versions or the CLI.</note>
       </trans-unit>
       <trans-unit id="RepositoryUnavailable">
         <source>Git could not read the configuration source repository. Check repository access, network connectivity, and Git authentication, then retry.</source>
-        <target state="needs-review-translation">Usługa Git nie może odczytać repozytorium źródła konfiguracji. Sprawdź dostęp do repozytorium, łączność sieciową i uwierzytelnianie Git, a następnie spróbuj ponownie.</target>
+        <target state="translated">Usługa Git nie może odczytać repozytorium źródła konfiguracji. Sprawdź dostęp do repozytorium, łączność sieciową i uwierzytelnianie Git, a następnie spróbuj ponownie.</target>
         <note>Error when Git cannot access the repository that supplies an Aspire configuration source.</note>
       </trans-unit>
       <trans-unit id="SourceOrigin">
         <source>Source origin</source>
-        <target state="needs-review-translation">Pochodzenie źródła</target>
+        <target state="translated">Pochodzenie źródła</target>
         <note>Label in the proposed source details for how Aspire discovered the source, such as an environment variable or an employee default, not the Git remote name.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceListUseSourcePrompt">
         <source>Include template sources from this configuration source?</source>
-        <target state="needs-review-translation">Uwzględnić źródła szablonów z tego źródła konfiguracji?</target>
+        <target state="translated">Uwzględnić źródła szablonów z tego źródła konfiguracji?</target>
         <note>Yes/no prompt in aspire template source list asking whether to include template sources defined in the proposed Git configuration source.</note>
       </trans-unit>
       <trans-unit id="UpdateAvailable">
@@ -253,17 +253,17 @@ Plik ustawień: {1}</target>
       </trans-unit>
       <trans-unit id="UpdateUseSourcePrompt">
         <source>Update app to use configuration from this source?</source>
-        <target state="needs-review-translation">Zaktualizować aplikację, aby używać konfiguracji z tego źródła?</target>
+        <target state="translated">Zaktualizować aplikację, aby używać konfiguracji z tego źródła?</target>
         <note>Yes/no prompt in aspire update asking whether an AppHost should adopt the proposed Git configuration source.</note>
       </trans-unit>
       <trans-unit id="Updated">
         <source>Configuration updated to the latest version from its source.</source>
-        <target state="needs-review-translation">Konfiguracja została zaktualizowana do najnowszej wersji ze źródła.</target>
+        <target state="translated">Konfiguracja została zaktualizowana do najnowszej wersji ze źródła.</target>
         <note>Success message from aspire update --config-source after applying settings from the saved source and changing the local configuration.</note>
       </trans-unit>
       <trans-unit id="UseSourceOptionDescription">
         <source>Use the proposed Git configuration source. Specify false to decline it.</source>
-        <target state="needs-review-translation">Użyj proponowanego źródła konfiguracji systemu Git. Określ wartość false, aby ją odrzucić.</target>
+        <target state="translated">Użyj proponowanego źródła konfiguracji systemu Git. Określ wartość false, aby ją odrzucić.</target>
         <note>CLI help for --use-config-source in aspire new, init, update, and template source list. Keep the Boolean argument false unchanged.</note>
       </trans-unit>
     </body>

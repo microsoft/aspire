@@ -97,7 +97,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Warning: &apos;aspire mcp&apos; commands are deprecated and will be removed in a future release. Please use &apos;aspire agent&apos; instead..
+        ///   Looks up a localized string similar to Warning: &apos;{0}&apos; commands are deprecated and will be removed in a future release. Please use &apos;{1}&apos; instead..
         /// </summary>
         internal static string DeprecatedCommandWarning {
             get {

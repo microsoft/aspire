@@ -14,17 +14,17 @@
       </trans-unit>
       <trans-unit id="BrowserLogsDefaultProfileName">
         <source>(default)</source>
-        <target state="needs-review-translation">(기본값)</target>
+        <target state="translated">(기본값)</target>
         <note>Profile name shown in a tracked browser conflict message when no explicit user profile was selected. Keep the surrounding parentheses.</note>
       </trans-unit>
       <trans-unit id="BrowserLogsEmptyBrowserConfiguration">
         <source>Tracked browser configuration resolved an empty browser value.</source>
-        <target state="needs-review-translation">추적된 브라우저 구성이 빈 브라우저 값을 확인했습니다.</target>
+        <target state="translated">추적된 브라우저 구성이 빈 브라우저 값을 확인했습니다.</target>
         <note>Configuration exception when a tracked browser setting resolves to a blank browser name or executable path.</note>
       </trans-unit>
       <trans-unit id="BrowserLogsEmptyProfileConfiguration">
         <source>Tracked browser configuration resolved an empty profile value.</source>
-        <target state="needs-review-translation">추적된 브라우저 구성이 빈 프로필 값을 확인했습니다.</target>
+        <target state="translated">추적된 브라우저 구성이 빈 프로필 값을 확인했습니다.</target>
         <note>Configuration exception when an explicitly configured tracked browser profile resolves to a blank name.</note>
       </trans-unit>
       <trans-unit id="BrowserLogsEndpointNotAllocated">

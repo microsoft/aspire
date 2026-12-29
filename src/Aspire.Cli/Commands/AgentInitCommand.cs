@@ -730,7 +730,7 @@ internal sealed class AgentInitCommand : BaseCommand
                         if (repaired)
                         {
                             notifications.Add((KnownEmojis.Wrench,
-                                string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.DeprecatedConfigUpdate_Description, client.DisplayName)));
+                                string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.DeprecatedConfigUpdate_Description, client.DisplayName, "agent mcp")));
                         }
 
                         if (added)

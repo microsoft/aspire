@@ -111,11 +111,11 @@ internal sealed class CertificateService(
 
             if (preCheck.IsPartiallyTrusted)
             {
-                interactionService.DisplayWarning(ErrorStrings.CertificatesPartiallyTrustedNonInteractive);
+                interactionService.DisplayWarning(string.Format(CultureInfo.CurrentCulture, ErrorStrings.CertificatesPartiallyTrustedNonInteractive, "aspire certs trust"));
             }
             else if (!preCheck.IsFullyTrusted)
             {
-                interactionService.DisplayWarning(ErrorStrings.CertificatesNotTrustedNonInteractive);
+                interactionService.DisplayWarning(string.Format(CultureInfo.CurrentCulture, ErrorStrings.CertificatesNotTrustedNonInteractive, "aspire certs trust"));
             }
 
             if (preCheck.IsPartiallyTrusted && isLinux)

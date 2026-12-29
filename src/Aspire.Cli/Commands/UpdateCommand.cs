@@ -121,7 +121,7 @@ internal sealed class UpdateCommand : BaseCommand
         {
             if (result.GetValue(RootCommand.NonInteractiveOption) && !result.GetValue(s_yesOption) && !result.GetValue(s_dryRunOption))
             {
-                result.AddError(string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.NonInteractiveRequiresYesFormat, Name));
+                result.AddError(string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.NonInteractiveRequiresYesFormat, Name, "--yes", "--non-interactive"));
             }
         });
 
@@ -233,7 +233,7 @@ internal sealed class UpdateCommand : BaseCommand
             var requestedFile = parseResult.GetValue(s_appHostOption);
             if (requestedFile is not null && !requestedFile.Exists && !Directory.Exists(requestedFile.FullName))
             {
-                return CommandResult.Failure(CliExitCodes.FailedToFindProject, InteractionServiceStrings.ProjectOptionDoesntExist);
+                return CommandResult.Failure(CliExitCodes.FailedToFindProject, string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.ProjectOptionDoesntExist, "--apphost"));
             }
 
             var directory = await ResolveConfigSourceDirectoryAsync(requestedFile, cancellationToken);
@@ -471,11 +471,11 @@ internal sealed class UpdateCommand : BaseCommand
                 return CommandResult.Failure(CliExitCodes.InvalidCommand, UpdateCommandStrings.DryRunRequiresChannel);
             }
 
-            // Update packages using the appropriate project handler
-            // The validator ensures --yes is required when --non-interactive is specified,
-            // so by this point --yes is always explicitly provided in non-interactive mode.
-            // defaultValue: true means the interactive prompt defaults to "yes" (accept).
-            var confirmBinding = PromptBinding.Create(parseResult, s_yesOption, defaultValue: true);
+            // Update packages using the appropriate project handler.
+            // The interactive prompt defaults to "yes", but when the console can't prompt (e.g. CI or a
+            // redirected std handle) and --yes wasn't passed, the prompt fails and asks for --yes rather
+            // than silently applying changes.
+            var confirmBinding = PromptBinding.CreateWithInteractiveDefault(parseResult, s_yesOption, interactiveDefaultValue: true);
             var hasRepositoryTools = toolManifests.Count > 0;
             if (projectFile is null || project is null)
             {
@@ -679,8 +679,8 @@ internal sealed class UpdateCommand : BaseCommand
         }
 
         // Applying migrations rewrites source files, so confirm before doing so. The shared
-        // confirmBinding is pre-set to "yes" when --yes was passed (and the non-interactive
-        // validator already required --yes), so this only prompts in interactive runs.
+        // confirmBinding resolves to "yes" when --yes was passed; otherwise it prompts, or asks
+        // for --yes when the console can't prompt.
         var confirmed = await InteractionService.PromptConfirmAsync(
             MigrationStrings.ConfirmApplyPrompt,
             binding: confirmBinding,

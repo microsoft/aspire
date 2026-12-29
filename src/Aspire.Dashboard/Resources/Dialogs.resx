@@ -1001,10 +1001,10 @@ Use Aspire CLI commands to retrieve telemetry data directly in your terminal:
 {0}
 ```
 
-This is one example of how AI agents can access telemetry for your app. See [`aspire otel`](https://aspire.dev/reference/cli/commands/aspire-otel/) and [`aspire export`](https://aspire.dev/reference/cli/commands/aspire-export/).
+This is one example of how AI agents can access telemetry for your app. See {3} and {4}.
 
 For more information about using AI agents with the dashboard, including setting up skills, see [Standalone dashboard and AI coding agents]({1}).</value>
-    <comment>Help → AI agents in the standalone dashboard. {0} is the full CLI command (for example, aspire otel logs --dashboard-url https://dashboard.example); keep it on its own line inside the bash block. {1} is the learn more URL (https://aka.ms/aspire/dashboard-ai-standalone). {2} is the install CLI URL (https://aka.ms/aspire/install-cli). Do not translate the inline CLI command names.</comment>
+    <comment>Help → AI agents in the standalone dashboard. {0} is the full CLI command (for example, aspire otel logs --dashboard-url https://dashboard.example); keep it on its own line inside the bash block. {1} is the learn more URL (https://aka.ms/aspire/dashboard-ai-standalone). {2} is the install CLI URL (https://aka.ms/aspire/install-cli). {3} and {4} are complete Markdown links for aspire otel and aspire export, respectively.</comment>
   </data>
   <data name="AIAgentsDialogAppHostDescription" xml:space="preserve">
     <value>Aspire gives AI coding agents deep observability into your app using the same information visible in the dashboard. Agents use telemetry to diagnose issues faster and verify fixes with confidence. 🚀
@@ -1024,12 +1024,12 @@ Initialize AI agent support in your project with:
 {2}
 ```
 
-This command configures skill files for your AI agent. The skill files tell the agent how to use Aspire CLI commands like [`aspire logs`](https://aspire.dev/reference/cli/commands/aspire-logs/) and [`aspire otel traces`](https://aspire.dev/reference/cli/commands/aspire-otel-traces/).
+This command configures skill files for your AI agent. The skill files tell the agent how to use Aspire CLI commands like {3} and {4}.
 
 Once connected, agents can start your app, check resource health, fetch logs and traces, and more.
 
 For more information about using AI agents with Aspire, such as setting up skills, see [AI coding agents]({0}).</value>
-    <comment>Help → AI agents in the AppHost dashboard. {0} is the learn more URL (https://aka.ms/aspire/ai-agents-apphost). {1} is the install CLI URL (https://aka.ms/aspire/install-cli). {2} is the full CLI command (aspire agent init); keep it on its own line inside the bash block. Do not translate the inline CLI command names.</comment>
+    <comment>Help → AI agents in the AppHost dashboard. {0} is the learn more URL (https://aka.ms/aspire/ai-agents-apphost). {1} is the install CLI URL (https://aka.ms/aspire/install-cli). {2} is the full CLI command (aspire agent init); keep it on its own line inside the bash block. {3} and {4} are complete Markdown links for aspire logs and aspire otel traces, respectively.</comment>
   </data>
   <data name="TelemetryHelpMessage" xml:space="preserve">
     <value>Configure your app to send telemetry to the dashboard.</value>
@@ -1068,8 +1068,8 @@ Configure your app to export logs, traces, and metrics using [OTLP]({0}).</value
     <comment>Paragraph in the Add telemetry dialog shown when the dashboard runs in a container. Host means the machine running the container, not the Aspire AppHost.</comment>
   </data>
   <data name="TelemetryHelpApiKeyDescription" xml:space="preserve">
-    <value>Set OTEL_EXPORTER_OTLP_HEADERS to x-otlp-api-key=&lt;your-api-key&gt;, replacing &lt;your-api-key&gt; with the dashboard's configured OTLP API key.</value>
-    <comment>Authentication instructions in the Add telemetry dialog when the endpoint requires an API key. Keep OTEL_EXPORTER_OTLP_HEADERS and x-otlp-api-key=&lt;your-api-key&gt; unchanged, including the equals sign and both literal &lt;your-api-key&gt; markers. Only the reader substitutes their own key in the actual configuration. Keep the protocol name OTLP unchanged.</comment>
+    <value>Set {0} to {1}, replacing {2} with the dashboard's configured OTLP API key.</value>
+    <comment>Dashboard telemetry setup instructions. {0} is the environment variable (OTEL_EXPORTER_OTLP_HEADERS); {1} is the example header assignment (x-otlp-api-key=&lt;your-api-key&gt;); {2} identifies the part of the example to replace (&lt;your-api-key&gt;).</comment>
   </data>
   <data name="TelemetryHelpCertificateDescription" xml:space="preserve">
     <value>Configure your OTLP exporter to present a client certificate trusted by the dashboard. Use your SDK's OTLP exporter settings to specify the certificate and private key.</value>

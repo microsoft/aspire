@@ -250,15 +250,6 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Multiple AppHosts are running. Use --apphost to specify which one to stop, or select one:.
-        /// </summary>
-        internal static string MultipleAppHostsRunning {
-            get {
-                return ResourceManager.GetString("MultipleAppHostsRunning", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to Persistent resources for {0} cleaned up..
         /// </summary>
         internal static string PersistentResourcesCleaned {
@@ -295,7 +286,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The experimental tray protocol requires --protocol-version 1 --format json --apphost with an absolute file path, a positive --pid, and a positive --started-at in Unix milliseconds. --all and --force are not allowed..
+        ///   Looks up a localized string similar to The experimental tray protocol requires {0} {1} {2} with an absolute file path, a positive {3}, and a positive {4} in Unix milliseconds. {5} and {6} are not allowed..
         /// </summary>
         internal static string ProtocolRequiresExactIdentity {
             get {

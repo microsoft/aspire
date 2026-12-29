@@ -313,15 +313,6 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to This prompt requires interactive input but the CLI is running in non-interactive mode. This operation does not yet support non-interactive execution..
-        /// </summary>
-        internal static string InteractiveInputNotSupported {
-            get {
-                return ResourceManager.GetString("InteractiveInputNotSupported", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to Invalid selection..
         /// </summary>
         internal static string InvalidSelection {
@@ -502,7 +493,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The --apphost option specified a project that does not exist..
+        ///   Looks up a localized string similar to The {0} option specified a project that does not exist..
         /// </summary>
         internal static string ProjectOptionDoesntExist {
             get {
@@ -511,7 +502,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The --apphost option was not specified and multiple AppHost project files were detected..
+        ///   Looks up a localized string similar to The {0} option was not specified and multiple AppHost project files were detected..
         /// </summary>
         internal static string ProjectOptionNotSpecifiedMultipleAppHostsFound {
             get {
@@ -520,7 +511,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The --apphost option was not specified and no AppHost project files were detected..
+        ///   Looks up a localized string similar to The {0} option was not specified and no AppHost project files were detected..
         /// </summary>
         internal static string ProjectOptionNotSpecifiedNoAppHostsFound {
             get {
@@ -529,7 +520,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The --apphost option specified a directory that contains multiple AppHost project files..
+        ///   Looks up a localized string similar to The {0} option specified a directory that contains multiple AppHost project files..
         /// </summary>
         internal static string ProjectOptionSpecifiedDirectoryContainsMultipleAppHosts {
             get {
@@ -538,7 +529,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The --apphost option specified a directory that does not contain any AppHost project files..
+        ///   Looks up a localized string similar to The {0} option specified a directory that does not contain any AppHost project files..
         /// </summary>
         internal static string ProjectOptionSpecifiedDirectoryContainsNoAppHosts {
             get {
@@ -636,6 +627,33 @@ namespace Aspire.Cli.Resources {
             }
         }
         
+        /// <summary>
+        ///   Looks up a localized string similar to Cannot show the confirmation prompt: {0} Rerun in an interactive terminal..
+        /// </summary>
+        internal static string ConfirmationPromptUnavailable {
+            get {
+                return ResourceManager.GetString("ConfirmationPromptUnavailable", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Cannot show the text prompt: {0} Rerun in an interactive terminal..
+        /// </summary>
+        internal static string TextPromptUnavailable {
+            get {
+                return ResourceManager.GetString("TextPromptUnavailable", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Cannot show the prompt in non-interactive mode: {0}.
+        /// </summary>
+        internal static string PromptUnavailableInNonInteractiveMode {
+            get {
+                return ResourceManager.GetString("PromptUnavailableInNonInteractiveMode", resourceCulture);
+            }
+        }
+
         /// <summary>
         ///   Looks up a localized string similar to Cannot show the selection prompt: {0} Use {1} or rerun in an interactive terminal with ANSI support..
         /// </summary>

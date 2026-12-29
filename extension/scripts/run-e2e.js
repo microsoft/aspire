@@ -18,9 +18,9 @@ const {
 } = require('./e2e-download-cache');
 const {
   markErrorNonRetryable,
-  runWithRetries,
   terminateOrphanedDescendants,
 } = require('./e2e-download-retry');
+const { downloadSetupArtifacts } = require('./e2e-setup-download');
 const { shouldAllowAdvisoryTestFailure } = require('./e2e-process-failure.cjs');
 const { runWithProcessTreeTimeout } = require('./e2e-process-runner.cjs');
 const { assertExecutedMochaTests } = require('./e2e-mocha-results.cjs');
@@ -92,7 +92,10 @@ const downloadCacheRoot = verifyExtesterFeedOnly ? '' : resolveDownloadCacheRoot
 // Contents/MacOS/Code plus an Electron -> Code compatibility symlink, but VS Code 1.131.0 removes
 // that legacy path and ExTester 8.23.0 only launches it. ExTester 8.24.0 adds the fallback, but its
 // tarball is not anonymously available from dotnet-public-npm yet.
-const vscodeVersion = resolveCachedVsCodeVersion(process.env.ASPIRE_EXTENSION_E2E_VSCODE_VERSION || '1.130.0');
+// The default lives in its own file so the Windows download-cache key in extension-e2e-tests.yml can
+// hash it: changing the version must produce a new key, while edits to this runner must not.
+const defaultVsCodeVersion = require('./e2e-vscode-version.json').defaultVersion;
+const vscodeVersion = resolveCachedVsCodeVersion(process.env.ASPIRE_EXTENSION_E2E_VSCODE_VERSION || defaultVsCodeVersion);
 assertVsCodeVersionCompatibleWithExtester(vscodeVersion, extesterVersion);
 if (!verifyExtesterFeedOnly) {
   fs.mkdirSync(requestedTempRoot, { recursive: true });
@@ -258,27 +261,6 @@ function projectCommandSafeStagingDirectory(stagingDirectory) {
   removePathWithoutFollowingLinks(linkPath);
   fs.symlinkSync(stagingDirectory, linkPath, isWindows ? 'junction' : 'dir');
   return linkPath;
-}
-
-function getSetupDownloadRetryOptions(stagingDirectory, downloadDirectory) {
-  return {
-    attempts: getPositiveIntegerEnvironmentVariable('ASPIRE_EXTENSION_E2E_SETUP_DOWNLOAD_RETRY_ATTEMPTS', 5),
-    retryDelayMs: getPositiveIntegerEnvironmentVariable('ASPIRE_EXTENSION_E2E_SETUP_DOWNLOAD_RETRY_DELAY_MS', 15000),
-    beforeRetry: () => cleanPartialExtesterDownloads(stagingDirectory),
-    timeout: getPositiveIntegerEnvironmentVariable('ASPIRE_EXTENSION_E2E_SETUP_DOWNLOAD_TIMEOUT_MS', 240000),
-    // Orphans are matched by the path ExTester was actually given, which is the projection rather
-    // than the candidate whenever the cache path is not inert to the command interpreter.
-    terminateOrphansUnder: downloadDirectory,
-  };
-}
-
-function getPositiveIntegerEnvironmentVariable(name, defaultValue) {
-  const configured = Number(process.env[name] || defaultValue);
-  if (!Number.isInteger(configured) || configured <= 0) {
-    throw new Error(`${name} must be a positive integer. Got '${process.env[name]}'.`);
-  }
-
-  return configured;
 }
 
 function redactStateFileForArtifacts() {
@@ -754,11 +736,17 @@ async function main() {
       architecture: process.arch,
       populate(stagingDirectory) {
         const downloadDirectory = projectCommandSafeStagingDirectory(stagingDirectory);
-        const setupDownloadRetryOptions = getSetupDownloadRetryOptions(stagingDirectory, downloadDirectory);
-        logStep('Downloading VS Code');
-        runWithRetry(process.execPath, [extesterCli, 'get-vscode', '--storage', downloadDirectory, '--code_version', vscodeVersion], extestEnv, setupDownloadRetryOptions);
-        logStep('Downloading ChromeDriver');
-        runWithRetry(process.execPath, [extesterCli, 'get-chromedriver', '--storage', downloadDirectory, '--code_version', vscodeVersion], extestEnv, setupDownloadRetryOptions);
+        downloadSetupArtifacts({
+          env: process.env,
+          nodeExecutable: process.execPath,
+          extesterCli,
+          vscodeVersion,
+          downloadDirectory,
+          extestEnv,
+          beforeRetry: () => cleanPartialExtesterDownloads(stagingDirectory),
+          execute: run,
+          logStep,
+        });
       },
     });
     console.log(`Extension E2E download cache ${downloadCache.cacheHit ? 'hit' : 'populated'}: ${downloadCache.cacheDirectory}`);
@@ -2749,15 +2737,6 @@ function quoteWindowsShellArgument(value) {
   }
 
   return `"${value.replace(/(["^&<>|])/g, '^$1').replace(/%/g, '%%')}"`;
-}
-
-function runWithRetry(command, args, extraEnv = {}, options) {
-  runWithRetries(() => run(command, args, extraEnv, options), {
-    attempts: options.attempts,
-    retryDelayMs: options.retryDelayMs,
-    beforeRetry: options.beforeRetry,
-    description: `${command} ${args.join(' ')}`,
-  });
 }
 
 function assertWorkspaceRootSafeForDeletion() {

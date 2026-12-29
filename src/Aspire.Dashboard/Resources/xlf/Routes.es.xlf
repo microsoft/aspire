@@ -4,37 +4,37 @@
     <body>
       <trans-unit id="ErrorHandlerPageRequestId">
         <source>Request ID:</source>
-        <target state="needs-review-translation">Id. de solicitud:</target>
+        <target state="translated">Id. de solicitud:</target>
         <note>Label before the request identifier on the dashboard error page, used to correlate the failed request with diagnostic logs.</note>
       </trans-unit>
       <trans-unit id="ErrorHandlerPageSubtitle">
         <source>An error occurred while processing your request</source>
-        <target state="needs-review-translation">Error al procesar la solicitud</target>
+        <target state="translated">Error al procesar la solicitud</target>
         <note>Explanatory message beneath the heading on the dashboard's generic request-error page.</note>
       </trans-unit>
       <trans-unit id="ErrorHandlerPageTitle">
         <source>Error</source>
-        <target state="needs-review-translation">Error</target>
+        <target state="translated">Error</target>
         <note>Browser tab title and main heading on the dashboard's generic request-error page. Names the error state, not an action.</note>
       </trans-unit>
       <trans-unit id="NotAuthorized">
         <source>Not authorized</source>
-        <target state="needs-review-translation">No autorizado</target>
+        <target state="translated">No autorizado</target>
         <note>Access-denied message shown when the current user lacks permission to access the requested dashboard route.</note>
       </trans-unit>
       <trans-unit id="NotFoundDescription">
         <source>Not found</source>
-        <target state="needs-review-translation">No encontrado</target>
+        <target state="translated">No encontrado</target>
         <note>Short visible heading on the dashboard's page-not-found view; describes a missing page, not a missing resource.</note>
       </trans-unit>
       <trans-unit id="NotFoundDetails">
         <source>The page you requested could not be found</source>
-        <target state="needs-review-translation">No se ha encontrado la página solicitada.</target>
+        <target state="translated">No se ha encontrado la página solicitada.</target>
         <note>Explanatory text below the heading on the dashboard's page-not-found view.</note>
       </trans-unit>
       <trans-unit id="NotFoundPageTitle">
         <source>Not found</source>
-        <target state="needs-review-translation">No encontrado</target>
+        <target state="translated">No encontrado</target>
         <note>Browser tab title for the dashboard's page-not-found view.</note>
       </trans-unit>
     </body>

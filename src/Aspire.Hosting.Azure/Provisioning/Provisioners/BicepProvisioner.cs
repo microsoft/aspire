@@ -119,10 +119,15 @@ internal sealed class BicepProvisioner(
         {
             deploymentId = configuredDeploymentId;
             deploymentResourceId = id;
-            portalUrls.Add(new(Name: DeploymentUrlName, Url: GetDeploymentUrl(id), IsInternal: false));
         }
 
         var azureContext = await GetCurrentAzureContextAsync(deploymentResourceId, cancellationToken).ConfigureAwait(false);
+        if (deploymentResourceId is not null)
+        {
+            var tenantId = Guid.TryParse(azureContext.TenantId, out var parsedTenantId) ? parsedTenantId : (Guid?)null;
+            portalUrls.Add(new(Name: DeploymentUrlName, Url: AzurePortalUrls.GetDeploymentUrl(deploymentResourceId, tenantId), IsInternal: false));
+        }
+
         var configuredLocation = GetConfiguredLocation(stateSection, azureContext.Location);
 
         await notificationService.PublishUpdateAsync(resource, state =>
@@ -322,7 +327,7 @@ internal sealed class BicepProvisioner(
         CancellationToken cancellationToken)
     {
         var deploymentResourceId = new ResourceIdentifier(deploymentId);
-        var deploymentUrl = GetDeploymentUrl(deploymentResourceId);
+        var deploymentUrl = AzurePortalUrls.GetDeploymentUrl(deploymentResourceId, context.Tenant.TenantId);
 
         // A cached deployment can be adopted after the original AppHost process is gone,
         // so rebuild the dashboard's "waiting for deployment" state from persisted ARM
@@ -688,7 +693,7 @@ internal sealed class BicepProvisioner(
             await deploymentStateManager.SaveSectionAsync(stateSection, statePersistenceCancellationToken).ConfigureAwait(false);
         }
         // Resolve the deployment URL before waiting for the operation to complete
-        var url = GetDeploymentUrl(deploymentId);
+        var url = AzurePortalUrls.GetDeploymentUrl(deploymentId, context.Tenant.TenantId);
 
         resourceLogger.LogInformation("Deployment started: {Url}", url);
 
@@ -1451,9 +1456,6 @@ internal sealed class BicepProvisioner(
             resource.Parameters[AzureBicepResource.KnownParameters.Location] = context.Location.Name;
         }
     }
-
-    public static string GetDeploymentUrl(ResourceIdentifier deploymentId) =>
-        AzurePortalUrls.GetDeploymentUrl(deploymentId);
 
     private static string GetDeploymentTargetName(bool isTenantScoped, bool isSubscriptionScoped, ISubscriptionResource subscription, IResourceGroupResource resourceGroup)
     {

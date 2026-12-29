@@ -16,6 +16,7 @@ using Aspire.Cli.Resources;
 using Aspire.Cli.Utils;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Utils;
+using Aspire.Hosting;
 using Aspire.Otlp.Serialization;
 using Aspire.Shared;
 using Microsoft.Extensions.Logging;
@@ -28,6 +29,9 @@ namespace Aspire.Cli.Commands;
 /// </summary>
 internal static class TelemetryCommandHelpers
 {
+    private const string ExampleDashboardUrl = "http://localhost:18888";
+    private const string AllowAnonymousCommand = "aspire dashboard run --allow-anonymous";
+
     /// <summary>
     /// HTTP header name for API authentication.
     /// </summary>
@@ -111,7 +115,7 @@ internal static class TelemetryCommandHelpers
     /// </summary>
     internal static Option<string?> CreateSearchOption() => new("--search")
     {
-        Description = TelemetryCommandStrings.SearchOptionDescription
+        Description = string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.SearchOptionDescription, "https://aka.ms/aspire/cli-search")
     };
 
     /// <summary>
@@ -119,7 +123,7 @@ internal static class TelemetryCommandHelpers
     /// </summary>
     internal static Option<string?> CreateDashboardUrlOption() => new("--dashboard-url")
     {
-        Description = TelemetryCommandStrings.DashboardUrlOptionDescription
+        Description = string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.DashboardUrlOptionDescription, ExampleDashboardUrl)
     };
 
     /// <summary>
@@ -131,6 +135,9 @@ internal static class TelemetryCommandHelpers
     };
 
     #endregion
+
+    private static string FormatDashboardApiNotEnabledHint() =>
+        string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.DashboardApiNotEnabledHint, "aspire dashboard run", DashboardConfigNames.DashboardApiEnabledName.ConfigKey, "true");
 
     /// <summary>
     /// Validates that an HTTP response has a JSON content type.
@@ -431,7 +438,7 @@ internal static class TelemetryCommandHelpers
                             CultureInfo.CurrentCulture,
                             TelemetryCommandStrings.DashboardUrlInvalid,
                             displayDashboardUrl ?? TelemetryCommandStrings.InvalidDashboardUrlDisplayValue),
-                        TelemetryCommandStrings.DashboardUrlInvalidHint));
+                        string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.DashboardUrlInvalidHint, ExampleDashboardUrl)));
                 return DashboardApiResult.Failure(CliExitCodes.InvalidCommand);
             }
 
@@ -458,11 +465,11 @@ internal static class TelemetryCommandHelpers
                             TelemetryCommandStrings.DashboardConnectionFailedHint),
                         TokenExchangeFailureKind.ApiNotEnabled => new TelemetryErrorInfo(
                             string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.DashboardApiNotEnabled, displayDashboardUrl),
-                            TelemetryCommandStrings.DashboardApiNotEnabledHint),
+                            FormatDashboardApiNotEnabledHint()),
                         _ => new TelemetryErrorInfo(
                             TelemetryCommandStrings.DashboardLoginTokenFailed,
                             TelemetryCommandStrings.DashboardLoginTokenFailedHint,
-                            TelemetryCommandStrings.DashboardLoginTokenFailedAnonymousHint),
+                            string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.DashboardLoginTokenFailedAnonymousHint, AllowAnonymousCommand, KnownConfigNames.DashboardUnsecuredAllowAnonymous, "true")),
                     };
                     DisplayTelemetryError(interactionService, errorInfo);
                     return DashboardApiResult.Failure(CliExitCodes.DashboardFailure);
@@ -650,7 +657,10 @@ internal static class TelemetryCommandHelpers
 
         if (ex.StatusCode == HttpStatusCode.Unauthorized)
         {
-            return new TelemetryErrorInfo(TelemetryCommandStrings.DashboardAuthFailed, TelemetryCommandStrings.DashboardAuthFailedHint, TelemetryCommandStrings.DashboardAuthFailedAnonymousHint);
+            return new TelemetryErrorInfo(
+                TelemetryCommandStrings.DashboardAuthFailed,
+                string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.DashboardAuthFailedHint, "--dashboard-url", $"{ExampleDashboardUrl}/login?t=TOKEN", "--api-key"),
+                string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.DashboardAuthFailedAnonymousHint, AllowAnonymousCommand, KnownConfigNames.DashboardUnsecuredAllowAnonymous, "true"));
         }
 
         if (ex.StatusCode == HttpStatusCode.NotFound)
@@ -666,7 +676,7 @@ internal static class TelemetryCommandHelpers
                     // API is not enabled
                     return new TelemetryErrorInfo(
                         string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.DashboardApiNotEnabled, displayDashboardUrl),
-                        TelemetryCommandStrings.DashboardApiNotEnabledHint);
+                        FormatDashboardApiNotEnabledHint());
                 }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

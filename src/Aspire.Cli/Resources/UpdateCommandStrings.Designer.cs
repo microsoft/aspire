@@ -142,15 +142,6 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Central package management is currently not supported by &apos;aspire update&apos;..
-        /// </summary>
-        internal static string CentralPackageManagementNotSupported {
-            get {
-                return ResourceManager.GetString("CentralPackageManagementNotSupported", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to Cannot modify &apos;{0}&apos; because channel source &apos;{1}&apos; is disabled, or the source or its package mappings are inherited or user-owned. Update the NuGet configuration manually instead..
         /// </summary>
         internal static string ChannelFeedAlreadyConfiguredFormat {

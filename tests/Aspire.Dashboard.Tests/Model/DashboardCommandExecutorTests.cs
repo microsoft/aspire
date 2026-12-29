@@ -384,6 +384,7 @@ public sealed class DashboardCommandExecutorTests
         var dialogService = new DashboardDialogService(
             new TestDialogService(),
             new TestStringLocalizer<Dialogs>(),
+            new DashboardFluentLocalizer(new TestStringLocalizer<FluentComponents>()),
             dimensionManager);
         toastService = new TestNotificationService();
         notificationService = new DashboardNotificationService(TimeProvider.System);

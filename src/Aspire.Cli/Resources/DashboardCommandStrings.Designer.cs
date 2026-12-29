@@ -79,7 +79,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The &apos;aspire dashboard&apos; command requires the CLI bundle, but no bundle layout was found. The bundle provides the dashboard binary and supporting files. Run &apos;aspire setup --force&apos; to extract the bundle, or reinstall the Aspire CLI..
+        ///   Looks up a localized string similar to The &apos;{0}&apos; command requires the CLI bundle, but no bundle layout was found. The bundle provides the dashboard binary and supporting files. Run &apos;{1}&apos; to extract the bundle, or reinstall the Aspire CLI..
         /// </summary>
         internal static string BundleLayoutNotFound {
             get {
@@ -214,7 +214,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The CLI bundle layout was found, but the Dashboard executable is missing. The bundle may be corrupted or incomplete. Run &apos;aspire setup --force&apos; to re-extract the bundle, or reinstall the Aspire CLI..
+        ///   Looks up a localized string similar to The CLI bundle layout was found, but the Dashboard executable is missing. The bundle may be corrupted or incomplete. Run &apos;{0}&apos; to re-extract the bundle, or reinstall the Aspire CLI..
         /// </summary>
         internal static string ManagedBinaryNotFound {
             get {

@@ -109,8 +109,8 @@
     <comment>Checkbox in the tracked browser form to persist the settings in the AppHost's .NET user secrets.</comment>
   </data>
   <data name="ConfigureTrackedBrowserSaveToUserSecretsDescriptionConfigured" xml:space="preserve">
-    <value>Save these settings to [user secrets](https://aka.ms/aspire/user-secrets) so future AppHost runs use them.</value>
-    <comment>Help for the tracked browser form's save checkbox when persistence is available. Preserve the Markdown link syntax and keep https://aka.ms/aspire/user-secrets unchanged; translate the link label.</comment>
+    <value>Save these settings to [user secrets]({0}) so future AppHost runs use them.</value>
+    <comment>Save option in the browser settings dialog. {0} is the user secrets documentation URL (https://aka.ms/aspire/user-secrets). Keep the Markdown link syntax.</comment>
   </data>
   <data name="ConfigureTrackedBrowserSaveToUserSecretsDescriptionNotConfigured" xml:space="preserve">
     <value>User secrets are not configured for this AppHost, so settings can only apply to this running AppHost.</value>

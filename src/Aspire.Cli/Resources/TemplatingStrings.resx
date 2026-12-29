@@ -350,15 +350,11 @@
     <comment>Help for the aspire new --localhost-tld option that opts in to named local development hosts. Keep the wildcard hostname *.dev.localhost unchanged.</comment>
   </data>
   <data name="RunCdThenAspireRun" xml:space="preserve">
-    <value>Run 'cd "{0}"' and then 'aspire run' to start your AppHost.</value>
-    <comment>Hint in aspire new when the project was created outside the current directory. {0} is the relative path to the project directory (for example, MyApp). Keep the commands cd and aspire run unchanged, including the double quotes around the path inside the cd command.</comment>
+    <value>Run '{0}' and then '{1}' to start your AppHost.</value>
+    <comment>Next steps shown after scaffolding an AppHost in a different directory. {0} changes to the project directory (for example, cd "My App"); {1} starts it (aspire run).</comment>
   </data>
   <data name="RunAspireRun" xml:space="preserve">
-    <value>Run 'aspire run' to start your AppHost.</value>
-    <comment>Hint in aspire new when the project was created in the current directory. Keep the runnable command aspire run unchanged.</comment>
-  </data>
-  <data name="SourceOverrideNotPersistedWarning" xml:space="preserve">
-    <value>[yellow]--source was used for the initial scaffold restore only and is not persisted. Later 'aspire restore' / 'aspire add' will use the channel feeds configured for this project.[/]</value>
-    <comment>Do not translate [yellow] or [/]. Displayed after 'aspire new' (aspire-empty or aspire-starter) when --source was supplied for a non-C# language. Keep --source, aspire restore, and aspire add unchanged.</comment>
+    <value>Run '{0}' to start your AppHost.</value>
+    <comment>Next step shown after scaffolding an AppHost in the current directory. {0} is the command to start it (aspire run).</comment>
   </data>
 </root>

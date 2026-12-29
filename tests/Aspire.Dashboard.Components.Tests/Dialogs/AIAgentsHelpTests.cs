@@ -45,8 +45,8 @@ public partial class AIAgentsHelpTests : DashboardTestContext
         {
             Overrides =
             {
-                [nameof(Resources.Dialogs.AIAgentsDialogAppHostDescription)] = $"{introduction}\n\n```bash\n{{2}}\n```\n\n[Más información]({{0}}) · [Instalar]({{1}})",
-                [nameof(Resources.Dialogs.AIAgentsDialogStandaloneDescription)] = $"{introduction}\n\n```bash\n{{0}}\n```\n\n[Más información]({{1}}) · [Instalar]({{2}})"
+                [nameof(Resources.Dialogs.AIAgentsDialogAppHostDescription)] = $"{introduction}\n\n```bash\n{{2}}\n```\n\n{{4}} · [Más información]({{0}}) · {{3}} · [Instalar]({{1}})",
+                [nameof(Resources.Dialogs.AIAgentsDialogStandaloneDescription)] = $"{introduction}\n\n```bash\n{{0}}\n```\n\n{{4}} · [Más información]({{1}}) · {{3}} · [Instalar]({{2}})"
             }
         });
 
@@ -59,5 +59,17 @@ public partial class AIAgentsHelpTests : DashboardTestContext
             ? "aspire agent init"
             : "aspire otel logs --dashboard-url https://dashboard.example/login?t=test-token";
         Assert.Equal(expectedCommand, command.TextContent.TrimEnd('\r', '\n'));
+        var commandLinks = markdown.QuerySelectorAll("a").Where(link => link.QuerySelector("code") is not null);
+        Assert.Collection(commandLinks,
+            link =>
+            {
+                Assert.Equal(isAppHost ? "aspire otel traces" : "aspire export", link.TextContent);
+                Assert.Equal(isAppHost ? "https://aspire.dev/reference/cli/commands/aspire-otel-traces/" : "https://aspire.dev/reference/cli/commands/aspire-export/", link.GetAttribute("href"));
+            },
+            link =>
+            {
+                Assert.Equal(isAppHost ? "aspire logs" : "aspire otel", link.TextContent);
+                Assert.Equal(isAppHost ? "https://aspire.dev/reference/cli/commands/aspire-logs/" : "https://aspire.dev/reference/cli/commands/aspire-otel/", link.GetAttribute("href"));
+            });
     }
 }

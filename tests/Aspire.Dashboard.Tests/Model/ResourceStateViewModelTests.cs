@@ -65,7 +65,7 @@ public class ResourceStateViewModelTests
         /* expected output */ "Running", "Info", Color.Info, "Running")]
     [InlineData(
         /* state */ "Container", KnownResourceState.RuntimeUnhealthy, null, null, null,
-        /* expected output */ $"Localized:{nameof(Columns.StateColumnResourceContainerRuntimeUnhealthy)}", "Warning", Color.Warning, "Runtime unhealthy")]
+        /* expected output */ $"Localized:{nameof(Columns.StateColumnResourceContainerRuntimeUnhealthy)}:https://aka.ms/aspire/container-runtime-unhealthy", "Warning", Color.Warning, "Runtime unhealthy")]
     public void ResourceViewModel_ReturnsCorrectIconAndTooltip(
         string resourceType,
         KnownResourceState state,

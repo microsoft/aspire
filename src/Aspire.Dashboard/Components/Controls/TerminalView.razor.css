@@ -94,7 +94,9 @@
 
 .terminal-font-controls {
     gap: 2px;
-    padding: 2px;
+    box-sizing: border-box;
+    height: var(--aspire-control-height);
+    padding: 0 2px;
     border: 1px solid var(--colorNeutralStroke1);
     border-radius: var(--aspire-control-radius);
     background: var(--colorNeutralBackground1);

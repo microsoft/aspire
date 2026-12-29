@@ -353,7 +353,7 @@ internal sealed class NewCommand : BaseCommand
 
         if (!_hostEnvironment.SupportsInteractiveInput)
         {
-            InteractionService.DisplayError(NewCommandStrings.NonInteractiveTemplateRequired);
+            InteractionService.DisplayError(string.Format(CultureInfo.CurrentCulture, NewCommandStrings.NonInteractiveTemplateRequired, "aspire new <template>"));
             var templateNames = string.Join(", ", templatesForTemplateArgument.Select(t => t.Name));
             InteractionService.DisplaySubtleMessage(string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.NonInteractiveAvailableValues, templateNames));
             throw NonInteractiveException.ForRequiredInput("template");

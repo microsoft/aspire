@@ -410,7 +410,9 @@ public class StartCommandTests(ITestOutputHelper outputHelper)
         var exitCode = await result.InvokeAsync().DefaultTimeout();
 
         Assert.Equal(CliExitCodes.FailedToFindProject, exitCode);
-        Assert.Equal(InteractionServiceStrings.ProjectOptionNotSpecifiedMultipleAppHostsFound, Assert.Single(interactionService.DisplayedErrors));
+        Assert.Equal(
+            string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.ProjectOptionNotSpecifiedMultipleAppHostsFound, "--apphost"),
+            Assert.Single(interactionService.DisplayedErrors));
     }
 
     [Fact]
@@ -443,7 +445,9 @@ public class StartCommandTests(ITestOutputHelper outputHelper)
         var exitCode = await result.InvokeAsync().DefaultTimeout();
 
         Assert.Equal(CliExitCodes.FailedToFindProject, exitCode);
-        Assert.Equal(InteractionServiceStrings.ProjectOptionNotSpecifiedMultipleAppHostsFound, Assert.Single(interactionService.DisplayedErrors));
+        Assert.Equal(
+            string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.ProjectOptionNotSpecifiedMultipleAppHostsFound, "--apphost"),
+            Assert.Single(interactionService.DisplayedErrors));
     }
 
     [Fact]

@@ -277,7 +277,7 @@ namespace Aspire.Hosting.Browsers.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Save these settings to [user secrets](https://aka.ms/aspire/user-secrets) so future AppHost runs use them..
+        ///   Looks up a localized string similar to Save these settings to [user secrets]({0}) so future AppHost runs use them..
         /// </summary>
         internal static string ConfigureTrackedBrowserSaveToUserSecretsDescriptionConfigured {
             get {

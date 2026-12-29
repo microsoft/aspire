@@ -4,22 +4,22 @@
     <body>
       <trans-unit id="AllOptionDescription">
         <source>Wait for every resource the AppHost starts. Resources that wait for an explicit start are skipped.</source>
-        <target state="needs-review-translation">Aguardar todos os recursos iniciados pelo AppHost. Os recursos que aguardam uma inicialização explícita são ignorados.</target>
+        <target state="translated">Aguardar todos os recursos iniciados pelo AppHost. Os recursos que aguardam uma inicialização explícita são ignorados.</target>
         <note>Help for aspire wait --all. It waits for resources that start automatically, not ones that require a separate explicit start action.</note>
       </trans-unit>
       <trans-unit id="AllResourcesDone">
         <source>Done waiting for {0} resources. ({1:F1}s)</source>
-        <target state="needs-review-translation">Espera por {0} recursos concluída. ({1:F1} s)</target>
+        <target state="translated">Espera por {0} recursos concluída. ({1:F1} s)</target>
         <note>Completion summary in aspire wait after all selected resources finish successfully. {0} is the count waited for (for example, 3); {1} is elapsed time in seconds (for example, 2.5). Preserve the one-decimal format in {1:F1}.</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>Wait for one or more resources to reach a target status</source>
-        <target state="needs-review-translation">Aguardar até que um ou mais recursos atinjam o status desejado</target>
+        <target state="translated">Aguardar até que um ou mais recursos atinjam o status desejado</target>
         <note>Help summary for aspire wait, which blocks until selected AppHost resources reach the requested state or the wait ends with an error.</note>
       </trans-unit>
       <trans-unit id="FormatOptionDescription">
         <source>Output format (Table or Json)</source>
-        <target state="needs-review-translation">Formato de saída (Tabela ou Json)</target>
+        <target state="translated">Formato de saída (Tabela ou Json)</target>
         <note>Help for aspire wait --format. Keep the accepted format names Table and Json unchanged.</note>
       </trans-unit>
       <trans-unit id="HeaderOutcome">
@@ -29,137 +29,137 @@
       </trans-unit>
       <trans-unit id="IncludeHiddenOptionDescription">
         <source>With --all, also wait for hidden resources.</source>
-        <target state="needs-review-translation">Com --all, aguardar também os recursos ocultos.</target>
+        <target state="translated">Com --all, aguardar também os recursos ocultos.</target>
         <note>Help for aspire wait --include-hidden, which extends the all-resources wait to hidden resources. Keep --all unchanged.</note>
       </trans-unit>
       <trans-unit id="IncludeHiddenRequiresAll">
         <source>--include-hidden can only be used with --all.</source>
-        <target state="needs-review-translation">--include-hidden só pode ser usado com --all.</target>
+        <target state="translated">--include-hidden só pode ser usado com --all.</target>
         <note>Validation error in aspire wait when hidden resources are requested without the all-resources option. Keep --include-hidden and --all unchanged.</note>
       </trans-unit>
       <trans-unit id="InvalidStatusValue">
         <source>Invalid status value '{0}'. Valid values are: healthy, up, down.</source>
-        <target state="needs-review-translation">Valor de status inválido "{0}". Os valores válidos são: íntegro, para cima, para baixo.</target>
+        <target state="translated">Valor de status inválido "{0}". Os valores válidos são: íntegro, para cima, para baixo.</target>
         <note>Validation error for aspire wait --status. {0} is the unsupported value entered by the user (for example, ready). Keep healthy, up, and down unchanged as literal accepted values.</note>
       </trans-unit>
       <trans-unit id="NoResourcesToWaitFor">
         <source>No resources to wait for.</source>
-        <target state="needs-review-translation">Não há recursos a aguardar.</target>
+        <target state="translated">Não há recursos a aguardar.</target>
         <note>Informational message in aspire wait --all when no resources are eligible, for example if every resource waits for an explicit start.</note>
       </trans-unit>
       <trans-unit id="ResourceAmbiguous">
         <source>Resource '{0}' is ambiguous because it has multiple replicas. Specify the exact instance name.</source>
-        <target state="needs-review-translation">O recurso '{0}' é ambíguo porque tem várias réplicas. Especifique o nome exato da instância.</target>
+        <target state="translated">O recurso '{0}' é ambíguo porque tem várias réplicas. Especifique o nome exato da instância.</target>
         <note>Per-resource error in aspire wait when the requested display name matches multiple replicas. {0} is the requested resource name (for example, api), not the exact instance name.</note>
       </trans-unit>
       <trans-unit id="ResourceAndAllConflict">
         <source>Resource names cannot be combined with --all.</source>
-        <target state="needs-review-translation">Não é possível combinar nomes de recursos com --all.</target>
+        <target state="translated">Não é possível combinar nomes de recursos com --all.</target>
         <note>Validation error in aspire wait when both explicit resource names and --all were provided. Keep --all unchanged.</note>
       </trans-unit>
       <trans-unit id="ResourceArgumentDescription">
         <source>The names of the resources to wait for</source>
-        <target state="needs-review-translation">Os nomes dos recursos a serem aguardados</target>
+        <target state="translated">Os nomes dos recursos a serem aguardados</target>
         <note>Help for the positional resource names accepted by aspire wait. The names identify the resources whose states are monitored.</note>
       </trans-unit>
       <trans-unit id="ResourceCompleted">
         <source>Resource '{0}' completed successfully (exit code 0). ({1:F1}s)</source>
-        <target state="needs-review-translation">O recurso '{0}' foi concluído com êxito (código de saída 0). ({1:F1} s)</target>
+        <target state="translated">O recurso '{0}' foi concluído com êxito (código de saída 0). ({1:F1} s)</target>
         <note>Success message in aspire wait when a one-shot resource exits successfully instead of remaining running. {0} is the resource name (for example, migrate); {1} is elapsed time in seconds (for example, 1.5). Preserve the one-decimal format in {1:F1}; exit code 0 denotes success.</note>
       </trans-unit>
       <trans-unit id="ResourceEnteredFailedState">
         <source>Resource '{0}' entered a failed state: {1}</source>
-        <target state="needs-review-translation">O recurso "{0}" entrou em um estado de falha: {1}</target>
+        <target state="translated">O recurso "{0}" entrou em um estado de falha: {1}</target>
         <note>Error in aspire wait when the resource fails before reaching the target. {0} is the resource name (for example, worker); {1} is the state with an optional exit code or a fallback error (for example, Exited (exit code: 1)).</note>
       </trans-unit>
       <trans-unit id="ResourceInventoryTimedOut">
         <source>Timed out after {0} seconds waiting for the AppHost to report its resources.</source>
-        <target state="needs-review-translation">O tempo limite de {0} segundos foi atingido enquanto se aguardava o AppHost informar seus recursos.</target>
+        <target state="translated">O tempo limite de {0} segundos foi atingido enquanto se aguardava o AppHost informar seus recursos.</target>
         <note>Error in aspire wait --all when the AppHost does not report its resource inventory before the deadline. {0} is the timeout in seconds (for example, 120).</note>
       </trans-unit>
       <trans-unit id="ResourceNotFound">
         <source>Resource '{0}' was not found.</source>
-        <target state="needs-review-translation">O recurso "{0}" não foi encontrado.</target>
+        <target state="translated">O recurso "{0}" não foi encontrado.</target>
         <note>Error in aspire wait when the AppHost has no matching resource. {0} is the requested resource name or instance ID (for example, api).</note>
       </trans-unit>
       <trans-unit id="ResourceOrAllRequired">
         <source>Specify one or more resource names, or use --all.</source>
-        <target state="needs-review-translation">Especifique um ou mais nomes de recursos ou use --all.</target>
+        <target state="translated">Especifique um ou mais nomes de recursos ou use --all.</target>
         <note>Validation error in aspire wait when neither resource names nor the all-resources option were provided. Keep --all unchanged.</note>
       </trans-unit>
       <trans-unit id="ResourceOutcomeUnknown">
         <source>Resource '{0}' stopped in state '{1}' without reporting an exit code, so whether it succeeded is unknown.</source>
-        <target state="needs-review-translation">O recurso '{0}' interrompido no estado '{1}' sem relatar um código de saída, portanto, não se sabe se ele teve êxito.</target>
+        <target state="translated">O recurso '{0}' interrompido no estado '{1}' sem relatar um código de saída, portanto, não se sabe se ele teve êxito.</target>
         <note>Error in aspire wait for a stopped resource whose result could not be determined. {0} is the resource name (for example, worker); {1} is the reported state or its localized fallback (for example, Exited or Unknown).</note>
       </trans-unit>
       <trans-unit id="ResourceReachedTargetStatus">
         <source>Resource '{0}' is {1}. ({2:F1}s)</source>
-        <target state="needs-review-translation">O recurso "{0}" é {1}. ({2:F1}s)</target>
+        <target state="translated">O recurso "{0}" é {1}. ({2:F1}s)</target>
         <note>Success message for a single resource in aspire wait. {0} is the resource name (for example, api); {1} is the supplied target status label (for example, healthy); {2} is elapsed time in seconds (for example, 2.4). Preserve the one-decimal format in {2:F1}.</note>
       </trans-unit>
       <trans-unit id="ResourcesFailed">
         <source>{0} of {1} resources failed.</source>
-        <target state="needs-review-translation">{0} de {1} recursos falharam.</target>
+        <target state="translated">{0} de {1} recursos falharam.</target>
         <note>Failure summary in aspire wait for multiple resources. {0} is the failed count (for example, 2); {1} is the total number waited for (for example, 5).</note>
       </trans-unit>
       <trans-unit id="ResourcesOutcomeUnknown">
         <source>{0} of {1} resources stopped without an exit code.</source>
-        <target state="needs-review-translation">{0} de recursos {1} parou sem um código de saída.</target>
+        <target state="translated">{0} de recursos {1} parou sem um código de saída.</target>
         <note>Summary in aspire wait when stopped resources have no recorded exit code. {0} is the number with unknown outcomes (for example, 2); {1} is the total number waited for (for example, 5).</note>
       </trans-unit>
       <trans-unit id="ResourcesTimedOut">
         <source>{0} of {1} resources were not {2} after {3}s.</source>
-        <target state="needs-review-translation">{0} de recursos {1} não foram {2} após {3}s.</target>
+        <target state="translated">{0} de recursos {1} não foram {2} após {3}s.</target>
         <note>Timeout summary in aspire wait for multiple resources. {0} is the count that timed out (for example, 2); {1} is the total count waited for (for example, 5); {2} is the supplied target status label (for example, healthy); {3} is the timeout in seconds (for example, 120).</note>
       </trans-unit>
       <trans-unit id="SelectAppHostAction">
         <source>connect to</source>
-        <target state="needs-review-translation">conectar a</target>
+        <target state="translated">conectar a</target>
         <note>Action phrase inserted into the running AppHost picker for aspire wait. It must fit after the equivalent of 'Select an AppHost to' and should not include terminal punctuation.</note>
       </trans-unit>
       <trans-unit id="StateWithExitCode">
         <source>{0} (exit code: {1})</source>
-        <target state="needs-review-translation">{0} (código de saída: {1})</target>
+        <target state="translated">{0} (código de saída: {1})</target>
         <note>Resource state with its process exit code in aspire wait output. {0} is the reported state (for example, Exited); {1} is the exit code (for example, 1).</note>
       </trans-unit>
       <trans-unit id="StatusOptionDescription">
         <source>The target status to wait for (healthy, up, down). Defaults to healthy.</source>
-        <target state="needs-review-translation">O status de destino a ser aguardado (íntegro, para cima, para baixo). O padrão é íntegro.</target>
+        <target state="translated">O status de destino a ser aguardado (íntegro, para cima, para baixo). O padrão é íntegro.</target>
         <note>Help for aspire wait --status. Keep healthy, up, and down unchanged as literal option values; healthy is the default.</note>
       </trans-unit>
       <trans-unit id="TimeoutMustBePositive">
         <source>Timeout must be a positive number of seconds.</source>
-        <target state="needs-review-translation">O tempo limite deve ser um número positivo de segundos.</target>
+        <target state="translated">O tempo limite deve ser um número positivo de segundos.</target>
         <note>Validation error in aspire wait when the --timeout argument is zero or negative. The input is a number of seconds.</note>
       </trans-unit>
       <trans-unit id="TimeoutOptionDescription">
         <source>Maximum time to wait in seconds. Defaults to 120.</source>
-        <target state="needs-review-translation">Tempo máximo de espera em segundos. O padrão é 120.</target>
+        <target state="translated">Tempo máximo de espera em segundos. O padrão é 120.</target>
         <note>Help for aspire wait --timeout. The limit is given in seconds and defaults to 120.</note>
       </trans-unit>
       <trans-unit id="UnknownState">
         <source>Unknown</source>
-        <target state="needs-review-translation">Desconhecido</target>
+        <target state="translated">Desconhecido</target>
         <note>Fallback state label in an aspire wait diagnostic when an AppHost does not report the resource state. The label describes unavailable data, not a state to wait for.</note>
       </trans-unit>
       <trans-unit id="WaitTimedOut">
         <source>Timed out waiting for resource '{0}' to be {1} after {2}s.</source>
-        <target state="needs-review-translation">Tempo limite atingido ao aguardar o recurso "{0}" ser {1} após {2}s.</target>
+        <target state="translated">Tempo limite atingido ao aguardar o recurso "{0}" ser {1} após {2}s.</target>
         <note>Error in aspire wait when a single resource has not met the target before the deadline. {0} is the resource name (for example, api); {1} is the supplied target status label (for example, healthy); {2} is the timeout in seconds (for example, 120).</note>
       </trans-unit>
       <trans-unit id="WaitingForAllResources">
         <source>Waiting for all resources to be {0}...</source>
-        <target state="needs-review-translation">Aguardando até que todos os recursos atinjam o status {0}...</target>
+        <target state="translated">Aguardando até que todos os recursos atinjam o status {0}...</target>
         <note>Progress message in aspire wait --all while waiting for the AppHost inventory or for all eligible resources. {0} is the supplied target status label (for example, healthy).</note>
       </trans-unit>
       <trans-unit id="WaitingForResource">
         <source>Waiting for resource '{0}' to be {1}...</source>
-        <target state="needs-review-translation">Aguardando o recurso "{0}" ser {1}...</target>
+        <target state="translated">Aguardando o recurso "{0}" ser {1}...</target>
         <note>Progress message for a single resource in aspire wait. {0} is the user-specified resource name (for example, api); {1} is the supplied target status label (for example, up (running)).</note>
       </trans-unit>
       <trans-unit id="WaitingForResources">
         <source>Waiting for {0} resources to be {1}...</source>
-        <target state="needs-review-translation">Aguardando até que {0} recursos atinjam o status {1}...</target>
+        <target state="translated">Aguardando até que {0} recursos atinjam o status {1}...</target>
         <note>Progress message in aspire wait for a list of explicitly selected resources. {0} is the number of resources (for example, 3); {1} is the supplied target status label (for example, healthy).</note>
       </trans-unit>
     </body>

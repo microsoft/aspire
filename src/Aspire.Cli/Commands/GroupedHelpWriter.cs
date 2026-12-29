@@ -3,6 +3,7 @@
 
 using System.CommandLine;
 using System.CommandLine.Help;
+using System.Globalization;
 using Aspire.Cli.Resources;
 
 namespace Aspire.Cli.Commands;
@@ -150,7 +151,7 @@ internal static class GroupedHelpWriter
         }
 
         // Help hint
-        writer.WriteLine(HelpGroupStrings.HelpHint);
+        writer.WriteLine(string.Format(CultureInfo.CurrentCulture, HelpGroupStrings.HelpHint, "aspire <command> --help"));
     }
 
     internal static void WriteUsage(TextWriter writer, params string[] usages)

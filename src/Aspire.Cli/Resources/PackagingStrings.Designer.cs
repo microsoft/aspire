@@ -88,7 +88,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The &apos;staging&apos; channel cannot be resolved from a CLI with identity &apos;{0}&apos;. Daily, local, and per-PR CLI builds do not have a deterministic staging feed. Install a staging or stable Aspire CLI, or set &apos;overrideStagingFeed&apos; (for example: aspire config set -g overrideStagingFeed &lt;feed-url&gt;) to point at the staging feed you want to use..
+        ///   Looks up a localized string similar to The &apos;{1}&apos; channel cannot be resolved from a CLI with identity &apos;{0}&apos;. Daily, local, and per-PR CLI builds do not have a deterministic staging feed. Install a staging or stable Aspire CLI, or set &apos;{2}&apos; (for example: {3}) to point at the staging feed you want to use..
         /// </summary>
         internal static string StagingChannelUnavailableOnDailyCli {
             get {

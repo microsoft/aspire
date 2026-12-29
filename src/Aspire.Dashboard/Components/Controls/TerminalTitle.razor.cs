@@ -122,7 +122,7 @@ public partial class TerminalTitle : IAsyncDisposable
         value,
         ControlsLoc[nameof(Resources.ControlsStrings.GridValueCopyToClipboard)],
         ControlsLoc[nameof(Resources.ControlsStrings.GridValueCopied)],
-        ("data-copyfailed", Loc[nameof(Resources.TerminalStrings.TerminalCopyFailed)].Value),
+        Loc[nameof(Resources.TerminalStrings.TerminalCopyFailed)].Value,
         ("aria-label", Loc[labelResourceName, value].Value));
 
     private string DisplayTitle => State is { Title.Length: > 0 } ? State.Title : FallbackTitle;

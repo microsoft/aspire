@@ -130,12 +130,12 @@
     <comment>Standalone dashboard launch error when the installed CLI lacks the bundle containing the dashboard binary and its dependencies.</comment>
   </data>
   <data name="BundleLayoutNotFound" xml:space="preserve">
-    <value>The 'aspire dashboard' command requires the CLI bundle, but no bundle layout was found. The bundle provides the dashboard binary and supporting files. Run 'aspire setup --force' to extract the bundle, or reinstall the Aspire CLI.</value>
-    <comment>Dashboard launch error when the CLI cannot locate any extracted bundle layout. Keep the commands aspire dashboard and aspire setup --force unchanged.</comment>
+    <value>The '{0}' command requires the CLI bundle, but no bundle layout was found. The bundle provides the dashboard binary and supporting files. Run '{1}' to extract the bundle, or reinstall the Aspire CLI.</value>
+    <comment>Error when launching the Dashboard from a missing CLI bundle. {0} is the Dashboard command (aspire dashboard). {1} is the bundle extraction command (aspire setup --force).</comment>
   </data>
   <data name="ManagedBinaryNotFound" xml:space="preserve">
-    <value>The CLI bundle layout was found, but the Dashboard executable is missing. The bundle may be corrupted or incomplete. Run 'aspire setup --force' to re-extract the bundle, or reinstall the Aspire CLI.</value>
-    <comment>Dashboard launch error when the bundle layout exists but its dashboard executable is missing. Keep aspire setup --force unchanged.</comment>
+    <value>The CLI bundle layout was found, but the Dashboard executable is missing. The bundle may be corrupted or incomplete. Run '{0}' to re-extract the bundle, or reinstall the Aspire CLI.</value>
+    <comment>Error when the Dashboard executable is missing from the CLI bundle. {0} is the bundle extraction command (aspire setup --force).</comment>
   </data>
   <data name="DashboardStarted" xml:space="preserve">
     <value>Dashboard started (PID {0}).</value>

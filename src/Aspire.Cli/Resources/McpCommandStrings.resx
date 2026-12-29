@@ -73,8 +73,8 @@
     <comment>Help summary for the deprecated aspire mcp init command. Keep MCP and the replacement subcommand 'agent init' unchanged.</comment>
   </data>
   <data name="DeprecatedCommandWarning" xml:space="preserve">
-    <value>Warning: 'aspire mcp' commands are deprecated and will be removed in a future release. Please use 'aspire agent' instead.</value>
-    <comment>Warning printed when someone invokes aspire mcp init or aspire mcp start. Keep the literal commands 'aspire mcp' and 'aspire agent' unchanged. The warning icon and terminal color are added by code, not part of this text.</comment>
+    <value>Warning: '{0}' commands are deprecated and will be removed in a future release. Please use '{1}' instead.</value>
+    <comment>Warning printed for deprecated MCP commands. {0} is the deprecated command group (aspire mcp). {1} is its replacement (aspire agent).</comment>
   </data>
   <data name="InitCommand_AgentConfigurationSelectPrompt" xml:space="preserve">
     <value>Which agent environments do you want to configure?</value>

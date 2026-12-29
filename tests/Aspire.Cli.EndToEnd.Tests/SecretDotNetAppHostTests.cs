@@ -1,7 +1,10 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
+using System.Text.RegularExpressions;
 using Aspire.Cli.EndToEnd.Tests.Helpers;
+using Aspire.Cli.Resources;
 using Hex1b.Automation;
 using Xunit;
 
@@ -31,6 +34,57 @@ public sealed class SecretDotNetAppHostTests(ITestOutputHelper output)
         await auto.RunCommandAsync("cd TestSecretInputs", counter);
 
         await SecretInputTestHelpers.VerifyInputSourcesAsync(auto, counter, workspace, appHostOptions: "");
+    }
+
+    [Fact]
+    [CaptureWorkspaceOnFailure]
+    public async Task RedirectedStdinUsesPromptDefaultsAndRejectsPromptsWithoutDefaults()
+    {
+        var repoRoot = CliE2ETestHelpers.GetRepoRoot();
+        var strategy = CliInstallStrategy.Detect(output.WriteLine);
+        var workspace = TemporaryWorkspace.Create(output);
+
+        using var terminal = CliE2ETestHelpers.CreateDockerTestTerminal(repoRoot, strategy, output, workspace: workspace);
+        var counter = new SequenceCounter();
+        var auto = new Hex1bTerminalAutomator(terminal, defaultTimeout: TimeSpan.FromSeconds(500));
+        await using var terminalRun = CliE2ETestHelpers.StartRun(terminal, workspace, auto, counter, output, TestContext.Current.CancellationToken);
+
+        await auto.PrepareDockerEnvironmentAsync(counter, workspace);
+        await auto.InstallAspireCliAsync(strategy, counter);
+
+        // Exercise normal terminal detection, not the E2E harness's forced playground settings.
+        // No --non-interactive flag is passed below: redirected stdin alone must disable prompting.
+        await auto.RunCommandAsync("unset ASPIRE_PLAYGROUND", counter);
+
+        // The template version, Redis, test project, and localhost TLD prompts all have defaults,
+        // so redirected stdin creates the project instead of failing to read console input.
+        await auto.RunCommandAsync(
+            "aspire new aspire-starter --name RedirectedStarter --output RedirectedStarter --suppress-agent-init --nologo </dev/null",
+            counter, TimeSpan.FromMinutes(5));
+        Assert.True(File.Exists(Path.Combine(
+            workspace.WorkspaceRoot.FullName, "RedirectedStarter", "RedirectedStarter.AppHost", "RedirectedStarter.AppHost.csproj")));
+
+        await auto.RunCommandAsync("cd RedirectedStarter", counter);
+
+        // The secret value prompt has no default, so it must fail with the missing-input exit code
+        // and an actionable message rather than an unexpected error.
+        await auto.RunCommandAsync(
+            $"aspire secret set Parameters:redirected --nologo </dev/null 2> secret.stderr; " +
+            $"result=$?; cat secret.stderr; test \"$result\" -eq {CliExitCodes.MissingRequiredArgument}",
+            counter, TimeSpan.FromSeconds(60));
+
+        var stderr = File.ReadAllText(Path.Combine(workspace.WorkspaceRoot.FullName, "RedirectedStarter", "secret.stderr"));
+        var expectedError = string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.TextPromptUnavailable, "Enter the secret value:");
+        Assert.Contains(NormalizeWhitespace(expectedError), NormalizeWhitespace(StripAnsi(stderr)));
+
+        // Error output is styled per line, e.g.
+        //   "\e[38;5;9m❌\e[0m \e[1;38;5;9mCannot show the text prompt: ...\e[0m\r\n   \e[1;38;5;9mRerun ...\e[0m"
+        // so remove CSI escape sequences before comparing text.
+        static string StripAnsi(string value) =>
+            Regex.Replace(value, @"\x1B\[[0-9;?]*[A-Za-z]", string.Empty);
+
+        static string NormalizeWhitespace(string value) =>
+            string.Join(' ', value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
     }
 
     [Fact]

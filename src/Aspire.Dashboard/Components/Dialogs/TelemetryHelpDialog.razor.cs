@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Globalization;
+using Aspire.Dashboard.Authentication.OtlpApiKey;
 using Aspire.Dashboard.Configuration;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Model.Markdown;
@@ -78,7 +79,9 @@ public partial class TelemetryHelpDialog
 
             if (Options.CurrentValue.Otlp.AuthMode is OtlpAuthMode.ApiKey)
             {
-                sections.Add(Loc[nameof(Resources.Dialogs.TelemetryHelpApiKeyDescription)]);
+                const string apiKeyPlaceholder = "<your-api-key>";
+                sections.Add(Loc[nameof(Resources.Dialogs.TelemetryHelpApiKeyDescription),
+                    "OTEL_EXPORTER_OTLP_HEADERS", $"{OtlpApiKeyAuthenticationHandler.ApiKeyHeaderName}={apiKeyPlaceholder}", apiKeyPlaceholder]);
             }
             else if (Options.CurrentValue.Otlp.AuthMode is OtlpAuthMode.ClientCertificate)
             {

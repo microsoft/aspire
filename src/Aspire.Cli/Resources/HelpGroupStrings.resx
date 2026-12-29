@@ -154,7 +154,7 @@
     <comment>Heading above the available CLI flags in root and resource command help. It introduces a list of options, not a choice to select.</comment>
   </data>
   <data name="HelpHint" xml:space="preserve">
-    <value>Use "aspire &lt;command&gt; --help" for more information about a command.</value>
-    <comment>Hint at the bottom of root CLI help. Keep aspire, --help and the angle brackets unchanged; &lt;command&gt; is a metavariable to replace with a command name, not a literal argument.</comment>
+    <value>Use "{0}" for more information about a command.</value>
+    <comment>Footer in CLI help. {0} is an example of the command-specific help syntax (aspire &lt;command&gt; --help).</comment>
   </data>
 </root>

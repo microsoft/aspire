@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using Aspire.Cli.EndToEnd.Tests.Helpers;
 using Aspire.Cli.Resources;
 using Hex1b.Automation;
@@ -115,7 +116,7 @@ public sealed class BannerTests(ITestOutputHelper output)
             }
 
             // Only return true once the help hint is visible at the end of the output
-            return s.ContainsText(HelpGroupStrings.HelpHint);
+            return s.ContainsText(string.Format(CultureInfo.CurrentCulture, HelpGroupStrings.HelpHint, "aspire <command> --help"));
         }, timeout: TimeSpan.FromSeconds(30), description: "waiting for help output to complete");
         await auto.WaitForSuccessPromptAsync(counter);
     }

@@ -179,9 +179,10 @@ internal sealed class DockerComposePublishingContext(
     {
         if (item is ContainerDirectory dir)
         {
+            var directoryPath = path + "/" + item.Name;
             foreach (var dirItem in dir.Entries)
             {
-                HandleComposeFileConfig(composeFile, composeService, dirItem, item.Owner ?? uid, item.Group ?? gid, umask, path += "/" + item.Name);
+                HandleComposeFileConfig(composeFile, composeService, dirItem, item.Owner ?? uid, item.Group ?? gid, umask, directoryPath);
             }
 
             return;

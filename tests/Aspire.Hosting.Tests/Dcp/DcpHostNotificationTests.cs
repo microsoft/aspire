@@ -15,6 +15,7 @@ using Aspire.Hosting.Diagnostics;
 using Aspire.Hosting.Resources;
 using Aspire.Hosting.Tests.Utils;
 using Aspire.Tests;
+using Aspire.TestUtilities;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.DotNet.RemoteExecutor;
 using Microsoft.Extensions.Configuration;
@@ -122,6 +123,7 @@ public sealed class DcpHostNotificationTests
     }
 
     [Fact]
+    [UseCulture("en-US")]
     public async Task DcpHost_WithUntrustedDeveloperCertificate_ShowsNotificationAndLogsWarning()
     {
         // Arrange
@@ -159,7 +161,7 @@ public sealed class DcpHostNotificationTests
 
         // Assert
         Assert.Equal(InteractionStrings.DeveloperCertificateNotFullyTrustedTitle, interaction.Title);
-        Assert.Equal(InteractionStrings.DeveloperCertificateNotFullyTrustedMessage, interaction.Message);
+        Assert.Equal("The most recent development certificate isn't fully trusted. See https://aka.ms/aspire/devcerts for more information.", interaction.Message);
         var notificationOptions = Assert.IsType<NotificationInteractionOptions>(interaction.Options);
         Assert.Equal(MessageIntent.Error, notificationOptions.Intent);
         Assert.Contains(testSink.Writes, w => w.LogLevel == LogLevel.Warning && w.Message is not null && w.Message.Contains("aka.ms/aspire/devcerts", StringComparison.Ordinal));
@@ -378,6 +380,7 @@ public sealed class DcpHostNotificationTests
     }
 
     [Fact]
+    [UseCulture("en-US")]
     public async Task DcpHost_WithContainerRuntimeNotInstalled_ShowsNotificationWithoutPolling()
     {
         // Arrange
@@ -424,7 +427,7 @@ public sealed class DcpHostNotificationTests
 
         // Assert
         Assert.Equal(InteractionStrings.ContainerRuntimeNotInstalledTitle, interaction.Title);
-        Assert.Contains(InteractionStrings.ContainerRuntimeNotInstalledMessage, interaction.Message);
+        Assert.Contains("Container runtime could not be found. See https://aka.ms/aspire/containers for more details on supported container runtimes.", interaction.Message);
         Assert.Contains("https://aka.ms/aspire/containers", interaction.Message);
         var notificationOptions = Assert.IsType<NotificationInteractionOptions>(interaction.Options);
         Assert.Equal(MessageIntent.Error, notificationOptions.Intent);

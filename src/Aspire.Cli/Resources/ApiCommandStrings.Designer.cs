@@ -61,7 +61,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to API item &apos;{0}&apos; not found. Use &apos;aspire docs api search&apos; or &apos;aspire docs api list &lt;scope&gt;&apos; to find available identifiers..
+        ///   Looks up a localized string similar to API item &apos;{0}&apos; not found. Use &apos;{1}&apos; or &apos;{2}&apos; to find available identifiers..
         /// </summary>
         internal static string ApiNotFound {
             get {

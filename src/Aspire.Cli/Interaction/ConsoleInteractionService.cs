@@ -71,8 +71,14 @@ internal class ConsoleInteractionService : IInteractionService
 
     internal bool AllowsInteractiveInput => _hostEnvironment.SupportsInteractiveInput;
 
-    public bool SupportsSelectionPrompts => AllowsInteractiveInput &&
-        MessageConsole.Profile.Capabilities is { Interactive: true, Ansi: true };
+    // Spectre.Console throws "Failed to read input in non-interactive mode" when its profile
+    // isn't interactive. The host environment usually reports the same thing, but some paths
+    // (extension console fallbacks, playground mode with redirected output, consoles without
+    // valid handles) can still allow input while the console can't read keys.
+    private bool CanReadConsoleInput => AllowsInteractiveInput && MessageConsole.Profile.Capabilities.Interactive;
+
+    public bool SupportsConfirmationPrompts => CanReadConsoleInput;
+    public bool SupportsSelectionPrompts => CanReadConsoleInput && MessageConsole.Profile.Capabilities.Ansi;
 
     private bool UsesConsoleLogging => _executionContext.ConsoleLogLevel is not null and not LogLevel.None;
 
@@ -307,20 +313,20 @@ internal class ConsoleInteractionService : IInteractionService
             return value;
         }
 
-        if (!_hostEnvironment.SupportsInteractiveInput)
+        if (!CanReadConsoleInput)
         {
-            if (binding != null)
+            if (binding?.NonInteractiveDefaultValue is { } nonInteractiveDefault)
             {
-                if (binding.NonInteractiveDefaultValue != null)
-                {
-                    ValidateResolvedStringValue(binding.NonInteractiveDefaultValue, required, validator, binding.SymbolDisplayName, promptText);
-                    return binding.NonInteractiveDefaultValue;
-                }
+                ValidateResolvedStringValue(nonInteractiveDefault, required, validator, binding.SymbolDisplayName, promptText);
+                return nonInteractiveDefault;
+            }
 
+            if (binding is { SymbolDisplayName.Length: > 0 })
+            {
                 ThrowNonInteractiveError(binding.SymbolDisplayName, promptText);
             }
 
-            throw new InvalidOperationException(InteractionServiceStrings.InteractiveInputNotSupported);
+            ThrowPromptUnavailable(promptText, NonInteractiveException.ForUnavailableTextPrompt);
         }
 
         // Buffer console logs while interactive prompts are active so
@@ -889,19 +895,19 @@ internal class ConsoleInteractionService : IInteractionService
             return value;
         }
 
-        if (!_hostEnvironment.SupportsInteractiveInput)
+        if (!SupportsConfirmationPrompts)
         {
-            if (binding is not null)
+            if (binding is { HasExplicitDefault: true })
             {
-                if (binding.HasExplicitDefault)
-                {
-                    return binding.NonInteractiveDefaultValue;
-                }
+                return binding.NonInteractiveDefaultValue;
+            }
 
+            if (binding is { SymbolDisplayName.Length: > 0 })
+            {
                 ThrowNonInteractiveError(binding.SymbolDisplayName);
             }
 
-            throw new InvalidOperationException(InteractionServiceStrings.InteractiveInputNotSupported);
+            ThrowPromptUnavailable(promptText, NonInteractiveException.ForUnavailableConfirmationPrompt);
         }
 
         // Buffer console logs while interactive prompts are active so
@@ -1078,9 +1084,17 @@ internal class ConsoleInteractionService : IInteractionService
     }
 
     [DoesNotReturn]
-    private void ThrowSelectionPromptUnavailable(string promptText)
+    private void ThrowSelectionPromptUnavailable(string promptText) =>
+        ThrowPromptUnavailable(promptText, NonInteractiveException.ForUnavailableSelectionPrompt);
+
+    [DoesNotReturn]
+    private void ThrowPromptUnavailable(string promptText, Func<string, NonInteractiveException> createUnavailable)
     {
-        var exception = NonInteractiveException.ForUnavailableSelectionPrompt(promptText);
+        // Explicit or configured non-interactive mode (--non-interactive, ASPIRE_NON_INTERACTIVE, CI)
+        // blocks prompts even in a real terminal, so "rerun in an interactive terminal" wouldn't help.
+        var exception = _hostEnvironment.SupportsInteractiveTerminalInput
+            ? createUnavailable(promptText)
+            : NonInteractiveException.ForPromptInNonInteractiveMode(promptText);
         DisplayError(exception.Message);
         throw exception;
     }

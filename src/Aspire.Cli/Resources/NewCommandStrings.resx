@@ -247,8 +247,8 @@
     <comment>Progress label while aspire new looks up template package channels and versions before generating project files.</comment>
   </data>
   <data name="NonInteractiveTemplateRequired" xml:space="preserve">
-    <value>A template must be specified when running in non-interactive mode. Use 'aspire new &lt;template&gt;'.</value>
-    <comment>Error from aspire new when automation cannot show a template selection menu and no template was specified. Keep 'aspire new &lt;template&gt;' unchanged as command syntax, including the angle brackets around the argument placeholder.</comment>
+    <value>A template must be specified when running in non-interactive mode. Use '{0}'.</value>
+    <comment>Error when no template was specified in non-interactive mode. {0} is the example command for specifying a template (aspire new &lt;template&gt;).</comment>
   </data>
   <data name="OutputDirectoryNotEmptyNonInteractive" xml:space="preserve">
     <value>The output directory '{0}' already exists and is not empty. Specify --output with a different location.</value>
@@ -303,8 +303,8 @@
     <comment>Validation error reading or editing the global template source settings. Keep the JSON property name 'templateSources' unchanged; object means a JSON object with named entries.</comment>
   </data>
   <data name="InvalidConfiguredTemplateSource" xml:space="preserve">
-    <value>Expected a source object with an absolute 'path', or a 'repository' and optional 'ref'/'path'. Use 'aspire template source add' to configure a source.</value>
-    <comment>Validation error for a malformed Aspire template source definition. Keep the JSON property names 'path', 'repository', and 'ref', and the command 'aspire template source add' unchanged.</comment>
+    <value>Expected a source object with an absolute '{0}', or a '{1}' and optional '{2}'/'{0}'. Use '{3}' to configure a source.</value>
+    <comment>Error when a template source configuration is invalid. {0} is the template source path property (path). {1} is the repository property (repository). {2} is the Git ref property (ref). {3} is the source configuration command (aspire template source add).</comment>
   </data>
   <data name="TemplateSourceSettingInvalid" xml:space="preserve">
     <value>Invalid template setting '{0}': {1}</value>
@@ -334,9 +334,9 @@
     <value>Template source names must be 1-64 ASCII letters, digits, dots, hyphens, or underscores, starting with a letter or digit.</value>
     <comment>Validation error for a template source alias, the identifier used to look it up in global configuration, not its display label. Preserve the 1 to 64 character restriction and the ASCII requirement.</comment>
   </data>
-  <data name="TemplateSourceCannotExtendString" xml:space="preserve">
-    <value>This source is a string. Delete it with 'aspire config delete {0} --global' before setting object fields.</value>
-    <comment>Validation error when setting fields on a template source stored as a single string rather than an object. {0} is its complete setting key (for example, templateSources.team). Keep 'aspire config delete {0} --global' unchanged as runnable CLI syntax.</comment>
+  <data name="TemplateSourceCannotExtendStringWithDeleteCommand" xml:space="preserve">
+    <value>This source is a string. Delete it with '{0}' before setting object fields.</value>
+    <comment>Error when setting fields on a template source that is stored as a string. {0} is the full command to delete the source (for example, aspire config delete templateSources.team --global).</comment>
   </data>
   <data name="TemplateCommandDescription" xml:space="preserve">
     <value>Manage project templates.</value>
@@ -415,7 +415,7 @@
     <comment>Error from aspire template source list when the global source definitions cannot be read. Keep JSON as the file format name.</comment>
   </data>
   <data name="TemplateSourceLegacyConfiguration" xml:space="preserve">
-    <value>Template sources require aspire.config.json. Run 'aspire config info' to migrate your legacy global configuration, then retry.</value>
-    <comment>Error when managing template sources with a legacy global configuration instead of the current file format. Keep the file name aspire.config.json and the command 'aspire config info' unchanged.</comment>
+    <value>Template sources require {0}. Run '{1}' to migrate your legacy global configuration, then retry.</value>
+    <comment>Error when configuring template sources with a legacy configuration. {0} is the current configuration file name (aspire.config.json). {1} is the command that migrates the settings (aspire config info).</comment>
   </data>
 </root>

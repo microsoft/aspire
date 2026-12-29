@@ -26,6 +26,9 @@ internal static class ProcessCaptureRunner
     private static readonly TimeSpan s_postKillExitWaitBound = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan s_postKillCaptureWaitBound = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan s_postExitCaptureWaitBound = TimeSpan.FromSeconds(2);
+    // Commands without an overall timeout still need a limit on recovery attempts
+    // after exit. Leave room for the initial wait, one recovery wait and backlog.
+    private static readonly TimeSpan s_postExitCaptureHardBound = TimeSpan.FromSeconds(8);
 
     // A work item queued to an idle thread pool runs within microseconds. When one waits
     // longer than this, the pool has a backlog and the capture's read continuations are
@@ -153,8 +156,10 @@ internal static class ProcessCaptureRunner
             // milliseconds). Cap the post-exit drain, but allow more time than the
             // post-kill path: the peer has already exited normally, so losing recently
             // emitted stdout/stderr would make diagnostics flaky under CI load.
+            var drainStarted = Stopwatch.GetTimestamp();
             logger.LogDebug("Process {Pid} exited; draining its output.", TryGetPid(process));
-            var (capture, drainInterrupted, drainTimedOut) = await DrainAfterExitAsync(captureTask, createEmptyCapture, logger, timeoutCts.Token).ConfigureAwait(false);
+            var (capture, drainInterrupted, drainTimedOut) = await DrainAfterExitAsync(
+                captureTask, createEmptyCapture, logger, drainStarted, timeout == Timeout.InfiniteTimeSpan, timeoutCts.Token).ConfigureAwait(false);
             if (drainInterrupted)
             {
                 logger.LogDebug("Output drain for process {Pid} was interrupted.", TryGetPid(process));
@@ -196,7 +201,7 @@ internal static class ProcessCaptureRunner
                 ExitCode: exitCode,
                 Capture: capture,
                 FailureKind: drainTimedOut ? ProcessCaptureFailureKind.OutputDrainTimedOut : null,
-                FailureMessage: drainTimedOut ? $"Process output did not complete within {s_postExitCaptureWaitBound.TotalSeconds:F1}s after exit." : null,
+                FailureMessage: drainTimedOut ? "Process output did not complete within the post-exit drain budget." : null,
                 Cancelled: false);
         }
         finally
@@ -283,7 +288,8 @@ internal static class ProcessCaptureRunner
         }
     }
 
-    private static async Task<(TCapture Capture, bool Interrupted, bool TimedOut)> DrainAfterExitAsync<TCapture>(Task<TCapture> captureTask, Func<TCapture> createEmptyCapture, ILogger logger, CancellationToken cancellationToken)
+    private static async Task<(TCapture Capture, bool Interrupted, bool TimedOut)> DrainAfterExitAsync<TCapture>(
+        Task<TCapture> captureTask, Func<TCapture> createEmptyCapture, ILogger logger, long drainStarted, bool commandHasNoDeadline, CancellationToken cancellationToken)
     {
         // Read continuations run on the thread pool (on Windows, even reads from the synchronous
         // redirected pipes yield to it), but the bound's timer does not wait for a pool thread.
@@ -295,21 +301,35 @@ internal static class ProcessCaptureRunner
         var recoveryDrain = false;
         while (true)
         {
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return (createEmptyCapture(), true, false);
+            }
+
+            var remaining = RemainingDrainBudget();
+            if (remaining == TimeSpan.Zero)
+            {
+                return DrainBudgetExpired();
+            }
+
             try
             {
-                var capture = await captureTask.WaitAsync(s_postExitCaptureWaitBound, cancellationToken).ConfigureAwait(false);
+                var waitBound = remaining != Timeout.InfiniteTimeSpan && remaining < s_postExitCaptureWaitBound
+                    ? remaining : s_postExitCaptureWaitBound;
+                var capture = await captureTask.WaitAsync(waitBound, cancellationToken).ConfigureAwait(false);
 
                 // Readers can return partial output when the token fires, so a capture that
                 // completes alongside cancellation is not trusted as complete.
-                return cancellationToken.IsCancellationRequested ? (createEmptyCapture(), true, false) : (capture, false, false);
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    return (createEmptyCapture(), true, false);
+                }
+
+                return RemainingDrainBudget() == TimeSpan.Zero ? DrainBudgetExpired() : (capture, false, false);
             }
             catch (TimeoutException)
             {
-                if (recoveryDrain)
-                {
-                    logger.LogDebug("Timed out waiting {Bound}s for process output capture after thread pool recovery.", s_postExitCaptureWaitBound.TotalSeconds);
-                    return (createEmptyCapture(), false, true);
-                }
+                // Decide below whether there's still budget to probe the thread pool.
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -321,13 +341,28 @@ internal static class ProcessCaptureRunner
                 return (createEmptyCapture(), false, false);
             }
 
+            if (RemainingDrainBudget() == TimeSpan.Zero)
+            {
+                return DrainBudgetExpired();
+            }
+
+            if (recoveryDrain)
+            {
+                logger.LogDebug("Timed out waiting {Bound}s for process output capture after thread pool recovery.", s_postExitCaptureWaitBound.TotalSeconds);
+                return (createEmptyCapture(), false, true);
+            }
+
             // Measure scheduling delay behind work already queued, without assuming that
             // earlier reads have finished when the probe runs.
             logger.LogDebug("Process output capture did not finish within {Bound}s; checking the thread pool for a backlog.", s_postExitCaptureWaitBound.TotalSeconds);
             var probeTask = MeasureThreadPoolDelayAsync();
             try
             {
-                await Task.WhenAny(captureTask, probeTask).WaitAsync(cancellationToken).ConfigureAwait(false);
+                await Task.WhenAny(captureTask, probeTask).WaitAsync(RemainingDrainBudget(), cancellationToken).ConfigureAwait(false);
+            }
+            catch (TimeoutException)
+            {
+                return DrainBudgetExpired();
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -339,23 +374,46 @@ internal static class ProcessCaptureRunner
                 return (createEmptyCapture(), true, false);
             }
 
+            // A wait can resume late when the thread pool is starved. Don't let a
+            // delayed probe start another drain window after the absolute deadline.
+            if (RemainingDrainBudget() == TimeSpan.Zero)
+            {
+                return DrainBudgetExpired();
+            }
+
             if (captureTask.IsCompleted)
             {
                 return (await SwallowCaptureAsync(captureTask, createEmptyCapture, logger).ConfigureAwait(false), false, false);
             }
 
             var threadPoolDelay = await probeTask.ConfigureAwait(false);
-            if (threadPoolDelay < s_threadPoolBacklogThreshold)
+            recoveryDrain = threadPoolDelay < s_threadPoolBacklogThreshold;
+            if (recoveryDrain)
             {
                 // Queue order does not guarantee completion order: a prompt probe can run
                 // while an earlier read is processing or scheduling its next read to reach EOF.
                 // Allow one final bounded drain, not unbounded retries for inherited pipes.
                 logger.LogDebug("Thread pool is responsive; allowing {Bound}s for pending process output capture.", s_postExitCaptureWaitBound.TotalSeconds);
-                recoveryDrain = true;
-                continue;
+            }
+            else
+            {
+                logger.LogDebug("Thread pool work waited {Delay} for a thread; extending the post-exit output drain.", threadPoolDelay);
+            }
+        }
+
+        TimeSpan RemainingDrainBudget() => commandHasNoDeadline
+            ? TimeSpan.FromTicks(Math.Max(0, (s_postExitCaptureHardBound - Stopwatch.GetElapsedTime(drainStarted)).Ticks))
+            : Timeout.InfiniteTimeSpan;
+
+        (TCapture Capture, bool Interrupted, bool TimedOut) DrainBudgetExpired()
+        {
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return (createEmptyCapture(), true, false);
             }
 
-            logger.LogDebug("Thread pool work waited {Delay} for a thread; extending the post-exit output drain.", threadPoolDelay);
+            logger.LogDebug("The post-exit output drain budget of {Bound}s expired.", s_postExitCaptureHardBound.TotalSeconds);
+            return (createEmptyCapture(), false, true);
         }
     }
 
