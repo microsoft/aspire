@@ -107,6 +107,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     // Whether the resource list fills the page as a table. It does at the home URL, and only there, so the table
     // is a page with its own address rather than a state of whichever tab was showing (see IsResourceListHome).
     private bool _isPaneFullCanvas;
+    private bool _wasPaneFullCanvas;
     private bool _animatePaneTransition;
     private bool _isPaneSelectionReveal;
     private Task? _paneInteractionsRegistration;
@@ -720,6 +721,8 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
         var focusResourcePaneSearch = _focusResourcePaneSearch;
         _focusResourcePaneSearch = false;
+        var scrollExpandedPane = _isPaneFullCanvas && !_wasPaneFullCanvas;
+        _wasPaneFullCanvas = _isPaneFullCanvas;
         var pickerChanged = _isResourcePickerOpen != _wasResourcePickerOpen;
         var showResizer = ViewportInformation.IsDesktop && !_isPaneCollapsed && !_isPaneFullCanvas;
         var registrationChanged = showResizer != _isResizerRegistered || !_arePaneInteractionsRegistered;
@@ -736,7 +739,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             _revealSidebarSelection = false;
         }
         if (_isTabOverflowRegistered && !pickerChanged && !focusResourcePaneSearch && !registrationChanged &&
-            _startPaneSelectionReveal is null && _focusPaneSelectionReveal is null && !scrollSidebar)
+            _startPaneSelectionReveal is null && _focusPaneSelectionReveal is null && !scrollSidebar && !scrollExpandedPane)
         {
             return;
         }
@@ -772,7 +775,11 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             {
                 await _jsModule.InvokeVoidAsync("focusResourcePaneSearch", _layoutElement);
             }
-            if (scrollSidebar)
+            if (scrollExpandedPane)
+            {
+                await _jsModule.InvokeVoidAsync("scrollExpandedPaneToTop", _layoutElement);
+            }
+            else if (scrollSidebar)
             {
                 await _jsModule.InvokeVoidAsync("scrollSidebarToSelection", _layoutElement);
             }

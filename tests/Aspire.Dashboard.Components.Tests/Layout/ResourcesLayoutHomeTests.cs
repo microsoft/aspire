@@ -142,6 +142,29 @@ public class ResourcesLayoutHomeTests : DashboardTestContext
         Assert.Empty(cut.Instance.SelectedResourceNames);
     }
 
+    [Fact]
+    public async Task Home_ResetsScrollWhenTheSidebarExpandsButNotOnLaterRenders()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("api")],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo("/resources");
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        Assert.Empty(JSInterop.Invocations["scrollExpandedPaneToTop"]);
+
+        await cut.InvokeAsync(cut.Instance.OnHomeNavigationStarting);
+        Assert.Empty(JSInterop.Invocations["scrollExpandedPaneToTop"]);
+        navigation.NavigateTo("/");
+        cut.Render();
+        cut.WaitForAssertion(() => Assert.Single(JSInterop.Invocations["scrollExpandedPaneToTop"]));
+
+        cut.Render();
+        Assert.Single(JSInterop.Invocations["scrollExpandedPaneToTop"]);
+    }
+
     // Resizing across the breakpoint keeps the user on "/": the table becomes the open drawer and back again.
     [Fact]
     public void Home_SwitchesBetweenTableAndOpenDrawerWhenTheViewportChanges()
