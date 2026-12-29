@@ -813,6 +813,9 @@ public class AddRedisTests(ITestOutputHelper testOutputHelper)
             File.SetUnixFileMode(stubPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 #pragma warning restore CA1416
 
+            // Run the stub by its quoted absolute path instead of prepending its directory to PATH,
+            // which splits when TMPDIR contains ':' and could resolve another redis-server.
+            var quotedStubPath = $"'{stubPath.Replace("'", "'\\''")}'";
             var startInfo = new ProcessStartInfo(redis.Resource.Entrypoint!)
             {
                 RedirectStandardOutput = true,
@@ -820,9 +823,10 @@ public class AddRedisTests(ITestOutputHelper testOutputHelper)
             };
             foreach (var arg in args)
             {
-                startInfo.ArgumentList.Add(arg);
+                startInfo.ArgumentList.Add(arg.StartsWith("redis-server ", StringComparison.Ordinal)
+                    ? quotedStubPath + arg["redis-server".Length..]
+                    : arg);
             }
-            startInfo.Environment["PATH"] = $"{binDirectory.FullName}:{Environment.GetEnvironmentVariable("PATH")}";
             startInfo.Environment["REDIS_PASSWORD"] = "p@ss";
 
             using var process = Process.Start(startInfo)!;
