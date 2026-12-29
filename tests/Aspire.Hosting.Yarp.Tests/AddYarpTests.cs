@@ -109,25 +109,13 @@ public class AddYarpTests(ITestOutputHelper testOutputHelper)
     }
 
     [Theory]
-    [InlineData(DistributedApplicationOperation.Run)]
-    [InlineData(DistributedApplicationOperation.Publish)]
-    public async Task VerifyContainerHostedYarpReferencesDistinctNamedEndpoints(DistributedApplicationOperation operation)
+    [InlineData(DistributedApplicationOperation.Run, "http://backend:3101", "http://backend:3102")]
+    [InlineData(DistributedApplicationOperation.Publish, "{backend.bindings.public.url}", "{backend.bindings.internal.url}")]
+    public async Task VerifyContainerHostedYarpReferencesDistinctNamedEndpoints(
+        DistributedApplicationOperation operation, string publicAddress, string internalAddress)
     {
         using var builder = TestDistributedApplicationBuilder.Create(operation);
-        var backend = builder.AddContainer("backend", "example")
-            .WithHttpEndpoint(name: "public", targetPort: 3101)
-            .WithHttpEndpoint(name: "internal", targetPort: 3102);
-
-        if (operation == DistributedApplicationOperation.Run)
-        {
-            // YARP resolves references on the container network. Supply the allocations DCP would normally provide.
-            var network = KnownNetworkIdentifiers.DefaultAspireContainerNetwork;
-            foreach (var endpoint in backend.Resource.Annotations.OfType<EndpointAnnotation>())
-            {
-                endpoint.AllAllocatedEndpoints.AddOrUpdateAllocatedEndpoint(network,
-                    new AllocatedEndpoint(endpoint, "backend", endpoint.TargetPort!.Value, EndpointBindingMode.SingleAddress, networkId: network));
-            }
-        }
+        var backend = AddBackendWithNamedEndpoints(builder);
 
         var yarp = builder.AddYarp("yarp").WithConfiguration(config =>
         {
@@ -141,9 +129,100 @@ public class AddYarpTests(ITestOutputHelper testOutputHelper)
         var publicClusterId = env["REVERSEPROXY__ROUTES__route0__CLUSTERID"];
         var internalClusterId = env["REVERSEPROXY__ROUTES__route1__CLUSTERID"];
         Assert.Equal("cluster_backend", publicClusterId);
-        Assert.NotEqual(publicClusterId, internalClusterId);
+        Assert.NotEqual(publicClusterId, internalClusterId, StringComparer.OrdinalIgnoreCase);
         Assert.Equal("http://_public.backend", env[$"REVERSEPROXY__CLUSTERS__{publicClusterId}__DESTINATIONS__destination1__ADDRESS"]);
         Assert.Equal("http://_internal.backend", env[$"REVERSEPROXY__CLUSTERS__{internalClusterId}__DESTINATIONS__destination1__ADDRESS"]);
+        Assert.Equal(publicAddress, env["services__backend__public__0"]);
+        Assert.Equal(internalAddress, env["services__backend__internal__0"]);
+    }
+
+    [Theory]
+    [InlineData("resource", false)]
+    [InlineData("resource", true)]
+    [InlineData("explicit", false)]
+    [InlineData("explicit", true)]
+    [InlineData("string", false)]
+    [InlineData("string", true)]
+    public void VerifyContainerHostedYarpRejectsExplicitClusterIdAlreadyInUse(string existingTarget, bool changeCase)
+    {
+        const string RoutePath = "/first";
+        const string Destination = "http://127.0.0.1:3103";
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var backend = builder.AddContainer("backend", "example").WithHttpEndpoint(name: "public", targetPort: 3101);
+        var yarp = builder.AddYarp("yarp").WithConfiguration(config =>
+        {
+            _ = existingTarget switch
+            {
+                "resource" => config.AddRoute(RoutePath, backend.GetEndpoint("public")),
+                "explicit" => config.AddRoute(RoutePath, config.AddCluster("backend", Destination)),
+                "string" => config.AddRoute(RoutePath, Destination),
+                _ => throw new ArgumentOutOfRangeException(nameof(existingTarget))
+            };
+        });
+
+        var clusterName = existingTarget == "string" ? YarpConfigurationBuilderHelpers.CreateSyntheticClusterName(RoutePath, Destination) : "backend";
+        var conflictingName = changeCase ? clusterName.ToUpperInvariant() : clusterName;
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+        {
+            yarp.WithConfiguration(config => config.AddCluster(conflictingName, "http://127.0.0.1:3104"));
+        });
+        Assert.Contains($"cluster_{conflictingName}", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task VerifyContainerHostedYarpKeepsExplicitClusterWhenStringRouteIdCollides()
+    {
+        const string RoutePath = "/string";
+        const string Destination = "https://example.com/";
+        const string ExplicitDestination = "https://explicit.example.com/";
+        var explicitName = YarpConfigurationBuilderHelpers.CreateSyntheticClusterName(RoutePath, Destination).ToUpperInvariant();
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var yarp = builder.AddYarp("yarp")
+            .WithConfiguration(config => config.AddRoute("/explicit", config.AddCluster(explicitName, ExplicitDestination)))
+            .WithConfiguration(config => config.AddRoute(RoutePath, Destination));
+
+        var env = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(
+            yarp.Resource, DistributedApplicationOperation.Publish, TestServiceProvider.Instance);
+
+        var explicitClusterId = env["REVERSEPROXY__ROUTES__route0__CLUSTERID"];
+        var automaticClusterId = env["REVERSEPROXY__ROUTES__route1__CLUSTERID"];
+        Assert.Equal($"cluster_{explicitName}", explicitClusterId);
+        Assert.NotEqual(explicitClusterId, automaticClusterId, StringComparer.OrdinalIgnoreCase);
+        Assert.Equal(ExplicitDestination, env[$"REVERSEPROXY__CLUSTERS__{explicitClusterId}__DESTINATIONS__destination1__ADDRESS"]);
+        Assert.Equal(Destination, env[$"REVERSEPROXY__CLUSTERS__{automaticClusterId}__DESTINATIONS__destination1__ADDRESS"]);
+    }
+
+    [Theory]
+    [InlineData(DistributedApplicationOperation.Run)]
+    [InlineData(DistributedApplicationOperation.Publish)]
+    public async Task VerifyContainerHostedYarpKeepsGeneratedClusterSeparateFromEnvironmentCluster(DistributedApplicationOperation operation)
+    {
+        const string IndependentClusterId = "resource_cluster1";
+        const string IndependentAddress = "http://127.0.0.1:3103";
+        using var builder = TestDistributedApplicationBuilder.Create(operation);
+        var backend = AddBackendWithNamedEndpoints(builder);
+        var yarp = builder.AddYarp("yarp")
+            .WithConfiguration(config =>
+            {
+                config.AddRoute("/public/{**catchall}", backend.GetEndpoint("public"));
+                config.AddRoute("/internal/{**catchall}", backend.GetEndpoint("internal"));
+            })
+            .WithEnvironment(context =>
+            {
+                context.EnvironmentVariables["REVERSEPROXY__ROUTES__independent__MATCH__PATH"] = "/independent";
+                context.EnvironmentVariables["REVERSEPROXY__ROUTES__independent__CLUSTERID"] = IndependentClusterId;
+                context.EnvironmentVariables[$"REVERSEPROXY__CLUSTERS__{IndependentClusterId}__DESTINATIONS__destination1__ADDRESS"] = IndependentAddress;
+            });
+
+        using var app = builder.Build();
+        var env = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(yarp.Resource, operation, app.Services);
+
+        var generatedClusterId = env["REVERSEPROXY__ROUTES__route1__CLUSTERID"];
+        var independentClusterId = env["REVERSEPROXY__ROUTES__independent__CLUSTERID"];
+        Assert.Equal(IndependentClusterId, independentClusterId);
+        Assert.NotEqual(independentClusterId, generatedClusterId, StringComparer.OrdinalIgnoreCase);
+        Assert.Equal("http://_internal.backend", env[$"REVERSEPROXY__CLUSTERS__{generatedClusterId}__DESTINATIONS__destination1__ADDRESS"]);
+        Assert.Equal(IndependentAddress, env[$"REVERSEPROXY__CLUSTERS__{independentClusterId}__DESTINATIONS__destination1__ADDRESS"]);
     }
 
     [Fact]
@@ -981,6 +1060,26 @@ public class AddYarpTests(ITestOutputHelper testOutputHelper)
         await builder.Eventing.PublishAsync(beforeStartEvent);
 
         Assert.DoesNotContain(yarp.Resource.Annotations.OfType<EndpointAnnotation>(), e => e.Name == "https");
+    }
+
+    private static IResourceBuilder<ContainerResource> AddBackendWithNamedEndpoints(IDistributedApplicationBuilder builder)
+    {
+        var backend = builder.AddContainer("backend", "example")
+            .WithHttpEndpoint(name: "public", targetPort: 3101)
+            .WithHttpEndpoint(name: "internal", targetPort: 3102);
+
+        if (builder.ExecutionContext.IsRunMode)
+        {
+            // YARP resolves references on the container network. Supply the allocations DCP would normally provide.
+            var network = KnownNetworkIdentifiers.DefaultAspireContainerNetwork;
+            foreach (var endpoint in backend.Resource.Annotations.OfType<EndpointAnnotation>())
+            {
+                endpoint.AllAllocatedEndpoints.AddOrUpdateAllocatedEndpoint(network,
+                    new AllocatedEndpoint(endpoint, "backend", endpoint.TargetPort!.Value, EndpointBindingMode.SingleAddress, networkId: network));
+            }
+        }
+
+        return backend;
     }
 
     private sealed class TestContainerFilesResource(string name) : ContainerResource(name), IResourceWithContainerFiles

@@ -81,9 +81,8 @@ internal sealed class YarpConfigurationBuilder(
 
     internal YarpRoute AddRoute(string path, string destination)
     {
-        var cluster = syncRoot is null
-            ? AddCluster(YarpConfigurationBuilderHelpers.CreateSyntheticClusterName(path, destination), [destination])
-            : AddClusterCore(null, [destination], "destination_cluster");
+        var name = syncRoot is null ? YarpConfigurationBuilderHelpers.CreateSyntheticClusterName(path, destination) : null;
+        var cluster = AddClusterCore(name, [destination], "destination_cluster");
         return AddRoute(path, cluster);
     }
 
@@ -135,16 +134,38 @@ internal sealed class YarpConfigurationBuilder(
 
         YarpCluster AddCluster()
         {
-            // Keep the original container configuration key for the first use of a resource name.
-            // Further clusters (e.g. another endpoint on that resource) need their own destinations.
-            var firstUseOfName = name is not null && parent.Resource is YarpResource yarp && yarp.ClusterNames.Add(name);
-            var clusterId = generatedIdPrefix is not null && !firstUseOfName
-                ? $"{configurationPrefix}{generatedIdPrefix}{clusters.Count}"
-                : $"{configurationPrefix}cluster_{name}";
+            var clusterId = AllocateClusterId(name, generatedIdPrefix);
             var cluster = new YarpCluster(clusterId, targets, syncRoot);
             clusters.Add(cluster);
             addReference?.Invoke();
             return cluster;
         }
+    }
+
+    private string AllocateClusterId(string? name, string? generatedIdPrefix)
+    {
+        var clusterIds = (parent.Resource as YarpResource)?.ClusterIds;
+        var clusterId = clusterIds is null && generatedIdPrefix is not null
+            ? $"{configurationPrefix}{generatedIdPrefix}{clusters.Count}"
+            : $"{configurationPrefix}cluster_{name}";
+
+        if (clusterIds is null || clusterIds.Add(clusterId))
+        {
+            return clusterId;
+        }
+
+        if (generatedIdPrefix is null)
+        {
+            throw new InvalidOperationException($"Duplicate YARP cluster ID '{clusterId}'.");
+        }
+
+        var index = clusters.Count;
+        do
+        {
+            clusterId = $"aspire_generated_cluster{index++}";
+        }
+        while (!clusterIds.Add(clusterId));
+
+        return clusterId;
     }
 }
