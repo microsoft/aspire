@@ -40,7 +40,7 @@ means "broken". The watchdog files an issue on any failure conclusion:
 - `update-dependencies`, `update-ai-foundry-models`, `update-azure-vm-sizes`
 - `deployment-cleanup`
 - `labeler-cache-retention`
-- `warm-cli-e2e-image-cache`
+- `warm-cli-e2e-image-cache`, `prune-cli-e2e-images`
 - `locker`
 - `backmerge-release`
 

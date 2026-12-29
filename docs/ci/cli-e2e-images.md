@@ -1,10 +1,10 @@
 # CLI E2E Docker images
 
-The CLI E2E tests run in Docker containers through Hex1b. GitHub Actions splits those tests across many isolated jobs, so the CI workflows prebuild shared images once per workflow run and pass them to test jobs as short-lived artifacts.
+The CLI E2E tests run in Docker containers through Hex1b. GitHub Actions splits those tests across many isolated jobs. CI builds the images once per workflow run and publishes them to GHCR so Docker can download layers in parallel and reuse shared layers on the same runner. Fork PRs and builds that cannot publish use short-lived workflow artifacts instead.
 
 ## Image contract
 
-The reusable `.github/workflows/build-cli-e2e-image.yml` workflow produces these artifacts:
+The reusable `.github/workflows/build-cli-e2e-image.yml` workflow publishes `ghcr.io/microsoft/<image>:run-<run-id>-<run-attempt>`, using the image names below. Consumers retag pulled images to the same local tags used by the artifact fallback.
 
 | Variant | Dockerfile | Artifact | Image tag | Image env var | Require env var |
 | --- | --- | --- | --- | --- | --- |
@@ -19,15 +19,23 @@ The reusable `.github/workflows/build-cli-e2e-image.yml` workflow produces these
 
 `CliE2ETestHelpers` uses the image environment variable for the selected Dockerfile variant when it is set. If the matching `ASPIRE_E2E_REQUIRE_*_IMAGE` variable is `true` or `1`, the helper throws when the image variable is missing. If the require variable is not set, the helper falls back to building the variant Dockerfile locally.
 
-This preserves the local development path while making opted-in CI jobs fail early when their prebuilt image artifact was not loaded correctly.
+This preserves the local development path while making opted-in CI jobs fail early when a required prebuilt image cannot be pulled or loaded.
 
 ## Workflow behavior
 
 The image build workflow has an `includePolyglotImages` input. It defaults to `true` and builds all four shared images. Daily CLI smoke tests set it to `false` because they only need the DotNet image.
 
-Consumer workflows download image artifacts into `${{ github.workspace }}/cli-e2e-image` and call `eng/scripts/load-cli-e2e-images.sh` to load the images and export the matching environment variables. Regular split CLI E2E jobs always require DotNet and Polyglot images. Java and Go image download and loading is conditional on the split job name to avoid transferring the larger tarballs to every split job: Java jobs match `Java` and Go jobs match `-Go`, so Go CLI E2E test classes must be named `Go*` (for example `Cli.EndToEnd-GoStarterTemplateTests`). Specialized quarantine and outerloop runs are named after the test project, so a Go or Java class that is quarantined or marked outerloop does not receive its prebuilt image.
+Consumer workflows pass the producer's `registryTag` output to `eng/scripts/load-cli-e2e-images.sh`. A consumer-only rerun uses the original producer output, not the current attempt number. When that output is empty, consumers download image artifacts into `${{ github.workspace }}/cli-e2e-image` and load them from there. A pull failure after a successful publish fails the job: there is no duplicate artifact to fall back to.
 
-The reusable image build workflow also has an `uploadImageArtifacts` input. It defaults to `true` for test workflows because each isolated test job needs the image tarballs. Cache-warming workflows set it to `false` so they only build the images and export BuildKit cache layers.
+Regular split CLI E2E jobs always require DotNet and Polyglot images. Java and Go image selection is conditional on the split job name: Java jobs match `Java` and Go jobs match `-Go`, so Go CLI E2E test classes must be named `Go*` (for example `Cli.EndToEnd-GoStarterTemplateTests`). Specialized quarantine and outerloop runs are named after the test project, so a Go or Java class that is quarantined or marked outerloop does not receive its prebuilt image. The flaky-test reproduction workflow requests all variants for CLI E2E runs. Polyglot SDK validation uses different Dockerfiles and builds its images in its own jobs; it does not depend on these packages.
+
+The `distributeImages` input defaults to `true` for test workflows. The cache warmer sets it to `false` so it only exports BuildKit cache layers.
+
+### Permissions and retention
+
+The publish job uses the repository `GITHUB_TOKEN` with `packages: write`; consumer jobs use `packages: read`. Fork and Dependabot PRs skip publishing and do not receive registry credentials. If the Microsoft organization restricts package creation, a package administrator must allow `microsoft/aspire` Actions access to the four private packages. An unsuccessful publish emits no registry tag and the build uploads the same one-day artifacts as the fork path.
+
+The [daily cleanup workflow](../../.github/workflows/prune-cli-e2e-images.yml) removes versions older than 35 days from those four packages only if all their tags match `run-<run-id>-<run-attempt>`. This leaves time for GitHub's 30-day rerun window. The cleanup token needs package admin access, which GitHub grants to the repository that publishes a package from a workflow. Each published manifest has an attempt-specific config label, so deleting an expired version cannot also remove a more recent run's tag; the actual image layers are unchanged.
 
 ### Bounded apt mirror fallback
 
@@ -74,9 +82,9 @@ The Java and Go images are built from the local polyglot base image and do not u
 When adding a new shared CLI E2E Dockerfile variant:
 
 1. Add a stable artifact name, image tag, image environment variable, and require environment variable.
-2. Update `.github/workflows/build-cli-e2e-image.yml` to build, save, and upload the new image.
-3. Update `eng/scripts/load-cli-e2e-images.sh` to load the tarball and export the environment variables.
-4. Update workflow consumers to download the artifact where needed.
+2. Update `.github/workflows/build-cli-e2e-image.yml` to build, publish, and upload the fallback tarball.
+3. Update `eng/scripts/load-cli-e2e-images.sh` to pull the image or load the tarball and export the environment variables.
+4. Update workflow consumers to request the image where needed and add its package to the cleanup workflow.
 5. Update `CliE2ETestHelpers.GetDockerfilePath`, `CliE2ETestHelpers.GetPrebuiltImageName`, and the helper tests.
 
 ## Local usage

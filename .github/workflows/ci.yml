@@ -113,6 +113,7 @@ jobs:
       actions: read
       contents: read
       issues: write
+      packages: write # CLI E2E image build only; the test jobs request at most read.
       pull-requests: write
     if: ${{ github.repository == 'microsoft/aspire' && needs.prepare_for_ci.outputs.skip_workflow != 'true' }}
     with:

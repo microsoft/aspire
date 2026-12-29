@@ -1,0 +1,58 @@
+name: Prune CLI E2E Docker images
+
+on:
+  schedule:
+    - cron: '20 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  packages: write
+
+concurrency: prune-cli-e2e-images
+
+jobs:
+  prune:
+    if: ${{ github.repository == 'microsoft/aspire' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Delete expired GHCR versions
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            // GitHub allows job reruns for 30 days. Keep the original producer's tag
+            // available to consumer-only reruns, with a buffer for in-progress jobs.
+            const cutoff = Date.now() - 35 * 24 * 60 * 60 * 1000;
+            for (const package_name of [
+              'aspire-cli-e2e-dotnet',
+              'aspire-cli-e2e-polyglot',
+              'aspire-cli-e2e-polyglot-java',
+              'aspire-cli-e2e-polyglot-go',
+            ]) {
+              const params = { org: context.repo.owner, package_type: 'container', package_name };
+              let versions;
+              try {
+                versions = await github.paginate('GET /orgs/{org}/packages/{package_type}/{package_name}/versions', {
+                  ...params, per_page: 100,
+                });
+              } catch (error) {
+                if (error.status !== 404) throw error;
+                core.warning(`Cannot find or access GHCR package ${package_name}; skipping it.`);
+                continue;
+              }
+
+              // Paginate before deleting so removing a version cannot shift later pages.
+              for (const version of versions) {
+                const tags = version.metadata?.container?.tags;
+                if (!tags?.length || !tags.every(tag => /^run-\d+-\d+$/.test(tag)) ||
+                    !(Date.parse(version.updated_at) < cutoff)) {
+                  continue;
+                }
+                core.info(`Deleting expired version ${package_name}:${tags.join(', ')}`);
+                await github.request('DELETE /orgs/{org}/packages/{package_type}/{package_name}/versions/{package_version_id}', {
+                  ...params, package_version_id: version.id,
+                });
+                // Stay below the REST API's secondary limit for content-generating requests.
+                await new Promise(resolve => setTimeout(resolve, 1000));
+              }
+            }
