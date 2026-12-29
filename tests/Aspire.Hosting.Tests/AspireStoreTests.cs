@@ -147,11 +147,12 @@ public class AspireStoreTests(ITestOutputHelper outputHelper)
         // Dedicated threads keep the barrier from depending on thread pool growth.
         var tasks = Enumerable.Range(0, StoreCount).Select(_ => Task.Factory.StartNew(() =>
         {
-            var store = new AspireStore(workspace.Path, directoryService);
             var failures = new List<string>();
 
             try
             {
+                var store = new AspireStore(workspace.Path, directoryService);
+
                 for (var i = 0; i < Iterations; i++)
                 {
                     // Different content each time gives every iteration a new final path to race for.
