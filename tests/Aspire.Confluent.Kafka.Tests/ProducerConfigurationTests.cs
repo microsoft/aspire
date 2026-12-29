@@ -250,5 +250,50 @@ public class ProducerConfigurationTests
         Assert.Equal(SecurityProtocol.Plaintext, config.SecurityProtocol);
     }
 
+    [Fact]
+    public void ProducerConfigOptionsFromNamedConfigOverrideGlobalConfig()
+    {
+        static Stream CreateStreamFromString(string data) => new MemoryStream(Encoding.UTF8.GetBytes(data));
+
+        using var jsonStream = CreateStreamFromString("""
+        {
+          "Aspire": {
+            "Confluent": {
+              "Kafka": {
+                "Producer": {
+                  "Config": {
+                    "BootstrapServers": "localhost:9092",
+                    "Acks": "All",
+                    "SaslUsername": "global-user"
+                  },
+                  "messaging": {
+                    "Config": {
+                      "Acks": "Leader",
+                      "SaslPassword": "named-password"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+        """);
+
+        var builder = Host.CreateEmptyApplicationBuilder(null);
+
+        builder.Configuration.AddJsonStream(jsonStream);
+
+        builder.AddKafkaProducer<string, string>("messaging");
+
+        using var host = builder.Build();
+        var connectionFactory = host.Services.GetRequiredService(ReflectionHelpers.ProducerConnectionFactoryStringKeyStringValueType.Value);
+
+        var config = GetProducerConfig(connectionFactory)!;
+
+        Assert.Equal(Acks.Leader, config.Acks);
+        Assert.Equal("global-user", config.SaslUsername);
+        Assert.Equal("named-password", config.SaslPassword);
+    }
+
     private static ProducerConfig? GetProducerConfig(object o) => ReflectionHelpers.ProducerConnectionFactoryStringKeyStringValueType.Value.GetProperty("Config")!.GetValue(o) as ProducerConfig;
 }
