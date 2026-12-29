@@ -328,6 +328,16 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
     {
         const int defaultPort = 8080;
 
+        // An excluded resource has no deployment target, so the publisher never writes its Helm
+        // values. A port parameter owned by it would leave consumers referencing a value that
+        // doesn't exist, so use the literal default port instead.
+        if (resource.IsExcludedFromPublish())
+        {
+            var literalPort = HelmValue.Literal(defaultPort.ToString(CultureInfo.InvariantCulture));
+            EndpointMappings[endpoint.Name] = new(endpoint.UriScheme, GetKubernetesProtocolName(endpoint.Protocol), resource.Name.ToServiceName(), literalPort, endpoint.Name);
+            return;
+        }
+
         // Create a Helm parameter for the container port
         var paramName = $"port_{endpoint.Name}".ToHelmValuesSectionName();
         var helmValue = new HelmValue(

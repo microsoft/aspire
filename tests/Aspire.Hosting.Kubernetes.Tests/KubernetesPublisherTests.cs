@@ -1070,6 +1070,34 @@ public class KubernetesPublisherTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task PublishAsync_UsesLiteralDefaultPortForExcludedProjectEndpoint()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path);
+        builder.AddKubernetesEnvironment("env").WithDashboard(false);
+        var dependency = builder.AddProject<TestProject>("dependency", launchProfileName: null)
+            .WithHttpEndpoint()
+            .ExcludeFromManifest();
+        builder.AddContainer("consumer", "busybox")
+            .WithEnvironment("TARGET", dependency.GetEndpoint("http"))
+            .WithEnvironment("TARGET_PORT", dependency.GetEndpoint("http").Property(EndpointProperty.Port));
+        using var app = builder.Build();
+
+        app.Run();
+
+        var values = new YamlStream();
+        using (var reader = new StringReader(await File.ReadAllTextAsync(Path.Combine(workspace.Path, "values.yaml"))))
+        {
+            values.Load(reader);
+        }
+
+        var root = (YamlMappingNode)values.Documents[0].RootNode;
+        var consumerConfig = (YamlMappingNode)((YamlMappingNode)root["config"])["consumer"];
+        Assert.Equal("http://dependency-service:8080", ((YamlScalarNode)consumerConfig["TARGET"]).Value);
+        Assert.Equal("8080", ((YamlScalarNode)consumerConfig["TARGET_PORT"]).Value);
+    }
+
+    [Fact]
     public async Task PrepareDeploymentTargets_ReportsReferencedResourceFailureOnce()
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
