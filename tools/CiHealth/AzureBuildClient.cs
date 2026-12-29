@@ -128,7 +128,8 @@ internal sealed class AzureBuildClient : BuildHttpClient
         // Use the SDK's route and version handling without losing the wire JSON or headers.
         try
         {
-            var location = await GetResourceLocationAsync(locationId, cancellationToken: token).ConfigureAwait(false);
+            var location = await GetResourceLocationAsync(locationId, cancellationToken: token).ConfigureAwait(false)
+                ?? throw new InvalidDataException($"Azure DevOps Build API discovery did not return {expectedPath}.");
             using var request = CreateRequestMessage(HttpMethod.Get, location, routeValues, s_version, queryParameters: query);
             Require(string.Equals(request.RequestUri?.AbsolutePath, ProjectApiPath + expectedPath, StringComparison.OrdinalIgnoreCase),
                 "Azure DevOps SDK request is outside the configured Build API.");

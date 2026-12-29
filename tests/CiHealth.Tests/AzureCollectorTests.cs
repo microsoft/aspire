@@ -199,6 +199,24 @@ public class AzureCollectorTests
     }
 
     [Fact]
+    public async Task RejectsDiscoveryWithoutRequiredBuildRouteBeforeSendingDataRequest()
+    {
+        using var client = CreateClient((_, _) => throw new InvalidOperationException("Unexpected Build request."),
+            discovery: """
+                {"count":1,"value":[
+                  {"id":"0cd358e1-9217-4d94-8269-1c1ee6f93dcf","area":"Build","resourceName":"Builds",
+                   "routeTemplate":"{project}/_apis/build/{resource}/{buildId}",
+                   "resourceVersion":8,"minVersion":"1.0","maxVersion":"7.2","releasedVersion":"7.1"}
+                ]}
+                """);
+
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => client.RepositoryIdAsync(TestContext.Current.CancellationToken));
+
+        Assert.Equal("Azure DevOps Build API discovery did not return build/definitions/1602.", error.Message);
+        Assert.Equal(0, client.Requests);
+    }
+
+    [Fact]
     public async Task RejectsUnexpectedBuildRouteBeforeSendingCredentials()
     {
         using var client = CreateClient((_, _) => throw new InvalidOperationException("Unexpected Build request."),
