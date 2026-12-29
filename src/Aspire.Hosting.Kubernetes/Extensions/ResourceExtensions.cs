@@ -194,11 +194,17 @@ internal static class ResourceExtensions
 
     private static PodTemplateSpecV1 ToPodTemplateSpec(this IResource resource, KubernetesResource context)
     {
+        var podLabels = context.PodLabels.ToDictionary();
+        foreach (var (key, value) in context.Labels)
+        {
+            podLabels[key] = value;
+        }
+
         var podTemplateSpec = new PodTemplateSpecV1
         {
             Metadata =
             {
-                Labels = context.Labels.ToDictionary(),
+                Labels = podLabels,
             },
             Spec =
             {

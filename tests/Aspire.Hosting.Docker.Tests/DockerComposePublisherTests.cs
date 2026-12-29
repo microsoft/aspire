@@ -431,6 +431,103 @@ public class DockerComposePublisherTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task DockerComposeIncludesContainerLabels()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path)
+            .WithTestAndResourceLogging(outputHelper);
+
+        builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
+
+        builder.AddDockerComposeEnvironment("docker-compose").WithDashboard(false);
+
+        builder.AddContainer("cache", "redis")
+               .SuppressContainerLabel("com.example.suppressed")
+               .WithContainerLabel("com.docker.compose.project", "my-app")
+               .WithContainerLabel("com.example.static-dollar", "$HOME")
+               .WithContainerLabels(new Dictionary<string, string>
+               {
+                   ["com.example.owner"] = "team-xyz",
+                   ["com.example.suppressed"] = "value",
+                   ["com.example.paired-dollar"] = "$$HOME"
+               })
+               .WithContainerLabel(context =>
+               {
+                   context.Labels["com.example.mode"] = context.ExecutionContext.IsPublishMode ? "publish" : "run";
+                   context.Labels["com.example.dynamic-dollar"] = "${ASPIRE_LABEL_CHECK}";
+               });
+
+        var app = builder.Build();
+
+        await app.RunAsync().WaitAsync(TimeSpan.FromSeconds(60));
+
+        var composePath = Path.Combine(workspace.Path, "docker-compose.yaml");
+        Assert.True(File.Exists(composePath));
+
+        await Verify(File.ReadAllText(composePath), "yaml");
+    }
+
+    [Fact]
+    public async Task DockerComposeContainerLabelsUseEnvironmentPlaceholders()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path);
+        builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
+        builder.AddDockerComposeEnvironment("docker-compose").WithDashboard(false);
+        var parameter = builder.AddParameter("label-value", "configured-value");
+        var web = builder.AddContainer("web", "image").WithHttpEndpoint(targetPort: 8080);
+        builder.AddContainer("labeled", "image")
+            .WithEnvironment("VALUE_FROM_PARAMETER", parameter)
+            .WithContainerLabel("com.example.parameter", ReferenceExpression.Create($"{parameter.Resource}"))
+            .WithContainerLabel("com.example.endpoint", web.GetEndpoint("http"))
+            .WithContainerLabel("com.example.interpolated", $"{web.GetEndpoint("http")}/$path?v={parameter}")
+            .WithContainerLabel("com.example.nested", ReferenceExpression.Create($"{ReferenceExpression.Create($"$HOME-{parameter.Resource}")}"))
+            .WithContainerLabel("com.example.literal", "$x");
+        using var app = builder.Build();
+
+        await app.RunAsync().WaitAsync(TimeSpan.FromSeconds(60));
+
+        var compose = File.ReadAllText(Path.Combine(workspace.Path, "docker-compose.yaml"));
+        Assert.Contains("VALUE_FROM_PARAMETER: \"${LABEL_VALUE}\"", compose);
+        Assert.Contains("com.example.parameter: \"${LABEL_VALUE}\"", compose);
+        Assert.Contains("com.example.endpoint: \"http://web:8080\"", compose);
+        // Only literal dollars are escaped, wherever they are in the expression; generated placeholders aren't.
+        Assert.Contains("com.example.interpolated: \"http://web:8080/$$path?v=${LABEL_VALUE}\"", compose);
+        Assert.Contains("com.example.nested: \"$$HOME-${LABEL_VALUE}\"", compose);
+        Assert.Contains("com.example.literal: \"$$x\"", compose);
+    }
+
+    [Theory]
+    [InlineData("com.example.invalid", "", false)]
+    [InlineData("com.example.invalid", null, false)]
+    [InlineData("", "value", false)]
+    [InlineData(" ", "value", false)]
+    [InlineData("com.example.invalid", null, true)]
+    public async Task DockerComposePublishRejectsInvalidContainerLabelCallbacks(string key, string? value, bool emptyExpression)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path);
+        var environment = builder.AddDockerComposeEnvironment("docker-compose").WithDashboard(false).Resource;
+        var container = builder.AddContainer("labeled", "image")
+            .WithContainerLabel(context => context.Labels[key] = emptyExpression ? ReferenceExpression.Empty : value!);
+        using var app = builder.Build();
+
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var executionContext = app.Services.GetRequiredService<DistributedApplicationExecutionContext>();
+        var environmentContext = new DockerComposeEnvironmentContext(environment, NullLogger.Instance);
+        var target = await environmentContext.CreateDockerComposeServiceResourceAsync(container.Resource, executionContext, cancellationToken);
+        container.Resource.Annotations.Add(new DeploymentTargetAnnotation(target) { ComputeEnvironment = environment });
+        var reporter = app.Services.GetRequiredService<IPipelineActivityReporter>();
+        await using var step = await reporter.CreateStepAsync("publish-docker-compose", cancellationToken);
+        var publisher = new DockerComposePublishingContext(executionContext, new MockImageBuilder(), workspace.Path, NullLogger.Instance, step, cancellationToken);
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => publisher.WriteModelAsync(model, environment));
+        Assert.StartsWith($"Container label '{key}' on resource '{container.Resource.Name}'", error.Message);
+        Assert.False(File.Exists(Path.Combine(workspace.Path, "docker-compose.yaml")));
+    }
+
+    [Fact]
     public void DockerComposeDoesNotHandleImageBuildingDuringPublish()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);

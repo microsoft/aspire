@@ -724,6 +724,73 @@ public static class ResourceExtensions
     }
 
     /// <summary>
+    /// Gathers the unresolved container labels of the specified resource by running its <see cref="ContainerLabelCallbackAnnotation"/> callbacks
+    /// in order, removing suppressed labels, and validating the remaining entries. Labels are suppressed with
+    /// <see cref="ContainerResourceBuilderExtensions.SuppressContainerLabel{T}(IResourceBuilder{T}, string)"/>.
+    /// </summary>
+    /// <param name="resource">The resource to get the container labels for.</param>
+    /// <param name="executionContext">The execution context for this invocation of the AppHost, passed to the callbacks.</param>
+    /// <param name="logger">The logger passed to the callbacks.</param>
+    /// <param name="cancellationToken">A cancellation token to observe during the asynchronous operation.</param>
+    /// <returns>The labels, keyed by label name, with their unresolved values. The dictionary is empty when the resource has no labels.</returns>
+    /// <exception cref="InvalidOperationException">A remaining label has a blank key, a <see langword="null"/> value, or an empty string value.</exception>
+    /// <remarks>
+    /// Orchestrators and publishers use this method to apply the labels set with
+    /// <see cref="ContainerResourceBuilderExtensions.WithContainerLabel{T}(IResourceBuilder{T}, string, string)"/> and its overloads.
+    /// It returns only labels set through the application model, not labels that the container runtime, the orchestrator
+    /// or the container image add. Each caller resolves expressions and rejects labels that resolve to <see langword="null"/> or empty strings.
+    /// </remarks>
+    [AspireExportIgnore(Reason = "Container label evaluation helper for orchestrators and publishers — not part of the ATS surface.")]
+    public static async Task<Dictionary<string, object>> GetContainerLabelsAsync(
+        this IResource resource,
+        DistributedApplicationExecutionContext executionContext,
+        ILogger logger,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(resource);
+        ArgumentNullException.ThrowIfNull(executionContext);
+        ArgumentNullException.ThrowIfNull(logger);
+
+        var context = new ContainerLabelCallbackContext(executionContext, resource, cancellationToken: cancellationToken)
+        {
+            Logger = logger
+        };
+
+        if (resource.TryGetAnnotationsOfType<ContainerLabelCallbackAnnotation>(out var callbacks))
+        {
+            foreach (var callback in callbacks)
+            {
+                await callback.Callback(context).ConfigureAwait(false);
+            }
+        }
+
+        // Suppression is applied only after every callback has run, so a suppressed label stays off the container
+        // whether it was set before or after SuppressContainerLabel was called, and whichever callback set it.
+        if (resource.TryGetAnnotationsOfType<ContainerLabelSuppressionAnnotation>(out var suppressions))
+        {
+            foreach (var suppression in suppressions)
+            {
+                context.Labels.Remove(suppression.Name);
+            }
+        }
+
+        foreach (var (key, value) in context.Labels)
+        {
+            if (string.IsNullOrWhiteSpace(key))
+            {
+                throw new InvalidOperationException($"Container label '{key}' on resource '{resource.Name}' must have a non-blank key.");
+            }
+
+            if (value is null or string { Length: 0 })
+            {
+                throw new InvalidOperationException($"Container label '{key}' on resource '{resource.Name}' must have a non-empty value.");
+            }
+        }
+
+        return context.Labels;
+    }
+
+    /// <summary>
     /// Attempts to retrieve the endpoints for the given resource.
     /// </summary>
     /// <param name="resource">The resource to retrieve the endpoints for.</param>
@@ -1928,10 +1995,23 @@ public static class ResourceExtensions
     internal static IReadOnlyList<EndpointReference> GetEndpointReferences(
         this IExecutionConfigurationGathererContext context,
         DistributedApplicationModel model,
+        NetworkIdentifier networkContext) => GetUnresolvedValues(context).GetEndpointReferences(model, networkContext);
+
+    internal static IReadOnlyList<EndpointReference> GetEndpointReferences(
+        this IEnumerable<object> values,
+        DistributedApplicationModel model,
         NetworkIdentifier networkContext)
     {
         var references = new List<EndpointReference>();
-        foreach (var reference in context.GetReferences<object>())
+        var visited = new HashSet<object>(ReferenceEqualityComparer.Instance);
+        foreach (var value in values)
+        {
+            VisitReferences(value, visited, AddEndpointReference);
+        }
+
+        return references;
+
+        void AddEndpointReference(object reference)
         {
             if (reference is EndpointReference endpoint)
             {
@@ -1944,8 +2024,6 @@ public static class ResourceExtensions
                 references.Add(legacyEndpoint);
             }
         }
-
-        return references;
     }
 
     private static IEnumerable<object> GetUnresolvedValues(IExecutionConfigurationGathererContext context)

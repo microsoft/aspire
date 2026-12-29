@@ -16,6 +16,8 @@ using Azure.Provisioning.Primitives;
 using Azure.Provisioning.Storage;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Testing;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using static Aspire.Hosting.Utils.AzureManifestUtils;
 
@@ -42,6 +44,56 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
         var (_, bicep) = await GetManifestWithBicep(resource);
 
         await Verify(bicep, "bicep");
+    }
+
+    [Fact]
+    public async Task ContainerLabelsLogWarningBecauseContainerAppsDoesNotSupportThem()
+    {
+        var sink = new TestSink();
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputHelper);
+        builder.Services.AddLogging(logging => logging.AddProvider(new TestLoggerProvider(sink)));
+
+        builder.AddAzureContainerAppEnvironment("env");
+        builder.AddContainer("api", "myimage")
+            .WithContainerLabel("com.example.team", "payments");
+        builder.AddContainer("unlabeled", "myimage");
+        builder.AddContainer("suppressed", "myimage")
+            .WithContainerLabel("com.example.team", "payments")
+            .SuppressContainerLabel("com.example.team");
+        builder.AddContainer("runonly", "myimage")
+            .WithContainerLabel(AddLabelInRunMode);
+
+        using var app = builder.Build();
+
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        var warning = Assert.Single(sink.Writes, w => w.LogLevel == LogLevel.Warning && w.Message?.Contains("Container labels") == true);
+        Assert.Equal("Container labels on resource 'api' aren't supported by Azure Container Apps and won't be applied.", warning.Message);
+
+        static void AddLabelInRunMode(ContainerLabelCallbackContext context)
+        {
+            if (context.ExecutionContext.IsRunMode)
+            {
+                context.Labels["com.example.team"] = "payments";
+            }
+        }
+    }
+
+    [Fact]
+    public async Task EmptyContainerLabelValueThrowsWhenPublishingContainerApps()
+    {
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputHelper);
+
+        builder.AddAzureContainerAppEnvironment("env");
+        builder.AddContainer("api", "myimage")
+            .WithContainerLabel(context => context.Labels["com.example.team"] = "");
+
+        using var app = builder.Build();
+
+        var outer = await Assert.ThrowsAsync<InvalidOperationException>(() => ExecuteBeforeStartHooksAsync(app, default));
+        var exception = Assert.IsType<InvalidOperationException>(outer.InnerException ?? outer);
+
+        Assert.Equal("Container label 'com.example.team' on resource 'api' must have a non-empty value.", exception.Message);
     }
 
     [Fact]

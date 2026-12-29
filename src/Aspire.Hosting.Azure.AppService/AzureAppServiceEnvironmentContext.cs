@@ -75,6 +75,17 @@ internal sealed class AzureAppServiceEnvironmentContext(
         {
             _appServices[resource] = context = new AzureAppServiceWebsiteContext(resource, this);
             await context.ProcessAsync(cancellationToken).ConfigureAwait(false);
+
+            // Azure App Service has no equivalent of runtime container labels, so tell the user
+            // instead of dropping them silently. Evaluate the labels rather than looking for annotations, so
+            // labels that are suppressed or only set in run mode don't cause a warning.
+            var labels = await resource.GetContainerLabelsAsync(ExecutionContext, Logger, cancellationToken).ConfigureAwait(false);
+            if (labels.Count > 0)
+            {
+                Logger.LogWarning(
+                    "Container labels on resource '{ResourceName}' aren't supported by Azure App Service and won't be applied.",
+                    resource.Name);
+            }
         }
 
         var provisioningResource = environment.GetOrCreateWebsite(resource);

@@ -10,6 +10,7 @@ using Aspire.Hosting.Docker.Resources.ComposeNodes;
 using Aspire.Hosting.Docker.Resources.ServiceNodes;
 using Aspire.Hosting.Pipelines;
 using Aspire.Hosting.Publishing;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -98,8 +99,24 @@ internal sealed class DockerComposePublishingContext(
                     await dockerfileBuildAnnotation.EmitDockerfileArtifactsAsync(dockerfileContext, resourceDockerfilePath).ConfigureAwait(false);
                 }
 
-                var composeService = await serviceResource.BuildComposeServiceAsync(
-                    executionContext.Services.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>()).ConfigureAwait(false);
+                var configuration = executionContext.Services.GetRequiredService<IConfiguration>();
+                var composeService = await serviceResource.BuildComposeServiceAsync(configuration).ConfigureAwait(false);
+
+                // Labels set with WithContainerLabel and its overloads, after suppression. They are added before the
+                // PublishAsDockerComposeService customizations below run, so a customization can still change them.
+                var labels = await serviceResource.TargetResource.GetContainerLabelsAsync(executionContext, logger, cancellationToken).ConfigureAwait(false);
+                foreach (var (key, value) in labels)
+                {
+                    // Escape literal dollars without changing Compose's generated placeholders.
+                    var resolved = (await serviceResource.ProcessValueAsync(value, configuration, escapeLiteralDollars: true).ConfigureAwait(false))?.ToString();
+
+                    if (string.IsNullOrEmpty(resolved))
+                    {
+                        throw new InvalidOperationException($"Container label '{key}' on resource '{serviceResource.TargetResource.Name}' must have a non-empty value.");
+                    }
+
+                    composeService.Labels[key] = resolved;
+                }
 
                 HandleComposeFileVolumes(serviceResource, composeFile);
 

@@ -600,6 +600,115 @@ public class KubernetesPublisherTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task PublishAsync_ContainerLabelsAreAddedToPodTemplateOnly()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path);
+
+        builder.AddKubernetesEnvironment("env");
+
+        var release = builder.AddParameter("release", "v1", publishValueAsDefault: true);
+
+        builder.AddContainer("myapp", "nginx")
+            .WithContainerLabel("example.com/team", "payments")
+            .WithContainerLabel("release", ReferenceExpression.Create($"{release.Resource}"));
+
+        var app = builder.Build();
+        app.Run();
+
+        var deployment = await File.ReadAllLinesAsync(Path.Combine(workspace.Path, "templates/myapp/deployment.yaml"));
+
+        // Selectors are immutable after install, so container labels must only appear on the pod template.
+        var templateLabels = ReadLabelBlock(deployment, "  template:");
+        Assert.Equal(
+            [
+                "example.com/team: \"payments\"",
+                "release: {{ tpl \"{{ .Values.config.myapp.release }}\" . | quote }}",
+                "app.kubernetes.io/name: \"{{ .Chart.Name }}\"",
+                "app.kubernetes.io/component: \"myapp\"",
+                "app.kubernetes.io/instance: \"{{ .Release.Name }}\"",
+            ],
+            templateLabels);
+        Assert.Equal(
+            [
+                "app.kubernetes.io/name: \"{{ .Chart.Name }}\"",
+                "app.kubernetes.io/component: \"myapp\"",
+                "app.kubernetes.io/instance: \"{{ .Release.Name }}\"",
+            ],
+            ReadLabelBlock(deployment, "  selector:"));
+
+        var values = new DeserializerBuilder().Build().Deserialize<Dictionary<object, object>>(
+            await File.ReadAllTextAsync(Path.Combine(workspace.Path, "values.yaml")));
+        var config = (Dictionary<object, object>)((Dictionary<object, object>)values["config"])["myapp"];
+        Assert.Equal("v1", config["release"]);
+
+        static string[] ReadLabelBlock(string[] lines, string section)
+        {
+            var start = Array.FindIndex(lines, l => l == section);
+            Assert.True(start >= 0);
+            var labelsIndex = Array.FindIndex(lines, start, l => l.Trim() is "labels:" or "matchLabels:");
+            var indent = lines[labelsIndex + 1].Length - lines[labelsIndex + 1].TrimStart().Length;
+            return lines
+                .Skip(labelsIndex + 1)
+                .TakeWhile(l => l.Length - l.TrimStart().Length == indent)
+                .Select(l => l.Trim())
+                .ToArray();
+        }
+    }
+
+    [Fact]
+    public void PublishAsync_InvalidKubernetesContainerLabelsAreRejected()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path);
+
+        builder.AddKubernetesEnvironment("env");
+
+        builder.AddContainer("myapp", "nginx")
+            .WithContainerLabel("url", "http://api:8080")
+            .WithContainerLabel("Bad_Prefix/name", "ok")
+            .WithContainerLabel("app.kubernetes.io/component", "other")
+            .WithContainerLabel("example.com\n/prefix", "ok")
+            .WithContainerLabel("lfname\n", "ok")
+            .WithContainerLabel("lfvalue", "ok\n")
+            .WithContainerLabel("fine", "ok");
+
+        var app = builder.Build();
+
+        var error = Assert.Throws<AggregateException>(app.Run);
+        var messages = Descendants(error)
+            .Select(ex => ex.Message)
+            .Where(m => m.StartsWith("Container label", StringComparison.Ordinal))
+            .Distinct()
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Equal(
+            [
+                "Container label 'Bad_Prefix/name' on resource 'myapp' isn't a valid Kubernetes label key. Keys are an optional DNS subdomain prefix and '/', followed by a name of up to 63 alphanumeric characters, '-', '_' or '.', starting and ending with an alphanumeric character. See https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/#syntax-and-character-set.",
+                "Container label 'app.kubernetes.io/component' on resource 'myapp' can't be used with Kubernetes because Aspire uses it to select the resource's pods.",
+                "Container label 'example.com\n/prefix' on resource 'myapp' isn't a valid Kubernetes label key. Keys are an optional DNS subdomain prefix and '/', followed by a name of up to 63 alphanumeric characters, '-', '_' or '.', starting and ending with an alphanumeric character. See https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/#syntax-and-character-set.",
+                "Container label 'lfname\n' on resource 'myapp' isn't a valid Kubernetes label key. Keys are an optional DNS subdomain prefix and '/', followed by a name of up to 63 alphanumeric characters, '-', '_' or '.', starting and ending with an alphanumeric character. See https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/#syntax-and-character-set.",
+                "Container label 'lfvalue' on resource 'myapp' has the value 'ok\n', which isn't a valid Kubernetes label value. Values are up to 63 alphanumeric characters, '-', '_' or '.', starting and ending with an alphanumeric character. See https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/#syntax-and-character-set.",
+                "Container label 'url' on resource 'myapp' has the value 'http://api:8080', which isn't a valid Kubernetes label value. Values are up to 63 alphanumeric characters, '-', '_' or '.', starting and ending with an alphanumeric character. See https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/#syntax-and-character-set.",
+            ],
+            messages);
+
+        static IEnumerable<Exception> Descendants(Exception ex)
+        {
+            yield return ex;
+            var children = ex is AggregateException aggregate ? aggregate.InnerExceptions : ex.InnerException is { } inner ? [inner] : [];
+            foreach (var child in children)
+            {
+                foreach (var descendant in Descendants(child))
+                {
+                    yield return descendant;
+                }
+            }
+        }
+    }
+
+    [Fact]
     public void PublishAsync_SingleUnsupportedProviderArgIsRejected()
     {
         // Wrapping an unsupported manifest provider in a single-value ReferenceExpression must not

@@ -164,15 +164,8 @@ internal sealed class ContainerCreator : IObjectCreator<Container, ContainerNetw
     public async Task CreateObjectAsync(RenderedModelResource<Container> cr, ContainerNetworkEndpointContext context, ILogger logger, IDcpObjectFactory factory, CancellationToken cancellationToken)
     {
         var hostDependencies = (await GetHostDependenciesAsync(cr.ModelResource, cancellationToken).ConfigureAwait(false)).ToImmutableArray();
-
-        if (hostDependencies.Any())
-        {
-            await CreateHostDependentContainerAsync(cr, hostDependencies, context, factory, cancellationToken).ConfigureAwait(false);
-        }
-        else
-        {
-            await BuildAndCreateContainerAsync(cr, logger, factory, cancellationToken).ConfigureAwait(false);
-        }
+        await EnsureHostEndpointsAsync(hostDependencies, context, factory, cancellationToken).ConfigureAwait(false);
+        await BuildAndCreateContainerAsync(cr, context, logger, factory, cancellationToken).ConfigureAwait(false);
     }
 
     internal void PrepareContainerExecutables()
@@ -202,7 +195,7 @@ internal sealed class ContainerCreator : IObjectCreator<Container, ContainerNetw
         }
     }
 
-    private async Task BuildAndCreateContainerAsync(RenderedModelResource<Container> cr, ILogger logger, IDcpObjectFactory factory, CancellationToken cToken)
+    private async Task BuildAndCreateContainerAsync(RenderedModelResource<Container> cr, ContainerNetworkEndpointContext context, ILogger logger, IDcpObjectFactory factory, CancellationToken cToken)
     {
         cToken.ThrowIfCancellationRequested();
 
@@ -221,6 +214,8 @@ internal sealed class ContainerCreator : IObjectCreator<Container, ContainerNetw
             throw new FailedToApplyEnvironmentException();
         }
         spec.RunArgs = runArgs;
+
+        spec.Labels = await BuildContainerLabelsAsync(logger, modelContainer, context, factory, cToken).ConfigureAwait(false);
 
         var (configuration, pemCertificates, createFiles) = await BuildContainerConfiguration(cr, logger, cToken).ConfigureAwait(false);
 
@@ -398,9 +393,13 @@ internal sealed class ContainerCreator : IObjectCreator<Container, ContainerNetw
         return dashboard.Endpoints.Where(endpoint => endpointNames.Contains(endpoint.Name)).ToArray();
     }
 
-    internal async Task CreateHostDependentContainerAsync(RenderedModelResource<Container> cr, ImmutableArray<HostResourceWithEndpoints> hostDependencies, ContainerNetworkEndpointContext context, IDcpObjectFactory factory, CancellationToken cToken)
+    private async Task EnsureHostEndpointsAsync(ImmutableArray<HostResourceWithEndpoints> hostDependencies, ContainerNetworkEndpointContext context, IDcpObjectFactory factory, CancellationToken cToken)
     {
         cToken.ThrowIfCancellationRequested();
+        if (hostDependencies.IsEmpty)
+        {
+            return;
+        }
 
         await _containerNetworkEndpointProvisioner
             .EnsureEndpointsAsync(hostDependencies, context, factory, cToken)
@@ -412,8 +411,6 @@ internal sealed class ContainerCreator : IObjectCreator<Container, ContainerNetw
             .Select(e => e.AllAllocatedEndpoints.GetAllocatedEndpointAsync(KnownNetworkIdentifiers.DefaultAspireContainerNetwork, cToken))
             .ToArray();
         await Task.WhenAll(hostEndpointAllocatedTasks).ConfigureAwait(false);
-
-        await BuildAndCreateContainerAsync(cr, _loggerService.GetLogger(cr.ModelResource), factory, cToken).ConfigureAwait(false);
     }
 
     private async Task<(IExecutionConfigurationResult, ContainerPemCertificates?, List<ContainerCreateFileSystem>?)>
@@ -658,6 +655,43 @@ internal sealed class ContainerCreator : IObjectCreator<Container, ContainerNetw
             cancellationToken).ConfigureAwait(false);
 
         return (runArgs, failedToApplyArgs);
+    }
+
+    // Labels are evaluated when the container is created rather than when the DCP objects are prepared, because label
+    // callbacks may depend on values (endpoints, other resources) that are only resolved by then.
+    private async Task<List<ContainerLabel>?> BuildContainerLabelsAsync(ILogger resourceLogger, IResource modelResource, ContainerNetworkEndpointContext context, IDcpObjectFactory factory, CancellationToken cancellationToken)
+    {
+        var labels = await modelResource.GetContainerLabelsAsync(_executionContext, resourceLogger, cancellationToken).ConfigureAwait(false);
+        if (labels.Count == 0)
+        {
+            // Leave labels out of the spec entirely when there are none to apply.
+            return null;
+        }
+
+        // Provision endpoints needed by the final label values before resolving them on the container's network.
+        var callerNetwork = modelResource.GetDefaultResourceNetwork();
+        var hostDependencies = labels.Values.GetEndpointReferences(_model, callerNetwork)
+            .Where(endpoint => (endpoint.ContextNetworkID ?? callerNetwork) == KnownNetworkIdentifiers.DefaultAspireContainerNetwork &&
+                endpoint.Exists && !endpoint.Resource.IsContainer())
+            .GroupBy(endpoint => endpoint.Resource, (resource, endpoints) => new HostResourceWithEndpoints(resource, endpoints.Select(endpoint => endpoint.EndpointAnnotation)))
+            .ToImmutableArray();
+        await EnsureHostEndpointsAsync(hostDependencies, context, factory, cancellationToken).ConfigureAwait(false);
+
+        var entries = labels.ToArray();
+        var containerLabels = await ConcurrentValueResolver.ResolveAllAsync(entries.Length, ResolveLabelAsync, cancellationToken).ConfigureAwait(false);
+        return [.. containerLabels];
+
+        async ValueTask<ContainerLabel> ResolveLabelAsync(int index, CancellationToken ct)
+        {
+            var (key, value) = entries[index];
+            var resolved = (await modelResource.ResolveValueAsync(_executionContext, resourceLogger, value, cancellationToken: ct).ConfigureAwait(false))?.Value;
+            if (string.IsNullOrEmpty(resolved))
+            {
+                throw new InvalidOperationException($"Container label '{key}' on resource '{modelResource.Name}' must have a non-empty value.");
+            }
+
+            return new ContainerLabel { Key = key, Value = resolved };
+        }
     }
 
     private static async Task ApplyBuildArgumentsAsync(Container dcpContainerResource, IResource modelContainerResource, DistributedApplicationExecutionContext executionContext, ILogger logger, CancellationToken cancellationToken)
