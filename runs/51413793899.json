@@ -1,0 +1,91 @@
+{
+  "run_id": 51413793899,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/51413793899",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-29T05:18:54Z",
+  "verdict": "flaky-test",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 23363,
+    "title": "Bump the npm group in /extension with 11 updates",
+    "author": "dependabot[bot]",
+    "state": "closed",
+    "head_branch": "dependabot/npm_and_yarn/extension/npm-01cf3e1235",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/23363",
+    "merged_at": "2026-12-23T19:02:25Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "53d1365ece79ca98278809b6a5ffd9b76c94aa8a",
+    "failed_sha": "4cb59511ede915e719436e24fe138744cdbc1b12",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "c039f9df9e41f8b11d9022dcf8c5d14fb9b6ff67",
+        "message": "Bump the npm_and_yarn group across 20 directories with 6 updates (#23483) Bumps the npm_and_yarn group with 3 updates in the /playground/AspireWithJavaScript/AspireJavaScript.Angular directory: [cross-spawn](https://github.com/moxystudio/node-cross-spawn), [http-cache-semantics](https://github.com/kornelski/http-cache-semantics) and [postcss-selector-parser](https://github.com/postcss/postcss-selector-parser). Bumps the npm_and_yarn group with 2 updates in the /playground/AspireWithJavaScript/As",
+        "html_url": "https://github.com/microsoft/aspire/commit/c039f9df9e41f8b11d9022dcf8c5d14fb9b6ff67",
+        "pull_request": {
+          "number": 23483,
+          "title": "Bump the npm_and_yarn group across 20 directories with 6 updates",
+          "url": "https://github.com/microsoft/aspire/pull/23483",
+          "merged_at": "2026-12-23T18:40:28Z"
+        }
+      },
+      {
+        "sha": "6a8bbc07152502445699be0d1a51db9a4cf9bcb6",
+        "message": "[Automated] Update Azure dependencies (#23234) Auto-generated update to the Azure package dependencies. In order for this PR to be green, it will require all of the new dependencies to be [mirrored to our AzDO NuGet feeds](https://github.com/dotnet/arcade/blob/main/Documentation/MirroringPackages.md). Any updates made outside of the first itemgroup in Directory.Packages.props should be reverted as those are packages that get updated through arcade's dependency flow. --------- Co-authored-by: git",
+        "html_url": "https://github.com/microsoft/aspire/commit/6a8bbc07152502445699be0d1a51db9a4cf9bcb6",
+        "pull_request": {
+          "number": 23234,
+          "title": "[Automated] Update Azure dependencies",
+          "url": "https://github.com/microsoft/aspire/pull/23234",
+          "merged_at": "2026-12-23T19:02:14Z"
+        }
+      },
+      {
+        "sha": "4cb59511ede915e719436e24fe138744cdbc1b12",
+        "message": "Bump the npm group in /extension with 11 updates (#23363) Bumps the npm group in /extension with 11 updates: | Package | From | To | | --- | --- | --- | | [brace-expansion](https://github.com/juliangruber/brace-expansion) | `5.1.2` | `5.1.4` | | [ws](https://github.com/websockets/ws) | `8.23.1` | `8.23.2` | | [@types/node](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/node) | `26.6.11` | `26.6.12` | | [@types/sinon](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEA",
+        "html_url": "https://github.com/microsoft/aspire/commit/4cb59511ede915e719436e24fe138744cdbc1b12",
+        "pull_request": {
+          "number": 23363,
+          "title": "Bump the npm group in /extension with 11 updates",
+          "url": "https://github.com/microsoft/aspire/pull/23363",
+          "merged_at": "2026-12-23T19:02:25Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (macos-latest)",
+      "id": 158869911657,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51413793899/job/158869911657",
+      "classification": "flaky-test",
+      "reason": "The test's remote process was canceled while waiting for the DCP kubeconfig file, a timing-dependent wait seen intermittently on macOS.",
+      "failed_steps": [
+        "Run tests (Linux/macOS)"
+      ]
+    }
+  ],
+  "failed_tests": [
+    {
+      "name": "Aspire.Cli.Tests.Utils.DcpConnectionLifetimeTests.Session_WhenGracefulStopCannotBeRequested_KillsApiServerAndControllersBeforeParentExits",
+      "job": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (macos-latest)",
+      "error": "Microsoft.DotNet.RemoteExecutor.RemoteExecutionException : Remote process failed with an unhandled exception.",
+      "stack_trace": "\nChild exception:\n  System.Threading.Tasks.TaskCanceledException: A task was canceled.\n   at Aspire.Cli.Utils.EnvironmentChecker.DcpConnectionChecker.DcpConnectionTestSession.WaitForKubeconfigFileAsync(CancellationToken cancellationToken) in /_/src/Aspire.Cli/Utils/EnvironmentChecker/DcpConnectionChecker.cs:line 518\n   at Aspire.Cli.Utils.EnvironmentChecker.DcpConnectionChecker.DcpConnectionTestSession.StartAsync(String dcpDirectory, Boolean useDeveloperCertificate, CertificateManager certificateManager, IChildProcessFactory childProcessFactory, CliExecutionContext executionContext, IEnvironment environment, ITemporaryStorage temporaryStorage, ILogger logger, CancellationToken cancellationToken) in /_/src/Aspire.Cli/Utils/EnvironmentChecker/DcpConnectionChecker.cs:line 305\n   at Aspire.Cli.Utils.EnvironmentChecker.DcpConnectionChecker.DcpConnectionTestSession.StartAsync(String dcpDirectory, Boolean useDeveloperCertificate, CertificateManager certificateManager, IChildProcessFactory childProcessFactory, CliExecutionContext executionContext, IEnvironment environment, ITemporaryStorage temporaryStorage, ILogger logger, CancellationToken cancellationToken) in /_/src/Aspire.Cli/Utils/EnvironmentChecker/DcpConnectionChecker.cs:line 324\n   at Aspire.Cli.Tests.TestServices.DcpConnectionTestProcess.RunAsync(String dcpDirectory, String workingDirectory, String readinessName, String includeControllers, String preventGracefulStop) in /Users/runner/work/aspire/aspire/tests/Aspire.Cli.Tests/TestServices/DcpConnectionTestProcess.cs:line 114\n   at Microsoft.DotNet.RemoteExecutor.Program.Main(String[] args) in /_/src/Microsoft.DotNet.RemoteExecutor/src/Program.cs:line 65\n\nChild process:\n  Aspire.Cli.Tests, Version=42.42.42.42, Culture=neutral, PublicKeyToken=null Aspire.Cli.Tests.TestServices.DcpConnectionTestProcess System.Threading.Tasks.Task RunAsync(System.String, System.String, System.String, System.String, System.String)\n\nChild arguments:\n  /Users/runner/work/aspire/aspire/.pa",
+      "standard_output": "Temporary workspace created at: /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/Aspire.Cli.Tests/Workspace/0f3fir3w.5hf\n[createdump] Gathering state for process 9061 \n[createdump] Crashing thread 69d7 signal 6 (0006)\n[createdump] Writing full dump to file /Users/runner/work/aspire/aspire/testresults/Aspire.Cli.Tests_9061_crash.dmp\n[createdump] Written 6104125688 bytes (372566 pages) to core file\n[createdump] Target process is alive\n[createdump] Dump successfully written in 81983ms\n\nUnhandled exception. System.Threading.Tasks.TaskCanceledException: A task was canceled.\n   at Aspire.Cli.Utils.EnvironmentChecker.DcpConnectionChecker.DcpConnectionTestSession.WaitForKubeconfigFileAsync(CancellationToken cancellationToken) in /_/src/Aspire.Cli/Utils/EnvironmentChecker/DcpConnectionChecker.cs:line 518\n   at Aspire.Cli.Utils.EnvironmentChecker.DcpConnectionChecker.DcpConnectionTestSession.StartAsync(String dcpDirectory, Boolean useDeveloperCertificate, CertificateManager certificateManager, IChildProcessFactory childProcessFactory, CliExecutionContext executionContext, IEnvironment environment, ITemporaryStorage temporaryStorage, ILogger logger, CancellationToken cancellationToken) in /_/src/Aspire.Cli/Utils/EnvironmentChecker/DcpConnectionChecker.cs:line 305\n   at Aspire.Cli.Utils.EnvironmentChecker.DcpConnectionChecker.DcpConnectionTestSession.StartAsync(String dcpDirectory, Boolean useDeveloperCertificate, CertificateManager certificateManager, IChildProcessFactory childProcessFactory, CliExecutionContext executionContext, IEnvironment environment, ITemporaryStorage temporaryStorage, ILogger logger, CancellationToken cancellationToken) in /_/src/Aspire.Cli/Utils/EnvironmentChecker/DcpConnectionChecker.cs:line 324\n   at Aspire.Cli.Tests.TestServices.DcpConnectionTestProcess.RunAsync(String dcpDirectory, String workingDirectory, String readinessName, String includeControllers, String preventGracefulStop) in /Users/runner/work/aspire/aspire/tests/Aspire.Cli.Tests/TestServices/DcpConnectionTestProcess.cs:line 114\n   at Microsoft.DotNet.RemoteExecutor.Program.Main(String[] args) in /_/src/Microsoft.DotNet.RemoteExecutor/src/Program.cs:line 65\n--- End of stack trace from previous location ---\n   at Microsoft.DotNet.RemoteExecutor.Program.Main(String[] args) in /_/src/Microsoft.DotNet.RemoteExecutor/src/Program.cs:line 97\n\n\n2026-12-23T19:16:22.400Z\tdebug\tdcp\tStarting DCP...\t{\"PID\": 9062, \"Exe\": \"/Users/runner/work/aspire/aspire/.packages/microsoft.developercontrolplane.darwin-arm64/0.28.0/tools/dcp\", \"Args\": [\"start-apiserver\", \"--monitor\", \"9061\", \"--kubeconfig\", \"/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/dcp-2Erebm/kubeconfig\", \"-v=debug\"], \"Version\": \"{\\\"version\\\":\\\"0.28.0\\\",\\\"commitHash\\\":\\\"1c584d4d03130ae3188956bc3bb75bd4514a2ce8\\\",\\\"buildTimestamp\\\":\\\"2026-12-19T00:54:28Z\\\"}\"}\n2026-12-23T19:16:22.400Z\tinfo\tdcp.start-apiserver.monitor\tStarted monitoring process\t{\"PID\": 9061}\n\nDCP session directory: /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/dcp-2Erebm\nDisposing temporary workspace at: /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/Aspire.Cli.Tests/Workspace/0f3fir3w.5hf\n",
+      "standard_error": "",
+      "classification": "flaky",
+      "reason": "Cancellation during WaitForKubeconfigFileAsync is a timing-dependent wait failure, not a deterministic assertion.",
+      "job_id": 158869911657,
+      "execution_id": "2c6818a4-dd12-4840-90c1-9a6e646fbb85",
+      "result_file": "00003.trx",
+      "result_format": "trx"
+    }
+  ],
+  "causes": [
+    "cli-dcpconnectionlifetime-graceful-stop-kubeconfig-wait-canceled-macos"
+  ]
+}
