@@ -1410,17 +1410,28 @@ public class ResourceContainerImageBuilderTests(ITestOutputHelper output)
         Assert.Equal("previous archive", await File.ReadAllTextAsync(archivePath));
     }
 
+    private const string NativeAotObjCopyDiagnostic =
+        "/Users/dev/.nuget/packages/microsoft.dotnet.ilcompiler/11.0.1/build/Microsoft.NETCore.Native.Unix.targets(250,5): " +
+        "error : Symbol stripping tool ('llvm-objcopy' or 'objcopy') not found in PATH. [/src/app.csproj]";
+
+    private const string LocalizedNativeAotDiagnostic =
+        "C:\\Users\\dev\\.nuget\\packages\\microsoft.dotnet.ilcompiler\\11.0.1\\build\\Microsoft.NETCore.Native.Publish.targets(61,5): " +
+        "error : La compilation native entre systèmes d'exploitation n'est pas prise en charge. [C:\\src\\app.csproj]";
+
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task BuildImageAsync_CrossOperatingSystemFileAppAotFailureAddsGuidance(bool truncateDiagnostic)
+    [InlineData("error : Cross-OS native compilation is not supported.", true, false)]
+    [InlineData("error : Cross-OS native compilation is not supported.", true, true)]
+    [InlineData(NativeAotObjCopyDiagnostic, false, false)]
+    [InlineData(NativeAotObjCopyDiagnostic, false, true)]
+    [InlineData(LocalizedNativeAotDiagnostic, false, false)]
+    public async Task BuildImageAsync_CrossOperatingSystemFileAppAotFailureAddsGuidance(string diagnostic, bool isError, bool truncateDiagnostic)
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
         using var workspace = TemporaryWorkspace.Create(output);
         var processRunner = new TestProcessRunner();
         var outputEvents = new List<TestProcessOutput>
         {
-            new(IsError: true, "error : Cross-OS native compilation is not supported.")
+            new(isError, diagnostic)
         };
         if (truncateDiagnostic)
         {
@@ -1464,6 +1475,10 @@ public class ResourceContainerImageBuilderTests(ITestOutputHelper output)
     [InlineData(true, true, "error CS1002: ; expected")]
     [InlineData(false, true, "error : Cross-OS native compilation is not supported.")]
     [InlineData(true, false, "error : Cross-OS native compilation is not supported.")]
+    [InlineData(false, true, NativeAotObjCopyDiagnostic)]
+    [InlineData(true, false, NativeAotObjCopyDiagnostic)]
+    [InlineData(true, true, "/src/Directory.Build.targets(10,5): error : Symbol stripping tool ('objcopy') not found in PATH.")]
+    [InlineData(true, true, "/packages/ilcompiler/build/Microsoft.NETCore.Native.Unix.targets(250,5): warning : Symbol stripping is disabled.")]
     public async Task BuildImageAsync_DoesNotInferAotFailure(bool fileBased, bool crossOperatingSystem, string error)
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
