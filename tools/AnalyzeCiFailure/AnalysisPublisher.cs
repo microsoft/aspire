@@ -206,17 +206,19 @@ internal sealed partial class AnalysisPublisher
         var prepared = PrepareCauses(analysis, runId, history);
         var storedRunPath = history.RunPath(GetValueText(runId));
         var storedRun = File.Exists(storedRunPath) ? Read(storedRunPath) as JsonObject : null;
-        if (scheduled && (UsesAggregatePublication(prepared.Count) || storedRun?["pending_cause_ids"] is not null))
-        {
-            return ([], await PublishScheduledBatchAsync(analysis, runId, prepared, history, storedRun));
-        }
         if (scheduled && storedRun?["run_attempt"] is { } storedAttempt &&
             GitHubJson.ReadRequiredId(storedAttempt) > analysis.Bundle.Run.Attempt)
         {
             // A replay of an older attempt after a newer one was published would rewrite runs/<id>.json with the
             // older attempt, and the watchdog would then report the newer, analyzed attempt as never analyzed.
+            // Check before batch dispatch: a newer attempt with ten or fewer causes stores no pending_cause_ids, so
+            // an older attempt with more causes would otherwise take the batch path past this guard.
             _diagnostics.Receipt("scheduled-publication", "skipped", new { reason = "superseded" });
             return ([], 0);
+        }
+        if (scheduled && (UsesAggregatePublication(prepared.Count) || storedRun?["pending_cause_ids"] is not null))
+        {
+            return ([], await PublishScheduledBatchAsync(analysis, runId, prepared, history, storedRun));
         }
         if (UsesAggregatePublication(prepared.Count))
         {

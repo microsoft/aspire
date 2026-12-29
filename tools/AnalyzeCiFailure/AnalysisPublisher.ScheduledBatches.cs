@@ -27,11 +27,6 @@ internal sealed partial class AnalysisPublisher
             {
                 pending = causeIds;
             }
-            else if (pending.Count == 0 && storedAttempt > attempt)
-            {
-                _diagnostics.Receipt("scheduled-batch", "skipped", new { reason = "superseded" });
-                return 0;
-            }
             else if (storedAttempt != attempt || !causeIds.SetEquals(ReadIds(storedRun["causes"])) || !pending.IsSubsetOf(causeIds))
             {
                 throw new ValidationException("Scheduled publication cause membership changed. Resume with the original evidence and proposal.");

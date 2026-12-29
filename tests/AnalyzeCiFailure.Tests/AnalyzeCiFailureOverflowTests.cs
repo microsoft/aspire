@@ -118,6 +118,52 @@ public sealed partial class AnalyzeCiFailureOverflowTests(ITestOutputHelper outp
         Assert.Equal(mutations, PublicationMutations.Count);
     }
 
+    [Fact]
+    [RequiresTools(["git"])]
+    public async Task LargeOlderAttemptReplayedAfterASmallNewerOneLeavesTheNewerRecord()
+    {
+        // The newer attempt has one cause, so its run record has no pending_cause_ids. The older attempt has eleven,
+        // enough for batch publication, and must still be recognised as superseded.
+        await WriteScheduledOverflowFixtureAsync(causeCount: 11);
+        var evidencePath = Path.Combine(EvidenceDirectory, "evidence.json");
+        var proposalPath = Path.Combine(_workspace.Path, "ci-analysis-output/proposal.json");
+        var olderEvidence = await File.ReadAllTextAsync(evidencePath);
+        var olderProposal = await File.ReadAllTextAsync(proposalPath);
+        var evidence = TransientJson.Read<EvidenceBundle>(olderEvidence);
+        var proposal = TransientJson.Read<AnalysisProposal>(olderProposal);
+        var newerAttempt = evidence.Run.Attempt + 1;
+        await File.WriteAllTextAsync(evidencePath, TransientJson.Write(evidence with { Run = evidence.Run with { Attempt = newerAttempt } }));
+        await File.WriteAllTextAsync(proposalPath, TransientJson.Write(proposal with
+        {
+            Run = proposal.Run with { Attempt = newerAttempt },
+            Causes = [new NewCauseProposal
+            {
+                Definition = new ProposedCauseDefinition
+                {
+                    Id = "newer-attempt-single-cause", Type = CauseType.InfrastructureFailure,
+                    Title = "Newer attempt single cause", ErrorPattern = "newer attempt failure",
+                },
+                JobIds = [.. proposal.Causes.SelectMany(cause => cause.JobIds).Distinct()],
+                TestRefs = [.. proposal.Causes.SelectMany(cause => cause.TestRefs).Distinct()],
+                Reason = "One mechanism explains every failed job",
+            }],
+        }));
+        var newer = await RunSuccessfulGroupedPublicationAsync(useTypedProposal: true);
+        Assert.True(newer.ExitCode == 0, newer.Output);
+        var runPath = Path.Combine(_workspace.Path, "memory-repo/runs/123.json");
+        var newerRecord = await File.ReadAllTextAsync(runPath);
+        Assert.Null(JsonNode.Parse(newerRecord)!["pending_cause_ids"]);
+        var mutations = PublicationMutations.Count;
+
+        await File.WriteAllTextAsync(evidencePath, olderEvidence);
+        await File.WriteAllTextAsync(proposalPath, olderProposal);
+        var replay = await RunTypedPublicationCommandAsync("2026-10-23T01:00:00Z");
+
+        Assert.True(replay.ExitCode == 0, replay.Output);
+        Assert.Equal(newerRecord, await File.ReadAllTextAsync(runPath));
+        Assert.Equal(mutations, PublicationMutations.Count);
+    }
+
     [Theory]
     [InlineData(403)]
     [InlineData(429)]
