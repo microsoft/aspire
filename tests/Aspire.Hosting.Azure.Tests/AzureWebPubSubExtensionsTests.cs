@@ -995,6 +995,53 @@ public class AzureWebPubSubExtensionsTests(ITestOutputHelper output)
         Assert.Contains($"provision-{frontDoorB.Resource.Name}", hubStep.DependsOnSteps);
     }
 
+    [Fact]
+    public async Task HostOnlyEventHandlerDoesNotDependOnOriginSelectedByExplicitDeployedUrl()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: "inspect");
+        builder.AddAzureContainerAppEnvironment("env");
+        var serviceA = builder.AddProject<ProjectA>("serviceA", o => o.ExcludeLaunchProfile = true)
+            .WithHttpsEndpoint()
+            .WithExternalHttpEndpoints();
+        var serviceB = builder.AddProject<ProjectA>("serviceB", o => o.ExcludeLaunchProfile = true)
+            .WithHttpsEndpoint()
+            .WithExternalHttpEndpoints();
+        builder.AddAzureFrontDoor("frontdoora").WithOrigin(serviceA);
+        var frontDoorB = builder.AddAzureFrontDoor("frontdoorb").WithOrigin(serviceB);
+        var webPubSub = builder.AddAzureWebPubSub("wps1");
+        var urlHub = webPubSub.AddHub("url")
+            .AddEventHandler($"{serviceA.GetEndpoint("https")}/eventhandler/{{event}}");
+        var hostHub = webPubSub.AddHub("host")
+            .AddEventHandler($"https://{serviceA.GetEndpoint("https").Property(EndpointProperty.HostAndPort)}/eventhandler/{{event}}");
+        serviceA.WithReference(urlHub).WithReference(hostHub);
+        serviceA.WithAnnotation(new AzureDeployedEndpointUrlAnnotation("https")
+        {
+            Url = frontDoorB.Resource.GetEndpointUrl(serviceB.Resource.Name)
+        });
+
+        IReadOnlyList<PipelineStep> steps = [];
+        builder.Pipeline.AddStep("inspect", _ => Task.CompletedTask);
+        builder.Pipeline.AddPipelineConfiguration(context =>
+        {
+            steps = context.Steps.ToArray();
+            return Task.CompletedTask;
+        });
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+        await app.Services.GetRequiredService<IDistributedApplicationPipeline>().ExecuteAsync(
+            new PipelineContext(app.Services.GetRequiredService<DistributedApplicationModel>(),
+                app.Services.GetRequiredService<DistributedApplicationExecutionContext>(), app.Services,
+                NullLogger.Instance, TestContext.Current.CancellationToken));
+
+        // Only a full-URL reference is replaced by the supplied Front Door URL, so the Host-only hub
+        // still calls serviceA directly and has no reason to wait for serviceB.
+        Assert.Contains("provision-serviceB-containerapp", steps.Single(step => step.Name == "provision-url").DependsOnSteps);
+        var hostStep = steps.Single(step => step.Name == "provision-host");
+        Assert.Contains("provision-serviceA-containerapp", hostStep.DependsOnSteps);
+        Assert.DoesNotContain("provision-serviceB-containerapp", hostStep.DependsOnSteps);
+    }
+
     private static HashSet<string> GetTransitiveDependencies(IReadOnlyList<PipelineStep> steps, PipelineStep step)
     {
         var stepsByName = steps.ToDictionary(s => s.Name);

@@ -309,10 +309,11 @@ public static class AzureWebPubSubExtensions
         {
             var provisionSteps = context.GetSteps(hubResource, WellKnownPipelineTags.ProvisionInfrastructure);
             var handlerEndpoints = new List<EndpointReference>();
+            var handlerUrlEndpoints = new List<EndpointReference>();
             var handlerOutputs = new List<BicepOutputReference>();
             foreach (var handler in hubResource.EventHandlers)
             {
-                CollectEndpointReferences(handler.url, handlerEndpoints, urlEndpoints: null);
+                CollectEndpointReferences(handler.url, handlerEndpoints, handlerUrlEndpoints);
                 CollectOutputReferences(handler.url, handlerOutputs);
             }
 
@@ -331,7 +332,12 @@ public static class AzureWebPubSubExtensions
 
                         // The supplied URL can route to a different app than the endpoint's own, for example
                         // frontDoor.Resource.GetEndpointUrl("other"), so treat it like an explicit ingress output.
-                        handlerOutputs.Add(url);
+                        // Only a full-URL reference is replaced by the supplied URL; Host and Port still resolve
+                        // through the endpoint's own compute environment.
+                        if (handlerUrlEndpoints.Contains(endpoint))
+                        {
+                            handlerOutputs.Add(url);
+                        }
                     }
                 }
             }
