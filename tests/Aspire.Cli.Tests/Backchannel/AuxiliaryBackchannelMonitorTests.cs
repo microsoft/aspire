@@ -259,6 +259,38 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task DefaultWatchReportsInitialSnapshotBeforeWatcherSetupFailure()
+    {
+        var homeDirectory = CreateSocketSafeHomeDirectory();
+        try
+        {
+            using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
+            using var monitor = new AuxiliaryBackchannelMonitor(
+                new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), new FakeTimeProvider(), profiling, FileLoggerProvider.CreateDisabled("unused.log"));
+            using var cancellation = new CancellationTokenSource();
+            var socketPath = CreateLiveOwnerSocketPath(homeDirectory);
+            using var server = new TestAuxiliaryBackchannelServer(socketPath, Path.Combine(homeDirectory.FullName, "MyApp.AppHost.csproj"));
+            var accepted = server.AcceptAsync(cancellation.Token);
+
+            // A file where the legacy directory belongs makes that directory's watcher fail to set
+            // up on every platform, while the other directory stays readable.
+            var legacyDirectory = BackchannelConstants.GetLegacyBackchannelsDirectory(homeDirectory.FullName);
+            Directory.CreateDirectory(Path.GetDirectoryName(legacyDirectory)!);
+            File.WriteAllText(legacyDirectory, "Not a directory.");
+            await using var watch = monitor.WatchConnectionsAsync(cancellation.Token).GetAsyncEnumerator();
+
+            await AssertSnapshotAsync(watch, watch.MoveNextAsync().AsTask(), cancellation, expectedConnections: 1);
+            await accepted.DefaultTimeout();
+
+            await Assert.ThrowsAnyAsync<IOException>(() => watch.MoveNextAsync().AsTask()).DefaultTimeout();
+        }
+        finally
+        {
+            homeDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task Dispose_ClosesMonitorOwnedConnections()
     {
         var homeDirectory = CreateSocketSafeHomeDirectory();

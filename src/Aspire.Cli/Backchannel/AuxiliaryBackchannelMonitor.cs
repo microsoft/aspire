@@ -99,15 +99,29 @@ internal sealed class AuxiliaryBackchannelMonitor(
             // Arm the watchers before the initial scan. The file set present when a watcher is armed
             // is its baseline, so a socket created during the scan, or while the consumer handles the
             // initial snapshot, would otherwise go unreported until another socket file changed.
-            fileProviders = CreateFileProviders();
-            var socketFileChanges = fileProviders
-                .Select((fileProvider, index) => WatchForChangesAsync(fileProvider, _socketDirectories[index].SearchPattern, cancellationToken))
-                .ToList();
+            //
+            // A setup failure is held back until the snapshot has been reported, so that it can't stop
+            // the initial scan from reporting the AppHosts that scan is able to find.
+            List<IAsyncEnumerable<bool>> socketFileChanges = [];
+            ExceptionDispatchInfo? watcherSetupFailure = null;
+            try
+            {
+                fileProviders = CreateFileProviders();
+                socketFileChanges = fileProviders
+                    .Select((fileProvider, index) => WatchForChangesAsync(fileProvider, _socketDirectories[index].SearchPattern, cancellationToken))
+                    .ToList();
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                watcherSetupFailure = ExceptionDispatchInfo.Capture(ex);
+            }
 
             await ProcessDirectoryChangesAsync(cancellationToken, pruneOrphanedSockets: true, throwOnDiscoveryFailure: false).ConfigureAwait(false);
             var initialConnections = Connections.ToList();
             var previousConnections = new HashSet<IAppHostAuxiliaryBackchannel>(initialConnections, ReferenceEqualityComparer.Instance);
             yield return initialConnections;
+
+            watcherSetupFailure?.Throw();
 
             _ = Task.Run(async () =>
             {
