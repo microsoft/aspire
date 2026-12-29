@@ -203,6 +203,58 @@ public class DashboardViewPreferencesTests : DashboardTestContext
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Load_PendingSnapshot_PreservesNewerChoices(bool editHideEmptyPanels)
+    {
+        var finishSnapshotRead = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var storage = new TestLocalStorage
+        {
+            OnBeforeGetUnprotectedAsync = _ => finishSnapshotRead.Task
+        };
+        await storage.SetUnprotectedAsync(BrowserStorageKeys.ResourceListDensity, "Spacious");
+        await storage.SetUnprotectedAsync(BrowserStorageKeys.GroupOverview, "Cards");
+        await storage.SetUnprotectedAsync(BrowserStorageKeys.HideEmptyPanels, false);
+        await storage.SetUnprotectedAsync(BrowserStorageKeys.ShowAllResourceUrls, false);
+        FluentUISetupHelpers.AddCommonDashboardServices(this, localStorage: storage);
+        var preferences = Services.GetRequiredService<DashboardViewPreferences>();
+
+        var load = preferences.EnsureLoadedAsync();
+        try
+        {
+            Assert.Equal(1, storage.SnapshotReadCount);
+            await preferences.SetDensityAsync(ResourceListDensity.Compact).DefaultTimeout();
+            await preferences.SetGroupOverviewAsync(GroupOverview.Graph).DefaultTimeout();
+            await preferences.SetShowAllResourceUrlsAsync(true).DefaultTimeout();
+            if (editHideEmptyPanels)
+            {
+                await preferences.SetHideEmptyPanelsAsync(false).DefaultTimeout();
+                await preferences.SetHideEmptyPanelsAsync(true).DefaultTimeout();
+            }
+        }
+        finally
+        {
+            finishSnapshotRead.SetResult();
+        }
+
+        await load.DefaultTimeout();
+
+        Assert.Equal(ResourceListDensity.Compact, preferences.Density);
+        Assert.Equal(GroupOverview.Graph, preferences.GroupOverview);
+        Assert.Equal(editHideEmptyPanels, preferences.HideEmptyPanels);
+        Assert.True(preferences.ShowAllResourceUrls);
+
+        await using var reopened = new DashboardViewPreferencesTests();
+        FluentUISetupHelpers.AddCommonDashboardServices(reopened, localStorage: storage);
+        var reopenedPreferences = reopened.Services.GetRequiredService<DashboardViewPreferences>();
+        await reopenedPreferences.EnsureLoadedAsync().DefaultTimeout();
+        Assert.Equal(ResourceListDensity.Compact, reopenedPreferences.Density);
+        Assert.Equal(GroupOverview.Graph, reopenedPreferences.GroupOverview);
+        Assert.Equal(editHideEmptyPanels, reopenedPreferences.HideEmptyPanels);
+        Assert.True(reopenedPreferences.ShowAllResourceUrls);
+    }
+
+    [Theory]
     [InlineData(null)]
     [InlineData(BrowserStorageKeys.ResourceListDensity)]
     [InlineData(BrowserStorageKeys.GroupOverview)]

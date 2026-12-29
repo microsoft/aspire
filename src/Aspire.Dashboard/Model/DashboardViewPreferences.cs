@@ -48,7 +48,9 @@ public enum GroupOverview
 /// </summary>
 public sealed class DashboardViewPreferences(ILocalStorage localStorage, IOptionsMonitor<DashboardOptions> options)
 {
+    private readonly Lock _lock = new();
     private Task<bool>? _loadTask;
+    private (int Density, int GroupOverview, int HideEmptyPanels, int ShowAllResourceUrls) _versions;
     private GroupOverview _groupOverview = GroupOverview.Summary;
 
     private const ResourceListDensity DefaultDensity = ResourceListDensity.Comfortable;
@@ -107,55 +109,77 @@ public sealed class DashboardViewPreferences(ILocalStorage localStorage, IOption
 
     public async Task SetDensityAsync(ResourceListDensity density)
     {
-        if (Density == density)
+        lock (_lock)
         {
-            return;
-        }
+            if (Density == density)
+            {
+                return;
+            }
 
-        Density = density;
+            Density = density;
+            _versions.Density++;
+        }
         Changed?.Invoke();
         await localStorage.SetUnprotectedAsync(BrowserStorageKeys.ResourceListDensity, density.ToString()).ConfigureAwait(false);
     }
 
     public async Task SetGroupOverviewAsync(GroupOverview groupOverview)
     {
-        // Graph deep links and shortcuts go through here, so this is where a disabled graph is enforced.
-        if (GroupOverview == groupOverview || (groupOverview == GroupOverview.Graph && !IsGraphEnabled))
+        lock (_lock)
         {
-            return;
-        }
+            // Graph deep links and shortcuts go through here, so this is where a disabled graph is enforced.
+            if (GroupOverview == groupOverview || (groupOverview == GroupOverview.Graph && !IsGraphEnabled))
+            {
+                return;
+            }
 
-        GroupOverview = groupOverview;
+            GroupOverview = groupOverview;
+            _versions.GroupOverview++;
+        }
         Changed?.Invoke();
         await localStorage.SetUnprotectedAsync(BrowserStorageKeys.GroupOverview, groupOverview.ToString()).ConfigureAwait(false);
     }
 
     public async Task SetHideEmptyPanelsAsync(bool hideEmptyPanels)
     {
-        if (HideEmptyPanels == hideEmptyPanels)
+        lock (_lock)
         {
-            return;
-        }
+            if (HideEmptyPanels == hideEmptyPanels)
+            {
+                return;
+            }
 
-        HideEmptyPanels = hideEmptyPanels;
+            HideEmptyPanels = hideEmptyPanels;
+            _versions.HideEmptyPanels++;
+        }
         Changed?.Invoke();
         await localStorage.SetUnprotectedAsync(BrowserStorageKeys.HideEmptyPanels, hideEmptyPanels).ConfigureAwait(false);
     }
 
     public async Task SetShowAllResourceUrlsAsync(bool showAllResourceUrls)
     {
-        if (ShowAllResourceUrls == showAllResourceUrls)
+        lock (_lock)
         {
-            return;
-        }
+            if (ShowAllResourceUrls == showAllResourceUrls)
+            {
+                return;
+            }
 
-        ShowAllResourceUrls = showAllResourceUrls;
+            ShowAllResourceUrls = showAllResourceUrls;
+            _versions.ShowAllResourceUrls++;
+        }
         Changed?.Invoke();
         await localStorage.SetUnprotectedAsync(BrowserStorageKeys.ShowAllResourceUrls, showAllResourceUrls).ConfigureAwait(false);
     }
 
     private async Task<bool> LoadAsync()
     {
+        (int Density, int GroupOverview, int HideEmptyPanels, int ShowAllResourceUrls) versions;
+        lock (_lock)
+        {
+            versions = _versions;
+        }
+
         try
         {
             var snapshot = await localStorage.ReadSnapshotAsync([
@@ -174,20 +198,38 @@ public sealed class DashboardViewPreferences(ILocalStorage localStorage, IOption
                 return false;
             }
 
-            var densityTask = ReadDensityAsync(densityResult);
-            var groupOverviewTask = ReadGroupOverviewAsync(groupOverviewResult);
+            Task<ResourceListDensity> densityTask;
+            Task<GroupOverview> groupOverviewTask;
+            lock (_lock)
+            {
+                // Don't migrate a stored choice that was already edited while the snapshot was pending.
+                densityTask = versions.Density == _versions.Density ? ReadDensityAsync(densityResult) : Task.FromResult(Density);
+                groupOverviewTask = versions.GroupOverview == _versions.GroupOverview ? ReadGroupOverviewAsync(groupOverviewResult) : Task.FromResult(_groupOverview);
+            }
             await Task.WhenAll(densityTask, groupOverviewTask).ConfigureAwait(false);
 
-            var density = await densityTask.ConfigureAwait(false);
-            var groupOverview = await groupOverviewTask.ConfigureAwait(false);
-            var hideEmptyPanels = !hideEmptyPanelsResult.Success || hideEmptyPanelsResult.Value;
-            var showAllUrls = showAllUrlsResult.Success && showAllUrlsResult.Value;
-            if (density != Density || groupOverview != GroupOverview || hideEmptyPanels != HideEmptyPanels || showAllUrls != ShowAllResourceUrls)
+            var storedDensity = await densityTask.ConfigureAwait(false);
+            var storedGroupOverview = await groupOverviewTask.ConfigureAwait(false);
+            var storedHideEmptyPanels = !hideEmptyPanelsResult.Success || hideEmptyPanelsResult.Value;
+            var storedShowAllUrls = showAllUrlsResult.Success && showAllUrlsResult.Value;
+            bool changed;
+            lock (_lock)
             {
+                // A setter can also run while a migration is in flight.
+                var density = versions.Density == _versions.Density ? storedDensity : Density;
+                var groupOverview = versions.GroupOverview == _versions.GroupOverview ? storedGroupOverview : _groupOverview;
+                var hideEmptyPanels = versions.HideEmptyPanels == _versions.HideEmptyPanels ? storedHideEmptyPanels : HideEmptyPanels;
+                var showAllUrls = versions.ShowAllResourceUrls == _versions.ShowAllResourceUrls ? storedShowAllUrls : ShowAllResourceUrls;
+                changed = density != Density || groupOverview != _groupOverview || hideEmptyPanels != HideEmptyPanels || showAllUrls != ShowAllResourceUrls;
+
                 Density = density;
                 GroupOverview = groupOverview;
                 HideEmptyPanels = hideEmptyPanels;
                 ShowAllResourceUrls = showAllUrls;
+            }
+
+            if (changed)
+            {
                 Changed?.Invoke();
             }
 
