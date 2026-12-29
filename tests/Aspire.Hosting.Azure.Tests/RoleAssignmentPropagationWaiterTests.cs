@@ -112,6 +112,55 @@ public class RoleAssignmentPropagationWaiterTests
         Assert.Equal($"principalId eq '{s_principalId:D}'", armClient.RoleAssignments.LastFilter);
     }
 
+    [Fact]
+    public async Task WaitAsync_InvokesDeferredPrincipalIdParameter()
+    {
+        var armClient = new TestArmClient();
+        armClient.RoleAssignments.AssignmentsToReturn.Add(ProvisioningTestHelpers.CreateRoleAssignmentData(s_principalId, s_acrPull.Id));
+        var roleAssignments = CreateRoleAssignmentsWithoutIdentity(s_acrPull);
+        roleAssignments.Parameters[AzureBicepResource.KnownParameters.PrincipalId] = (Func<object?>)(() => s_principalId);
+
+        await CreateWaiter().WaitAsync(roleAssignments, CreateContext(armClient), NullLogger.Instance, CancellationToken.None);
+
+        Assert.Equal($"principalId eq '{s_principalId:D}'", armClient.RoleAssignments.LastFilter);
+    }
+
+    [Fact]
+    public async Task WaitAsync_UsesDeployingPrincipal_WhenPrincipalIdParameterIsUnbound()
+    {
+        var armClient = new TestArmClient();
+        armClient.RoleAssignments.AssignmentsToReturn.Add(ProvisioningTestHelpers.CreateRoleAssignmentData(s_principalId, s_acrPull.Id));
+        var roleAssignments = CreateRoleAssignmentsWithoutIdentity(s_acrPull);
+        // An adopted deployment leaves the parameter unbound; ARM received the deploying principal.
+        roleAssignments.Parameters[AzureBicepResource.KnownParameters.PrincipalId] = null;
+        var context = ProvisioningTestHelpers.CreateTestProvisioningContext(
+            armClient: armClient,
+            principal: new AzurePrincipal(s_principalId, "test@example.com"));
+
+        await CreateWaiter().WaitAsync(roleAssignments, context, NullLogger.Instance, CancellationToken.None);
+
+        Assert.Equal($"principalId eq '{s_principalId:D}'", armClient.RoleAssignments.LastFilter);
+    }
+
+    [Fact]
+    public async Task WaitAsync_UsesPrincipalIdOutput_WhenPullIdentityIsAPrincipalId()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var environment = builder.AddAzureContainerAppEnvironment("env").Resource;
+        var registry = Assert.IsAssignableFrom<AzureBicepResource>(((IAzureComputeEnvironmentResource)environment).ContainerRegistry);
+        registry.Outputs["id"] = RegistryId;
+        // Foundry projects pull with their system-assigned identity and export its principal ID here.
+        environment.Outputs[ManagedIdentityIdOutput] = s_principalId.ToString();
+        var armClient = new TestArmClient();
+        armClient.RoleAssignments.AssignmentsToReturn.Add(ProvisioningTestHelpers.CreateRoleAssignmentData(s_principalId, s_acrPull.Id));
+
+        await CreateWaiter().WaitAsync(environment, CreateContext(armClient), NullLogger.Instance, CancellationToken.None);
+
+        Assert.Equal(1, armClient.RoleAssignments.GetAllAsyncCallCount);
+        Assert.Equal($"principalId eq '{s_principalId:D}'", armClient.RoleAssignments.LastFilter);
+        Assert.Equal(RegistryId, armClient.LastRoleAssignmentsScope?.ToString());
+    }
+
     [Theory]
     [InlineData("container-apps")]
     [InlineData("existing-container-apps")]

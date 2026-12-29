@@ -1123,11 +1123,17 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
         Assert.Equal($"principalId eq '{principal.Id:D}'", armClient.RoleAssignments.LastFilter);
         Assert.False(roleAssignments.ProvisioningTaskCompletionSource!.Task.IsCompleted);
         Assert.False(provisioningTask.IsCompleted);
+        // Storage's dependents wait for it to be Running, so it must not get there while its grant is invisible.
+        var notifications = app.Services.GetRequiredService<ResourceNotificationService>();
+        Assert.True(storage.Resource.ProvisioningTaskCompletionSource!.Task.IsCompletedSuccessfully);
+        Assert.True(notifications.TryGetCurrentState(storage.Resource.Name, out var heldStorage));
+        Assert.NotEqual(KnownResourceStates.Running, heldStorage.Snapshot.State?.Text);
 
         assignmentsVisible.SetResult();
 
         await provisioningTask.WaitAsync(TimeSpan.FromSeconds(30));
         Assert.True(roleAssignments.ProvisioningTaskCompletionSource.Task.IsCompletedSuccessfully);
+        await notifications.WaitForResourceAsync(storage.Resource.Name, KnownResourceStates.Running).WaitAsync(TimeSpan.FromSeconds(30));
     }
 
     [Fact]
@@ -4691,6 +4697,9 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
         var postgres = builder.AddAzurePostgresFlexibleServer("pg")
             .WithPasswordAuthentication();
 
+        // This test's provisioner doesn't bind principalId, so the waiter checks the deploying principal's
+        // global grants against a fake that never lists them. Don't spend the default propagation budget.
+        builder.Services.AddSingleton(new RoleAssignmentPropagationWaiter(TimeProvider.System) { PollInterval = TimeSpan.Zero });
         using var app = builder.Build();
 
         var model = app.Services.GetRequiredService<DistributedApplicationModel>();

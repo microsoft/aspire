@@ -506,11 +506,13 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         var principalId = Guid.Parse("aaaaaaaa-1111-2222-3333-444444444444");
         var identityId = GetTestResourceId("/providers/Microsoft.ManagedIdentity/userAssignedIdentities/env-mi");
         var registryId = GetTestResourceId("/providers/Microsoft.ContainerRegistry/registries/testregistry");
-        var deploymentsStarted = new System.Collections.Concurrent.ConcurrentQueue<(string Name, int RoleAssignmentPolls)>();
-        TestArmClient? armClient = null;
-        armClient = new TestArmClient(deploymentName =>
+        var grantVisible = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var deploymentsStarted = new System.Collections.Concurrent.ConcurrentQueue<(string Name, bool GrantVisible)>();
+        var armClient = new TestArmClient(deploymentName =>
         {
-            deploymentsStarted.Enqueue((deploymentName, armClient!.RoleAssignments.GetAllAsyncCallCount));
+            // Outputs are read as soon as a deployment finishes, so an api deployment released before the
+            // grant is visible records false here.
+            deploymentsStarted.Enqueue((deploymentName, grantVisible.Task.IsCompleted));
             return deploymentName switch
             {
                 string name when name.StartsWith("env-acr") => new Dictionary<string, object>
@@ -531,31 +533,46 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
             };
         });
         armClient.UserAssignedIdentityPrincipalIds[identityId] = principalId.ToString();
-        // The environment's inline AcrPull grant first becomes visible on the third poll.
-        armClient.RoleAssignments.GetAllAsyncResultsFactory = call => call < 3
-            ? []
-            : [ProvisioningTestHelpers.CreateRoleAssignmentData(principalId, global::Azure.Provisioning.ContainerRegistry.ContainerRegistryBuiltInRole.AcrPull.ToString())];
+        // The environment's inline AcrPull grant stays invisible until the test releases it.
+        armClient.RoleAssignments.GetAllAsyncResultsFactory = _ => grantVisible.Task.IsCompleted
+            ? [ProvisioningTestHelpers.CreateRoleAssignmentData(principalId, global::Azure.Provisioning.ContainerRegistry.ContainerRegistryBuiltInRole.AcrPull.ToString())]
+            : [];
 
         var reporter = new TestPipelineActivityReporter(testOutputHelper);
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper, step: WellKnownPipelineSteps.Deploy);
         ConfigureTestServices(builder, armClientProvider: new TestArmClientProvider(armClient), activityReporter: reporter);
-        builder.Services.AddSingleton(new RoleAssignmentPropagationWaiter(TimeProvider.System) { PollInterval = TimeSpan.Zero });
+        builder.Services.AddSingleton(new RoleAssignmentPropagationWaiter(TimeProvider.System)
+        {
+            MaxAttempts = 10_000,
+            PollInterval = TimeSpan.FromMilliseconds(10)
+        });
 
         builder.AddAzureContainerAppEnvironment("env");
         builder.AddAzureEnvironment();
         builder.AddContainer("api", "my-api-image:latest");
 
         using var app = builder.Build();
+        var release = Task.Run(async () =>
+        {
+            // Keep the grant invisible across several polls, which leaves the pipeline time to start the api
+            // deployment if the environment step didn't wait for the grant.
+            while (armClient.RoleAssignments.GetAllAsyncCallCount < 20)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(10));
+            }
+            grantVisible.SetResult();
+        });
         await app.StartAsync().DefaultTimeout();
         await app.WaitForShutdownAsync().DefaultTimeout();
+        await release.DefaultTimeout();
 
         Assert.NotEqual(CompletionState.CompletedWithError, reporter.ResultCompletionState);
-        Assert.Equal(3, armClient.RoleAssignments.GetAllAsyncCallCount);
+        Assert.True(armClient.RoleAssignments.GetAllAsyncCallCount >= 20);
         Assert.Equal($"principalId eq '{principalId:D}'", armClient.RoleAssignments.LastFilter);
         Assert.Equal(registryId, armClient.LastRoleAssignmentsScope?.ToString());
         var apiDeployments = deploymentsStarted.Where(deployment => deployment.Name.StartsWith("api", StringComparison.Ordinal)).ToList();
         Assert.NotEmpty(apiDeployments);
-        Assert.All(apiDeployments, deployment => Assert.Equal(3, deployment.RoleAssignmentPolls));
+        Assert.All(apiDeployments, deployment => Assert.True(deployment.GrantVisible, $"{deployment.Name} started before the AcrPull grant was visible."));
     }
 
     [Fact]

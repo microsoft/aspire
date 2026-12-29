@@ -57,7 +57,7 @@ internal sealed class RoleAssignmentPropagationWaiter(TimeProvider timeProvider)
             // principal for global grants, and the existing AKS kubelet grant binds it to the cluster's output.
             var principalId = roleAssignmentResource.IdentityResource is { } identity
                 ? GetOutput(identity, PrincipalIdOutputName)
-                : await GetParameterAsync(roleAssignmentResource, AzureBicepResource.KnownParameters.PrincipalId, cancellationToken).ConfigureAwait(false);
+                : await GetPrincipalIdParameterAsync(roleAssignmentResource, provisioningContext, cancellationToken).ConfigureAwait(false);
 
             AddGrant(grants, principalId, GetOutput(roleAssignmentResource.TargetAzureResource, ResourceIdOutputName), roleAssignmentResource.Roles.Select(role => role.Id));
         }
@@ -67,11 +67,19 @@ internal sealed class RoleAssignmentPropagationWaiter(TimeProvider timeProvider)
         // grant. Every such environment exports the identity's resource ID under the same output name, and its
         // workloads pull images with that identity as soon as the environment is provisioned. Hold the
         // environment until the identity can pull from its registry.
+        //
+        // The output is usually a user-assigned identity resource ID such as
+        //   /subscriptions/<sub>/resourceGroups/<rg>/providers/Microsoft.ManagedIdentity/userAssignedIdentities/<name>
+        // but Foundry projects pull with their system-assigned identity and export its principal ID (a GUID)
+        // under the same name, so accept either shape.
         if (resource is IAzureComputeEnvironmentResource { ContainerRegistry: AzureBicepResource registry } &&
-            GetOutput(resource, ContainerRegistryManagedIdentityIdOutputName) is { Length: > 0 } identityResourceId &&
-            ResourceIdentifier.TryParse(identityResourceId, out _))
+            GetOutput(resource, ContainerRegistryManagedIdentityIdOutputName) is { Length: > 0 } pullIdentity)
         {
-            var principalId = await GetIdentityPrincipalIdAsync(resource, identityResourceId, provisioningContext, logger, cancellationToken).ConfigureAwait(false);
+            var principalId = Guid.TryParse(pullIdentity, out _)
+                ? pullIdentity
+                : ResourceIdentifier.TryParse(pullIdentity, out _)
+                    ? await GetIdentityPrincipalIdAsync(resource, pullIdentity, provisioningContext, logger, cancellationToken).ConfigureAwait(false)
+                    : null;
             AddGrant(grants, principalId, GetOutput(registry, ResourceIdOutputName), [AcrPullRoleId]);
         }
 
@@ -161,21 +169,35 @@ internal sealed class RoleAssignmentPropagationWaiter(TimeProvider timeProvider)
     private static string? GetOutput(AzureBicepResource resource, string name) =>
         resource.Outputs.TryGetValue(name, out var value) ? value?.ToString() : null;
 
-    private static async Task<string?> GetParameterAsync(AzureBicepResource resource, string name, CancellationToken cancellationToken)
+    private static async Task<string?> GetPrincipalIdParameterAsync(AzureBicepResource resource, ProvisioningContext provisioningContext, CancellationToken cancellationToken)
     {
-        if (!resource.Parameters.TryGetValue(name, out var value))
+        if (!resource.Parameters.TryGetValue(AzureBicepResource.KnownParameters.PrincipalId, out var value))
         {
             return null;
         }
 
+        // Resolve the value the same way BicepUtilities.SetParametersAsync does when it builds the ARM
+        // parameters, so the principal checked here is the one ARM received.
+        if (value is Func<object?> deferred)
+        {
+            value = deferred();
+        }
+
         try
         {
-            return value switch
+            var principalId = value switch
             {
                 null => null,
-                IValueProvider provider => await provider.GetValueAsync(cancellationToken).ConfigureAwait(false),
+                IValueProvider provider => await provider.GetValueAsync(
+                    new ValueProviderContext { ExecutionContext = provisioningContext.ExecutionContext, Caller = resource },
+                    cancellationToken).ConfigureAwait(false),
                 _ => value.ToString()
             };
+
+            // A null principalId is filled with the deploying principal when BicepProvisioner creates the
+            // deployment. It can still be null here when an earlier run's deployment was adopted instead of
+            // created, so fall back to the principal the provisioner would have bound.
+            return principalId ?? provisioningContext.Principal.Id.ToString();
         }
         catch (InvalidOperationException)
         {
