@@ -178,8 +178,12 @@ internal static partial class CauseIssueRenderer
             ("ERROR", MarkdownFormatting.Indent(error)),
             ("DESCRIPTION", MarkdownFormatting.CodeSpan(title)),
             ("OCCURRENCES", OccurrenceSection([row], total).TrimEnd('\n')));
-        var issueTitle = $"[{WorkflowIssueIdentity.TitleTag(workflowPath, branch)}] {title}";
-        if (!(issueTitle.EnumerateRunes().Count() <= 256))
+        // The validator admits 238-character cause titles, and the workflow tag (up to "[Update Dependencies] ")
+        // can push a valid title past GitHub's limit. Shorten only the displayed title; the body and history keep it whole.
+        var titlePrefix = $"[{WorkflowIssueIdentity.TitleTag(workflowPath, branch)}] ";
+        var titleBudget = Math.Max(0, AnalysisPublicationQueries.MaximumIssueTitleLength - titlePrefix.EnumerateRunes().Count());
+        var issueTitle = titlePrefix + string.Concat(title.EnumerateRunes().Take(titleBudget).Select(rune => rune.ToString()));
+        if (!(issueTitle.EnumerateRunes().Count() <= AnalysisPublicationQueries.MaximumIssueTitleLength))
         {
             throw new ValidationException("IssueDraft title exceeds GitHub's 256-character limit");
         }

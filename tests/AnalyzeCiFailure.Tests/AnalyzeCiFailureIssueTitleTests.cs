@@ -68,6 +68,18 @@ public sealed class AnalyzeCiFailureIssueTitleTests
             StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void LongestValidTitleUnderTheLongestTagFitsGitHubsTitleLimit()
+    {
+        var title = string.Concat(Enumerable.Repeat("😀", 238));
+        var issue = Render(
+            $$"""{"id":"long-title","type":"infra-failure","title":"{{title}}","error_pattern":"boom","occurrences":[{}]}""",
+            ".github/workflows/update-dependencies.yml", "main", "schedule", scope: "main", jobs: "` update `");
+
+        Assert.Equal("[Update Dependencies] " + string.Concat(Enumerable.Repeat("😀", 256 - 22)), issue.Title);
+        Assert.Contains($"` {title} `", issue.Body, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("main", "main")]
     [InlineData("release/13.2", "release/13.2")]
