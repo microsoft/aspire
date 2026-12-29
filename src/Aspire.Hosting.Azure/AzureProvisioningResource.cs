@@ -399,8 +399,9 @@ public class AzureProvisioningResource(string name, Action<AzureResourceInfrastr
     //
     // Non-azd parameters are left untouched so real `no-unused-params` warnings still surface.
     // The scanner skips comments and non-interpolated string text (while still inspecting `${...}` expressions),
-    // and ignores member access (`.location`), declaration names (`param location`, `output location`), and
-    // object property keys (`location: 'Global'`, unless following `?` in a ternary expression).
+    // and ignores member access (`.location` and safe dereference `.?location`), declaration names
+    // (`param location`, `output location`), and object property keys (`location: 'Global'`, unless
+    // following `?` in a ternary expression).
     internal static string SuppressUnusedAzdParameters(string bicep, IReadOnlyDictionary<string, object?> parameters)
     {
         Dictionary<string, int>? candidateParamLineStarts = null;
@@ -556,7 +557,9 @@ public class AzureProvisioningResource(string name, Action<AzureResourceInfrastr
                 continue;
             }
 
-            if (current == '?' && i + 1 < bicep.Length && bicep[i + 1] == '.')
+            if (i + 1 < bicep.Length &&
+                ((current == '.' && bicep[i + 1] == '?') ||
+                 (current == '?' && bicep[i + 1] == '.')))
             {
                 previousWord = null;
                 previousWasDot = true;

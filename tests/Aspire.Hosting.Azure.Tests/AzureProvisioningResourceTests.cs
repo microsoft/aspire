@@ -180,6 +180,27 @@ public class AzureProvisioningResourceTests(ITestOutputHelper testOutputHelper)
         Assert.Equal(expected, AzureProvisioningResource.SuppressUnusedAzdParameters(result, parameters));
     }
 
+    [Fact]
+    public void SuppressUnusedAzdParameters_TreatsSafeDereferenceAsMemberAccess()
+    {
+        var bicep = """
+            param location string = resourceGroup().location
+
+            output rgLocation string = resourceGroup().?location ?? 'none'
+            """;
+
+        var expected = """
+            #disable-next-line no-unused-params
+            param location string = resourceGroup().location
+
+            output rgLocation string = resourceGroup().?location ?? 'none'
+            """;
+
+        var result = AzureProvisioningResource.SuppressUnusedAzdParameters(bicep, new Dictionary<string, object?>());
+
+        Assert.Equal(expected, result);
+    }
+
     [Theory]
     [InlineData("_azure_container_apps_environment_default_domain", "AZURE_CONTAINER_APPS_ENVIRONMENT_DEFAULT_DOMAIN")]
     [InlineData("_azure_container_registry_endpoint", "AZURE_CONTAINER_REGISTRY_ENDPOINT")]
