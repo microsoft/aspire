@@ -85,7 +85,8 @@ internal sealed class AspireStore : IAspireStore
         // straight to the final path would let one of them see a file that another is still writing. Copy to a
         // unique name first and then rename it. The copy has to be in the store, not the temp directory, because
         // a rename is only atomic within a volume.
-        var stagingPath = $"{finalFilePath}.{Guid.NewGuid():N}.tmp";
+        // The staging name doesn't include the final name, so it fits whenever the final name does.
+        var stagingPath = Path.Combine(Path.GetDirectoryName(finalFilePath)!, $"{Guid.NewGuid():N}.tmp");
 
         try
         {

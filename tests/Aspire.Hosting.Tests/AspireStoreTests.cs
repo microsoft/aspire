@@ -182,6 +182,25 @@ public class AspireStoreTests(ITestOutputHelper outputHelper)
         Assert.Equal(Iterations, Directory.GetFiles(workspace.Path).Length);
     }
 
+    [Fact]
+    public void GetFileNameWithContent_CreatesFile_WhenFinalNameIsNearFileSystemLimit()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var directoryService = new FileSystemService(new ConfigurationBuilder().Build(), new Aspire.Shared.TemporaryStorage());
+        var store = new AspireStore(workspace.Path, directoryService);
+
+        // The final name is "<name>.<12 hex chars>.txt", so this name makes a 240 character file name. Common file
+        // systems allow 255, so any staging name that appends to the final name goes over the limit.
+        var name = new string('a', 240 - ".000000000000.txt".Length);
+        using var content = new MemoryStream(System.Text.Encoding.UTF8.GetBytes("content"));
+
+        var path = store.GetFileNameWithContent($"{name}.txt", content);
+
+        Assert.Equal(240, Path.GetFileName(path).Length);
+        Assert.Equal("content", File.ReadAllText(path));
+        Assert.Equal([path], Directory.GetFiles(workspace.Path));
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]
