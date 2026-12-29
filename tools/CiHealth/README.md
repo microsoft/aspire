@@ -35,8 +35,12 @@ recognized test results, not a passing test run. Historical evidence is reused
 when the build is unchanged. Collection has a 10-minute deadline; publication
 has a four-minute deadline.
 
-The Azure commands cannot select a GitHub destination. Azure collection reads
-the existing private `ci-health-azure.json.gz` snapshot and never pushes.
+The Azure commands require Git to resolve exactly one fetch and one push URL,
+both matching the internal Aspire repository. Publication checks the push URL
+again just before pushing. Use a trusted Git installation, configuration and
+credential helper; do not change the Git configuration while the command runs.
+Azure collection reads the existing private `ci-health-azure.json.gz` snapshot
+and never pushes.
 The collector reads schema 2 and 3 snapshots for migration and writes schema 4,
 which records the pipeline's source repository ID and the release selected from
 its refs (or `null` when there is no numeric release).

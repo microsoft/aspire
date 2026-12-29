@@ -12,6 +12,64 @@ namespace CiHealth.Tests;
 
 public class SeedStoreTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AzureInitializationRejectsMultipleResolvedDestinations(bool multiplePushUrls)
+    {
+        const string destination = "https://example.invalid/expected";
+        const string secondDestination = "https://example.invalid/unexpected";
+        using var store = new AzureSeedStore(destination, (_, args, _) =>
+        {
+            if (args.Contains("init") || args.Contains("add"))
+            {
+                return Task.FromResult(new ProcessResult(0, "", ""));
+            }
+
+            Assert.Contains("get-url", args);
+            var output = args.Contains("--all") && args.Contains("--push") == multiplePushUrls
+                ? $"{destination}\n{secondDestination}\n"
+                : $"{destination}\n";
+            return Task.FromResult(new ProcessResult(0, output, ""));
+        });
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => store.InitializeAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task AzureInitializationRejectsTwoPushUrlsReportedByGit()
+    {
+        var scratch = Directory.CreateTempSubdirectory("azure-seed-destinations-");
+        var destination = Path.Combine(scratch.FullName, "expected.git");
+        var secondDestination = Path.Combine(scratch.FullName, "unexpected.git");
+        var token = TestContext.Current.CancellationToken;
+        try
+        {
+            using var store = new AzureSeedStore(destination, async (directory, args, cancellation) =>
+            {
+                var result = await SeedStore.RunGitAsync(directory, args, cancellation);
+                if (args is [.., "remote", "add", var name, _])
+                {
+                    Assert.Equal(0, result.ExitCode);
+                    foreach (var url in new[] { destination, secondDestination })
+                    {
+                        var configured = await SeedStore.RunGitAsync(directory,
+                            ["remote", "set-url", "--add", "--push", name, url], cancellation);
+                        Assert.Equal(0, configured.ExitCode);
+                    }
+                }
+                return result;
+            });
+
+            // Initialization only inspects local configuration; neither path needs a repository.
+            await Assert.ThrowsAsync<InvalidDataException>(() => store.InitializeAsync(token));
+        }
+        finally
+        {
+            SeedStore.DeleteScratch(scratch);
+        }
+    }
+
     [Fact]
     public async Task AzurePublishesOnTopOfHistoryAndCannotOverwriteARacingWriter()
     {
