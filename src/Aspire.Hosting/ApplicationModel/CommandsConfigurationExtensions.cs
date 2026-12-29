@@ -5,6 +5,7 @@
 
 using System.Globalization;
 using System.Text;
+using Aspire.Hosting.Dcp.Model;
 using Aspire.Hosting.Orchestrator;
 using Aspire.Hosting.Resources;
 using Microsoft.Extensions.DependencyInjection;
@@ -133,8 +134,7 @@ internal static class CommandsConfigurationExtensions
 
         // Treat "Unknown" as stopped so the command to start the resource is available when "Unknown".
         // There is a situation where a container can be stopped with this state: https://github.com/microsoft/aspire/issues/5977
-        // "Terminated" is also treated as stopped because DCP reports it when its controller killed the executable, and snapshots pass it through unchanged.
-        static bool IsStopped(string? state) => KnownResourceStates.TerminalStates.Contains(state) || state == KnownResourceStates.NotStarted || state == "Unknown" || state == "Terminated";
+        static bool IsStopped(string? state) => IsStoppedTerminalState(state) || state == KnownResourceStates.NotStarted || state == "Unknown";
         static bool IsStopping(string? state) => state == KnownResourceStates.Stopping;
         static bool IsStarting(string? state) => state == KnownResourceStates.Starting || state == KnownResourceStates.UnresolvedParameters;
         static bool IsWaiting(string? state) => state == KnownResourceStates.Waiting;
@@ -165,7 +165,7 @@ internal static class CommandsConfigurationExtensions
             updateState: context =>
             {
                 var state = context.ResourceSnapshot.State?.Text;
-                return state is not null && KnownResourceStates.BuildableStates.Contains(state)
+                return state is not null && (KnownResourceStates.BuildableStates.Contains(state) || state == ExecutableState.Terminated)
                     ? ResourceCommandState.Enabled
                     : ResourceCommandState.Disabled;
             },
@@ -275,7 +275,7 @@ internal static class CommandsConfigurationExtensions
                     // A stopped replica can be started again while the build runs, so keep any newer state it has reached.
                     // Terminal states count as still stopped because the DCP watcher can publish the stop's state late,
                     // over Building.
-                    return s.State?.Text == KnownResourceStates.Building || KnownResourceStates.TerminalStates.Contains(s.State?.Text)
+                    return s.State?.Text == KnownResourceStates.Building || IsStoppedTerminalState(s.State?.Text)
                         ? s with { State = new ResourceStateSnapshot(state, style) }
                         : s;
                 }).ConfigureAwait(false);
@@ -407,6 +407,12 @@ internal static class CommandsConfigurationExtensions
         }
     }
 
+    // DCP reports Terminated when it kills an executable (for example on scale-down or object deletion). It isn't one of
+    // the public KnownResourceStates.TerminalStates, but for command availability and rebuild it means the same thing as
+    // Exited: the resource isn't running anymore. See https://github.com/microsoft/aspire/issues/23454.
+    internal static bool IsStoppedTerminalState(string? state) =>
+        KnownResourceStates.TerminalStates.Contains(state) || state == ExecutableState.Terminated;
+
     private static bool IsWaitingForStartup(string? state) =>
         state == KnownResourceStates.Waiting || state == KnownResourceStates.UnresolvedParameters;
 
@@ -414,10 +420,10 @@ internal static class CommandsConfigurationExtensions
     // The same goes for replicas waiting for dependencies or parameters, which are still in their startup pipeline;
     // stopping one can also wait for its blocked startup operation. Inactive states are listed, rather than active ones,
     // because an AppHost can publish a custom state for a running project.
-    private static bool IsActiveForRebuild(string? preRebuildState) =>
+    internal static bool IsActiveForRebuild(string? preRebuildState) =>
         !(IsWaitingForStartup(preRebuildState)
             || preRebuildState == KnownResourceStates.NotStarted
-            || KnownResourceStates.TerminalStates.Contains(preRebuildState));
+            || IsStoppedTerminalState(preRebuildState));
 
     // A replica that was starting (e.g. restarted by a previous rebuild moments ago) was stopped for this
     // rebuild just like a Running one, so it must be started again rather than restored to a stale state.
@@ -448,7 +454,7 @@ internal static class CommandsConfigurationExtensions
     // Prefer the terminal state a replica reached after being stopped for the rebuild over a transient
     // pre-rebuild state such as Stopping.
     internal static string GetRestoredStateAfterRebuild(string preRebuildState, string? postStopState) =>
-        postStopState is not null && KnownResourceStates.TerminalStates.Contains(postStopState)
+        postStopState is not null && IsStoppedTerminalState(postStopState)
             ? postStopState
             : preRebuildState;
 
