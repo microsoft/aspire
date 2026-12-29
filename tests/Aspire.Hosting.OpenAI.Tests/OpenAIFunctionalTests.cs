@@ -14,7 +14,6 @@ public class OpenAIFunctionalTests
 {
     [Fact]
     [RequiresFeature(TestFeature.ContainerRuntime)]
-    [QuarantinedTest("https://github.com/microsoft/aspire/issues/10977")]
     public async Task DependentResourceWaitsForOpenAIModelResourceWithHealthCheckToBeHealthy()
     {
         using var cts = new CancellationTokenSource(TestConstants.LongTimeoutDuration);
