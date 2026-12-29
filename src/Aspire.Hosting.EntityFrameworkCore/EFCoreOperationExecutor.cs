@@ -9,7 +9,6 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
-using System.Runtime.ExceptionServices;
 using System.Text;
 using System.Text.Json;
 using Aspire.Hosting.ApplicationModel;
@@ -331,62 +330,36 @@ internal sealed class EFCoreOperationExecutor : IDisposable
             }
         }
 
-        // Cancellation while waiting for the lock or preparing arguments propagates to the caller.
-        // Preparation releases the lock unless it hands ownership to the execution try/finally.
-        var lockAcquired = false;
         await s_globalDotnetEfLock.WaitAsync(_cancellationToken).ConfigureAwait(false);
-
-        var operationArgs = efArgs;
-        ExceptionDispatchInfo? preparationError = null;
         try
         {
-            var configuredArgs = await EFResourceBuilderExtensions.GatherToolArgumentsAsync(
-                _toolResource,
-                _serviceProvider.GetRequiredService<DistributedApplicationExecutionContext>(),
-                _logger,
-                _cancellationToken).ConfigureAwait(false);
-            ResolvedFramework = GetConfiguredFramework(configuredArgs);
-            if (ResolvedFramework is null)
-            {
-                // Reuse the evaluation across the drop/update pair in a database reset.
-                var selection = _projectFramework ??= await ResolveProjectFrameworkAsync(
-                    _startupProjectPath!, _resolvedTargetProjectPath!).ConfigureAwait(false);
-                ResolvedFramework = selection.Framework;
-                if (selection.PassToTool && selection.Framework is { } framework)
-                {
-                    operationArgs = [.. efArgs, "--framework", framework];
-                }
-            }
-            lockAcquired = true;
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            preparationError = ExceptionDispatchInfo.Capture(ex);
-            lockAcquired = true;
-        }
-        finally
-        {
-            if (!lockAcquired)
-            {
-                s_globalDotnetEfLock.Release();
-            }
-        }
-
-        try
-        {
-            preparationError?.Throw();
-
             // Get required services
             var resourceCommandService = _serviceProvider.GetRequiredService<ResourceCommandService>();
             var notificationService = _serviceProvider.GetRequiredService<ResourceNotificationService>();
             var loggerService = _serviceProvider.GetRequiredService<ResourceLoggerService>();
 
-            var argsAnnotation = new CommandLineArgsCallbackAnnotation(args =>
+            // Run last so framework selection sees the exact WithArgs values being passed to EF.
+            // Gathering them ahead of launch would run stateful callbacks twice per command.
+            var argsAnnotation = new CommandLineArgsCallbackAnnotation(async context =>
             {
+                ResolvedFramework = GetConfiguredFramework(context.Args);
+                var operationArgs = efArgs;
+                if (ResolvedFramework is null)
+                {
+                    // Only the project evaluation can be shared across the drop/update pair in a reset.
+                    var selection = _projectFramework ??= await ResolveProjectFrameworkAsync(
+                        _startupProjectPath!, _resolvedTargetProjectPath!).ConfigureAwait(false);
+                    ResolvedFramework = selection.Framework;
+                    if (selection.PassToTool && selection.Framework is { } framework)
+                    {
+                        operationArgs = [.. efArgs, "--framework", framework];
+                    }
+                }
+
                 _logger.LogDebug("Executing dotnet tool exec dotnet-ef --yes -- {Args}", string.Join(" ", operationArgs));
                 foreach (var arg in operationArgs)
                 {
-                    args.Add(arg);
+                    context.Args.Add(arg);
                 }
             });
             _toolResource.Annotations.Add(argsAnnotation);
@@ -406,6 +379,9 @@ internal sealed class EFCoreOperationExecutor : IDisposable
                 var startResult = await resourceCommandService.ExecuteCommandAsync(_toolResource, startCommandName, _cancellationToken).ConfigureAwait(false);
                 if (!startResult.Success)
                 {
+                    // The command service converts callback cancellation into a result. Propagate
+                    // caller cancellation during the framework probe back to the migration resource.
+                    _cancellationToken.ThrowIfCancellationRequested();
                     return new EFOperationResult
                     {
                         Success = false,
@@ -464,20 +440,18 @@ internal sealed class EFCoreOperationExecutor : IDisposable
             }
             finally
             {
-                // Clean up command-specific annotations
                 _toolResource.Annotations.Remove(argsAnnotation);
+                // Argument callbacks can fail before the normal log drain.
+                await logCancellation.CancelAsync().ConfigureAwait(false);
             }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException || !_cancellationToken.IsCancellationRequested)
         {
             return new EFOperationResult { Success = false, ErrorMessage = $"dotnet-ef command failed: {ex.Message}" };
         }
         finally
         {
-            if (lockAcquired)
-            {
-                s_globalDotnetEfLock.Release();
-            }
+            s_globalDotnetEfLock.Release();
         }
     }
 

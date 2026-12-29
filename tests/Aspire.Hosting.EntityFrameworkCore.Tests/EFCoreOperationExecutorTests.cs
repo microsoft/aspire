@@ -187,6 +187,37 @@ public class EFCoreOperationExecutorTests
     }
 
     [Fact]
+    public async Task ResetDatabaseAsync_EvaluatesConfiguredArgumentsOncePerCommand()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var services = builder.Services.BuildServiceProvider();
+        using var workspace = services.GetRequiredService<IFileSystemService>().TempDirectory.CreateTempSubdirectory();
+        var path = await WriteProjectAsync(workspace.Path, "Startup", "net10.0;net11.0");
+        var startup = builder.AddDotnetProject("api", path, options => options.ExcludeLaunchProfile = true);
+        var migrations = startup.AddEFMigrations("migrations");
+        var tool = new TestEfTool();
+        var calls = 0;
+        builder.CreateResourceBuilder(tool.Resource).WithArgs(context =>
+        {
+            context.Args.Add("--framework");
+            context.Args.Add(++calls == 1 ? "net11.0" : "net10.0");
+        });
+
+        using var app = builder.Build();
+        using var executor = new EFCoreOperationExecutor(
+            migrations.Resource, NullLogger.Instance, TestContext.Current.CancellationToken, app.Services, tool.Resource);
+
+        var result = await executor.ResetDatabaseAsync();
+
+        Assert.True(result.Success, result.ErrorMessage);
+        Assert.Equal(2, calls);
+        Assert.Collection(tool.Invocations,
+            drop => Assert.Equal(["--framework", "net11.0", "database", "drop"], drop.Take(4)),
+            update => Assert.Equal(["--framework", "net10.0", "database", "update"], update.Take(4)));
+        Assert.Equal("net10.0", executor.ResolvedFramework);
+    }
+
+    [Fact]
     public async Task UpdateDatabaseAsync_PropagatesCancellationDuringFrameworkProbe()
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
