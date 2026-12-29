@@ -1,0 +1,16 @@
+{
+  "id": "azdo-1602-build-sign-native-packages-osx-arm-n-build-native-bundle-and-16fe899c1fc8",
+  "type": "infra-failure",
+  "title": "osx_arm64 / Build native bundle and CLI packages fails",
+  "error_pattern": "src/Aspire.Tray/Mac/Aspire.Tray.Mac.csproj(77,5): error MSB3073: The command \"bash \"tools/CreateLayout/macos-stapler-with-retry.sh\" staple \"artifacts/bin/Aspire.Tray.Mac/Release/net10.0/osx-arm64/app/Aspire Tray.app\"\" exited with code 68.",
+  "description": "The `Build native bundle and CLI packages` task of the `osx_arm64` job of the internal pipeline `microsoft-aspire` failed. It failed this way in 1 build on `main`, on 2026-12-29.",
+  "occurrences": [
+    {
+      "run_id": 3173337,
+      "run_url": "https://dev.azure.com/dnceng/internal/_build/results?buildId=3173337",
+      "job": "Build+Sign native packages / osx_arm64",
+      "observed_at": "2026-12-29T20:01:19Z",
+      "pr_number": 0
+    }
+  ]
+}

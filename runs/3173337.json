@@ -1,0 +1,35 @@
+{
+  "run_id": 3173337,
+  "run_attempt": 1,
+  "run_url": "https://dev.azure.com/dnceng/internal/_build/results?buildId=3173337",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-29T20:01:19Z",
+  "verdict": "transient-infra",
+  "pr": null,
+  "triggering_merge_pr": null,
+  "main_context": {
+    "last_successful_main_sha": null,
+    "failed_sha": "71f33dfb3cc8bd91ecf2b707a60e1d3945b3c33c",
+    "candidate_merge_history_state": "unavailable",
+    "candidate_merges": null
+  },
+  "failed_jobs": [
+    {
+      "name": "Build+Sign native packages / osx_arm64",
+      "id": 2950855856339599,
+      "conclusion": "failure",
+      "url": "https://dev.azure.com/dnceng/internal/_build/results?buildId=3173337&view=logs&j=ab19ba8f-7bc9-572a-65fc-b6efe2f6eec8",
+      "classification": "transient-infra",
+      "reason": "Every listed build failed this job with the same error line.",
+      "failed_steps": [
+        "Build native bundle and CLI packages",
+        "Publish native symbols (osx-arm64)",
+        "Publish Artifacts"
+      ]
+    }
+  ],
+  "failed_tests": [],
+  "causes": [
+    "azdo-1602-build-sign-native-packages-osx-arm-n-build-native-bundle-and-16fe899c1fc8"
+  ]
+}
