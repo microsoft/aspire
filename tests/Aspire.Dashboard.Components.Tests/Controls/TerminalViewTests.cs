@@ -3,6 +3,7 @@
 
 using System.Threading.Channels;
 using Aspire.Dashboard.Components.Controls;
+using Aspire.Dashboard.Components.Pages;
 using Aspire.Dashboard.Components.Tests.Shared;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Terminal;
@@ -694,6 +695,22 @@ public class TerminalViewTests : DashboardTestContext
         }));
 
         Assert.Equal(expectedHref, cut.Find(".terminal-error a").GetAttribute("href"));
+    }
+
+    [Fact]
+    public async Task GraphicsUnavailable_DetachedTerminalLinksByRouteName()
+    {
+        TerminalSetupHelpers.SetupTerminalComponents(this, new TestDashboardClient(isEnabled: true,
+            initialResources: [TerminalSetupHelpers.CreateTerminalResource("shell-abc123", displayName: "shell")]));
+        Services.GetRequiredService<NavigationManager>().NavigateTo("terminal-window/resource/shell");
+        var cut = Render<TerminalWindow>(builder => builder.Add(p => p.ResourceName, "shell"));
+        var terminal = cut.FindComponent<TerminalView>();
+        await terminal.InvokeAsync(() => terminal.Instance.OnTerminalStateChanged(new TerminalToolbarState
+        {
+            TerminalId = 1, Generation = 1, Error = "graphics-unavailable"
+        }));
+
+        Assert.Equal("consolelogs/resource/shell", terminal.Find(".terminal-error a").GetAttribute("href"));
     }
 
     [Fact]
