@@ -3324,8 +3324,10 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
         }
     }
 
-    [Fact]
-    public async Task ResourceLogging_NewerEntriesOnOneStreamDoNotEndDeduplicationForAnotherStream()
+    [Theory]
+    [InlineData(Logs.StreamTypeStdErr)]
+    [InlineData(Logs.StreamTypeSystem)]
+    public async Task ResourceLogging_NewerEntriesOnOneStreamDoNotEndDeduplicationForAnotherStream(string advancingStreamType)
     {
         var builder = DistributedApplication.CreateBuilder(new DistributedApplicationOptions
         {
@@ -3336,14 +3338,19 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
 
         const string flushedStdOutLine = "2024-08-19T06:10:33.000000000Z flushed stdout" + "\n";
         const string flushedStdErrLine = "2024-08-19T06:10:33.000000000Z flushed stderr" + "\n";
-        const string newerStdErrLine = "2024-08-19T06:10:34.000000000Z newer stderr" + "\n";
         const string newerStdOutLine = "2024-08-19T06:10:35.000000000Z newer stdout" + "\n";
+
+        // stderr entries are errors, while system entries share the Default type with stdout, so cover
+        // both: the overlap boundary has to be tracked per source stream rather than per entry type.
+        var (advancingReplay, newerAdvancingLine) = advancingStreamType == Logs.StreamTypeStdErr
+            ? (flushedStdErrLine, "2024-08-19T06:10:34.000000000Z newer advancing" + "\n")
+            : (string.Empty, "2024-08-19T06:10:34.000Z\tinfo\tdcp.ContainerReconciler\tnewer advancing" + "\n");
 
         var followPipes = new ConcurrentDictionary<string, Pipe>();
         var followStreamCounts = new ConcurrentDictionary<string, int>();
         var kubernetesService = new TestKubernetesService(startStreamWithFollow: (obj, logStreamType, follow) =>
         {
-            if (follow == true && logStreamType is Logs.StreamTypeStdOut or Logs.StreamTypeStdErr)
+            if (follow == true && (logStreamType == Logs.StreamTypeStdOut || logStreamType == advancingStreamType))
             {
                 if (followStreamCounts.AddOrUpdate(logStreamType, 1, (_, count) => count + 1) == 1)
                 {
@@ -3351,7 +3358,7 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
                 }
 
                 // The terminal flush reads the history the follow streams will later replay.
-                return new MemoryStream(Encoding.UTF8.GetBytes(logStreamType == Logs.StreamTypeStdOut ? flushedStdOutLine : flushedStdErrLine));
+                return new MemoryStream(Encoding.UTF8.GetBytes(logStreamType == Logs.StreamTypeStdOut ? flushedStdOutLine : advancingReplay));
             }
 
             return new MemoryStream();
@@ -3377,21 +3384,22 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
         kubernetesService.PushResourceModified(container);
 
         await AsyncTestHelpers.AssertIsTrueRetryAsync(
-            () => followPipes.ContainsKey(Logs.StreamTypeStdOut) && followPipes.ContainsKey(Logs.StreamTypeStdErr),
+            () => followPipes.ContainsKey(Logs.StreamTypeStdOut) && followPipes.ContainsKey(advancingStreamType),
             "Both follow streams should open.");
 
         container.Status = new ContainerStatus { State = ContainerState.Exited };
         kubernetesService.PushResourceModified(container);
 
         await AsyncTestHelpers.AssertIsTrueRetryAsync(
-            () => logLines.Count(l => l.Content.Contains("flushed", StringComparison.Ordinal)) == 2,
-            "Terminal flush should deliver both flushed lines.");
+            () => logLines.Any(l => l.Content.Contains("flushed stdout", StringComparison.Ordinal)),
+            "Terminal flush should deliver the flushed stdout line.");
 
-        // stderr replays its overlap and moves past the flush boundary before stdout replays anything.
-        await followPipes[Logs.StreamTypeStdErr].Writer.WriteAsync(Encoding.UTF8.GetBytes(flushedStdErrLine + newerStdErrLine));
+        // The advancing stream replays its overlap and moves past the flush boundary before stdout
+        // replays anything.
+        await followPipes[advancingStreamType].Writer.WriteAsync(Encoding.UTF8.GetBytes(advancingReplay + newerAdvancingLine));
         await AsyncTestHelpers.AssertIsTrueRetryAsync(
-            () => logLines.Any(l => l.Content.Contains("newer stderr", StringComparison.Ordinal)),
-            "The newer stderr line should be delivered.");
+            () => logLines.Any(l => l.Content.Contains("newer advancing", StringComparison.Ordinal)),
+            "The newer line on the advancing stream should be delivered.");
 
         await followPipes[Logs.StreamTypeStdOut].Writer.WriteAsync(Encoding.UTF8.GetBytes(flushedStdOutLine + newerStdOutLine));
         await AsyncTestHelpers.AssertIsTrueRetryAsync(
@@ -3399,7 +3407,7 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
             "The newer stdout line should be delivered.");
 
         Assert.Single(logLines, l => l.Content.Contains("flushed stdout", StringComparison.Ordinal));
-        Assert.Single(logLines, l => l.Content.Contains("flushed stderr", StringComparison.Ordinal));
+        Assert.Equal(advancingReplay.Length > 0 ? 1 : 0, logLines.Count(l => l.Content.Contains("flushed stderr", StringComparison.Ordinal)));
         Assert.False(appExecutor.ResourceWatcher.HasLogStreamPendingDeduplication(container.Metadata.Name));
 
         foreach (var pipe in followPipes.Values)

@@ -18,7 +18,8 @@ namespace Aspire.Hosting.Dcp;
 /// system log entries, where it includes the timestamp prefix so that exported lines retain their timestamps.
 /// For non-system entries, <see langword="null"/> indicates the caller should fall back to <see cref="Content"/>.
 /// </param>
-internal readonly record struct ResourceLogEntry(string Content, bool IsErrorMessage, DateTime? Timestamp = null, string? RawContent = null);
+/// <param name="StreamType">The DCP log stream (for example <c>stdout</c> or <c>system</c>) the entry was read from, used to track per-stream ordering.</param>
+internal readonly record struct ResourceLogEntry(string Content, bool IsErrorMessage, DateTime? Timestamp = null, string? RawContent = null, string? StreamType = null);
 
 internal sealed class ResourceLogSource<TResource>(
     ILogger logger,
@@ -60,7 +61,7 @@ internal sealed class ResourceLogSource<TResource>(
             ? [new("WorkingDirectory", executable.Spec.WorkingDirectory)]
             : null;
 
-        async Task StreamLogsAsync(Stream stream, bool isError, bool parseDcpLogs)
+        async Task StreamLogsAsync(Stream stream, string streamType, bool isError, bool parseDcpLogs)
         {
             try
             {
@@ -88,7 +89,7 @@ internal sealed class ResourceLogSource<TResource>(
                     {
                         line = NormalizeCarriageReturns(rawLine);
                     }
-                    await channel.Writer.WriteAsync(new ResourceLogEntry(line, lineIsError, timestamp, rawContent), streamToken).ConfigureAwait(false);
+                    await channel.Writer.WriteAsync(new ResourceLogEntry(line, lineIsError, timestamp, rawContent, StreamType: streamType), streamToken).ConfigureAwait(false);
                 }
             }
             catch (OperationCanceledException) when (streamToken.IsCancellationRequested)
@@ -112,7 +113,7 @@ internal sealed class ResourceLogSource<TResource>(
             var stream = await kubernetesService.GetLogStreamAsync(resource, streamType, streamToken, follow: follow, timestamps: true).ConfigureAwait(false);
             // Once opened, the stream must reach the StreamReader's disposal path even if cancellation
             // races with scheduling the task or opening the next stream fails.
-            streamTasks.Add(Task.Run(() => StreamLogsAsync(stream, isError, parseDcpLogs), CancellationToken.None));
+            streamTasks.Add(Task.Run(() => StreamLogsAsync(stream, streamType, isError, parseDcpLogs), CancellationToken.None));
         }
 
         try

@@ -480,6 +480,7 @@ internal sealed class DcpResourceWatcher : IConsoleLogsService, IAsyncDisposable
         where T : CustomResource, IKubernetesStaticMetadata
     {
         var logEntries = new List<LogEntry>();
+        var logEntryStreamTypes = new List<string?>();
         var follow = status.State != KnownResourceStates.FailedToStart;
         var completed = false;
 
@@ -509,6 +510,7 @@ internal sealed class DcpResourceWatcher : IConsoleLogsService, IAsyncDisposable
             await foreach (var batch in logSource.WithCancellation(timeoutCts.Token).ConfigureAwait(false))
             {
                 logEntries.AddRange(CreateLogEntries(batch));
+                logEntryStreamTypes.AddRange(batch.Select(entry => entry.StreamType));
             }
 
             // ResourceLogSource treats cancellation as an expected stream shutdown, so explicitly
@@ -536,7 +538,7 @@ internal sealed class DcpResourceWatcher : IConsoleLogsService, IAsyncDisposable
         // These logs came from DCP's external log store, not in-process ILogger. Do not store
         // them as in-memory entries; otherwise GetAllAsync would replay them before querying
         // the same DCP log source again.
-        SetPendingFollowLogDeduplication(resource.Metadata.Name, resource.Metadata.Uid, logEntries);
+        SetPendingFollowLogDeduplication(resource.Metadata.Name, resource.Metadata.Uid, logEntries, logEntryStreamTypes);
         _loggerService.AddLogEntries(resource.Metadata.Name, logEntries, inMemorySource: false, skipExisting: true);
 
         // Only normal completion of a follow stream proves DCP has no more logs to deliver.
@@ -700,7 +702,7 @@ internal sealed class DcpResourceWatcher : IConsoleLogsService, IAsyncDisposable
 
                         logStream.TryDeliver(() =>
                         {
-                            logEntries = DeduplicateFollowBatch(resourceName, logStream, logEntries);
+                            logEntries = DeduplicateFollowBatch(resourceName, logStream, batch, logEntries);
                             _loggerService.AddLogEntries(resourceName, logEntries, inMemorySource: false, skipExisting: false);
                         });
                     }
@@ -751,7 +753,7 @@ internal sealed class DcpResourceWatcher : IConsoleLogsService, IAsyncDisposable
         }
     }
 
-    private void SetPendingFollowLogDeduplication(string resourceName, string? resourceUid, IReadOnlyList<LogEntry> flushedLogEntries)
+    private void SetPendingFollowLogDeduplication(string resourceName, string? resourceUid, IReadOnlyList<LogEntry> flushedLogEntries, IReadOnlyList<string?> flushedStreamTypes)
     {
         if (flushedLogEntries.Count == 0)
         {
@@ -772,18 +774,20 @@ internal sealed class DcpResourceWatcher : IConsoleLogsService, IAsyncDisposable
         // counts for the flushed entries only; using counts rather than a set preserves legitimate
         // repeated lines while skipping only the overlapping copies.
         var counts = new Dictionary<LogEntryKey, int>();
-        var streams = new Dictionary<LogEntryType, PendingStreamOverlap>();
+        var streams = new Dictionary<string, PendingStreamOverlap>(StringComparer.Ordinal);
 
-        foreach (var logEntry in flushedLogEntries)
+        for (var i = 0; i < flushedLogEntries.Count; i++)
         {
+            var logEntry = flushedLogEntries[i];
             var key = LogEntryKey.Create(logEntry);
             counts.TryGetValue(key, out var count);
             counts[key] = count + 1;
 
-            if (!streams.TryGetValue(logEntry.Type, out var stream))
+            var streamKey = GetOverlapStreamKey(flushedStreamTypes[i]);
+            if (!streams.TryGetValue(streamKey, out var stream))
             {
                 stream = new PendingStreamOverlap();
-                streams[logEntry.Type] = stream;
+                streams[streamKey] = stream;
             }
 
             stream.RemainingCount++;
@@ -818,7 +822,7 @@ internal sealed class DcpResourceWatcher : IConsoleLogsService, IAsyncDisposable
         }
     }
 
-    private List<LogEntry> DeduplicateFollowBatch(string resourceName, LogStreamState logStream, List<LogEntry> logEntries)
+    private List<LogEntry> DeduplicateFollowBatch(string resourceName, LogStreamState logStream, IReadOnlyList<ResourceLogEntry> sourceEntries, List<LogEntry> logEntries)
     {
         lock (_pendingFollowLogDeduplicationsLock)
         {
@@ -839,13 +843,15 @@ internal sealed class DcpResourceWatcher : IConsoleLogsService, IAsyncDisposable
             // also end the overlap for their stream to avoid suppressing future repeated messages that
             // happen to have the same content.
             //
-            // The boundary is tracked per stream (stdout vs stderr) because ResourceLogSource reads the
-            // streams concurrently and yields bounded batches. A batch can therefore contain newer
-            // stderr entries while stdout's replay of the flushed entries is still queued behind it.
+            // The boundary is tracked per DCP log stream (stdout, stderr, startup and system) because
+            // ResourceLogSource reads the streams concurrently and yields bounded batches. A batch can
+            // therefore contain newer entries from one stream while another stream's replay of the
+            // flushed entries is still queued behind it.
             List<LogEntry>? addedEntries = null;
-            foreach (var logEntry in logEntries)
+            for (var i = 0; i < logEntries.Count; i++)
             {
-                if (pendingDeduplication.Streams.TryGetValue(logEntry.Type, out var stream) && !stream.IsComplete)
+                var logEntry = logEntries[i];
+                if (pendingDeduplication.Streams.TryGetValue(GetOverlapStreamKey(sourceEntries[i].StreamType), out var stream) && !stream.IsComplete)
                 {
                     // Consume at most one pending occurrence per matching entry. If a flushed snapshot
                     // contained the same line twice, the follow stream must replay it twice before both
@@ -878,6 +884,8 @@ internal sealed class DcpResourceWatcher : IConsoleLogsService, IAsyncDisposable
             return addedEntries ?? [];
         }
     }
+
+    private static string GetOverlapStreamKey(string? streamType) => streamType ?? string.Empty;
 
     private void RemovePendingFollowLogDeduplication(string resourceName, LogStreamState logStream)
     {
@@ -1246,13 +1254,13 @@ internal sealed class DcpResourceWatcher : IConsoleLogsService, IAsyncDisposable
     private sealed class PendingFollowLogDeduplication(
         string? resourceUid,
         Dictionary<LogEntryKey, int> counts,
-        Dictionary<LogEntryType, PendingStreamOverlap> streams)
+        Dictionary<string, PendingStreamOverlap> streams)
     {
         public string? ResourceUid { get; } = resourceUid;
 
         public Dictionary<LogEntryKey, int> Counts { get; } = counts;
 
-        public Dictionary<LogEntryType, PendingStreamOverlap> Streams { get; } = streams;
+        public Dictionary<string, PendingStreamOverlap> Streams { get; } = streams;
     }
 
     private sealed class PendingStreamOverlap
