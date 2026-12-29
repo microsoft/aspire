@@ -209,11 +209,43 @@ export class ReferenceExpression {
     }
 }
 
+/**
+ * Doubles single braces, because the host reads the text as a .NET format string.
+ * Braces that are already doubled stay as they are, so both `{hub}` and `{{hub}}` become `{{hub}}`.
+ * The `}}` that ends nested JSON such as `{"a":{"b":1}}` closes two single braces, so each one is doubled.
+ *
+ * @param text - One literal part of the template
+ * @param openBraces - The braces still open from earlier parts, `true` for a doubled one. Updated by this function.
+ */
+function escapeBraces(text: string, openBraces: boolean[]): string {
+    let result = '';
+    for (let i = 0; i < text.length; i++) {
+        const char = text[i];
+        if (char !== '{' && char !== '}') {
+            result += char;
+            continue;
+        }
+
+        let isDoubled = text[i + 1] === char;
+        if (char === '{') {
+            openBraces.push(isDoubled);
+        } else if (openBraces.pop() === false) {
+            isDoubled = false;
+        }
+
+        if (isDoubled) {
+            i++;
+        }
+        result += char + char;
+    }
+    return result;
+}
+
 function createReferenceExpression(strings: TemplateStringsArray, ...values: unknown[]): ReferenceExpression {
     let format = '';
+    const openBraces: boolean[] = [];
     for (let i = 0; i < strings.length; i++) {
-        // The host reads the text as a .NET format string, where literal braces are doubled.
-        format += strings[i].replace(/[{}]/g, '$&$&');
+        format += escapeBraces(strings[i], openBraces);
         if (i < values.length) {
             format += `{${i}}`;
         }
