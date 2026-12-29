@@ -1691,6 +1691,25 @@ public class KubernetesPublisherTests(ITestOutputHelper outputHelper)
         await Verify(File.ReadAllText(Path.Combine(workspace.Path, "templates/api/deployment.yaml")), "yaml");
     }
 
+    [Fact]
+    public async Task KubernetesProbeOnExplicitlyConfiguredDefaultHttpsProjectEndpointKeepsHttpsScheme()
+    {
+        // WithHttpsEndpoint updates the launch-profile https annotation in place. With its own target
+        // port and HTTPS_PORTS the app serves TLS there, so the probe must stay HTTPS.
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path);
+        builder.AddKubernetesEnvironment("k8s");
+
+        builder.AddProject<TestProjectWithLaunchSettings>("project1")
+            .WithHttpsEndpoint(targetPort: 8443, env: "HTTPS_PORTS")
+            .WithHttpProbe(ProbeType.Readiness, "/health", endpointName: "https");
+
+        var app = builder.Build();
+        app.Run();
+
+        await Verify(File.ReadAllText(Path.Combine(workspace.Path, "templates/project1/deployment.yaml")), "yaml");
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]

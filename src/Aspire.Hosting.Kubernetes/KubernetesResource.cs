@@ -278,9 +278,6 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
         {
             var endpoint = resolved.Endpoint;
 
-            // The project's synthesized https endpoint never gets a TLS listener in the container
-            // (SetBothPortsEnvVariables and the Kestrel overrides skip it), even when it inherits a
-            // concrete target port from the http endpoint, so probes must use http on that port.
             var isDefaultHttpsEndpoint = resource.TryGetLastAnnotation<ProjectLaunchDefaultsAnnotation>(out var launchDefaults) &&
                 endpoint == launchDefaults.DefaultHttpsEndpoint;
 
@@ -311,6 +308,16 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
 
             var portValue = resolved.TargetPort.Value.Value.ToString(CultureInfo.InvariantCulture);
 
+            // AddProject copies the http target port (for example from a Kestrel http endpoint) onto
+            // the synthesized https endpoint, which never gets a TLS listener in the container
+            // (SetBothPortsEnvVariables and the Kestrel overrides skip it). Probes on that shared port
+            // must use http. WithHttpsEndpoint(targetPort: ...) updates the same annotation in place, so
+            // a distinct target port means the app was configured to serve TLS there; keep HTTPS for it.
+            var sharesHttpListener = isDefaultHttpsEndpoint &&
+                resolvedEndpoints.Any(r => r.Endpoint != endpoint &&
+                    r.Endpoint.UriScheme == "http" &&
+                    r.TargetPort.Value == resolved.TargetPort.Value);
+
             // Capture the exposed (service) port when it differs from the target (container) port.
             // This allows WithServicePort to set a different Kubernetes Service port than the container port.
             HelmValue? servicePort = null;
@@ -320,7 +327,7 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
                 servicePort = HelmValue.Literal(exposedPortValue.ToString(CultureInfo.InvariantCulture));
             }
 
-            EndpointMappings[endpoint.Name] = new(endpoint.UriScheme, GetKubernetesProtocolName(endpoint.Protocol), resource.Name.ToServiceName(), HelmValue.Literal(portValue), endpoint.Name, ServicePort: servicePort, ListenerScheme: isDefaultHttpsEndpoint ? "http" : null);
+            EndpointMappings[endpoint.Name] = new(endpoint.UriScheme, GetKubernetesProtocolName(endpoint.Protocol), resource.Name.ToServiceName(), HelmValue.Literal(portValue), endpoint.Name, ServicePort: servicePort, ListenerScheme: sharesHttpListener ? "http" : null);
         }
     }
 
