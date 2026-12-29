@@ -6,6 +6,7 @@
 
 using System.Globalization;
 using System.Net.Sockets;
+using System.Text.RegularExpressions;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Kubernetes.Annotations;
 using Aspire.Hosting.Kubernetes.Extensions;
@@ -52,6 +53,12 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
     internal Dictionary<string, HelmValue> AdditionalSecretValues { get; } = [];
     internal Dictionary<string, string> Labels { get; private set; } = [];
     internal List<string> Commands { get; } = [];
+
+    /// <summary>
+    /// Container labels from <c>WithContainerLabel</c>. They're applied to the pod template only, never to
+    /// selectors, because Deployment and StatefulSet selectors are immutable after the first install.
+    /// </summary>
+    internal Dictionary<string, string> PodLabels { get; } = [];
     internal List<VolumeMountV1> Volumes { get; } = [];
     internal List<PersistentVolumeClaim> PersistentVolumeClaims { get; } = [];
     internal List<(ProbeType Type, ProbeV1 Probe)> Probes { get; } = [];
@@ -157,9 +164,9 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
     {
         Labels = new()
         {
-            ["app.kubernetes.io/name"] = ".Chart.Name".ToHelmExpression(),
-            ["app.kubernetes.io/component"] = resource.Name,
-            ["app.kubernetes.io/instance"] = ".Release.Name".ToHelmExpression(),
+            [NameLabelKey] = ".Chart.Name".ToHelmExpression(),
+            [ComponentLabelKey] = resource.Name,
+            [InstanceLabelKey] = ".Release.Name".ToHelmExpression(),
         };
     }
 
@@ -244,6 +251,15 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
         try
         {
             await ProcessArgumentsAsync(context, executionContext, errors, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            errors.Add(ex);
+        }
+
+        try
+        {
+            await ProcessContainerLabelsAsync(context, executionContext, errors, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -461,6 +477,119 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
             }
         }
     }
+
+    private const string NameLabelKey = "app.kubernetes.io/name";
+    private const string ComponentLabelKey = "app.kubernetes.io/component";
+    private const string InstanceLabelKey = "app.kubernetes.io/instance";
+
+    private async Task ProcessContainerLabelsAsync(KubernetesEnvironmentContext environmentContext, DistributedApplicationExecutionContext executionContext, List<Exception> errors, CancellationToken cancellationToken)
+    {
+        if (!resource.HasAnnotationOfType<ContainerLabelCallbackAnnotation>())
+        {
+            return;
+        }
+
+        var labels = await resource.GetContainerLabelsAsync(executionContext, environmentContext.Logger, cancellationToken).ConfigureAwait(false);
+
+        foreach (var (key, rawValue) in labels)
+        {
+            // These keys are also the workload's selector. Letting a container label replace one would make
+            // the pod template stop matching its own Deployment or Service.
+            if (key is NameLabelKey or ComponentLabelKey or InstanceLabelKey)
+            {
+                errors.Add(new InvalidOperationException(
+                    $"Container label '{key}' on resource '{resource.Name}' can't be used with Kubernetes because Aspire uses it to select the resource's pods."));
+                continue;
+            }
+
+            if (!IsValidKubernetesLabelKey(key))
+            {
+                errors.Add(new InvalidOperationException(
+                    $"Container label '{key}' on resource '{resource.Name}' isn't a valid Kubernetes label key. " +
+                    "Keys are an optional DNS subdomain prefix and '/', followed by a name of up to 63 alphanumeric characters, '-', '_' or '.', starting and ending with an alphanumeric character. " +
+                    "See https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/#syntax-and-character-set."));
+                continue;
+            }
+
+            object value;
+            try
+            {
+                // Labels are rendered inline in the pod template, like args, so parameters become Helm values
+                // expressions instead of HelmValue objects.
+                value = await ProcessValueAsync(environmentContext, executionContext, rawValue, embedded: true).ConfigureAwait(false);
+            }
+            catch (KubernetesEnvironmentContext.ResourceProcessingException)
+            {
+                // The environment records the referenced resource's failure under its own name.
+                continue;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                errors.Add(new InvalidOperationException(
+                    $"Failed to process container label '{key}' on resource '{resource.Name}': {ex.Message}", ex));
+                continue;
+            }
+
+            var str = value switch
+            {
+                string s => s,
+                HelmValue { ParameterSource: not null, Expression: { } expression } => expression,
+                HelmValue { Expression: null, ValueString: { } literal } => literal,
+                _ => null
+            };
+
+            if (str is null)
+            {
+                errors.Add(new NotSupportedException(
+                    $"Container label '{key}' on resource '{resource.Name}' must be a string, but was '{value.GetType().Name}'."));
+                continue;
+            }
+
+            if (str.ContainsHelmExpression())
+            {
+                // The value is only known at install time, so Kubernetes validates it then.
+                // Helm substitutes values without YAML escaping, so quote the complete value.
+                str = str.ToQuotedHelmTemplateExpression();
+            }
+            else if (!IsValidKubernetesLabelValue(str))
+            {
+                errors.Add(new InvalidOperationException(
+                    $"Container label '{key}' on resource '{resource.Name}' has the value '{str}', which isn't a valid Kubernetes label value. " +
+                    "Values are up to 63 alphanumeric characters, '-', '_' or '.', starting and ending with an alphanumeric character. " +
+                    "See https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/#syntax-and-character-set."));
+                continue;
+            }
+
+            PodLabels[key] = str;
+        }
+    }
+
+    // Label syntax: https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/#syntax-and-character-set
+    //   app.example.com/team = payments
+    //   ^ prefix: DNS subdomain, up to 253 characters (optional)
+    //                    ^ name: up to 63 characters
+    private static bool IsValidKubernetesLabelKey(string key)
+    {
+        var slash = key.IndexOf('/');
+        var prefix = slash >= 0 ? key[..slash] : null;
+        var name = slash >= 0 ? key[(slash + 1)..] : key;
+
+        if (prefix is not null && (prefix.Length is 0 or > 253 || !KubernetesLabelPrefixPattern().IsMatch(prefix)))
+        {
+            return false;
+        }
+
+        return IsValidKubernetesLabelValue(name);
+    }
+
+    private static bool IsValidKubernetesLabelValue(string value) =>
+        value.Length is > 0 and <= 63 && KubernetesLabelNamePattern().IsMatch(value);
+
+    [GeneratedRegex("^[A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?$")]
+    private static partial Regex KubernetesLabelNamePattern();
+
+    [GeneratedRegex("^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$")]
+    private static partial Regex KubernetesLabelPrefixPattern();
 
     private async Task ProcessEnvironmentAsync(KubernetesEnvironmentContext environmentContext, DistributedApplicationExecutionContext executionContext, List<Exception> errors, CancellationToken cancellationToken)
     {
