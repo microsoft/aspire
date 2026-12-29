@@ -1401,6 +1401,36 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WaitForResourceAsync_FaultsWhenCompletedMigrationReadyCallbackFails(bool callbackCancelled)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+        var migrations = builder.AddResource(new CustomResource("migrations"))
+            .WithAnnotation(new WaitForCompletionByDefaultAnnotation());
+        using var app = builder.Build();
+        var target = CreateRpcTarget(app);
+        var failure = new DistributedApplicationException("Migration readiness callback failed.");
+        var ready = callbackCancelled ? Task.FromCanceled(new CancellationToken(canceled: true)) : Task.FromException(failure);
+
+        await app.ResourceNotifications.PublishUpdateAsync(migrations.Resource, s => s with
+        {
+            State = KnownResourceStates.Finished,
+            StartupTaskState = KnownResourceStates.Finished,
+            ExitCode = 0,
+            ResourceReadyEvent = new(ready)
+        }).DefaultTimeout();
+
+        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => target.WaitForResourceAsync(
+            new WaitForResourceRequest { ResourceName = migrations.Resource.Name, Status = "healthy" },
+            TestContext.Current.CancellationToken)).DefaultTimeout();
+
+        Assert.Equal(callbackCancelled
+            ? "The resource-ready callback for 'migrations' was cancelled."
+            : failure.Message, exception.Message);
+    }
+
+    [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]
     [InlineData(true, true)]

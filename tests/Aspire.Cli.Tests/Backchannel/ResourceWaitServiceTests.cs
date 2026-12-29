@@ -8,6 +8,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Aspire.Cli.Tests.TestServices;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Time.Testing;
+using StreamJsonRpc;
 
 namespace Aspire.Cli.Tests.Backchannel;
 
@@ -364,6 +365,30 @@ public class ResourceWaitServiceTests
         Assert.Equal(
             [("api", "Running", 5L)],
             batch.Snapshots.Select(static s => (s.Name, s.State, s.Version)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WaitUntilDoneAsync_ExitZeroDoesNotOverrideReadinessError(bool timedOut)
+    {
+        var error = timedOut ? "Timed out waiting for resource 'migrations'." : "Migration readiness callback failed.";
+        var backchannel = new TestAppHostAuxiliaryBackchannel
+        {
+            ResourceSnapshots = [new ResourceSnapshot { Name = "migrations", State = "Finished", ExitCode = 0 }],
+            WaitForResourceHandler = (_, _, _, _) => timedOut
+                ? Task.FromResult(new WaitForResourceResponse { Success = false, TimedOut = true, ErrorMessage = error })
+                : Task.FromException<WaitForResourceResponse>(new RemoteInvocationException(error, errorCode: -32000, errorData: null))
+        };
+        var service = new ResourceWaitService(new FakeTimeProvider(), NullLogger<ResourceWaitService>.Instance);
+
+        var batch = await service.WaitUntilDoneAsync(
+            backchannel, ["migrations"], ResourceWaitTarget.Healthy, 30, TestContext.Current.CancellationToken).DefaultTimeout();
+
+        var result = Assert.Single(batch.Results);
+        Assert.Equal(timedOut ? ResourceWaitOutcome.Timeout : ResourceWaitOutcome.Failure, result.Outcome);
+        Assert.Equal(error, result.ErrorMessage);
+        Assert.Null(result.ExitCode);
     }
 
     [Fact]

@@ -750,6 +750,83 @@ public class ResourceHealthCheckServiceTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
+    public async Task CompletedResourceCannotReuseHealthReportsAfterRetry()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        builder.Services.AddHealthChecks().AddCheck("schema", () => HealthCheckResult.Healthy());
+        var migrations = builder.AddResource(new ParentResource("migrations"))
+            .WithAnnotation(new WaitForCompletionByDefaultAnnotation())
+            .WithHealthCheck("schema");
+        using var app = builder.Build();
+        var notifications = app.ResourceNotifications;
+
+        await notifications.PublishUpdateAsync(migrations.Resource, s => s with
+        {
+            State = KnownResourceStates.Finished,
+            ExitCode = 0,
+            HealthReports = [new HealthReportSnapshot("schema", HealthStatus.Healthy, null, null)]
+        }).DefaultTimeout();
+        await notifications.PublishUpdateAsync(migrations.Resource, s => s with
+        {
+            State = KnownResourceStates.Waiting,
+            ExitCode = null
+        }).DefaultTimeout();
+        await notifications.PublishUpdateAsync(migrations.Resource, s => s with
+        {
+            State = KnownResourceStates.Finished,
+            ExitCode = 0
+        }).DefaultTimeout();
+
+        Assert.True(notifications.TryGetCurrentState(migrations.Resource.Name, out var completed));
+        using var claim = notifications.TryClaimCompletedResourceReadyEvent(completed, TestContext.Current.CancellationToken);
+        Assert.Null(claim);
+    }
+
+    [Fact]
+    public async Task CompletedResourceRejectsInFlightHealthCheckFromPreviousAttempt()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var token = TestContext.Current.CancellationToken;
+        var oldCheckStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var freshCheckStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseOldCheck = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFreshCheck = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var checkCount = 0;
+        builder.Services.AddHealthChecks().AddAsyncCheck("schema", async () =>
+        {
+            var first = Interlocked.Increment(ref checkCount) == 1;
+            (first ? oldCheckStarted : freshCheckStarted).TrySetResult();
+            await (first ? releaseOldCheck : releaseFreshCheck).Task.WaitAsync(token).DefaultTimeout();
+            return HealthCheckResult.Healthy();
+        });
+        var migrations = builder.AddResource(new ParentResource("migrations"))
+            .WithAnnotation(new WaitForCompletionByDefaultAnnotation())
+            .WithHealthCheck("schema");
+        var worker = builder.AddContainer("worker", "image").WaitFor(migrations);
+        using var app = builder.Build();
+        using var health = app.Services.GetRequiredService<ResourceHealthCheckService>();
+        health.HealthyHealthCheckInterval = TimeSpan.FromMilliseconds(50);
+        var notifications = app.ResourceNotifications;
+
+        await notifications.PublishUpdateAsync(migrations.Resource, s => s with { State = KnownResourceStates.Finished }).DefaultTimeout();
+        await health.StartAsync(token).DefaultTimeout();
+        await oldCheckStarted.Task.DefaultTimeout();
+        await notifications.PublishUpdateAsync(migrations.Resource, s => s with { State = KnownResourceStates.Waiting }).DefaultTimeout();
+        await notifications.PublishUpdateAsync(migrations.Resource, s => s with { State = KnownResourceStates.Finished }).DefaultTimeout();
+
+        var dependent = notifications.WaitForDependenciesAsync(worker.Resource, token);
+        var healthy = notifications.WaitForResourceAsync(migrations.Resource.Name,
+            e => e.Snapshot.HealthReports.Any(r => r.Status == HealthStatus.Healthy), token);
+        releaseOldCheck.SetResult();
+        Assert.Same(freshCheckStarted.Task, await Task.WhenAny(freshCheckStarted.Task, healthy).DefaultTimeout());
+        Assert.False(healthy.IsCompleted);
+        Assert.False(dependent.IsCompleted);
+
+        releaseFreshCheck.SetResult();
+        await dependent.DefaultTimeout();
+    }
+
+    [Fact]
     public async Task CompletedResourceWaitsForRegisteredHealthChecksOnReplay()
     {
         using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);

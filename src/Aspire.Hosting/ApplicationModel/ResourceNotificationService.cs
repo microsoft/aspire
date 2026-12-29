@@ -346,9 +346,16 @@ public class ResourceNotificationService : IDisposable
                 break;
             }
 
-            if (await WaitForCurrentReadyTaskAsync(resourceEvent, eventTask, cancellationToken).ConfigureAwait(false))
+            try
             {
-                break;
+                if (await WaitForCurrentReadyTaskAsync(resourceEvent, eventTask, cancellationToken).ConfigureAwait(false))
+                {
+                    break;
+                }
+            }
+            catch (OperationCanceledException ex) when (eventTask.IsCanceled && !cancellationToken.IsCancellationRequested)
+            {
+                throw new DistributedApplicationException($"The resource-ready callback for '{displayName}' was cancelled.", ex);
             }
         }
 
@@ -1065,6 +1072,9 @@ public class ResourceNotificationService : IDisposable
         return Task.CompletedTask;
     }
 
+    internal bool TryPublishCompletionHealthUpdate(ResourceEvent checkStarted, Func<CustomResourceSnapshot, CustomResourceSnapshot> stateFactory) =>
+        PublishUpdateCore(checkStarted.Resource, checkStarted.ResourceId, stateFactory, completionHealthCheckVersion: checkStarted.Snapshot.Version);
+
     internal CompletedResourceReadyClaim? TryClaimCompletedResourceReadyEvent(ResourceEvent resourceEvent, CancellationToken stoppingToken)
     {
         var resource = resourceEvent.Resource;
@@ -1142,12 +1152,18 @@ public class ResourceNotificationService : IDisposable
     }
 
     private bool PublishUpdateCore(IResource resource, string resourceId, Func<CustomResourceSnapshot, CustomResourceSnapshot> stateFactory,
-        bool skipIfSameSnapshot = false, CompletedResourceReadyClaim? readyClaim = null)
+        bool skipIfSameSnapshot = false, CompletedResourceReadyClaim? readyClaim = null,
+        long? completionHealthCheckVersion = null)
     {
         var notificationState = GetResourceNotificationState(resourceId, resource);
 
         lock (notificationState)
         {
+            if (completionHealthCheckVersion is { } version && version < notificationState.CompletionHealthResetVersion)
+            {
+                return false;
+            }
+
             var previousState = GetCurrentSnapshot(resource, notificationState);
 
             var requestedState = stateFactory(previousState);
@@ -1168,11 +1184,22 @@ public class ResourceNotificationService : IDisposable
             }
 
             var readyOnCompletion = resource.HasAnnotationOfType<WaitForCompletionByDefaultAnnotation>();
-            if (readyOnCompletion && previousState.ResourceReadyEvent is not null &&
-                HasSuccessfulStartupTask(previousState) && !HasSuccessfulStartupTask(newState))
+            var previousStartupState = previousState.StartupTaskState ?? previousState.State?.Text;
+            var startupState = newState.StartupTaskState ?? newState.State?.Text;
+            var resetCompletionReadiness = readyOnCompletion &&
+                ((HasSuccessfulStartupTask(previousState) && !HasSuccessfulStartupTask(newState)) ||
+                 (startupState == KnownResourceStates.Waiting && previousStartupState != KnownResourceStates.Waiting) ||
+                 (startupState == KnownResourceStates.Running && previousStartupState != KnownResourceStates.Running && previousStartupState != KnownResourceStates.Waiting));
+            if (resetCompletionReadiness)
             {
-                // Command-state callbacks must see readiness for the current attempt only.
-                newState = newState with { ResourceReadyEvent = null };
+                // Neither a ready callback nor a health report can carry over to a new attempt.
+                newState = newState with
+                {
+                    ResourceReadyEvent = null,
+                    HealthReports = resource.TryGetAnnotationsIncludingAncestorsOfType<HealthCheckAnnotation>(out var healthChecks)
+                        ? [.. healthChecks.DistinctBy(static check => check.Key).Select(static check => new HealthReportSnapshot(check.Key, null, null, null))]
+                        : []
+                };
             }
 
             newState = UpdateCommands(resource, newState, isolateCallbackFailures: readyOnCompletion);
@@ -1228,6 +1255,11 @@ public class ResourceNotificationService : IDisposable
 
             // Increment the snapshot version, this is a per resource version.
             newState = newState with { Version = notificationState.GetNextVersion() };
+
+            if (resetCompletionReadiness)
+            {
+                notificationState.CompletionHealthResetVersion = newState.Version;
+            }
 
             var previousPublishedState = notificationState.LastSnapshot?.State?.Text;
             notificationState.LastSnapshot = newState;
@@ -1912,6 +1944,7 @@ public class ResourceNotificationService : IDisposable
         public long GetNextVersion() => _lastVersion++;
         public CustomResourceSnapshot? LastSnapshot { get; set; }
         public CompletedResourceReadyClaim? CompletedReadyClaim { get; set; }
+        public long CompletionHealthResetVersion { get; set; }
         public IResource Resource { get; } = resource;
         public Dictionary<string, int>? ParameterWaits { get; set; }
         public int ManualStartsWaitingForInitialization { get; set; }

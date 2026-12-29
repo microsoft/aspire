@@ -158,6 +158,7 @@ internal class ResourceHealthCheckService(ILogger<ResourceHealthCheckService> lo
 
         while (!cancellationToken.IsCancellationRequested)
         {
+            var refreshCompletionReport = false;
             try
             {
                 // If the delay was interrupted after less than a second then delay again.
@@ -167,6 +168,14 @@ internal class ResourceHealthCheckService(ILogger<ResourceHealthCheckService> lo
                     await state.DelayAsync(currentEvent: null, delay, cancellationToken).ConfigureAwait(false);
                     continue;
                 }
+
+                // Use each replica's version at the start, since the check can outlive a startup attempt.
+                ResourceEvent[] completionCheckEvents = readyOnCompletion
+                    ? resource.GetResolvedResourceNames()
+                        .Select(name => resourceNotificationService.TryGetCurrentState(name, out var checkEvent) ? checkEvent : null)
+                        .OfType<ResourceEvent>()
+                        .ToArray()
+                    : [];
 
                 HealthReport report;
                 try
@@ -211,16 +220,22 @@ internal class ResourceHealthCheckService(ILogger<ResourceHealthCheckService> lo
                 }
 
                 // Publish updated health reports every time because the last run time has changed.
-                await resourceNotificationService.PublishUpdateAsync(resource, s =>
+                CustomResourceSnapshot MergeReport(CustomResourceSnapshot snapshot) => snapshot with
                 {
-                    var healthReports = MergeHealthReports(s.HealthReports, report, lastRunAt);
+                    HealthReports = MergeHealthReports(snapshot.HealthReports, report, lastRunAt)
+                };
 
-                    return s with
+                if (readyOnCompletion)
+                {
+                    foreach (var checkEvent in completionCheckEvents)
                     {
-                        // HealthStatus is automatically re-computed after health reports change.
-                        HealthReports = healthReports
-                    };
-                }).ConfigureAwait(false);
+                        refreshCompletionReport |= !resourceNotificationService.TryPublishCompletionHealthUpdate(checkEvent, MergeReport);
+                    }
+                }
+                else
+                {
+                    await resourceNotificationService.PublishUpdateAsync(resource, MergeReport).ConfigureAwait(false);
+                }
             }
             catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
             {
@@ -236,11 +251,10 @@ internal class ResourceHealthCheckService(ILogger<ResourceHealthCheckService> lo
 
             lastHealthCheckTimestamp = timeProvider.GetTimestamp();
 
-            // Long delay if the resource is healthy.
-            // Non-heathy delay increases with each consecutive non-healthy report.
-            var delayInterval = nonHealthyReportCount == 0
-                ? HealthyHealthCheckInterval
-                : NonHealthyHealthCheckStepInterval * Math.Min(5, nonHealthyReportCount);
+            // Retry sooner if the attempt changed during the check or the resource is not healthy.
+            var delayInterval = refreshCompletionReport || nonHealthyReportCount != 0
+                ? NonHealthyHealthCheckStepInterval * Math.Clamp(nonHealthyReportCount, 1, 5)
+                : HealthyHealthCheckInterval;
 
             logger.LogTrace("Resource '{ResourceName}' health check monitoring loop starting delay of {DelayInterval}.", resource.Name, delayInterval);
 

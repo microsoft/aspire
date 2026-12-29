@@ -3,6 +3,7 @@
 
 using Aspire.Hosting.ApplicationModel;
 using Microsoft.Extensions.Logging;
+using StreamJsonRpc;
 
 namespace Aspire.Cli.Backchannel;
 
@@ -65,6 +66,9 @@ internal sealed record ResourceWaitResult(
     /// Gets whether the AppHost rejected the requested name because several replicas share it.
     /// </summary>
     public bool ResourceAmbiguous { get; init; }
+
+    // An invocation fault (such as a failed readiness callback) is not a stopped-state response.
+    public bool FailedToInvoke { get; init; }
 }
 
 /// <summary>
@@ -417,9 +421,10 @@ internal sealed class ResourceWaitService(
 
     private static ResourceWaitResult ApplyObservedExit(ResourceWaitResult result, ResourceSnapshot? exit)
     {
-        // A failure without a state did not come from the resource stopping (for example, a name the AppHost could
-        // not resolve, or an AppHost without wait support). Its error message is more useful than an exit.
+        // A process exit cannot settle a timed-out wait, or explain a failure unrelated to the resource stopping.
+        // For example, a migration can exit successfully while its ready callback is still pending.
         if (exit is null ||
+            result.Outcome == ResourceWaitOutcome.Timeout ||
             result.ResourceNotFound ||
             result.ResourceAmbiguous ||
             result is { Outcome: ResourceWaitOutcome.Failure, State: null })
@@ -438,7 +443,7 @@ internal sealed class ResourceWaitService(
             };
         }
 
-        return result.Outcome is ResourceWaitOutcome.Success or ResourceWaitOutcome.Cancelled or ResourceWaitOutcome.Timeout or ResourceWaitOutcome.Unknown
+        return result.Outcome is ResourceWaitOutcome.Success or ResourceWaitOutcome.Cancelled or ResourceWaitOutcome.Unknown
             ? result with
             {
                 Outcome = ResourceWaitOutcome.Completed,
@@ -572,6 +577,7 @@ internal sealed class ResourceWaitService(
         // distinguish a successful run-to-completion from a crash. A name the AppHost could not resolve
         // to a single resource is not about any resource's state.
         if (result.Outcome == ResourceWaitOutcome.Failure &&
+            !result.FailedToInvoke &&
             !result.ResourceNotFound &&
             !result.ResourceAmbiguous &&
             target is not ResourceWaitTarget.Down)
@@ -920,8 +926,11 @@ internal sealed class ResourceWaitService(
                 State: null,
                 Health: null,
                 ResourceNotFound: false,
-                ErrorMessage: null,
-                timeProvider.GetElapsedTime(resourceStartTimestamp));
+                ErrorMessage: ex is RemoteInvocationException ? ex.Message : null,
+                timeProvider.GetElapsedTime(resourceStartTimestamp))
+            {
+                FailedToInvoke = true
+            };
         }
     }
 

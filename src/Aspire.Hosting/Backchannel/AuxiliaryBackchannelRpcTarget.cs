@@ -753,6 +753,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
         using var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(request.TimeoutSeconds));
         using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutCts.Token);
 
+        // Callback faults are RPC errors. A stopped resource instead reports its state and exit code.
         try
         {
             return request.Status switch
@@ -766,10 +767,6 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
         catch (OperationCanceledException) when (timeoutCts.IsCancellationRequested)
         {
             return new WaitForResourceResponse { Success = false, TimedOut = true, ErrorMessage = $"Timed out waiting for resource '{request.ResourceName}'." };
-        }
-        catch (DistributedApplicationException ex)
-        {
-            return new WaitForResourceResponse { Success = false, ErrorMessage = ex.Message };
         }
     }
 
