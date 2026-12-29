@@ -104,6 +104,16 @@ internal sealed class KubernetesPublishingContext(
                     }
                 }
 
+                // Kubernetes only allows lowercase container names. Change the generated name after the callbacks,
+                // so that they still find the container by the name of the resource.
+                foreach (var container in serviceResource.Workload?.PodTemplate.Spec.Containers ?? [])
+                {
+                    if (container.Name == serviceResource.TargetResource.Name)
+                    {
+                        container.Name = container.Name.ToKubernetesResourceName();
+                    }
+                }
+
                 // Apply node pool nodeSelector if the resource has a node pool annotation
                 if (serviceResource.TargetResource.TryGetLastAnnotation<KubernetesNodePoolAnnotation>(out var nodePoolAnnotation))
                 {

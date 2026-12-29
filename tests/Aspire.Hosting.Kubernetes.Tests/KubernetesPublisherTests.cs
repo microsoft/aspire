@@ -1193,6 +1193,32 @@ public class KubernetesPublisherTests(ITestOutputHelper outputHelper)
         new object[] { new Dictionary<string, object> { ["nested"] = double.NegativeInfinity } }
     };
 
+    [Theory]
+    [InlineData(null, "tcp")]
+    [InlineData("tcp", "tcp")]
+    [InlineData("custom", "custom")]
+    public void PublishAsync_CallbackFindsContainerByResourceName(string? newName, string expectedName)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path);
+
+        builder.AddKubernetesEnvironment("env").WithDashboard(false);
+        builder.AddContainer("Tcp", "image")
+            .PublishAsKubernetesService(service =>
+            {
+                var container = service.Workload!.PodTemplate.Spec.Containers.Single(c => c.Name == "Tcp");
+                container.Name = newName ?? container.Name;
+            });
+
+        using var app = builder.Build();
+        app.Run();
+
+        var yaml = new YamlStream();
+        yaml.Load(new StringReader(File.ReadAllText(Path.Combine(workspace.Path, "templates", "Tcp", "deployment.yaml"))));
+        var containers = (YamlSequenceNode)yaml.Documents[0].RootNode["spec"]["template"]["spec"]["containers"];
+        Assert.Equal(expectedName, ((YamlScalarNode)Assert.Single(containers)["name"]).Value);
+    }
+
     [Fact]
     public async Task PublishAsync_HandlesSpecialResourceName()
     {
