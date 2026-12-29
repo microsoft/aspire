@@ -107,6 +107,11 @@
         <target state="translated">гибибайт</target>
         <note>Metric unit name using the casing appropriate for your language, shown after values other than 1 and as a chart legend and table header, for example "12 gibibytes". Use the general plural form.</note>
       </trans-unit>
+      <trans-unit id="UnitGibibytesSymbol">
+        <source>GiB</source>
+        <target state="new">GiB</target>
+        <note>Symbol for gibibytes, shown after a shortened value above metric graphs, in their filters and on metric cards, for example "133.5 GiB". Use the symbol that's common in your language, not a word.</note>
+      </trans-unit>
       <trans-unit id="UnitGigabytesOne">
         <source>gigabyte</source>
         <target state="translated">гигабайт</target>
@@ -116,6 +121,11 @@
         <source>gigabytes</source>
         <target state="translated">гигабайт</target>
         <note>Metric unit name using the casing appropriate for your language, shown after values other than 1 and as a chart legend and table header, for example "12 gigabytes". Use the general plural form.</note>
+      </trans-unit>
+      <trans-unit id="UnitGigabytesSymbol">
+        <source>GB</source>
+        <target state="new">GB</target>
+        <note>Symbol for gigabytes, shown after a shortened value above metric graphs, in their filters and on metric cards, for example "133.5 GB". Use the symbol that's common in your language, not a word.</note>
       </trans-unit>
       <trans-unit id="UnitGramsOne">
         <source>gram</source>
@@ -167,6 +177,11 @@
         <target state="translated">кибибайт</target>
         <note>Metric unit name using the casing appropriate for your language, shown after values other than 1 and as a chart legend and table header, for example "12 kibibytes". Use the general plural form.</note>
       </trans-unit>
+      <trans-unit id="UnitKibibytesSymbol">
+        <source>KiB</source>
+        <target state="new">KiB</target>
+        <note>Symbol for kibibytes, shown after a shortened value above metric graphs, in their filters and on metric cards, for example "133.5 KiB". Use the symbol that's common in your language, not a word.</note>
+      </trans-unit>
       <trans-unit id="UnitKilobytesOne">
         <source>kilobyte</source>
         <target state="translated">килобайт</target>
@@ -176,6 +191,11 @@
         <source>kilobytes</source>
         <target state="translated">килобайт</target>
         <note>Metric unit name using the casing appropriate for your language, shown after values other than 1 and as a chart legend and table header, for example "12 kilobytes". Use the general plural form.</note>
+      </trans-unit>
+      <trans-unit id="UnitKilobytesSymbol">
+        <source>KB</source>
+        <target state="new">KB</target>
+        <note>Symbol for kilobytes, shown after a shortened value above metric graphs, in their filters and on metric cards, for example "133.5 KB". Use the symbol that's common in your language, not a word.</note>
       </trans-unit>
       <trans-unit id="UnitMebibytesOne">
         <source>mebibyte</source>
@@ -187,6 +207,11 @@
         <target state="translated">мебибайт</target>
         <note>Metric unit name using the casing appropriate for your language, shown after values other than 1 and as a chart legend and table header, for example "12 mebibytes". Use the general plural form.</note>
       </trans-unit>
+      <trans-unit id="UnitMebibytesSymbol">
+        <source>MiB</source>
+        <target state="new">MiB</target>
+        <note>Symbol for mebibytes, shown after a shortened value above metric graphs, in their filters and on metric cards, for example "133.5 MiB". Use the symbol that's common in your language, not a word.</note>
+      </trans-unit>
       <trans-unit id="UnitMegabytesOne">
         <source>megabyte</source>
         <target state="translated">мегабайт</target>
@@ -196,6 +221,11 @@
         <source>megabytes</source>
         <target state="translated">мегабайт</target>
         <note>Metric unit name using the casing appropriate for your language, shown after values other than 1 and as a chart legend and table header, for example "12 megabytes". Use the general plural form.</note>
+      </trans-unit>
+      <trans-unit id="UnitMegabytesSymbol">
+        <source>MB</source>
+        <target state="new">MB</target>
+        <note>Symbol for megabytes, shown after a shortened value above metric graphs, in their filters and on metric cards, for example "133.5 MB". Use the symbol that's common in your language, not a word.</note>
       </trans-unit>
       <trans-unit id="UnitMetersOne">
         <source>meter</source>
@@ -287,6 +317,11 @@
         <target state="translated">тебибайт</target>
         <note>Metric unit name using the casing appropriate for your language, shown after values other than 1 and as a chart legend and table header, for example "12 tebibytes". Use the general plural form.</note>
       </trans-unit>
+      <trans-unit id="UnitTebibytesSymbol">
+        <source>TiB</source>
+        <target state="new">TiB</target>
+        <note>Symbol for tebibytes, shown after a shortened value above metric graphs, in their filters and on metric cards, for example "133.5 TiB". Use the symbol that's common in your language, not a word.</note>
+      </trans-unit>
       <trans-unit id="UnitTerabytesOne">
         <source>terabyte</source>
         <target state="translated">терабайт</target>
@@ -296,6 +331,11 @@
         <source>terabytes</source>
         <target state="translated">терабайт</target>
         <note>Metric unit name using the casing appropriate for your language, shown after values other than 1 and as a chart legend and table header, for example "12 terabytes". Use the general plural form.</note>
+      </trans-unit>
+      <trans-unit id="UnitTerabytesSymbol">
+        <source>TB</source>
+        <target state="new">TB</target>
+        <note>Symbol for terabytes, shown after a shortened value above metric graphs, in their filters and on metric cards, for example "133.5 TB". Use the symbol that's common in your language, not a word.</note>
       </trans-unit>
       <trans-unit id="UnitVoltsOne">
         <source>volt</source>

@@ -20,7 +20,6 @@ public partial class ResourcePaneFilter
 
     private readonly Dictionary<string, bool> _expandedOverrides = new(StringComparer.Ordinal);
     private bool _isOpen;
-    private FluentButton? _button;
 
     /// <summary>
     /// A set of values the pane can be filtered by, such as the resource types.
@@ -110,14 +109,6 @@ public partial class ResourcePaneFilter
         selectedCount == optionCount ? (group.Preset is null ? true : null) : selectedCount == 0 ? false : null;
 
     private void TogglePopover() => _isOpen = !_isOpen;
-
-    private async Task FocusButtonAsync()
-    {
-        if (_button is not null)
-        {
-            await _button.Element.FocusAsync(preventScroll: true);
-        }
-    }
 
     private bool IsExpanded(FilterGroup group, List<KeyValuePair<string, bool>> options) =>
         _expandedOverrides.TryGetValue(group.Id, out var expanded)

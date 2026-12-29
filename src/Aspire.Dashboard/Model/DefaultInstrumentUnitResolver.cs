@@ -4,6 +4,7 @@
 using System.Globalization;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Resources;
+using Aspire.Dashboard.Utils;
 using Humanizer;
 using Microsoft.Extensions.Localization;
 
@@ -66,7 +67,7 @@ public sealed class DefaultInstrumentUnitResolver(IStringLocalizer<ControlsStrin
 
     public MetricValueFormat ResolveValueFormat(OtlpInstrumentSummary instrument, double value)
     {
-        var pluralize = value != 1;
+        var pluralize = InstrumentUnitResolverExtensions.UsePluralUnit(value);
         if (instrument.Unit is { Length: > 0 } rawUnit &&
             TryGetRate(OtlpUnits.RemoveAnnotations(rawUnit), pluralize, out var rate))
         {
@@ -76,6 +77,31 @@ public sealed class DefaultInstrumentUnitResolver(IStringLocalizer<ControlsStrin
         }
 
         return MetricValueFormat.ForUnit(ResolveDisplayedUnit(instrument, capitalize: false, pluralize));
+    }
+
+    public ReadableMetricValue ResolveReadableValue(OtlpInstrumentSummary instrument, double value)
+    {
+        var unit = OtlpUnits.RemoveAnnotations(instrument.Unit);
+        var isRate = TryGetRate(unit, pluralize: true, out var rate);
+        // Only the quantity of a rate is scaled, for example "By/s" -> "133.5 KB per second".
+        var (scaledValue, scaledUnit, hasScale) = MetricUnitScale.Scale(isRate ? rate.NumeratorUnit : unit, value);
+        var number = FormatHelpers.FormatNumberWithSignificantDigits(scaledValue, MetricUnitScale.SignificantDigits, CultureInfo.CurrentCulture);
+        if (scaledUnit is null)
+        {
+            return new ReadableMetricValue(number, ResolveValueFormat(instrument, scaledValue), hasScale);
+        }
+
+        var symbol = scaledUnit switch
+        {
+            { Symbol: { } text } => text,
+            { SymbolResourceName: { } name } => unitsLoc[name].Value,
+            // Bytes don't have a widely used symbol.
+            _ => ResolveUnit(scaledUnit.Unit, InstrumentUnitResolverExtensions.UsePluralUnit(scaledValue)).Unit
+        };
+        var format = isRate
+            ? new MetricValueFormat(unitsLoc[nameof(MetricUnits.UnitRateValueFormat)], symbol, rate.Denominator)
+            : MetricValueFormat.ForUnit(symbol);
+        return new ReadableMetricValue(number, format, hasScale);
     }
 
     // Expands UCUM units to localized words, e.g. "ms" -> "milliseconds" and "By/s" -> "bytes per second".
@@ -120,17 +146,19 @@ public sealed class DefaultInstrumentUnitResolver(IStringLocalizer<ControlsStrin
             return false;
         }
 
-        var numerator = unit.AsSpan(0, slashIndex);
+        var numerator = unit[..slashIndex];
         var denominator = unit.AsSpan(slashIndex + 1);
         var numeratorName = OtlpUnits.GetUnitResourceName(numerator, pluralize);
         var denominatorName = OtlpUnits.GetPerUnitResourceName(denominator);
         rate = new Rate(
-            numerator is "1" or "" ? null : numeratorName is null ? numerator.ToString() : unitsLoc[numeratorName].Value,
+            numerator,
+            numerator is "1" or "" ? null : numeratorName is null ? numerator : unitsLoc[numeratorName].Value,
             denominatorName is null ? denominator.ToString() : unitsLoc[denominatorName].Value,
             numeratorName is not null,
             denominatorName is not null);
         return true;
     }
 
-    private readonly record struct Rate(string? Numerator, string Denominator, bool NumeratorIsWord, bool DenominatorIsWord);
+    // NumeratorUnit is the reported unit, such as "By". Numerator is its display text, such as "bytes".
+    private readonly record struct Rate(string NumeratorUnit, string? Numerator, string Denominator, bool NumeratorIsWord, bool DenominatorIsWord);
 }

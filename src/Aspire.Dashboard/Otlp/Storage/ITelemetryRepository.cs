@@ -83,6 +83,18 @@ public interface ITelemetryRepository : IDisposable
     OtlpInstrumentSummary? GetInstrumentSummary(ResourceKey resourceKey, string meterName, string instrumentName);
 
     Task<OtlpInstrumentData?> GetInstrumentAsync(GetInstrumentRequest request, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Gets the time of an instrument's last export, rounded up to a <see cref="DateTime"/> tick.
+    /// </summary>
+    /// <remarks>
+    /// Exports have nanosecond times and a tick is 100ns. Rounding down would give a time before the last export, which would
+    /// leave it out of charts that end at that time.
+    /// </remarks>
+    /// <param name="resourceKey">The resource that emitted the instrument.</param>
+    /// <param name="meterName">The name of the meter that contains the instrument.</param>
+    /// <param name="instrumentName">The name of the instrument.</param>
+    /// <returns>The time, or <see langword="null"/> when the instrument has no data.</returns>
     DateTime? GetInstrumentLatestEndTime(ResourceKey resourceKey, string meterName, string instrumentName);
 
     IAsyncEnumerable<OtlpSpan> WatchSpansAsync(WatchSpansRequest request, CancellationToken cancellationToken);

@@ -19,6 +19,11 @@ public class HistogramValue : MetricValueBase
     /// </summary>
     public ulong AggregationStartUnixNano { get; init; }
 
+    /// <summary>
+    /// Gets or sets the number of exports with these values. <see cref="MetricValueBase.Count"/> is the number of observations.
+    /// </summary>
+    internal ulong ExportCount { get; set; } = 1;
+
     internal long AggregationId { get; init; }
     internal OtlpAggregationTemporality AggregationTemporality { get; init; }
 
@@ -156,7 +161,11 @@ public class HistogramValue : MetricValueBase
 
     protected override MetricValueBase Clone()
     {
-        var value = new HistogramValue(Values, Sum, Count, StartTimeUnixNano, EndTimeUnixNano, ExplicitBounds, AggregationStartUnixNano, AggregationId, AggregationTemporality);
+        var value = new HistogramValue(Values, Sum, Count, StartTimeUnixNano, EndTimeUnixNano, ExplicitBounds, AggregationStartUnixNano, AggregationId, AggregationTemporality)
+        {
+            FirstEndTimeUnixNano = FirstEndTimeUnixNano,
+            ExportCount = ExportCount
+        };
         if (HasExemplars)
         {
             value.Exemplars.AddRange(Exemplars);

@@ -22,15 +22,18 @@ public sealed partial class SqliteTelemetryRepository
                 p.dimension_id,
                 p.point_type,
                 p.start_time_unix_nano,
+                p.first_end_time_unix_nano,
                 p.end_time_unix_nano,
                 p.repeat_count,
                 p.integer_value,
                 p.double_value,
+                p.increase,
                 p.histogram_sum,
                 p.histogram_count,
                 p.histogram_aggregation_start_unix_nano,
                 p.histogram_aggregation_id,
-                i.aggregation_temporality
+                i.aggregation_temporality,
+                i.is_monotonic
             FROM telemetry_metric_points p
             JOIN telemetry_metric_dimensions d ON d.dimension_id = p.dimension_id
             JOIN telemetry_metric_instruments i ON i.instrument_id = d.instrument_id
@@ -43,18 +46,17 @@ public sealed partial class SqliteTelemetryRepository
         ranked_metric_points AS (
             SELECT
                 p.*,
-                -- Points of a dimension at the same time are the same observation exported again, and the newest one wins.
-                -- A delta number is observed at its end, like in the range filter and rollups. Its stored start is the
-                -- previous export's end, which out-of-order exports can repeat: [10s, 20s], [0s, 10s] then [20s, 30s] are
-                -- stored with starts of 10s, 20s and 10s, and partitioning by start would drop the first one.
+                -- Delta numbers of a dimension with the same end are the same observation exported again, and the newest
+                -- one wins. Other points are all kept: each has its own part of a counter's increase, and a unique index
+                -- already replaces histograms that are exported again.
                 ROW_NUMBER() OVER (
                     PARTITION BY
+                        p.dimension_id,
                         CASE
                             WHEN p.point_type <> {HistogramPointType} AND p.aggregation_temporality = {(int)OtlpAggregationTemporality.Delta}
                                 THEN p.end_time_unix_nano
-                            ELSE p.start_time_unix_nano
-                        END,
-                        p.dimension_id, p.histogram_aggregation_id
+                            ELSE p.point_id
+                        END
                     ORDER BY p.point_id DESC) AS point_rank
             FROM selected_metric_points p
         ),
@@ -64,8 +66,6 @@ public sealed partial class SqliteTelemetryRepository
             WHERE point_rank = 1
         )
         """;
-    // Below long.MaxValue (about 9.22e18) by more than the rounding in a floating point total.
-    private const string MaxSafeRollupIntegerMagnitude = "9.0e18";
 
     /// <summary>
     /// Gets the filter for the points of a dimension in its query range, joined to the range as <c>r</c>.
@@ -77,8 +77,7 @@ public sealed partial class SqliteTelemetryRepository
         -- A level or histogram interval overlapping the window is part of it, but a delta number is observed at its end,
         -- which belongs to (start, end], like a chart interval. One after the window would otherwise join a rollup in the
         -- window and move its sum out of it. One at the start belongs to the interval before, which a refreshing chart
-        -- keeps from its previous read. Its start isn't checked: a delta's stored start is the previous export's end,
-        -- which is after its own end when it arrives out of order, e.g. [20s, 10s] for an export at 10s after one at 20s.
+        -- keeps from its previous read.
         AND CASE
             WHEN {point}.point_type <> {HistogramPointType} AND {instrument}.aggregation_temporality = {(int)OtlpAggregationTemporality.Delta}
                 THEN {point}.end_time_unix_nano > r.start_time_unix_nano AND {point}.end_time_unix_nano <= @EndUnixNano
@@ -86,113 +85,127 @@ public sealed partial class SqliteTelemetryRepository
         END
         """);
 
-    // An aggregation identity separates cumulative resets within one rollup. Delta points each
-    // have their own identity and retain their interval start, so no delta observations are discarded.
-    // A rollup keeps the largest number, which is right for a level, but delta numbers are changes that the
-    // counter charts add up, so the ones in a rollup become their sum, observed once. Each one is observed at its end,
-    // and its start is the previous export's end however long ago that was, so delta numbers are grouped by their end:
-    // grouping by start would move a sparse export into the rollup of an earlier one. Like a chart interval, a group
-    // includes its end and not its start, so an export at 120s is in the same chart interval as its group. SUM throws when integers
-    // overflow, which would stop the instrument's charts loading, so it only runs when the magnitudes can't reach
-    // the integer range. A larger sum is returned as a double point, because integer_value can't hold it.
-    // Cumulative representatives start at their earliest source interval, not the rounded bucket
-    // boundary: rounding a reset at 3.5s to 3s would lower the preceding window's count.
+    // An aggregation identity separates cumulative histogram resets within one rollup. Delta histograms each have their
+    // own identity and retain their interval start, so none are discarded.
+    // A rollup of a level, such as a gauge or a cumulative counter's total, keeps its largest number for the graph and its
+    // latest number, which is the current value. A counter's latest is lower than its largest when the app restarted. Each
+    // keeps its own times, because the latest can be repeated long after the rollup and the largest would otherwise appear
+    // to last as long.
+    // The latest number of a cumulative counter also has the increase of the whole rollup. Totals of 100, 110, 5 and 120
+    // increase by 10, 5 and 115, so the rollup's is 130. It starts where the first of those increases did. The first total
+    // of a series has no increase, so it only counts from when it was first exported, and only if it was repeated.
+    // An increase can end long after its rollup, for example when the app is paused in a debugger. Combining it with the
+    // increases before it would spread them over the pause too: +100 at 9.1-9.2s and +1 at 9.2-20s would be a steady +101
+    // at 9.1-20s. The ones before it are kept as a separate, earlier increase. Only the latest can end after the rollup,
+    // because each increase starts where the previous one ended. Exports at the same time have no duration to spread an
+    // increase over, so they stay combined when they are all that's before it.
+    // Known limitation: the rate is too low when an app stops and restarts within one rollup, because the time it was stopped
+    // is counted. +10 at 0-10s and then +120 at 30-40s, after a restart, is a rate of 130 / 40s rather than 130 / 20s. This
+    // isn't addressed because the total increase is still right and the effect is small. The time can't be longer than a
+    // rollup, which is at most a tenth of a graph interval, or half of one in a 1 minute graph. A fix would have to split a
+    // rollup at every restart, and it can only have one earlier increase.
+    // Delta numbers are changes that the counter charts add up, so the ones in a rollup become their sum, observed once.
+    // Each one is observed at its end, and its start is the previous export's end however long ago that was, so delta
+    // numbers are grouped by their end: grouping by start would move a sparse export into the rollup of an earlier one.
+    // Like a chart interval, a group includes its end and not its start, so an export at 120s is in the same chart interval
+    // as its group. Integers are added up as doubles, because SQLite's SUM throws when integers overflow, which would stop
+    // the instrument's charts loading. A sum above 2^53 is rounded, as it would be when charted.
+    // Cumulative histograms start at their earliest source interval, not the rounded bucket boundary: rounding a reset at
+    // 3.5s to 3s would lower the preceding window's count.
     private static readonly string s_rolledUpMetricPointsCteSql = $"""
         {s_effectiveMetricPointsCteSql},
+        classified_metric_points AS (
+            SELECT
+                p.*,
+                p.point_type <> {HistogramPointType} AND p.aggregation_temporality = {(int)OtlpAggregationTemporality.Delta} AS is_delta_number,
+                p.point_type <> {HistogramPointType} AND p.aggregation_temporality <> {(int)OtlpAggregationTemporality.Delta} AS is_level,
+                COALESCE(p.integer_value, p.double_value) AS number_value
+            FROM effective_metric_points p
+        ),
         bucketed_metric_points AS (
             SELECT
                 p.*,
+                (CASE WHEN p.is_delta_number THEN p.end_time_unix_nano - 1 ELSE p.start_time_unix_nano END
+                    / @PointIntervalUnixNano) * @PointIntervalUnixNano AS rollup_start_time_unix_nano,
                 CASE
-                    WHEN p.point_type <> {HistogramPointType} AND p.aggregation_temporality = {(int)OtlpAggregationTemporality.Delta}
-                        THEN ((p.end_time_unix_nano - 1) / @PointIntervalUnixNano) * @PointIntervalUnixNano
-                    ELSE (p.start_time_unix_nano / @PointIntervalUnixNano) * @PointIntervalUnixNano
-                END AS rollup_start_time_unix_nano
-            FROM effective_metric_points p
-        ),
-        measured_metric_points AS (
-            SELECT
-                p.*,
-                TOTAL(CASE WHEN p.aggregation_temporality = {(int)OtlpAggregationTemporality.Delta} THEN ABS(p.integer_value * 1.0 * p.repeat_count) END) OVER (
-                    PARTITION BY p.dimension_id, p.point_type, p.rollup_start_time_unix_nano, p.histogram_aggregation_id) < {MaxSafeRollupIntegerMagnitude} AS rollup_integer_sum_is_safe
-            FROM bucketed_metric_points p
+                    WHEN p.increase IS NOT NULL THEN p.start_time_unix_nano
+                    WHEN p.end_time_unix_nano > p.first_end_time_unix_nano THEN p.first_end_time_unix_nano
+                END AS increase_start_time_unix_nano
+            FROM classified_metric_points p
         ),
         ranked_rollup_metric_points AS (
             SELECT
                 p.*,
-                MIN(p.start_time_unix_nano) OVER (
-                    PARTITION BY p.dimension_id, p.point_type, p.rollup_start_time_unix_nano, p.histogram_aggregation_id) AS rollup_source_start_time_unix_nano,
-                MAX(p.end_time_unix_nano) OVER (
-                    PARTITION BY p.dimension_id, p.point_type, p.rollup_start_time_unix_nano, p.histogram_aggregation_id) AS rollup_end_time_unix_nano,
-                SUM(p.repeat_count) OVER (
-                    PARTITION BY p.dimension_id, p.point_type, p.rollup_start_time_unix_nano, p.histogram_aggregation_id) AS rollup_repeat_count,
-                SUM(CASE WHEN p.aggregation_temporality = {(int)OtlpAggregationTemporality.Delta} AND p.rollup_integer_sum_is_safe THEN p.integer_value * p.repeat_count END) OVER (
-                    PARTITION BY p.dimension_id, p.point_type, p.rollup_start_time_unix_nano, p.histogram_aggregation_id) AS rollup_integer_sum,
-                TOTAL(CASE WHEN p.aggregation_temporality = {(int)OtlpAggregationTemporality.Delta} THEN p.integer_value * 1.0 * p.repeat_count END) OVER (
-                    PARTITION BY p.dimension_id, p.point_type, p.rollup_start_time_unix_nano, p.histogram_aggregation_id) AS rollup_integer_total,
-                SUM(CASE WHEN p.aggregation_temporality = {(int)OtlpAggregationTemporality.Delta} THEN p.double_value * p.repeat_count END) OVER (
-                    PARTITION BY p.dimension_id, p.point_type, p.rollup_start_time_unix_nano, p.histogram_aggregation_id) AS rollup_double_sum,
-                ROW_NUMBER() OVER (
-                    PARTITION BY p.dimension_id, p.point_type, p.rollup_start_time_unix_nano, p.histogram_aggregation_id
-                    ORDER BY
-                        CASE WHEN p.point_type = {HistogramPointType} THEN p.start_time_unix_nano END DESC,
-                        p.integer_value DESC,
-                        p.double_value DESC,
-                        p.point_id DESC) AS rollup_rank
-            FROM measured_metric_points p
+                MIN(p.start_time_unix_nano) OVER rollup AS rollup_source_start_time_unix_nano,
+                MAX(p.end_time_unix_nano) OVER rollup AS rollup_end_time_unix_nano,
+                TOTAL(p.number_value) OVER rollup AS rollup_sum,
+                TOTAL(p.increase) OVER rollup AS rollup_increase,
+                MIN(p.increase_start_time_unix_nano) OVER rollup AS rollup_increase_start_time_unix_nano,
+                TOTAL(p.increase)
+                    FILTER (WHERE p.first_end_time_unix_nano <= p.rollup_start_time_unix_nano + @PointIntervalUnixNano)
+                    OVER rollup AS earlier_increase,
+                MIN(p.increase_start_time_unix_nano)
+                    FILTER (WHERE p.first_end_time_unix_nano <= p.rollup_start_time_unix_nano + @PointIntervalUnixNano)
+                    OVER rollup AS earlier_increase_start_time_unix_nano,
+                ROW_NUMBER() OVER (rollup ORDER BY
+                    CASE WHEN p.point_type = {HistogramPointType} THEN p.start_time_unix_nano END DESC,
+                    p.number_value DESC,
+                    p.point_id DESC) AS rollup_rank,
+                ROW_NUMBER() OVER (rollup ORDER BY p.end_time_unix_nano DESC, p.point_id DESC) AS latest_rank
+            FROM bucketed_metric_points p
+            WINDOW rollup AS (PARTITION BY p.dimension_id, p.rollup_start_time_unix_nano, p.histogram_aggregation_id)
+        ),
+        split_rollup_metric_points AS (
+            SELECT
+                p.*,
+                p.latest_rank = 1
+                    AND p.increase IS NOT NULL
+                    AND p.first_end_time_unix_nano > p.rollup_start_time_unix_nano + @PointIntervalUnixNano
+                    AND p.earlier_increase_start_time_unix_nano < p.start_time_unix_nano AS has_earlier_increase
+            FROM ranked_rollup_metric_points p
         ),
         rolled_up_metric_points AS (
             SELECT
                 p.point_id,
                 p.dimension_id,
+                CASE WHEN p.is_delta_number THEN {DoublePointType} ELSE p.point_type END AS point_type,
                 CASE
-                    WHEN p.point_type = {LongPointType} AND p.aggregation_temporality = {(int)OtlpAggregationTemporality.Delta} AND NOT p.rollup_integer_sum_is_safe THEN {DoublePointType}
-                    ELSE p.point_type
-                END AS point_type,
-                CASE
-                    WHEN p.point_type = {HistogramPointType} AND p.aggregation_temporality = {(int)OtlpAggregationTemporality.Delta} THEN p.start_time_unix_nano
-                    WHEN p.point_type = {HistogramPointType} THEN p.rollup_source_start_time_unix_nano
-                    ELSE p.rollup_start_time_unix_nano
+                    WHEN p.point_type <> {HistogramPointType} THEN p.rollup_start_time_unix_nano
+                    WHEN p.aggregation_temporality = {(int)OtlpAggregationTemporality.Delta} THEN p.start_time_unix_nano
+                    ELSE p.rollup_source_start_time_unix_nano
                 END AS start_time_unix_nano,
-                p.rollup_end_time_unix_nano AS end_time_unix_nano,
+                CASE WHEN p.is_delta_number THEN p.rollup_end_time_unix_nano ELSE p.first_end_time_unix_nano END AS first_end_time_unix_nano,
+                CASE WHEN p.is_level THEN p.end_time_unix_nano ELSE p.rollup_end_time_unix_nano END AS end_time_unix_nano,
+                p.repeat_count,
+                p.integer_value,
+                CASE WHEN p.is_delta_number THEN p.rollup_sum ELSE p.double_value END AS double_value,
                 CASE
-                    WHEN p.point_type <> {HistogramPointType} AND p.aggregation_temporality = {(int)OtlpAggregationTemporality.Delta} THEN 1
-                    ELSE p.rollup_repeat_count
-                END AS repeat_count,
+                    WHEN p.has_earlier_increase THEN p.increase
+                    WHEN p.is_level AND p.is_monotonic AND p.latest_rank = 1 THEN p.rollup_increase
+                END AS increase,
                 CASE
-                    WHEN p.aggregation_temporality = {(int)OtlpAggregationTemporality.Delta} THEN p.rollup_integer_sum
-                    ELSE p.integer_value
-                END AS integer_value,
-                CASE
-                    WHEN p.point_type = {LongPointType} AND p.aggregation_temporality = {(int)OtlpAggregationTemporality.Delta} AND NOT p.rollup_integer_sum_is_safe THEN p.rollup_integer_total
-                    WHEN p.aggregation_temporality = {(int)OtlpAggregationTemporality.Delta} THEN p.rollup_double_sum
-                    ELSE p.double_value
-                END AS double_value,
+                    WHEN p.has_earlier_increase THEN p.start_time_unix_nano
+                    ELSE COALESCE(p.rollup_increase_start_time_unix_nano, p.first_end_time_unix_nano)
+                END AS increase_start_time_unix_nano,
+                CASE WHEN p.has_earlier_increase THEN p.earlier_increase END AS earlier_increase,
+                CASE WHEN p.has_earlier_increase THEN p.earlier_increase_start_time_unix_nano END AS earlier_increase_start_time_unix_nano,
                 p.histogram_sum,
                 p.histogram_count,
                 p.histogram_aggregation_start_unix_nano,
                 p.histogram_aggregation_id,
                 p.aggregation_temporality
-            FROM ranked_rollup_metric_points p
-            WHERE p.rollup_rank = 1
+            FROM split_rollup_metric_points p
+            WHERE p.rollup_rank = 1 OR (p.is_level AND p.latest_rank = 1)
         )
         """;
     private static readonly string s_fullFidelityMetricPointsCteSql = $"""
         {s_effectiveMetricPointsCteSql},
         rolled_up_metric_points AS (
             SELECT
-                p.point_id,
-                p.dimension_id,
-                p.point_type,
-                p.start_time_unix_nano,
-                p.end_time_unix_nano,
-                p.repeat_count,
-                p.integer_value,
-                p.double_value,
-                p.histogram_sum,
-                p.histogram_count,
-                p.histogram_aggregation_start_unix_nano,
-                p.histogram_aggregation_id,
-                p.aggregation_temporality
+                p.*,
+                p.start_time_unix_nano AS increase_start_time_unix_nano,
+                NULL AS earlier_increase,
+                NULL AS earlier_increase_start_time_unix_nano
             FROM effective_metric_points p
         )
         """;
@@ -260,7 +273,13 @@ public sealed partial class SqliteTelemetryRepository
               AND s.scope_name = @MeterName
               AND i.instrument_name = @InstrumentName;
             """, new { ResourceName = resourceKey.Name, resourceKey.InstanceId, MeterName = meterName, InstrumentName = instrumentName });
-        return endTimeUnixNano is not null ? OtlpHelpers.UnixNanoSecondsToDateTime(checked((ulong)endTimeUnixNano.Value)) : null;
+        if (endTimeUnixNano is null)
+        {
+            return null;
+        }
+
+        var endTime = OtlpHelpers.UnixNanoSecondsToDateTime(checked((ulong)endTimeUnixNano.Value));
+        return endTimeUnixNano.Value % TimeSpan.NanosecondsPerTick == 0 ? endTime : endTime.AddTicks(1);
     }
 
     private List<DimensionScope> MaterializeMetricDimensions(
@@ -323,16 +342,20 @@ public sealed partial class SqliteTelemetryRepository
                 p.dimension_id AS DimensionId,
                 p.point_type AS PointType,
                 p.start_time_unix_nano AS StartTimeUnixNano,
+                p.first_end_time_unix_nano AS FirstEndTimeUnixNano,
                 p.end_time_unix_nano AS EndTimeUnixNano,
                 p.repeat_count AS RepeatCount,
                 p.integer_value AS IntegerValue,
                 p.double_value AS DoubleValue,
+                p.increase AS Increase,
+                p.increase_start_time_unix_nano AS IncreaseStartTimeUnixNano,
+                p.earlier_increase AS EarlierIncrease,
+                p.earlier_increase_start_time_unix_nano AS EarlierIncreaseStartTimeUnixNano,
                 p.histogram_sum AS HistogramSum,
                 p.histogram_count AS HistogramCount,
                 p.histogram_aggregation_start_unix_nano AS HistogramAggregationStartUnixNano,
                 p.histogram_aggregation_id AS HistogramAggregationId,
                 p.aggregation_temporality AS AggregationTemporality,
-                stored.point_type AS SourcePointType,
                 stored.start_time_unix_nano AS SourceStartTimeUnixNano,
                 stored.end_time_unix_nano AS SourceEndTimeUnixNano,
                 stored.bucket_counts AS BucketCounts,
@@ -362,22 +385,35 @@ public sealed partial class SqliteTelemetryRepository
                 MetricValueBase value = point.PointType switch
                 {
                     LongPointType => new MetricValue<long>(point.IntegerValue!.Value, checked((ulong)point.StartTimeUnixNano), checked((ulong)point.EndTimeUnixNano)),
-                    // Stored values are finite, but SQLite's SUM of a delta rollup overflows to infinity when the values add
+                    // Stored values are finite, but the sum of a delta rollup overflows to infinity when the values add
                     // up to more than a double can hold, e.g. two exports of 1e308. Infinity isn't a usable metric value:
                     // tables would show it and chart serialization can't. The largest finite value still reads as off the scale.
                     DoublePointType => new MetricValue<double>(Math.Clamp(point.DoubleValue!.Value, double.MinValue, double.MaxValue), checked((ulong)point.StartTimeUnixNano), checked((ulong)point.EndTimeUnixNano)),
                     HistogramPointType => CreateHistogramValue(point),
                     _ => throw new InvalidOperationException($"Unknown metric point type '{point.PointType}'.")
                 };
-                if (point.PointType != HistogramPointType)
+                value.FirstEndTimeUnixNano = checked((ulong)point.FirstEndTimeUnixNano);
+                if (value is HistogramValue histogram)
+                {
+                    histogram.ExportCount = checked((ulong)point.RepeatCount);
+                }
+                else
                 {
                     value.Count = checked((ulong)point.RepeatCount);
+                    value.Increase = CreateIncrease(point.Increase, point.IncreaseStartTimeUnixNano);
+                    value.EarlierIncrease = CreateIncrease(point.EarlierIncrease, point.EarlierIncreaseStartTimeUnixNano);
                 }
                 value.Exemplars.AddRange(exemplars[point.PointId]);
                 dimension.Values.Add(value);
             }
         }
         return results;
+
+        // A rollup's increase can overflow, like a delta rollup's sum.
+        static MetricIncrease? CreateIncrease(double? increase, long? startTimeUnixNano) =>
+            increase is not null && startTimeUnixNano is not null
+                ? new MetricIncrease(Math.Clamp(increase.Value, double.MinValue, double.MaxValue), checked((ulong)startTimeUnixNano.Value))
+                : null;
     }
 
     private List<StoredMetricDimension> GetMetricDimensions(
@@ -428,8 +464,14 @@ public sealed partial class SqliteTelemetryRepository
             .ToLookup(record => record.OwnerId);
         PopulateKnownAttributeValues(dimensionIds, attributes, knownAttributeValues);
 
+        // Filters are kept when changing to another resource with the same instrument, and it might not have the same
+        // attributes. No filter is shown for an attribute it doesn't have, so filtering by one would hide everything.
+        var applicableFilters = dimensionFilters
+            .Where(filter => knownAttributeValues.ContainsKey(filter.Key))
+            .ToDictionary();
+
         return dimensionIds
-            .Where(dimensionId => MatchesDimensionFilters(attributes[dimensionId], dimensionFilters))
+            .Where(dimensionId => MatchesDimensionFilters(attributes[dimensionId], applicableFilters))
             .Select(dimensionId => new StoredMetricDimension(
                 dimensionId,
                 new DimensionScope(
@@ -566,7 +608,6 @@ public sealed partial class SqliteTelemetryRepository
             SELECT
                 e.exemplar_id AS ExemplarId,
                 source.dimension_id AS DimensionId,
-                source.point_type AS PointType,
                 source.histogram_aggregation_id AS HistogramAggregationId,
                 source.start_time_unix_nano AS SourceStartTimeUnixNano,
                 source.end_time_unix_nano AS SourceEndTimeUnixNano,
@@ -584,24 +625,30 @@ public sealed partial class SqliteTelemetryRepository
               AND e.time_unix_nano <= @EndUnixNano;
             """, queryParameters, transaction).AsList();
         var pointIntervalUnixNano = dataPointInterval is { } interval ? interval.Ticks * TimeSpan.NanosecondsPerTick : (long?)null;
-        // Match the SQL partition using source timestamps and types, independently of the displayed start and type.
-        // A cumulative reset's representative can start at 3.5s while its SQL group starts at 3s, and an integer sum too
-        // large for an integer is returned as a double, next to the double rollup of the same interval.
-        // A delta number is keyed by its end, like in s_effectiveMetricPointsCteSql, also without a rollup: its stored start
-        // is the previous export's end, which a resent interval repeats. Exports of (2s, 3s], (1s, 2s] again and (3s, 4s]
-        // are stored as [2s, 3s], [3s, 2s] and [2s, 4s], so two effective points share a start of 2s but not an end.
+        // Match the SQL partition using source timestamps, independently of the displayed start: a cumulative histogram
+        // reset's representative can start at 3.5s while its SQL group starts at 3s.
+        // A delta number is keyed by its end, like in s_effectiveMetricPointsCteSql, also without a rollup. One that's
+        // exported again replaces the first but can have another start: (1s, 2s], (2s, 3s] and (1s, 2s] again are stored
+        // as [1s, 2s], [2s, 3s] and [2s, 2s].
+        //
+        // Known limitation: without a rollup, points of a level or total with the same start share a key, so their exemplars
+        // are all added to one of them. That happens when a series' first export starts at its own end, e.g. [10s, 10s] and
+        // then [10s, 20s]. This isn't addressed because SDKs send an earlier start, and it only affects reads of the full
+        // detail, such as exporting. Charts use rollups and don't show the exemplars of numbers.
         var temporalities = new Dictionary<long, int>();
+        var pointIds = new Dictionary<MetricPointKey, long>();
         foreach (var point in points)
         {
             temporalities[point.DimensionId] = point.AggregationTemporality;
+            // The largest and latest points of a level's rollup share a key. Either can hold the rollup's exemplars.
+            pointIds.TryAdd(
+                GetPointKey(point.DimensionId, point.SourceStartTimeUnixNano, point.SourceEndTimeUnixNano, point.HistogramAggregationId),
+                point.PointId);
         }
-        var pointIds = points.ToDictionary(
-            point => GetPointKey(point.DimensionId, point.SourcePointType, point.SourceStartTimeUnixNano, point.SourceEndTimeUnixNano, point.HistogramAggregationId),
-            point => point.PointId);
         var mappedRecords = new List<(long PointId, MetricExemplarRecord Record)>();
         foreach (var record in records)
         {
-            if (pointIds.TryGetValue(GetPointKey(record.DimensionId, record.PointType, record.SourceStartTimeUnixNano,
+            if (pointIds.TryGetValue(GetPointKey(record.DimensionId, record.SourceStartTimeUnixNano,
                 record.SourceEndTimeUnixNano, record.HistogramAggregationId), out var pointId))
             {
                 mappedRecords.Add((pointId, record));
@@ -625,14 +672,14 @@ public sealed partial class SqliteTelemetryRepository
                 }))
             .ToLookup(pair => pair.Key, pair => pair.Value);
 
-        MetricPointKey GetPointKey(long dimensionId, int pointType, long sourceStartTimeUnixNano, long sourceEndTimeUnixNano, long? aggregationId)
+        MetricPointKey GetPointKey(long dimensionId, long sourceStartTimeUnixNano, long sourceEndTimeUnixNano, long? aggregationId)
         {
-            var isDeltaNumber = pointType != HistogramPointType &&
+            var isDeltaNumber = aggregationId is null &&
                 temporalities.GetValueOrDefault(dimensionId) == (int)OtlpAggregationTemporality.Delta;
             var groupTimeUnixNano = pointIntervalUnixNano is { } intervalUnixNano
                 ? ((isDeltaNumber ? sourceEndTimeUnixNano - 1 : sourceStartTimeUnixNano) / intervalUnixNano) * intervalUnixNano
                 : isDeltaNumber ? sourceEndTimeUnixNano : sourceStartTimeUnixNano;
-            return new MetricPointKey(dimensionId, pointType, groupTimeUnixNano, aggregationId);
+            return new MetricPointKey(dimensionId, groupTimeUnixNano, aggregationId);
         }
     }
 
@@ -658,7 +705,11 @@ public sealed partial class SqliteTelemetryRepository
     {
         public required long DimensionId { get; init; }
         public required long StartTimeUnixNano { get; init; }
-        public required int SourcePointType { get; init; }
+        public required long FirstEndTimeUnixNano { get; init; }
+        public double? Increase { get; init; }
+        public required long IncreaseStartTimeUnixNano { get; init; }
+        public double? EarlierIncrease { get; init; }
+        public long? EarlierIncreaseStartTimeUnixNano { get; init; }
         public required long SourceStartTimeUnixNano { get; init; }
         public required long SourceEndTimeUnixNano { get; init; }
         public required long RepeatCount { get; init; }
@@ -682,7 +733,6 @@ public sealed partial class SqliteTelemetryRepository
     {
         public required long ExemplarId { get; init; }
         public required long DimensionId { get; init; }
-        public required int PointType { get; init; }
         public long? HistogramAggregationId { get; init; }
         public required long SourceStartTimeUnixNano { get; init; }
         public required long SourceEndTimeUnixNano { get; init; }
@@ -699,5 +749,5 @@ public sealed partial class SqliteTelemetryRepository
     /// where <see cref="GroupTimeUnixNano"/> is the start of a level or histogram, the end of a delta number, or the start of
     /// the rollup interval with a data point interval. Ingestion uses it to find inserted histogram ids by their start.
     /// </summary>
-    private readonly record struct MetricPointKey(long DimensionId, int PointType, long GroupTimeUnixNano, long? HistogramAggregationId);
+    private readonly record struct MetricPointKey(long DimensionId, long GroupTimeUnixNano, long? HistogramAggregationId);
 }

@@ -25,7 +25,7 @@ public partial class AspireMenu : FluentComponentBase
     private int _cursorLeft;
     private int _cursorTop;
 
-    private string? HeaderId => Items.FirstOrDefault(item => item.IsHeader)?.Id;
+    private string? MenuLabelId => Items.FirstOrDefault(item => item.IsHeader)?.Id ?? (Anchored ? Anchor : null);
 
     [Parameter]
     public string? Anchor { get; set; }

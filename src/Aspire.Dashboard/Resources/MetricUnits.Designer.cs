@@ -10,8 +10,8 @@
 
 namespace Aspire.Dashboard.Resources {
     using System;
-
-
+    
+    
     /// <summary>
     ///   A strongly-typed resource class, for looking up localized strings, etc.
     /// </summary>
@@ -23,15 +23,15 @@ namespace Aspire.Dashboard.Resources {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
     [global::System.Runtime.CompilerServices.CompilerGeneratedAttribute()]
     public class MetricUnits {
-
+        
         private static global::System.Resources.ResourceManager resourceMan;
-
+        
         private static global::System.Globalization.CultureInfo resourceCulture;
-
+        
         [global::System.Diagnostics.CodeAnalysis.SuppressMessageAttribute("Microsoft.Performance", "CA1811:AvoidUncalledPrivateCode")]
-        internal MetricUnits() {
+        public MetricUnits() {
         }
-
+        
         /// <summary>
         ///   Returns the cached ResourceManager instance used by this class.
         /// </summary>
@@ -45,7 +45,7 @@ namespace Aspire.Dashboard.Resources {
                 return resourceMan;
             }
         }
-
+        
         /// <summary>
         ///   Overrides the current thread's CurrentUICulture property for all
         ///   resource lookups using this strongly typed resource class.
@@ -59,7 +59,7 @@ namespace Aspire.Dashboard.Resources {
                 resourceCulture = value;
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to day.
         /// </summary>
@@ -196,6 +196,24 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to per {0}.
+        /// </summary>
+        public static string UnitDimensionlessRateFormat {
+            get {
+                return ResourceManager.GetString("UnitDimensionlessRateFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} per {1}.
+        /// </summary>
+        public static string UnitDimensionlessRateValueFormat {
+            get {
+                return ResourceManager.GetString("UnitDimensionlessRateValueFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to dollar.
         /// </summary>
         public static string UnitDollarsOne {
@@ -232,6 +250,15 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to GiB.
+        /// </summary>
+        public static string UnitGibibytesSymbol {
+            get {
+                return ResourceManager.GetString("UnitGibibytesSymbol", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to gigabyte.
         /// </summary>
         public static string UnitGigabytesOne {
@@ -246,6 +273,15 @@ namespace Aspire.Dashboard.Resources {
         public static string UnitGigabytesOther {
             get {
                 return ResourceManager.GetString("UnitGigabytesOther", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to GB.
+        /// </summary>
+        public static string UnitGigabytesSymbol {
+            get {
+                return ResourceManager.GetString("UnitGigabytesSymbol", resourceCulture);
             }
         }
         
@@ -340,6 +376,15 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to KiB.
+        /// </summary>
+        public static string UnitKibibytesSymbol {
+            get {
+                return ResourceManager.GetString("UnitKibibytesSymbol", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to kilobyte.
         /// </summary>
         public static string UnitKilobytesOne {
@@ -354,6 +399,15 @@ namespace Aspire.Dashboard.Resources {
         public static string UnitKilobytesOther {
             get {
                 return ResourceManager.GetString("UnitKilobytesOther", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to KB.
+        /// </summary>
+        public static string UnitKilobytesSymbol {
+            get {
+                return ResourceManager.GetString("UnitKilobytesSymbol", resourceCulture);
             }
         }
         
@@ -376,6 +430,15 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to MiB.
+        /// </summary>
+        public static string UnitMebibytesSymbol {
+            get {
+                return ResourceManager.GetString("UnitMebibytesSymbol", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to megabyte.
         /// </summary>
         public static string UnitMegabytesOne {
@@ -390,6 +453,15 @@ namespace Aspire.Dashboard.Resources {
         public static string UnitMegabytesOther {
             get {
                 return ResourceManager.GetString("UnitMegabytesOther", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to MB.
+        /// </summary>
+        public static string UnitMegabytesSymbol {
+            get {
+                return ResourceManager.GetString("UnitMegabytesSymbol", resourceCulture);
             }
         }
         
@@ -502,24 +574,6 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to per {0}.
-        /// </summary>
-        public static string UnitDimensionlessRateFormat {
-            get {
-                return ResourceManager.GetString("UnitDimensionlessRateFormat", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to {0} per {1}.
-        /// </summary>
-        public static string UnitDimensionlessRateValueFormat {
-            get {
-                return ResourceManager.GetString("UnitDimensionlessRateValueFormat", resourceCulture);
-            }
-        }
-
-        /// <summary>
         ///   Looks up a localized string similar to {0} per {1}.
         /// </summary>
         public static string UnitRateFormat {
@@ -527,7 +581,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("UnitRateFormat", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to {0} {1} per {2}.
         /// </summary>
@@ -574,6 +628,15 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to TiB.
+        /// </summary>
+        public static string UnitTebibytesSymbol {
+            get {
+                return ResourceManager.GetString("UnitTebibytesSymbol", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to terabyte.
         /// </summary>
         public static string UnitTerabytesOne {
@@ -588,6 +651,15 @@ namespace Aspire.Dashboard.Resources {
         public static string UnitTerabytesOther {
             get {
                 return ResourceManager.GetString("UnitTerabytesOther", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to TB.
+        /// </summary>
+        public static string UnitTerabytesSymbol {
+            get {
+                return ResourceManager.GetString("UnitTerabytesSymbol", resourceCulture);
             }
         }
         

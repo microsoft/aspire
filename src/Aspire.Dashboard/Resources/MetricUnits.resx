@@ -189,6 +189,10 @@
     <value>kibibytes</value>
     <comment>Metric unit name using the casing appropriate for your language, shown after values other than 1 and as a chart legend and table header, for example "12 kibibytes". Use the general plural form.</comment>
   </data>
+  <data name="UnitKibibytesSymbol" xml:space="preserve">
+    <value>KiB</value>
+    <comment>Symbol for kibibytes, shown after a shortened value above metric graphs, in their filters and on metric cards, for example "133.5 KiB". Use the symbol that's common in your language, not a word.</comment>
+  </data>
   <data name="UnitMebibytesOne" xml:space="preserve">
     <value>mebibyte</value>
     <comment>Metric unit name using the casing appropriate for your language, shown after a single value on metric charts and cards, for example "1 mebibyte". Use the form that follows the number 1.</comment>
@@ -196,6 +200,10 @@
   <data name="UnitMebibytesOther" xml:space="preserve">
     <value>mebibytes</value>
     <comment>Metric unit name using the casing appropriate for your language, shown after values other than 1 and as a chart legend and table header, for example "12 mebibytes". Use the general plural form.</comment>
+  </data>
+  <data name="UnitMebibytesSymbol" xml:space="preserve">
+    <value>MiB</value>
+    <comment>Symbol for mebibytes, shown after a shortened value above metric graphs, in their filters and on metric cards, for example "133.5 MiB". Use the symbol that's common in your language, not a word.</comment>
   </data>
   <data name="UnitGibibytesOne" xml:space="preserve">
     <value>gibibyte</value>
@@ -205,6 +213,10 @@
     <value>gibibytes</value>
     <comment>Metric unit name using the casing appropriate for your language, shown after values other than 1 and as a chart legend and table header, for example "12 gibibytes". Use the general plural form.</comment>
   </data>
+  <data name="UnitGibibytesSymbol" xml:space="preserve">
+    <value>GiB</value>
+    <comment>Symbol for gibibytes, shown after a shortened value above metric graphs, in their filters and on metric cards, for example "133.5 GiB". Use the symbol that's common in your language, not a word.</comment>
+  </data>
   <data name="UnitTebibytesOne" xml:space="preserve">
     <value>tebibyte</value>
     <comment>Metric unit name using the casing appropriate for your language, shown after a single value on metric charts and cards, for example "1 tebibyte". Use the form that follows the number 1.</comment>
@@ -212,6 +224,10 @@
   <data name="UnitTebibytesOther" xml:space="preserve">
     <value>tebibytes</value>
     <comment>Metric unit name using the casing appropriate for your language, shown after values other than 1 and as a chart legend and table header, for example "12 tebibytes". Use the general plural form.</comment>
+  </data>
+  <data name="UnitTebibytesSymbol" xml:space="preserve">
+    <value>TiB</value>
+    <comment>Symbol for tebibytes, shown after a shortened value above metric graphs, in their filters and on metric cards, for example "133.5 TiB". Use the symbol that's common in your language, not a word.</comment>
   </data>
   <data name="UnitKilobytesOne" xml:space="preserve">
     <value>kilobyte</value>
@@ -221,6 +237,10 @@
     <value>kilobytes</value>
     <comment>Metric unit name using the casing appropriate for your language, shown after values other than 1 and as a chart legend and table header, for example "12 kilobytes". Use the general plural form.</comment>
   </data>
+  <data name="UnitKilobytesSymbol" xml:space="preserve">
+    <value>KB</value>
+    <comment>Symbol for kilobytes, shown after a shortened value above metric graphs, in their filters and on metric cards, for example "133.5 KB". Use the symbol that's common in your language, not a word.</comment>
+  </data>
   <data name="UnitMegabytesOne" xml:space="preserve">
     <value>megabyte</value>
     <comment>Metric unit name using the casing appropriate for your language, shown after a single value on metric charts and cards, for example "1 megabyte". Use the form that follows the number 1.</comment>
@@ -228,6 +248,10 @@
   <data name="UnitMegabytesOther" xml:space="preserve">
     <value>megabytes</value>
     <comment>Metric unit name using the casing appropriate for your language, shown after values other than 1 and as a chart legend and table header, for example "12 megabytes". Use the general plural form.</comment>
+  </data>
+  <data name="UnitMegabytesSymbol" xml:space="preserve">
+    <value>MB</value>
+    <comment>Symbol for megabytes, shown after a shortened value above metric graphs, in their filters and on metric cards, for example "133.5 MB". Use the symbol that's common in your language, not a word.</comment>
   </data>
   <data name="UnitGigabytesOne" xml:space="preserve">
     <value>gigabyte</value>
@@ -237,6 +261,10 @@
     <value>gigabytes</value>
     <comment>Metric unit name using the casing appropriate for your language, shown after values other than 1 and as a chart legend and table header, for example "12 gigabytes". Use the general plural form.</comment>
   </data>
+  <data name="UnitGigabytesSymbol" xml:space="preserve">
+    <value>GB</value>
+    <comment>Symbol for gigabytes, shown after a shortened value above metric graphs, in their filters and on metric cards, for example "133.5 GB". Use the symbol that's common in your language, not a word.</comment>
+  </data>
   <data name="UnitTerabytesOne" xml:space="preserve">
     <value>terabyte</value>
     <comment>Metric unit name using the casing appropriate for your language, shown after a single value on metric charts and cards, for example "1 terabyte". Use the form that follows the number 1.</comment>
@@ -244,6 +272,10 @@
   <data name="UnitTerabytesOther" xml:space="preserve">
     <value>terabytes</value>
     <comment>Metric unit name using the casing appropriate for your language, shown after values other than 1 and as a chart legend and table header, for example "12 terabytes". Use the general plural form.</comment>
+  </data>
+  <data name="UnitTerabytesSymbol" xml:space="preserve">
+    <value>TB</value>
+    <comment>Symbol for terabytes, shown after a shortened value above metric graphs, in their filters and on metric cards, for example "133.5 TB". Use the symbol that's common in your language, not a word.</comment>
   </data>
   <data name="UnitMetersOne" xml:space="preserve">
     <value>meter</value>

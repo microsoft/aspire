@@ -131,6 +131,37 @@ internal static class FormatHelpers
     }
 
     /// <summary>
+    /// Formats a number with fewer decimal places the larger it is, for example 133,472 and 1.335 with four digits.
+    /// Digits before the decimal point are never rounded away.
+    /// </summary>
+    public static string FormatNumberWithSignificantDigits(double value, int significantDigits, CultureInfo? provider = null)
+    {
+        return RoundToSignificantDigits(value, significantDigits).ToString("##,0.###############", provider ?? CultureInfo.CurrentCulture);
+    }
+
+    /// <summary>
+    /// Rounds the decimal places of a number so that it has about <paramref name="significantDigits"/> digits.
+    /// Digits before the decimal point are never rounded away.
+    /// </summary>
+    public static double RoundToSignificantDigits(double value, int significantDigits)
+    {
+        if (value == 0)
+        {
+            return 0;
+        }
+
+        if (!double.IsFinite(value))
+        {
+            return value;
+        }
+
+        // Math.Round supports up to 15 decimal places.
+        var decimalPlaces = Math.Clamp(significantDigits - 1 - (int)Math.Floor(Math.Log10(Math.Abs(value))), 0, 15);
+        // Adding zero changes negative zero, which would be displayed as "-0", to zero.
+        return Math.Round(value, decimalPlaces, MidpointRounding.AwayFromZero) + 0.0;
+    }
+
+    /// <summary>
     /// Truncates text to at most <paramref name="maxLength"/> UTF-16 code units, including the ellipsis,
     /// without splitting surrogate pairs.
     /// </summary>

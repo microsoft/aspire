@@ -169,13 +169,13 @@ public sealed partial class SqliteTelemetryRepository
             case Metric.DataOneofCase.Gauge:
                 foreach (var point in metric.Gauge.DataPoints)
                 {
-                    AddNumberMetricPoint(connection, transaction, context, cachedInstrument.InstrumentId, cachedInstrument.Summary.AggregationTemporality, point, ingestionState, pointBatch);
+                    AddNumberMetricPoint(connection, transaction, context, cachedInstrument.InstrumentId, cachedInstrument.Summary, point, ingestionState, pointBatch);
                 }
                 break;
             case Metric.DataOneofCase.Sum:
                 foreach (var point in metric.Sum.DataPoints)
                 {
-                    AddNumberMetricPoint(connection, transaction, context, cachedInstrument.InstrumentId, cachedInstrument.Summary.AggregationTemporality, point, ingestionState, pointBatch);
+                    AddNumberMetricPoint(connection, transaction, context, cachedInstrument.InstrumentId, cachedInstrument.Summary, point, ingestionState, pointBatch);
                 }
                 break;
             case Metric.DataOneofCase.Histogram:
@@ -193,7 +193,7 @@ public sealed partial class SqliteTelemetryRepository
         IDbTransaction transaction,
         AddContext context,
         long instrumentId,
-        OtlpAggregationTemporality temporality,
+        OtlpInstrumentSummary instrument,
         NumberDataPoint point,
         MetricIngestionState ingestionState,
         MetricPointBatch pointBatch)
@@ -210,15 +210,44 @@ public sealed partial class SqliteTelemetryRepository
             var dimension = GetOrAddMetricDimension(connection, transaction, instrumentId, point.Attributes, ingestionState);
             var pendingLatest = dimension.PendingPoint;
             var latest = dimension.LatestPoint;
-            var latestPointType = pendingLatest?.PointType ?? latest?.PointType;
+            var integerValue = pointType == LongPointType ? point.AsInt : (long?)null;
+            var doubleValue = pointType == DoublePointType ? point.AsDouble : (double?)null;
+            var latestIntegerValue = pendingLatest is not null ? pendingLatest.IntegerValue : latest?.IntegerValue;
+            var latestDoubleValue = pendingLatest is not null ? pendingLatest.DoubleValue : latest?.DoubleValue;
             var latestEndTimeUnixNano = pendingLatest?.EndTimeUnixNano ?? latest?.EndTimeUnixNano;
-            // Merging repeated values suits a level, which stays the same until it changes. Each delta is a separate change
-            // at its own time, which a merged value would lose: exports can omit their start time, so only the time of the
-            // last one would be known. Delta histograms are retained separately for the same reason.
-            var sameValue = temporality != OtlpAggregationTemporality.Delta && latestPointType == pointType && (pendingLatest is not null
-                ? pointType == LongPointType ? pendingLatest.IntegerValue == point.AsInt : pendingLatest.DoubleValue == point.AsDouble
-                : pointType == LongPointType ? latest?.IntegerValue == point.AsInt : latest?.DoubleValue == point.AsDouble);
             var endTimeUnixNano = checked((long)point.TimeUnixNano);
+            // An export can arrive after a later one. It's stored, but the latest point stays the one with the latest end.
+            // For totals of 100 at 10s, 120 at 30s and then 110 at 20s, 110 would look like a restart after 120, and
+            // comparing the next total with 110 would count the increase from 110 to 120 twice.
+            //
+            // Known limitation: the increase between a series' first two exports is lost if they arrive in reverse order. When
+            // 110 at 20s arrives before 100 at 10s, there's nothing to compare 110 with. This isn't addressed because it's
+            // unlikely and only affects one increase. A fix would have to update a stored point when a late one arrives.
+            var isLate = endTimeUnixNano < latestEndTimeUnixNano;
+            var isDelta = instrument.AggregationTemporality == OtlpAggregationTemporality.Delta;
+            // A counter's total can be the same or higher after the app restarts, so a drop isn't the only sign of one. For
+            // example, 100 at 20s and then 130 at 40s is an increase of 130, not 30, if the second one counts from 25s.
+            // Telemetry exported from the dashboard starts each total at the previous one's end, so a different start isn't
+            // enough. A total that starts at its own end has an unknown start.
+            //
+            // Known limitation: a total with an unknown start is compared with the one before it, but OpenTelemetry says that it
+            // adds nothing to the rate. 100 at 10s and then 150 at 30s, which also starts at 30s, is an increase of 50.
+            //
+            // This isn't addressed because it's uncommon and the increase is often real. OpenTelemetry SDKs send the time they
+            // started counting. The known source is the OpenTelemetry Collector's metric start time processor, which also sends
+            // one of these when the collector restarts while the app keeps counting. Ignoring the increase would lose it.
+            // See:
+            // - https://github.com/open-telemetry/opentelemetry-specification/blob/main/specification/metrics/data-model.md#cumulative-streams-handling-unknown-start-time
+            // - https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/main/processor/metricstarttimeprocessor/README.md
+            var startTimeUnixNano = checked((long)point.StartTimeUnixNano);
+            var isRestart = instrument.IsMonotonic && !isDelta && !isLate &&
+                startTimeUnixNano > latestEndTimeUnixNano && startTimeUnixNano < endTimeUnixNano;
+            // Merging repeated values suits a level, which stays the same until it changes. Each delta is a separate change
+            // at its own time, which a merged value would lose: exports can omit their start time, so only the times of the
+            // first and last ones would be known. Delta histograms are retained separately for the same reason.
+            // An integer never equals a double here, because the other type's value is null.
+            var sameValue = !isDelta && !isLate && !isRestart && latestEndTimeUnixNano is not null &&
+                latestIntegerValue == integerValue && latestDoubleValue == doubleValue;
             if (sameValue)
             {
                 if (pendingLatest is not null)
@@ -230,7 +259,7 @@ public sealed partial class SqliteTelemetryRepository
                 }
                 else
                 {
-                    pointBatch.AddUpdate(latest!.PointId, latest.EndTimeUnixNano, endTimeUnixNano, incrementRepeatCount: true);
+                    pointBatch.AddUpdate(latest!.PointId, latest.EndTimeUnixNano, endTimeUnixNano);
                     latest.EndTimeUnixNano = endTimeUnixNano;
                     QueueMetricExemplars(pointBatch, latest.PointId, point.Exemplars);
                     context.SuccessCount++;
@@ -238,26 +267,49 @@ public sealed partial class SqliteTelemetryRepository
             }
             else
             {
-                var start = checked((long)point.StartTimeUnixNano);
-                if (latestPointType == pointType)
+                double? increase = null;
+                // The increase up to a late total is already part of the later one's.
+                if (instrument.IsMonotonic && !isDelta && !isLate && (latestIntegerValue ?? latestDoubleValue) is { } previousTotal)
                 {
-                    start = latestEndTimeUnixNano!.Value;
+                    // Known limitation: integer totals above 2^53 (9,007,199,254,740,992) are rounded to a double before they're
+                    // subtracted, so an increase from 2^53 to 2^53 + 1 is 0.
+                    //
+                    // This isn't addressed because it makes no visible difference. The rounding is a tiny fraction of a total
+                    // that large, and a counter that gets there, such as bytes or nanoseconds, increases by far more than that
+                    // between exports. Subtracting integers wouldn't make the chart exact either, because its values are
+                    // doubles in both .NET and JavaScript. The totals themselves are stored and exported exactly.
+                    var total = integerValue ?? doubleValue!.Value;
+                    // After a restart the total starts again from zero, so the new total itself is the increase.
+                    // The difference between finite totals can overflow, e.g. from -1e308 to 1e308.
+                    increase = !isRestart && total >= previousTotal ? Math.Clamp(total - previousTotal, double.MinValue, double.MaxValue) : total;
                 }
+                // A point starts at the export before it. A late total doesn't, because that time is already part of the later
+                // point, so it only covers the moment it was observed. A late delta is a separate change, so it keeps the
+                // interval it was reported for, unless its start is missing or invalid. After a restart a point starts when
+                // the app did, because nothing was counted while it was stopped.
+                var hasLateDeltaStart = isLate && isDelta && startTimeUnixNano > 0 && startTimeUnixNano < endTimeUnixNano;
                 var pendingPoint = new PendingMetricPoint
                 {
                     Context = context,
                     Dimension = dimension,
                     PointType = pointType,
-                    StartTimeUnixNano = start,
+                    StartTimeUnixNano = isRestart || hasLateDeltaStart ? startTimeUnixNano
+                        : isLate ? endTimeUnixNano
+                        : latestEndTimeUnixNano ?? startTimeUnixNano,
+                    FirstEndTimeUnixNano = endTimeUnixNano,
                     EndTimeUnixNano = endTimeUnixNano,
                     RepeatCount = 1,
-                    IntegerValue = pointType == LongPointType ? point.AsInt : (long?)null,
-                    DoubleValue = pointType == DoublePointType ? point.AsDouble : (double?)null,
+                    IntegerValue = integerValue,
+                    DoubleValue = doubleValue,
+                    Increase = increase,
                     Flags = (long)point.Flags
                 };
                 pendingPoint.Exemplars.AddRange(point.Exemplars);
                 pointBatch.Inserts.Add(pendingPoint);
-                dimension.PendingPoint = pendingPoint;
+                if (!isLate)
+                {
+                    dimension.PendingPoint = pendingPoint;
+                }
                 ingestionState.DimensionsToTrim.Add(dimension);
             }
         }
@@ -293,12 +345,13 @@ public sealed partial class SqliteTelemetryRepository
                 if (pendingLatest is not null)
                 {
                     pendingLatest.EndTimeUnixNano = endTimeUnixNano;
+                    pendingLatest.RepeatCount++;
                     pendingLatest.SourcePointCount++;
                     pendingLatest.Exemplars.AddRange(point.Exemplars);
                 }
                 else
                 {
-                    pointBatch.AddUpdate(latest!.PointId, latest.EndTimeUnixNano, endTimeUnixNano, incrementRepeatCount: false);
+                    pointBatch.AddUpdate(latest!.PointId, latest.EndTimeUnixNano, endTimeUnixNano);
                     latest.EndTimeUnixNano = endTimeUnixNano;
                     QueueMetricExemplars(pointBatch, latest.PointId, point.Exemplars);
                     context.SuccessCount++;
@@ -318,6 +371,7 @@ public sealed partial class SqliteTelemetryRepository
                     Dimension = dimension,
                     PointType = HistogramPointType,
                     StartTimeUnixNano = checked((long)histogram.StartTimeUnixNano),
+                    FirstEndTimeUnixNano = endTimeUnixNano,
                     EndTimeUnixNano = endTimeUnixNano,
                     RepeatCount = 1,
                     HistogramSum = histogram.Sum,
@@ -383,7 +437,8 @@ public sealed partial class SqliteTelemetryRepository
         [
             "dimension_id", "point_type", "start_time_unix_nano", "end_time_unix_nano", "repeat_count",
             "integer_value", "double_value", "histogram_sum", "histogram_count", "bucket_counts", "explicit_bounds", "flags",
-            "histogram_aggregation_start_unix_nano", "histogram_aggregation_id", "end_time_bucket"
+            "histogram_aggregation_start_unix_nano", "histogram_aggregation_id", "end_time_bucket",
+            "first_end_time_unix_nano", "increase"
         ];
         BindRowParameters<PendingMetricPoint> bindParameters = static (point, parameters) =>
         {
@@ -402,6 +457,8 @@ public sealed partial class SqliteTelemetryRepository
             parameters[12].Value = point.Histogram is { } histogram ? checked((long)histogram.AggregationStartUnixNano) : DBNull.Value;
             parameters[13].Value = point.Histogram?.AggregationId ?? (object)DBNull.Value;
             parameters[14].Value = point.EndTimeUnixNano / MetricTimeBucketWidthUnixNano;
+            parameters[15].Value = point.FirstEndTimeUnixNano;
+            parameters[16].Value = point.Increase ?? (object)DBNull.Value;
         };
 
         List<long> numberPointIds;
@@ -442,7 +499,7 @@ public sealed partial class SqliteTelemetryRepository
                         var pointType = reader.GetInt32(4);
                         if (pointType == HistogramPointType)
                         {
-                            var key = new MetricPointKey(reader.GetInt64(1), pointType, reader.GetInt64(2), reader.GetInt64(3));
+                            var key = new MetricPointKey(reader.GetInt64(1), reader.GetInt64(2), reader.GetInt64(3));
                             histogramIds[key] = pointId;
                         }
                         else
@@ -472,7 +529,7 @@ public sealed partial class SqliteTelemetryRepository
         foreach (var point in pointBatch.Inserts)
         {
             point.PointId = histogramPointIds is not null && point.Histogram is { } histogram
-                ? histogramPointIds[new MetricPointKey(point.Dimension.DimensionId, point.PointType, point.StartTimeUnixNano, histogram.AggregationId)]
+                ? histogramPointIds[new MetricPointKey(point.Dimension.DimensionId, point.StartTimeUnixNano, histogram.AggregationId)]
                 : numberPointIds[numberIndex++];
             QueueMetricExemplars(pointBatch, point.PointId, point.Exemplars);
         }
@@ -543,7 +600,8 @@ public sealed partial class SqliteTelemetryRepository
                     SELECT point_id
                     FROM telemetry_metric_points
                     WHERE dimension_id = d.dimension_id
-                    ORDER BY point_id DESC
+                    -- The newest row isn't the latest one when exports arrived out of order.
+                    ORDER BY end_time_bucket DESC, end_time_unix_nano DESC, point_id DESC
                     LIMIT 1
                 )
                 WHERE d.instrument_id = @InstrumentId
@@ -859,16 +917,19 @@ public sealed partial class SqliteTelemetryRepository
 
             // Count cached points instead of ranking the entire history on every insert. The dimension-order
             // index lets SQLite visit only the oldest surplus points, even after the retention limit is reached.
+            // The latest number is kept even when many late exports have made it one of the oldest rows. The next export
+            // extends it if the number is the same, which would do nothing if the row was gone.
+            var latestNumberId = dimension.LatestPoint is { Histogram: null } latest ? latest.PointId : (long?)null;
             connection.Execute("""
                 DELETE FROM telemetry_metric_points
                 WHERE point_id IN (
                     SELECT point_id
                     FROM telemetry_metric_points
-                    WHERE dimension_id = @DimensionId
+                    WHERE dimension_id = @DimensionId AND point_id IS NOT @LatestNumberId
                     ORDER BY point_id
                     LIMIT @RemoveCount
                 );
-                """, new { dimension.DimensionId, RemoveCount = removeCount }, transaction);
+                """, new { dimension.DimensionId, LatestNumberId = latestNumberId, RemoveCount = removeCount }, transaction);
             dimension.PointCount -= removeCount;
         }
     }
@@ -992,7 +1053,16 @@ public sealed partial class SqliteTelemetryRepository
         public long DimensionId { get; set; }
         public long PointCount { get; set; }
         public required KeyValuePair<string, string>[] Attributes { get; init; }
+
+        /// <summary>
+        /// Gets or sets the stored point that the next export is compared with. For numbers it's the one with the latest
+        /// end, which isn't the newest row when exports arrive out of order.
+        /// </summary>
         public MetricPointRecord? LatestPoint { get; set; }
+
+        /// <summary>
+        /// Gets or sets the point that becomes <see cref="LatestPoint"/> when the current batch is stored.
+        /// </summary>
         public PendingMetricPoint? PendingPoint { get; set; }
     }
 
@@ -1002,7 +1072,7 @@ public sealed partial class SqliteTelemetryRepository
         public List<PendingMetricPoint> Inserts { get; } = [];
         public Dictionary<MetricExemplarKey, PendingMetricExemplar> Exemplars { get; } = [];
 
-        public void AddUpdate(long pointId, long originalEndTimeUnixNano, long endTimeUnixNano, bool incrementRepeatCount)
+        public void AddUpdate(long pointId, long originalEndTimeUnixNano, long endTimeUnixNano)
         {
             if (!Updates.TryGetValue(pointId, out var update))
             {
@@ -1012,10 +1082,7 @@ public sealed partial class SqliteTelemetryRepository
                 Updates.Add(pointId, update);
             }
             update.EndTimeUnixNano = endTimeUnixNano;
-            if (incrementRepeatCount)
-            {
-                update.RepeatDelta++;
-            }
+            update.RepeatDelta++;
         }
     }
 
@@ -1056,10 +1123,12 @@ public sealed partial class SqliteTelemetryRepository
         public required MetricDimensionState Dimension { get; init; }
         public required int PointType { get; init; }
         public required long StartTimeUnixNano { get; init; }
+        public required long FirstEndTimeUnixNano { get; init; }
         public required long EndTimeUnixNano { get; set; }
         public required long RepeatCount { get; set; }
         public long? IntegerValue { get; init; }
         public double? DoubleValue { get; init; }
+        public double? Increase { get; init; }
         public double? HistogramSum { get; init; }
         public long? HistogramCount { get; init; }
         public HistogramValue? Histogram { get; init; }

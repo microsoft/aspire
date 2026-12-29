@@ -4,8 +4,8 @@
 @using Aspire.DashboardService.Proto.V1
 
 <div class="missing-parameters-panel">
-    <section class="missing-parameters-card" aria-labelledby="missing-parameters-title">
-        <header class="missing-parameters-header">
+    <section class="aspire-card missing-parameters-card" aria-labelledby="missing-parameters-title">
+        <header class="aspire-card-header missing-parameters-header">
             <span class="card-header-icon missing-parameters-header-icon" aria-hidden="true">
                 <FluentIcon Value="@(new Icons.Filled.Size16.Warning())"
                             Width="16px"
@@ -13,7 +13,7 @@
                             CustomColor="currentColor" />
             </span>
             <h2 id="missing-parameters-title">@Loc[nameof(Dashboard.Resources.Resources.MissingParametersCardTitle)]</h2>
-            <span class="missing-parameters-count">@Editors.Count</span>
+            <span class="aspire-count-badge aspire-card-count">@Editors.Count</span>
         </header>
         <p class="missing-parameters-description">@Loc[nameof(Dashboard.Resources.Resources.MissingParametersPanelDescription)]</p>
 

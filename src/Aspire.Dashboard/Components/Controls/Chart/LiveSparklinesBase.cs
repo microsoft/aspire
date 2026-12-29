@@ -164,16 +164,19 @@ public abstract class LiveSparklinesBase : ComponentBase, IAsyncDisposable
         await InvokeAsync(StateHasChanged);
     }
 
-    protected SparklineData GetSparkline(OtlpInstrumentSummary instrument)
+    protected SparklineData? GetSparkline(OtlpInstrumentSummary instrument)
     {
-        return _sparklines.TryGetValue((GetResourceKey(instrument), instrument.GetKey()), out var data) ? data : SparklineData.Empty;
+        // A missing entry is still loading. SparklineData.Empty is a completed read with no measurements.
+        return _sparklines.GetValueOrDefault((GetResourceKey(instrument), instrument.GetKey()));
     }
 
     protected MarkupString FormatInstrumentValue(OtlpInstrumentSummary instrument, double value, string numberClass)
     {
-        var number = HttpUtility.HtmlEncode(FormatCompactValue(value, CultureInfo.CurrentCulture));
-        return InstrumentUnitResolver.ResolveValueFormat(instrument, value)
-            .FormatWithNumberMarkup(new MarkupString($"<span class=\"metric-instrument-value-number {HttpUtility.HtmlAttributeEncode(numberClass)}\">{number}</span>"));
+        // Use the same unit as the summary above the instrument's graph, for example "5 ms" instead of "0.005 seconds".
+        // Values without larger units, such as counts, are shortened with a suffix instead.
+        var readable = InstrumentUnitResolver.ResolveReadableValue(instrument, value);
+        var number = HttpUtility.HtmlEncode(readable.HasScale ? readable.Number : FormatCompactValue(value, CultureInfo.CurrentCulture));
+        return readable.Format.FormatWithNumberMarkup(new MarkupString($"<span class=\"metric-instrument-value-number {HttpUtility.HtmlAttributeEncode(numberClass)}\">{number}</span>"));
     }
 
     private async Task RefreshPeriodicallyAsync(CancellationToken cancellationToken)
@@ -294,7 +297,7 @@ public abstract class LiveSparklinesBase : ComponentBase, IAsyncDisposable
 
     private async Task<SparklineData> GetSparklineDataAsync(ResourceKey resourceKey, TimeSpan duration, OtlpInstrumentSummary instrument, CancellationToken cancellationToken)
     {
-        DateTime endTime;
+        DateTimeOffset? dataEndTime = null;
         if (TelemetryRepository.IsReadOnly)
         {
             // Imported telemetry is historical, so anchor each sparkline to that instrument's last data.
@@ -303,28 +306,21 @@ public abstract class LiveSparklinesBase : ComponentBase, IAsyncDisposable
             {
                 return SparklineData.Empty;
             }
-            endTime = latestEndTime.Value;
-        }
-        else
-        {
-            endTime = PauseManager.AreMetricsPaused(out var pausedAt)
-                ? pausedAt.Value
-                // Compensate for delay in receiving metrics from services, matching the main chart.
-                : TimeProvider.GetUtcNow().UtcDateTime.Subtract(TimeSpan.FromSeconds(1));
+            dataEndTime = new DateTimeOffset(latestEndTime.Value, TimeSpan.Zero);
         }
 
-        var dataPointInterval = MetricDataPointInterval.Get(duration);
-
-        // Histograms need one preceding rollup to calculate bucket count changes at the start of the range.
-        var historyDuration = TimeSpan.FromTicks(Math.Max(TimeSpan.FromSeconds(30).Ticks, dataPointInterval.Ticks));
+        // A value exported while the data is read is after this time, so it isn't used as the current level.
+        // That's fine because the query isn't slow enough for it to make a difference.
+        var time = MetricDataTime.Get(dataEndTime, PauseManager, TimeProvider);
+        var readRange = MetricReadRange.Create(time.GraphEnd, time.Latest, duration);
         var data = await TelemetryRepository.GetInstrumentAsync(new GetInstrumentRequest
         {
             ResourceKey = resourceKey,
             MeterName = instrument.Parent.Name,
             InstrumentName = instrument.Name,
-            StartTime = endTime.Subtract(duration + historyDuration),
-            EndTime = endTime,
-            DataPointInterval = dataPointInterval,
+            StartTime = readRange.StartTime,
+            EndTime = readRange.EndTime,
+            DataPointInterval = readRange.DataPointInterval,
             IncludeExemplars = false,
             PopulateExemplarAttributes = false
         }, cancellationToken).ConfigureAwait(false);
@@ -334,69 +330,21 @@ public abstract class LiveSparklinesBase : ComponentBase, IAsyncDisposable
             return SparklineData.Empty;
         }
 
-        var calculator = new ChartDataCalculator(SparklinePointCount, duration);
-        var endTimeOffset = new DateTimeOffset(endTime, TimeSpan.Zero);
-        var unit = InstrumentUnitResolver.ResolveDisplayedUnit(instrument, capitalize: true, pluralize: true);
-
-        // Histograms show their median. It's the most representative single value for a
-        // distribution, and the full chart is one click away for P90/P99.
-        var chartData = instrument.Type == OtlpInstrumentType.Histogram
-            ? calculator.CalculateHistogramValues(data.Dimensions, endTimeOffset, static t => t, unit)
-            : calculator.CalculateChartValues(data.Dimensions, endTimeOffset, static t => t, unit);
-        var trace = chartData.Traces.Single(t => t.Percentile is null or 50);
-
-        // The calculator pads points past the end time so the full chart's line reaches the right
-        // edge. Those buckets are still filling up (or empty), which shows as a misleading drop at
-        // the end of a sparkline, so only keep points that end by the end time.
-        var values = new List<double?>(trace.Values.Count);
-        for (var i = 0; i < trace.Values.Count; i++)
-        {
-            if (chartData.XValues[i] <= endTimeOffset)
-            {
-                values.Add(trace.Values[i]);
-            }
-        }
-        var latestValue = values.LastOrDefault(v => v is not null);
-        if (latestValue is null)
+        var builder = new MetricChartBuilder(instrument, data.Dimensions, SparklinePointCount, duration, time.GraphEnd, time, static t => t);
+        if (builder.BuildSparkline() is not { } sparkline)
         {
             return SparklineData.Empty;
         }
 
-        // The form follows what the reader wants from each instrument type:
-        // - Counters only ever grow, so a line of the running total says little. Bars of the
-        //   increase per interval show the actual activity, e.g. requests per interval.
-        // - Histograms are often sparse (no requests means no data), and a line drawn between rare
-        //   points implies values that were never measured. A bar per interval with data doesn't.
-        // - Gauges and up-down counters are levels, which is what a line shows best.
-        if (ChartDataCalculator.IsMonotonicCounter(instrument))
-        {
-            // The increases share the chart's intervals, so the same trailing points are dropped.
-            var increases = calculator.CalculateCounterIncreaseValues(data.Dimensions, endTimeOffset, instrument.AggregationTemporality)
-                .Where((_, i) => chartData.XValues[i] <= endTimeOffset)
-                .ToList();
-
-            // A delta counter has no running total to show. Its latest change is what the last bar shows, while the
-            // chart value is only the largest export in that interval.
-            if (instrument.AggregationTemporality == OtlpAggregationTemporality.Delta)
-            {
-                latestValue = increases.LastOrDefault(v => v is not null);
-            }
-
-            return new SparklineData(latestValue, SparklineKind.Bars, SparklinePath.BuildBars(increases, SparklineWidth, SparklineHeight), string.Empty);
-        }
-
-        if (instrument.Type == OtlpInstrumentType.Histogram)
-        {
-            return new SparklineData(latestValue, SparklineKind.Bars, SparklinePath.BuildBars(values, SparklineWidth, SparklineHeight), string.Empty);
-        }
-
-        var (line, area) = SparklinePath.Build(values, SparklineWidth, SparklineHeight);
-        return new SparklineData(latestValue, SparklineKind.Line, line, area);
+        var (path, areaPath) = sparkline.Kind == SparklineKind.Line
+            ? SparklinePath.Build(sparkline.Values, SparklineWidth, SparklineHeight)
+            : (SparklinePath.BuildBars(sparkline.Values, SparklineWidth, SparklineHeight), string.Empty);
+        return new SparklineData(sparkline.LatestValue, sparkline.Kind, path, areaPath);
     }
 
     internal static string FormatCompactValue(double value, CultureInfo culture)
     {
-        // Small values keep their decimals because durations such as 0.004 seconds are meaningful.
+        // Small values keep their decimals because ratios such as 0.004 are meaningful.
         var abs = Math.Abs(value);
         var (scaled, suffix) = abs switch
         {

@@ -69,7 +69,7 @@ app.MapPost("/unavailable-histogram-percentiles", async (LargeTelemetryGenerator
 {
     await generator.ExportUnavailableHistogramPercentilesAsync(cancellationToken);
 
-    return TypedResults.Text("Generated histogram.unavailable.percentiles on unavailable-histogram-percentiles. Select both stress.layout dimensions and a five-minute duration on the Metrics graph, with Show count off, to see available data on both sides of an unavailable interval.");
+    return TypedResults.Text("Generated histogram.unavailable.percentiles on unavailable-histogram-percentiles. Select both stress.layout dimensions and a five-minute duration on the Metrics graph, with Percentiles selected, to see available data on both sides of an unavailable interval.");
 })
     .WithSummary("Generate histogram percentile data with an unavailable interval in the middle.");
 
@@ -77,7 +77,7 @@ app.MapPost("/unavailable-histogram-exemplars", async (LargeTelemetryGenerator g
 {
     await generator.ExportUnavailableHistogramExemplarsAsync(cancellationToken);
 
-    return TypedResults.Text("Generated histogram.unavailable.exemplars on unavailable-histogram-exemplars. Select both stress.layout dimensions, a five-minute duration, and Show count off. The graph has exemplar markers before, during, and after the gap; the table's unavailable-percentile row shows no-data dashes and two exemplars linked to traces.");
+    return TypedResults.Text("Generated histogram.unavailable.exemplars on unavailable-histogram-exemplars. Select both stress.layout dimensions, a five-minute duration, and Percentiles. The graph has exemplar markers before, during, and after the gap; the table's unavailable-percentile row shows no-data dashes and two exemplars linked to traces.");
 })
     .WithSummary("Generate unavailable histogram percentiles with exemplars and matching traces.");
 
@@ -85,7 +85,7 @@ app.MapPost("/delta-histogram-intervals", async (LargeTelemetryGenerator generat
 {
     await generator.ExportDeltaHistogramIntervalsAsync(cancellationToken);
 
-    return TypedResults.Text("Generated histogram.delta.intervals on delta-histogram-intervals. Select a five-minute duration on the Metrics page. Percentiles change across three distributions; Show count sums all 100 observations per second instead of merging equal-count intervals.");
+    return TypedResults.Text("Generated histogram.delta.intervals on delta-histogram-intervals. Select a five-minute duration on the Metrics page. Percentiles change across three distributions; Count shows a total that rises by 100 observations per second, because equal-count intervals are not merged.");
 })
     .WithSummary("Generate equal-count delta histogram intervals with changing distributions.");
 
@@ -93,7 +93,7 @@ app.MapPost("/cumulative-histogram-resets", async (LargeTelemetryGenerator gener
 {
     await generator.ExportCumulativeHistogramResetsAsync(cancellationToken);
 
-    return TypedResults.Text("Generated histogram.cumulative.resets on cumulative-histogram-resets. Select a five-minute duration on the Metrics page. Show count displays three rising ramps separated by resets; percentile mode follows the changing bucket layouts without subtracting across aggregations.");
+    return TypedResults.Text("Generated histogram.cumulative.resets on cumulative-histogram-resets. Select a five-minute duration on the Metrics page. Count displays three rising ramps separated by resets; Percentiles follows the changing bucket layouts without subtracting across aggregations.");
 })
     .WithSummary("Generate cumulative histogram resets with changed start timestamps and bucket layouts.");
 

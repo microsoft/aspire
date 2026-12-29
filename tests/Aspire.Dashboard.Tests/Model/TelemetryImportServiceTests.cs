@@ -9,6 +9,7 @@ using System.Text.Json;
 using Aspire.Dashboard.Configuration;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Otlp.Model;
+using Aspire.Dashboard.Otlp.Model.MetricValues;
 using Aspire.Dashboard.Otlp.Storage;
 using Aspire.Dashboard.Tests.Shared;
 using Aspire.Otlp.Serialization;
@@ -16,6 +17,7 @@ using Aspire.Tests;
 using Google.Protobuf.Collections;
 using Microsoft.Extensions.Logging.Abstractions;
 using OpenTelemetry.Proto.Logs.V1;
+using OpenTelemetry.Proto.Metrics.V1;
 using OpenTelemetry.Proto.Trace.V1;
 using Xunit;
 using static Aspire.Tests.Shared.Telemetry.TelemetryTestHelpers;
@@ -474,6 +476,60 @@ public sealed class TelemetryImportServiceTests
         var importedTraces = await targetRepository.GetTracesAsync(GetTracesRequest.ForResourceKey(importedResources[0].ResourceKey), cancellationToken: CancellationToken.None);
 
         Assert.Single(importedTraces.PagedResult.Items);
+    }
+
+    [Fact]
+    public async Task ImportAsync_RoundTrip_CounterWithIdleTimeAndRestart_PreservesIncreases()
+    {
+        using var sourceContext = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository();
+        // The counter is idle between 2s and 10s, and the app restarts at 15s.
+        var metric = CreateSumMetric("requests", s_testTime);
+        metric.Sum.DataPoints.Clear();
+        foreach (var (start, end, total) in new[] { (0, 1, 10), (0, 2, 20), (0, 3, 20), (0, 10, 20), (15, 20, 30), (15, 21, 30), (15, 22, 30) })
+        {
+            metric.Sum.DataPoints.Add(new NumberDataPoint
+            {
+                AsInt = total,
+                StartTimeUnixNano = DateTimeToUnixNanoseconds(s_testTime.AddSeconds(start)),
+                TimeUnixNano = DateTimeToUnixNanoseconds(s_testTime.AddSeconds(end))
+            });
+        }
+        await sourceContext.Repository.AddMetricsAsync(new AddContext(),
+        [
+            new ResourceMetrics
+            {
+                Resource = CreateResource(name: "MetricRoundTrip"),
+                ScopeMetrics = { new ScopeMetrics { Scope = CreateScope("test-meter"), Metrics = { metric } } }
+            }
+        ]);
+        var source = await GetInstrumentAsync(sourceContext.Repository);
+        var json = JsonSerializer.SerializeToUtf8Bytes(TelemetryExportService.ConvertMetricsToOtlpJson([source]), OtlpJsonSerializerContext.DefaultOptions);
+
+        using var targetContext = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository();
+        await CreateImportService(targetContext.Repository).ImportAsync("metrics.json", new MemoryStream(json), CancellationToken.None);
+
+        var expected = new (long, int, int, int, double?)[] { (10, 0, 1, 1, null), (20, 1, 2, 10, 10), (30, 15, 20, 22, 30) };
+        Assert.Equal(expected, GetValues(source));
+        Assert.Equal(expected, GetValues(await GetInstrumentAsync(targetContext.Repository)));
+
+        static async Task<OtlpInstrumentData> GetInstrumentAsync(SqliteTelemetryRepository repository)
+        {
+            var instrument = await repository.GetInstrumentAsync(new GetInstrumentRequest
+            {
+                ResourceKey = Assert.Single(repository.GetResources()).ResourceKey,
+                MeterName = "test-meter",
+                InstrumentName = "requests",
+                StartTime = DateTime.MinValue,
+                EndTime = DateTime.MaxValue
+            }, CancellationToken.None);
+            return Assert.IsType<OtlpInstrumentData>(instrument);
+        }
+
+        static List<(long, int, int, int, double?)> GetValues(OtlpInstrumentData instrument) =>
+            [.. Assert.Single(instrument.Dimensions).Values.Cast<MetricValue<long>>()
+                .Select(value => (value.Value, GetSecond(value.Start), GetSecond(value.FirstEnd), GetSecond(value.End), value.Increase?.Value))];
+
+        static int GetSecond(DateTime time) => (int)(time - s_testTime).TotalSeconds;
     }
 
     private static string CreateLogsJson(string serviceName, string instanceId, string message)

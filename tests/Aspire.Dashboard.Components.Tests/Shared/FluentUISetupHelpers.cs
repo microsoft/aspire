@@ -63,6 +63,7 @@ internal static class FluentUISetupHelpers
 
     public static void SetupFluentAnchoredRegion(BunitContext context)
     {
+        context.JSInterop.SetupVoid("focusElement", _ => true).SetVoidResult();
         var module = context.JSInterop.SetupModule(GetFluentFile("./_content/Microsoft.FluentUI.AspNetCore.Components/Components/AnchoredRegion/FluentAnchoredRegion.razor.js"));
         module.SetupVoid("goToNextFocusableElement", _ => true).SetVoidResult();
         module.SetupVoid("initializeKeyboardNavigation", _ => true).SetVoidResult();

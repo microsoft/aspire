@@ -390,7 +390,7 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
         var properties = cut.Find("[aria-labelledby='overview-properties-title']");
         var environment = cut.Find("[aria-labelledby='overview-environment-title']");
         Assert.False(properties.HasAttribute("hidden"));
-        Assert.Equal("1", properties.QuerySelector(".overview-card-count")!.TextContent);
+        Assert.Equal("1", properties.QuerySelector(".aspire-card-count")!.TextContent);
         Assert.Contains("custom-value", properties.TextContent);
         Assert.False(environment.HasAttribute("hidden"));
         Assert.NotEmpty(properties.QuerySelectorAll(".overview-card-actions fluent-button"));
@@ -399,18 +399,18 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
         cut.Find("[aria-labelledby='overview-properties-title'] [aria-label='Show core properties']").Click();
         properties = cut.Find("[aria-labelledby='overview-properties-title']");
         Assert.False(properties.HasAttribute("hidden"));
-        Assert.Equal("0", properties.QuerySelector(".overview-card-count")!.TextContent);
+        Assert.Equal("0", properties.QuerySelector(".aspire-card-count")!.TextContent);
         Assert.NotNull(properties.QuerySelector("[aria-label='Show all properties']"));
 
         await SelectPanelsAsync(cut, hideEmpty: false);
         await SelectPanelsAsync(cut, hideEmpty: true);
         properties = cut.Find("[aria-labelledby='overview-properties-title']");
         Assert.False(properties.HasAttribute("hidden"));
-        Assert.Equal("0", properties.QuerySelector(".overview-card-count")!.TextContent);
+        Assert.Equal("0", properties.QuerySelector(".aspire-card-count")!.TextContent);
         cut.Find("[aria-labelledby='overview-properties-title'] [aria-label='Show all properties']").Click();
         properties = cut.Find("[aria-labelledby='overview-properties-title']");
         Assert.False(properties.HasAttribute("hidden"));
-        Assert.Equal("1", properties.QuerySelector(".overview-card-count")!.TextContent);
+        Assert.Equal("1", properties.QuerySelector(".aspire-card-count")!.TextContent);
         Assert.Contains("custom-value", properties.TextContent);
         Assert.NotNull(properties.QuerySelector("[aria-label='Show core properties']"));
         Assert.False(cut.Find("[aria-labelledby='overview-environment-title']").HasAttribute("hidden"));

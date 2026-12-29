@@ -35,6 +35,7 @@ public sealed class GetInstrumentRequest
 
     /// <summary>
     /// Gets the dimension values to retrieve, keyed by dimension name. An empty dictionary retrieves all dimensions.
+    /// Names that none of the instrument's dimensions have are ignored.
     /// </summary>
     public IReadOnlyDictionary<string, IReadOnlyList<string?>> DimensionFilters { get; init; } = new Dictionary<string, IReadOnlyList<string?>>();
 

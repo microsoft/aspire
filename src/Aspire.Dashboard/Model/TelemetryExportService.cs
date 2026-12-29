@@ -510,7 +510,8 @@ public sealed class TelemetryExportService
                 metric.Sum = new OtlpSumJson
                 {
                     DataPoints = ConvertNumberDataPoints(instrumentData.Dimensions),
-                    AggregationTemporality = (int)summary.AggregationTemporality
+                    AggregationTemporality = (int)summary.AggregationTemporality,
+                    IsMonotonic = summary.IsMonotonic
                 };
                 break;
             case OtlpInstrumentType.Histogram:
@@ -533,29 +534,43 @@ public sealed class TelemetryExportService
         {
             foreach (var value in dimension.Values)
             {
-                var dataPoint = new OtlpNumberDataPointJson
+                // Exports of the same number are stored as one value. Write the first and last of them, because a counter's
+                // increase was all in the first one. For example, 10 from 0s that's first exported at 10s and last at 60s
+                // becomes 10 at 10s and 10 at 60s. Only 10 at 60s would spread the increase over the idle time.
+                //
+                // Known limitation: OpenTelemetry expects a cumulative series to keep the same start until it resets, but each
+                // exported point starts at the end of the one before it. This isn't addressed because the original start isn't
+                // stored. The dashboard's import allows for it, but other tools could treat each point as a reset.
+                // See https://opentelemetry.io/docs/specs/otel/metrics/data-model/#resets-and-gaps
+                if (value.FirstEndTimeUnixNano < value.EndTimeUnixNano)
                 {
-                    Attributes = ConvertAttributes(dimension.Attributes),
-                    StartTimeUnixNano = value.StartTimeUnixNano,
-                    TimeUnixNano = value.EndTimeUnixNano,
-                    Exemplars = value.HasExemplars ? ConvertExemplars(value.Exemplars) : null
-                };
-
-                // Set the value based on the metric value type
-                if (value is MetricValue<long> longValue)
-                {
-                    dataPoint.AsInt = longValue.Value;
+                    // An exemplar belongs to the point whose interval it was measured in.
+                    var exemplars = value.HasExemplars ? value.Exemplars.ToLookup(exemplar => exemplar.TimeUnixNano <= value.FirstEndTimeUnixNano) : null;
+                    dataPoints.Add(ConvertNumberDataPoint(dimension, value, value.StartTimeUnixNano, value.FirstEndTimeUnixNano, exemplars?[true]));
+                    dataPoints.Add(ConvertNumberDataPoint(dimension, value, value.FirstEndTimeUnixNano, value.EndTimeUnixNano, exemplars?[false]));
                 }
-                else if (value is MetricValue<double> doubleValue)
+                else
                 {
-                    dataPoint.AsDouble = doubleValue.Value;
+                    dataPoints.Add(ConvertNumberDataPoint(dimension, value, value.StartTimeUnixNano, value.EndTimeUnixNano, value.HasExemplars ? value.Exemplars : null));
                 }
-
-                dataPoints.Add(dataPoint);
             }
         }
 
         return dataPoints.ToArray();
+    }
+
+    private static OtlpNumberDataPointJson ConvertNumberDataPoint(
+        DimensionScope dimension, MetricValueBase value, ulong startTimeUnixNano, ulong endTimeUnixNano, IEnumerable<MetricsExemplar>? exemplars)
+    {
+        return new OtlpNumberDataPointJson
+        {
+            Attributes = ConvertAttributes(dimension.Attributes),
+            StartTimeUnixNano = startTimeUnixNano,
+            TimeUnixNano = endTimeUnixNano,
+            AsInt = (value as MetricValue<long>)?.Value,
+            AsDouble = (value as MetricValue<double>)?.Value,
+            Exemplars = exemplars?.Any() is true ? ConvertExemplars(exemplars) : null
+        };
     }
 
     private static OtlpHistogramDataPointJson[] ConvertHistogramDataPoints(List<DimensionScope> dimensions)
@@ -590,7 +605,7 @@ public sealed class TelemetryExportService
         return dataPoints.ToArray();
     }
 
-    private static OtlpExemplarJson[] ConvertExemplars(List<MetricsExemplar> exemplars)
+    private static OtlpExemplarJson[] ConvertExemplars(IEnumerable<MetricsExemplar> exemplars)
     {
         return exemplars.Select(e => new OtlpExemplarJson
         {

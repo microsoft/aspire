@@ -1,5 +1,13 @@
 ﻿@namespace Aspire.Dashboard.Components
 
-@inherits Aspire.Dashboard.Components.Controls.Chart.ChartBase;
+@using Aspire.Dashboard.Components.Controls.Chart
+@inherits ChartBase
 
+@if (SummaryInstrument is { } instrument)
+{
+    <MetricChartSummary Instrument="instrument" Values="MetricSummary"
+                        ShowRunningTotal="InstrumentViewModel.ShowRunningTotal"
+                        TotalChanged="TotalChanged" SplitTag="@ActiveSplitTag" SplitTagChanged="SplitTagChanged"
+                        SplitOptions="@(CanSplit ? DimensionFilters : [])" />
+}
 <div id="@ChartDivId" class="plotly-chart-container"></div>

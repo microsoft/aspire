@@ -19,18 +19,25 @@ namespace Aspire.Dashboard.Components.Controls;
 
 public partial class MetricTable : ChartBase
 {
-    private SortedList<DateTimeOffset, MetricViewBase> _metrics = [];
+    private List<MetricViewBase> _metrics = [];
     private List<ChartExemplar> _exemplars = [];
     private string _unitColumnHeader = string.Empty;
     private IJSObjectReference? _jsModule;
 
     private OtlpInstrumentSummary? _instrument;
     private bool _showCount;
+    private string? _displayedSplitTag;
+    private DateTimeOffset? _latestRateEnd;
     private bool _hasUpdated;
 
     protected override TimeSpan UpdateInterval => TimeSpan.FromSeconds(1);
 
-    private IEnumerable<MetricViewBase> _metricsView => _metrics.Values.Reverse();
+    // Known limitation: the grid copies all of the rows each time it loads a page of them, not only the rows it shows.
+    //
+    // This isn't addressed because the copy is cheap compared with rendering a page. It copies references, and there is at
+    // most one row for each point and tag value, so 100 tag values is about 3,000 references. The dashboard's other
+    // in-memory grids load pages the same way, and avoiding the copy would need a separate items provider for this table.
+    private IEnumerable<MetricViewBase> _metricsView => Enumerable.Reverse(_metrics);
 
     [Inject]
     public required IJSRuntime JS { get; init; }
@@ -43,30 +50,39 @@ public partial class MetricTable : ChartBase
 
     public bool OnlyShowValueChangesInTable { get; set; } = true;
 
-    protected override async Task OnChartUpdatedAsync(List<ChartTrace> traces, List<DateTimeOffset> xValues, List<ChartExemplar> exemplars, bool tickUpdate, DateTimeOffset inProgressDataTime, CancellationToken cancellationToken)
+    private protected override async Task OnChartUpdatedAsync(ChartData data, string unit, string? splitTag, bool tickUpdate, DateTimeOffset inProgressDataTime, CancellationToken cancellationToken)
     {
         Debug.Assert(_jsModule != null, "The module should be initialized before chart data is sent to control.");
 
-        if (!Equals(_instrument?.Name, InstrumentViewModel.Instrument?.Name) || _showCount != InstrumentViewModel.ShowCount)
-        {
-            _metrics.Clear();
-        }
+        var showCount = HistogramCountSelected;
+        var previousMetrics = _instrument?.GetKey() == InstrumentViewModel.Instrument?.GetKey() &&
+            _showCount == showCount && _displayedSplitTag == splitTag
+            ? _metrics
+            : [];
 
         // Store local values from view model on data update.
         // This keeps the instrument and data consistent while the view model is updated.
         _instrument = InstrumentViewModel.Instrument;
-        _showCount = InstrumentViewModel.ShowCount;
+        _showCount = showCount;
+        _displayedSplitTag = splitTag;
+        _unitColumnHeader = unit;
+        _latestRateEnd = ShowRate ? inProgressDataTime : null;
 
-        _metrics = UpdateMetrics(out var xValuesToAnnounce, traces, xValues, exemplars);
-        _exemplars = exemplars;
+        var metrics = ShowPercentiles()
+            ? MetricTableRows.CreatePercentileRows(data.Traces, data.XValues, data.Exemplars, OnlyShowValueChangesInTable)
+            : MetricTableRows.CreateValueRows(data.Traces, data.XValues, isSplit: splitTag is not null, OnlyShowValueChangesInTable);
+        _metrics = metrics;
+        _exemplars = data.Exemplars;
         // A newly activated table can calculate before its first live tick reaches the current data window.
         // Keep showing the loading state until rows are available or a tick confirms that the window is empty.
-        _hasUpdated |= tickUpdate || _metrics.Count > 0;
+        // Imported and paused data has no ticks, and its window doesn't move, so the first calculation confirms it.
+        _hasUpdated |= tickUpdate || _metrics.Count > 0 || DataEndTime is not null || PauseManager.AreMetricsPaused(out _);
 
         // Render the updated rows before delaying their accessibility announcement.
         await InvokeAsync(StateHasChanged);
 
-        if (xValuesToAnnounce.Count == 0)
+        var indices = GetNewRowIndices(previousMetrics, metrics);
+        if (indices.Count == 0)
         {
             return;
         }
@@ -74,15 +90,9 @@ public partial class MetricTable : ChartBase
         // Give the data grid time to render the new rows before announcing their positions to screen readers.
         await Task.Delay(500, cancellationToken);
 
-        var metricView = _metricsView.ToList();
-        List<int> indices = [];
-
-        for (var i = 0; i < metricView.Count; i++)
+        if (_metrics != metrics)
         {
-            if (xValuesToAnnounce.Contains(metricView[i].DateTime))
-            {
-                indices.Add(i);
-            }
+            return;
         }
 
         try
@@ -94,6 +104,31 @@ public partial class MetricTable : ChartBase
             // This call happens after a delay. To ensure there is no chance of a race between disposing
             // and using the module, catch and ignore disposed exceptions.
         }
+    }
+
+    // A row's time is the end of its interval, which is in the future for the unfinished one. Its rate is only up to the end
+    // of the graph, so show that time, like the graph does. Other values are partial until the interval finishes, so they
+    // keep its end. The row's own time doesn't change because it identifies the row, and the graph's end moves constantly.
+    private DateTimeOffset GetDisplayTime(MetricViewBase metric) =>
+        _latestRateEnd is { } rateEnd && metric.DateTime > rateEnd ? rateEnd : metric.DateTime;
+
+    /// <summary>
+    /// Gets the positions in the grid, which shows the newest row first, of the rows added since the previous update.
+    /// </summary>
+    private static List<int> GetNewRowIndices(List<MetricViewBase> previousMetrics, List<MetricViewBase> metrics)
+    {
+        // Series can export at different times, so one can get a row at a time that another already has one for. Earlier
+        // times are ignored because their rows can appear when the value that they're compared with leaves the window.
+        var latestTime = previousMetrics.Count > 0 ? previousMetrics[^1].DateTime : DateTimeOffset.MinValue;
+        var latestSeries = previousMetrics.Where(metric => metric.DateTime == latestTime).Select(metric => metric.SplitSeriesIndex).ToHashSet();
+
+        return
+        [
+            .. Enumerable.Reverse(metrics)
+                .Index()
+                .Where(row => row.Item.DateTime > latestTime || (row.Item.DateTime == latestTime && !latestSeries.Contains(row.Item.SplitSeriesIndex)))
+                .Select(row => row.Index)
+        ];
     }
 
     private async Task OpenExemplarsDialogAsync(MetricViewBase metric)
@@ -112,141 +147,6 @@ public partial class MetricTable : ChartBase
             Width = "800px"
         };
         await DialogService.ShowDialogAsync<ExemplarsDialog>(vm, parameters);
-    }
-
-    private SortedList<DateTimeOffset, MetricViewBase> UpdateMetrics(out ISet<DateTimeOffset> addedXValues, List<ChartTrace> traces, List<DateTimeOffset> xValues, List<ChartExemplar> exemplars)
-    {
-        var newMetrics = new SortedList<DateTimeOffset, MetricViewBase>();
-
-        _unitColumnHeader = traces.First().Name;
-
-        for (var i = 0; i < xValues.Count; i++)
-        {
-            var xValue = xValues[i];
-            var previousMetric = newMetrics.LastOrDefault(dt => dt.Key < xValue).Value;
-
-            if (IsHistogramInstrument() && !_showCount)
-            {
-                var iTmp = i;
-                var traceValuesByPercentile = traces.ToDictionary(trace => trace.Percentile!.Value, trace => trace.Values[iTmp]);
-                var valueDiffs = traceValuesByPercentile.Select(kvp =>
-                {
-                    var (percentile, traceValue) = kvp;
-                    if (traceValue is not null
-                        && previousMetric is HistogramMetricView histogramMetricView
-                        && histogramMetricView.Percentiles[percentile].Value is { } previousPercentileValue)
-                    {
-                        return traceValue.Value - previousPercentileValue;
-                    }
-
-                    return traceValue;
-                }).ToList();
-
-                if (traceValuesByPercentile.Values.All(value => value is null))
-                {
-                    // Incompatible bounds can leave valid exemplars without percentile values.
-                    // Keep their interval visible, but still omit empty chart windows.
-                    var startTime = i > 0 ? xValues[i - 1] : (DateTimeOffset?)null;
-                    var endTime = i < xValues.Count - 1 ? xValue : (DateTimeOffset?)null;
-                    if (!exemplars.Exists(exemplar => IsExemplarInInterval(exemplar, startTime, endTime)))
-                    {
-                        continue;
-                    }
-                }
-
-                if (OnlyShowValueChangesInTable && valueDiffs.All(diff => DoubleEquals(diff, 0)))
-                {
-                    continue;
-                }
-
-                newMetrics.Add(xValue, CreateHistogramMetricView());
-
-                MetricViewBase CreateHistogramMetricView()
-                {
-                    var percentiles = new SortedDictionary<int, (string Name, double? Value, ValueDirectionChange? Direction)>();
-                    for (var traceIndex = 0; traceIndex < traces.Count; traceIndex++)
-                    {
-                        var trace = traces[traceIndex];
-                        ValueDirectionChange? direction = trace.Values[i] is not null ? GetDirectionChange(valueDiffs[traceIndex]) : null;
-                        percentiles.Add(trace.Percentile!.Value, (trace.Name, trace.Values[i], direction));
-                    }
-
-                    return new HistogramMetricView
-                    {
-                        DateTime = xValue,
-                        Percentiles = percentiles,
-                        Exemplars = []
-                    };
-                }
-            }
-            else
-            {
-                var trace = traces.Single();
-                var yValue = trace.Values[i];
-                var valueDiff = yValue is not null && (previousMetric as MetricValueView)?.Value is { } previousValue ? yValue - previousValue : yValue;
-
-                if (yValue is null)
-                {
-                    continue;
-                }
-
-                if (OnlyShowValueChangesInTable && DoubleEquals(valueDiff, 0d))
-                {
-                    continue;
-                }
-
-                newMetrics.Add(xValue, CreateMetricView());
-
-                MetricViewBase CreateMetricView()
-                {
-                    return new MetricValueView
-                    {
-                        DateTime = xValue,
-                        Value = yValue,
-                        ValueChange = GetDirectionChange(valueDiff),
-                        Exemplars = []
-                    };
-                }
-            }
-        }
-
-        // Associate exemplars with rows. Need to happen after rows are calculated because they could be skipped (e.g. unchanged data)
-        for (var i = newMetrics.Count - 1; i >= 0; i--)
-        {
-            var current = newMetrics.GetValueAtIndex(i);
-            var endTime = (i != newMetrics.Count - 1) ? current.DateTime : (DateTimeOffset?)null;
-            var startTime = (i > 0) ? newMetrics.GetKeyAtIndex(i - 1) : (DateTimeOffset?)null;
-
-            var currentExemplars = exemplars.Where(exemplar => IsExemplarInInterval(exemplar, startTime, endTime)).ToList();
-            current.Exemplars.AddRange(currentExemplars);
-        }
-
-        Debug.Assert(exemplars.Count == newMetrics.Sum(m => m.Value.Exemplars.Count), $"Expected {exemplars.Count} exemplars but got {newMetrics.Sum(m => m.Value.Exemplars.Count)} exemplars.");
-
-        var latestCurrentMetric = _metrics.Keys.OfType<DateTimeOffset?>().LastOrDefault();
-        addedXValues = newMetrics.Keys.Where(newKey => newKey > latestCurrentMetric || latestCurrentMetric == null).ToHashSet();
-        return newMetrics;
-    }
-
-    private static bool IsExemplarInInterval(ChartExemplar exemplar, DateTimeOffset? startTime, DateTimeOffset? endTime)
-    {
-        return (startTime is null || exemplar.Start >= startTime.Value) &&
-            (endTime is null || exemplar.Start < endTime.Value);
-    }
-
-    private static bool DoubleEquals(double? a, double? b)
-    {
-        if (a is not null && b is not null)
-        {
-            return Math.Abs(a.Value - b.Value) < 0.00002; // arbitrarily small number
-        }
-
-        if ((a is null && b is not null) || (a is not null && b is null))
-        {
-            return false;
-        }
-
-        return true;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -272,16 +172,10 @@ public partial class MetricTable : ChartBase
         return IsHistogramInstrument() && !_showCount;
     }
 
-    private Task SettingsChangedAsync() => InvokeAsync(StateHasChanged);
-
-    private static ValueDirectionChange GetDirectionChange(double? comparisonResult)
+    private Task SettingsChangedAsync()
     {
-        if (comparisonResult > 0)
-        {
-            return ValueDirectionChange.Up;
-        }
-
-        return comparisonResult < 0 ? ValueDirectionChange.Down : ValueDirectionChange.Constant;
+        RequestDataRefresh();
+        return InvokeAsync(StateHasChanged);
     }
 
     protected override async ValueTask DisposeAsync(bool disposing)
@@ -292,23 +186,6 @@ public partial class MetricTable : ChartBase
         {
             await JSInteropHelpers.SafeDisposeAsync(_jsModule);
         }
-    }
-
-    public abstract record MetricViewBase
-    {
-        public required DateTimeOffset DateTime { get; set; }
-        public required List<ChartExemplar> Exemplars { get; set; }
-    }
-
-    public record MetricValueView : MetricViewBase
-    {
-        public required double? Value { get; set; }
-        public required ValueDirectionChange? ValueChange { get; init; }
-    }
-
-    public record HistogramMetricView : MetricViewBase
-    {
-        public required SortedDictionary<int, (string Name, double? Value, ValueDirectionChange? Direction)> Percentiles { get; init; }
     }
 
     private (Icon Icon, string Title)? GetIconAndTitleForDirection(ValueDirectionChange? directionChange)
@@ -322,31 +199,8 @@ public partial class MetricTable : ChartBase
         };
     }
 
-    private static string FormatMetricValue(double? value)
+    private static string FormatMetricValue(double value)
     {
-        return value is null ? string.Empty : value.Value.ToString("F3", CultureInfo.CurrentCulture);
+        return value.ToString("F3", CultureInfo.CurrentCulture);
     }
-}
-
-// Keep this outside the component: Blazor's component preservation includes nested types and
-// would otherwise retain Enum.GetValues(Type), which requires dynamic code under Native AOT.
-/// <summary>
-/// Describes how a metric value changed relative to its previous value.
-/// </summary>
-public enum ValueDirectionChange
-{
-    /// <summary>
-    /// The value increased.
-    /// </summary>
-    Up,
-
-    /// <summary>
-    /// The value decreased.
-    /// </summary>
-    Down,
-
-    /// <summary>
-    /// The value did not change.
-    /// </summary>
-    Constant
 }

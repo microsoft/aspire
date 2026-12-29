@@ -210,11 +210,11 @@
 
     private RenderFragment RecentErrorsSection() => __builder =>
     {
-        <section class="home-section" aria-labelledby="home-errors-title">
-            <div class="home-section-header">
+        <section class="aspire-card" aria-labelledby="home-errors-title">
+            <div class="aspire-card-header">
                 <FluentIcon Value="@(new Icons.Regular.Size16.ErrorCircle())" Color="Color.Custom" CustomColor="var(--error)" />
                 <h2 id="home-errors-title">@Loc[nameof(Dashboard.Resources.Resources.HomeRecentErrorsTitle)]</h2>
-                <a class="home-section-link" href="@DashboardUrls.StructuredLogsUrl(logLevel: "error")">@Loc[nameof(Dashboard.Resources.Resources.ResourceOverviewViewAll)]</a>
+                <a class="aspire-card-link" href="@DashboardUrls.StructuredLogsUrl(logLevel: "error")">@Loc[nameof(Dashboard.Resources.Resources.ResourceOverviewViewAll)]</a>
             </div>
             @if (_telemetry is null)
             {
@@ -252,11 +252,11 @@
 
     private RenderFragment RecentTracesSection() => __builder =>
     {
-        <section class="home-section" aria-labelledby="home-traces-title">
-            <div class="home-section-header">
+        <section class="aspire-card" aria-labelledby="home-traces-title">
+            <div class="aspire-card-header">
                 <FluentIcon Value="@(new Icons.Regular.Size16.GanttChart())" Color="Color.Custom" CustomColor="var(--error)" />
                 <h2 id="home-traces-title">@Loc[nameof(Dashboard.Resources.Resources.HomeRecentFailedTracesTitle)]</h2>
-                <a class="home-section-link" href="@s_failedTracesUrl">@Loc[nameof(Dashboard.Resources.Resources.ResourceOverviewViewAll)]</a>
+                <a class="aspire-card-link" href="@s_failedTracesUrl">@Loc[nameof(Dashboard.Resources.Resources.ResourceOverviewViewAll)]</a>
             </div>
             @if (_telemetry is null)
             {
@@ -308,8 +308,8 @@
         var slot = ChartWidth / ActivityBucketCount;
         var barWidth = slot * 0.72;
 
-        <section class="home-activity" aria-labelledby="home-activity-title">
-            <div class="home-activity-header">
+        <section class="aspire-card home-activity" aria-labelledby="home-activity-title">
+            <div class="aspire-card-header home-activity-header">
                 <div class="home-activity-title">
                     @if (!isRecording)
                     {
@@ -428,8 +428,8 @@
         <section class="home-insights" aria-label="@Loc[nameof(Dashboard.Resources.Resources.HomeInsightsLabel)]">
             @if (activity.SlowestEndpoints.Count > 0)
             {
-                <div class="home-insight">
-                    <div class="home-insight-header">
+                <div class="aspire-card home-insight">
+                    <div class="aspire-card-header home-insight-header">
                         <span class="card-header-icon slow"><FluentIcon Value="@(new Icons.Regular.Size16.Timer())" Width="16px" Color="Color.Custom" CustomColor="currentColor" /></span>
                         <h2>@Loc[nameof(Dashboard.Resources.Resources.HomeSlowestEndpoints)]</h2>
                         <span class="home-insight-hint">@Loc[nameof(Dashboard.Resources.Resources.HomeP95Label)]</span>
@@ -460,8 +460,8 @@
 
             @if (activity.BusiestResources.Count > 0)
             {
-                <div class="home-insight">
-                    <div class="home-insight-header">
+                <div class="aspire-card home-insight">
+                    <div class="aspire-card-header home-insight-header">
                         <span class="card-header-icon"><FluentIcon Value="@(new Icons.Regular.Size16.DataTrending())" Width="16px" Color="Color.Custom" CustomColor="currentColor" /></span>
                         <h2>@Loc[nameof(Dashboard.Resources.Resources.HomeBusiestResources)]</h2>
                         <span class="home-insight-hint">@Loc[nameof(Dashboard.Resources.Resources.HomeRequestsPerMinute)]</span>
@@ -500,8 +500,8 @@
 
             @if (activity.ErrorHotspots.Count > 0)
             {
-                <div class="home-insight">
-                    <div class="home-insight-header">
+                <div class="aspire-card home-insight">
+                    <div class="aspire-card-header home-insight-header">
                         <span class="card-header-icon hot"><FluentIcon Value="@(new Icons.Regular.Size16.Fire())" Width="16px" Color="Color.Custom" CustomColor="currentColor" /></span>
                         <h2>@Loc[nameof(Dashboard.Resources.Resources.HomeErrorHotspots)]</h2>
                         <span class="home-insight-hint">@Loc[nameof(Dashboard.Resources.Resources.HomeErrorHotspotsHint)]</span>

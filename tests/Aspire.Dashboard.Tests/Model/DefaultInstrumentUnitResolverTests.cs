@@ -141,6 +141,64 @@ public sealed class DefaultInstrumentUnitResolverTests
         Assert.Equal(expected, resolver.ResolveValueFormat(CreateInstrument(unit, "instrument_name"), value).FormatText(formattedNumber));
     }
 
+    [Theory]
+    // Time.
+    [InlineData("s", 0.0005, "500 \u03bcs", "0.0005 seconds", true)]
+    [InlineData("s", 0.0000123456, "12.35 \u03bcs", "0.00001235 seconds", true)]
+    [InlineData("s", -0.0004, "-400 \u03bcs", "-0.0004 seconds", true)]
+    [InlineData("s", 0.25, "250 ms", "0.25 seconds", true)]
+    [InlineData("s", 1, "1 second", "1 second", true)]
+    [InlineData("s", 59.9999, "1 min", "60 seconds", true)]
+    [InlineData("ms", 5400000, "1.5 h", "5,400,000 milliseconds", true)]
+    [InlineData("d", 0.5, "12 h", "0.5 days", true)]
+    [InlineData("ns", 0.25, "0.25 nanoseconds", "0.25 nanoseconds", true)]
+    [InlineData("s", 0, "0 seconds", "0 seconds", true)]
+    [InlineData("s", -0.25, "-250 ms", "-0.25 seconds", true)]
+    // Bytes. Binary units are only used when they're reported.
+    [InlineData("By", 133472.303, "133.5 KB", "133,472.303 bytes", true)]
+    [InlineData("By", 999960, "1 MB", "999,960 bytes", true)]
+    [InlineData("By", 762.3, "762.3 bytes", "762.3 bytes", true)]
+    [InlineData("By{heap}", 2500000000, "2.5 GB", "2,500,000,000 bytes", true)]
+    [InlineData("MB", 1500, "1.5 GB", "1,500 megabytes", true)]
+    [InlineData("kBy", 0.5, "500 bytes", "0.5 kBy", true)]
+    [InlineData("KiBy", 1536, "1.5 MiB", "1,536 kibibytes", true)]
+    [InlineData("KiBy", 0.5, "512 bytes", "0.5 kibibytes", true)]
+    // Measurements.
+    [InlineData("m", 1500, "1.5 km", "1,500 meters", true)]
+    [InlineData("mV", 1500, "1.5 V", "1,500 mV", true)]
+    [InlineData("W", 0.0125, "12.5 mW", "0.013 watts", true)]
+    [InlineData("Hz", 2400000000, "2.4 GHz", "2,400,000,000 hertz", true)]
+    // Rates only scale the quantity.
+    [InlineData("By/s", 133472.303, "133.5 KB per second", "133,472.303 bytes per second", true)]
+    [InlineData("By/s", 1, "1 byte per second", "1 byte per second", true)]
+    // Counts, percentages and unknown units aren't scaled.
+    [InlineData("{request}", 5048.1234, "5,048 requests", "5,048.123 requests", false)]
+    [InlineData("%", 45.6789, "45.68 percent", "45.679 percent", false)]
+    [InlineData("1/s", 1234.5, "1,235 per second", "1,234.5 per second", false)]
+    [InlineData("widget", 1234567, "1,234,567 widget", "1,234,567 widget", false)]
+    public void ResolveReadableValue_ScalesUnit(string unit, double value, string expected, string expectedOriginal, bool expectedHasScale)
+    {
+        var previousCulture = CultureInfo.CurrentCulture;
+        var previousUICulture = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en-US");
+            var resolver = new DefaultInstrumentUnitResolver(new TestStringLocalizer<ControlsStrings>(), CreateMetricUnitsLocalizer());
+            var instrument = CreateInstrument(unit, "instrument_name");
+
+            var result = resolver.ResolveReadableValue(instrument, value);
+
+            Assert.Equal(expected, result.FormatText());
+            Assert.Equal(expectedHasScale, result.HasScale);
+            Assert.Equal(expectedOriginal, resolver.FormatOriginalValue(instrument, value));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previousCulture;
+            CultureInfo.CurrentUICulture = previousUICulture;
+        }
+    }
+
     private static StringLocalizer<MetricUnits> CreateMetricUnitsLocalizer() =>
         new(new ResourceManagerStringLocalizerFactory(Options.Create(new LocalizationOptions()), NullLoggerFactory.Instance));
 

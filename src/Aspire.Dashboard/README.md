@@ -168,6 +168,17 @@ Use `AspireTemplateColumn` and `AspirePropertyColumn` for grid columns so cell t
 For select option templates, add a hidden element with `data-tooltip-option` containing the tooltip text; this preserves
 the Fluent option's pointer-selection behavior.
 
+Metrics chart points are hit-tested by Plotly rather than exposed as DOM anchors. Each chart reuses one HTML tooltip
+for its points. The tooltip prefers the right side of the hovered reading and moves to the left when there isn't room.
+Hovering a histogram percentile line shows its value for that interval. Percentiles with the same value share a tooltip.
+
+### Split metrics
+
+Switching between Graph and Table keeps the metric summary visible while the selected view loads.
+The views share the **Split by** selection for gauges, sums, and histograms in Count mode. The table shows
+one row per time bucket and matching tag value with a reading. Use the metric's dimension filters to narrow the
+results. **Only show value updates** compares readings within the same tag value.
+
 ### Aspire AppHost
 
 The AppHost automatically configures the dashboard, but you can override values if needed. The recommended way to configure the dashboard from the Aspire AppHost is by adding environment variables to the _launchSettings.json_ file. The `:` delimiter must be replaced with double underscore (`__`) in environment variable names. For example, `Dashboard:TelemetryLimits:MaxLogCount` is `DASHBOARD__TELEMETRYLIMITS__MAXLOGCOUNT` as an environment variable.

@@ -127,15 +127,31 @@
   </data>
   <data name="ChartContainerGraphTab" xml:space="preserve">
     <value>Graph</value>
-    <comment>Metrics chart tab that displays a plotted time series instead of the data table. "Graph" is a noun.</comment>
+    <comment>Option in the metric view switch that displays a plotted time series instead of the data table. "Graph" is a noun.</comment>
   </data>
   <data name="ChartContainerTableTab" xml:space="preserve">
     <value>Table</value>
-    <comment>Metrics chart tab that displays the measurements as rows rather than a graph. "Table" is a noun.</comment>
+    <comment>Option in the metric view switch that displays the measurements as rows rather than a graph. "Table" is a noun.</comment>
   </data>
   <data name="ChartContainerGraphAccessibleLabel" xml:space="preserve">
-    <value>Graph. For an accessible view please navigate to the Table tab</value>
-    <comment>Screen-reader label for a graph region (a Metrics chart or the resource graph in the legacy Resources view), directing users to its accessible tabular view.</comment>
+    <value>Graph. For an accessible view, select Table</value>
+    <comment>Screen-reader label for a graph region (a Metrics chart or the resource graph in the legacy Resources view). "Table" names the option that shows the data as rows.</comment>
+  </data>
+  <data name="ChartContainerViewLabel" xml:space="preserve">
+    <value>Metric view</value>
+    <comment>Accessible group label for the Graph and Table options beside the pin button on a metric detail page. "View" is a noun.</comment>
+  </data>
+  <data name="ChartContainerSplit" xml:space="preserve">
+    <value>Split</value>
+    <comment>Button on the metric graph that opens a menu for drawing a separate line for each value of a tag. "Split" is a verb.</comment>
+  </data>
+  <data name="ChartContainerSplitNone" xml:space="preserve">
+    <value>None</value>
+    <comment>Option in the metric graph's split menu that shows all matching values as one aggregated line instead of splitting by a tag.</comment>
+  </data>
+  <data name="ChartContainerSplitWithTag" xml:space="preserve">
+    <value>Split by {0}</value>
+    <comment>Metric graph button label when the graph is split by a tag. {0} is the selected OpenTelemetry tag name, for example http.response.status_code. The application displays the tag name in bold.</comment>
   </data>
   <data name="OverviewGraphAccessibleLabel" xml:space="preserve">
     <value>Resource graph. The resource list shows the same resources in an accessible format</value>
@@ -187,7 +203,7 @@
   </data>
   <data name="PlotlyChartCount" xml:space="preserve">
     <value>Count</value>
-    <comment>Count is the name of a plot y-axis label</comment>
+    <comment>Plot y-axis label and histogram graph mode button. A noun meaning the number of observations, not the action of counting.</comment>
   </data>
   <data name="PlotlyChartLength" xml:space="preserve">
     <value>Length</value>
@@ -285,13 +301,33 @@
     <value>Filtered tags</value>
     <comment>Accessible label for the metric dimension filter button when only some tag values for that dimension are selected. Describes the current state.</comment>
   </data>
-  <data name="ChartContainerOptionsHeader" xml:space="preserve">
-    <value>Options</value>
-    <comment>Heading in the Metrics chart filter area for switches that control how measurements are displayed.</comment>
-  </data>
   <data name="ChartContainerShowCountLabel" xml:space="preserve">
     <value>Show count</value>
     <comment>Metrics histogram switch that shows the number of observations instead of percentile values. Match this label in the incompatible bucket boundaries message.</comment>
+  </data>
+  <data name="ChartContainerHistogramGraphIncompatibleBounds" xml:space="preserve">
+    <value>Some histograms have no shared bucket boundaries. Percentiles cannot be calculated for those intervals. Select {0} to view observation counts.</value>
+    <comment>Warning above a histogram graph or table when incompatible buckets prevent percentile calculations. {0} is the mode button label (for example, Count).</comment>
+  </data>
+  <data name="ChartContainerHistogramGraphMode" xml:space="preserve">
+    <value>Histogram display mode</value>
+    <comment>Accessible name of the button group that switches the histogram graph or table between percentiles and observation counts.</comment>
+  </data>
+  <data name="ChartContainerHistogramObservation" xml:space="preserve">
+    <value>observation</value>
+    <comment>Singular noun for one recorded measurement. Inserted into the total label above the graph or table (for example, Total observation).</comment>
+  </data>
+  <data name="ChartContainerHistogramObservations" xml:space="preserve">
+    <value>observations</value>
+    <comment>Plural noun for recorded measurements. Inserted into the total label above the graph.</comment>
+  </data>
+  <data name="ChartContainerHistogramP50Value" xml:space="preserve">
+    <value>P50: {0}</value>
+    <comment>Latest median (50th percentile) above a histogram graph. {0} is the formatted sample value with its unit when available (for example, 25 milliseconds or a dash if missing). P50 denotes the 50th percentile.</comment>
+  </data>
+  <data name="ChartContainerHistogramPercentiles" xml:space="preserve">
+    <value>Percentiles</value>
+    <comment>Histogram graph or table mode button that shows the 50th, 90th and 99th percentiles. A plural noun.</comment>
   </data>
   <data name="ChartContainerIncompatibleHistogramBounds" xml:space="preserve">
     <value>Some histograms have no shared bucket boundaries. Percentiles cannot be calculated for those intervals. Use Show count to view observation counts.</value>
@@ -435,11 +471,7 @@
   </data>
   <data name="PlotlyChartTime" xml:space="preserve">
     <value>Time</value>
-    <comment>Label for the time of a measurement in a Metrics chart tooltip. The punctuation and timestamp come from PlotlyChartTooltipFieldFormat.</comment>
-  </data>
-  <data name="PlotlyChartTooltipFieldFormat" xml:space="preserve">
-    <value>{0}: {1}</value>
-    <comment>Label and value on a line of a Metrics chart tooltip. {0} is the field label or the series name (for example, "Time" or "Value"). {1} is the formatted timestamp or measurement (for example, "14:30:25" or "5 bytes per second"). Use punctuation and spacing appropriate for your language.</comment>
+    <comment>Label in the Metrics chart tooltip table for the row showing the time of the measurement.</comment>
   </data>
   <data name="PlotlyChartExemplars" xml:space="preserve">
     <value>Exemplars</value>
@@ -701,13 +733,45 @@
     <value>Download</value>
     <comment>Button and accessible name in the text visualizer that saves the displayed content as a file.</comment>
   </data>
-  <data name="ChartContainerShowChangePerIntervalLabel" xml:space="preserve">
-    <value>Show change per interval</value>
-    <comment>Metrics counter switch that displays the change within each interval instead of a cumulative running total.</comment>
+  <data name="ChartContainerUnitPerSecond" xml:space="preserve">
+    <value>{0} per second</value>
+    <comment>Unit in the Metrics counter graph legend, tooltips, and table column header when showing the rate. {0} is the instrument's displayed unit (for example, Requests), which may be supplied by the app; do not translate the inserted unit.</comment>
   </data>
-  <data name="ChartContainerUnitPerInterval" xml:space="preserve">
-    <value>{0} per interval</value>
-    <comment>Unit label for a Metrics counter chart legend and table header when showing changes instead of totals. {0} is the instrument's displayed unit (for example, Requests), which may be supplied by the app; do not translate the inserted unit.</comment>
+  <data name="ChartContainerCounterGraphMode" xml:space="preserve">
+    <value>Counter display mode</value>
+    <comment>Accessible name of the button group that switches a metric graph or table between a counter's rate and total.</comment>
+  </data>
+  <data name="ChartContainerCounterRate" xml:space="preserve">
+    <value>Rate</value>
+    <comment>Counter display mode button on a metric graph or table. A noun describing the change per second.</comment>
+  </data>
+  <data name="ChartContainerCounterRateValue" xml:space="preserve">
+    <value>{0} / sec</value>
+    <comment>Latest change per second above a counter graph. {0} is the formatted rate, including the unit when available (for example, 0 requests or 124.5).</comment>
+  </data>
+  <data name="ChartContainerCounterTotal" xml:space="preserve">
+    <value>Total</value>
+    <comment>Counter display mode button on a metric graph or table, and fallback label for the running total when the unit is not shown. A noun.</comment>
+  </data>
+  <data name="ChartContainerCounterTotalWithUnit" xml:space="preserve">
+    <value>Total {0}</value>
+    <comment>Label under the running total above a counter or histogram graph. {0} is the displayed unit or counted entity, pluralized where appropriate (for example, requests).</comment>
+  </data>
+  <data name="ChartContainerCounterWindowTotal" xml:space="preserve">
+    <value>Total in view</value>
+    <comment>Label above a delta counter graph: the number sums observations in the displayed time range, not the lifetime of the app.</comment>
+  </data>
+  <data name="ChartContainerCounterWindowTotalWithUnit" xml:space="preserve">
+    <value>Total {0} in view</value>
+    <comment>Label under the total above a delta counter or histogram graph. The total is for the displayed time range only. {0} is the displayed unit or counted entity, pluralized where appropriate (for example, requests).</comment>
+  </data>
+  <data name="ChartContainerCurrentValue" xml:space="preserve">
+    <value>Current value</value>
+    <comment>Label under the latest value above a gauge or up/down counter graph when the value has no displayed unit. Describes the value, not an action.</comment>
+  </data>
+  <data name="ChartContainerCurrentValueWithUnit" xml:space="preserve">
+    <value>Current {0}</value>
+    <comment>Label under the latest value above a gauge or up/down counter graph. {0} is the displayed unit or counted entity, pluralized where appropriate (for example, requests).</comment>
   </data>
   <data name="ResourcesContainerTableTab" xml:space="preserve">
     <value>Resources</value>

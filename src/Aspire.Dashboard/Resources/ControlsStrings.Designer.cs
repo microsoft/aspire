@@ -115,6 +115,87 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Counter display mode.
+        /// </summary>
+        public static string ChartContainerCounterGraphMode {
+            get {
+                return ResourceManager.GetString("ChartContainerCounterGraphMode", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Rate.
+        /// </summary>
+        public static string ChartContainerCounterRate {
+            get {
+                return ResourceManager.GetString("ChartContainerCounterRate", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to {0} / sec.
+        /// </summary>
+        public static string ChartContainerCounterRateValue {
+            get {
+                return ResourceManager.GetString("ChartContainerCounterRateValue", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Total.
+        /// </summary>
+        public static string ChartContainerCounterTotal {
+            get {
+                return ResourceManager.GetString("ChartContainerCounterTotal", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Total {0}.
+        /// </summary>
+        public static string ChartContainerCounterTotalWithUnit {
+            get {
+                return ResourceManager.GetString("ChartContainerCounterTotalWithUnit", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Total in view.
+        /// </summary>
+        public static string ChartContainerCounterWindowTotal {
+            get {
+                return ResourceManager.GetString("ChartContainerCounterWindowTotal", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Total {0} in view.
+        /// </summary>
+        public static string ChartContainerCounterWindowTotalWithUnit {
+            get {
+                return ResourceManager.GetString("ChartContainerCounterWindowTotalWithUnit", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Current value.
+        /// </summary>
+        public static string ChartContainerCurrentValue {
+            get {
+                return ResourceManager.GetString("ChartContainerCurrentValue", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Current {0}.
+        /// </summary>
+        public static string ChartContainerCurrentValueWithUnit {
+            get {
+                return ResourceManager.GetString("ChartContainerCurrentValueWithUnit", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Filtered tags.
         /// </summary>
         public static string ChartContainerFilteredTags {
@@ -133,7 +214,7 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Graph. For an accessible view please navigate to the Table tab.
+        ///   Looks up a localized string similar to Graph. For an accessible view, select Table.
         /// </summary>
         public static string ChartContainerGraphAccessibleLabel {
             get {
@@ -151,20 +232,65 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Some histograms have no shared bucket boundaries. Percentiles cannot be calculated for those intervals. Select {0} to view observation counts..
+        /// </summary>
+        public static string ChartContainerHistogramGraphIncompatibleBounds {
+            get {
+                return ResourceManager.GetString("ChartContainerHistogramGraphIncompatibleBounds", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Histogram display mode.
+        /// </summary>
+        public static string ChartContainerHistogramGraphMode {
+            get {
+                return ResourceManager.GetString("ChartContainerHistogramGraphMode", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to observation.
+        /// </summary>
+        public static string ChartContainerHistogramObservation {
+            get {
+                return ResourceManager.GetString("ChartContainerHistogramObservation", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to observations.
+        /// </summary>
+        public static string ChartContainerHistogramObservations {
+            get {
+                return ResourceManager.GetString("ChartContainerHistogramObservations", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to P50: {0}.
+        /// </summary>
+        public static string ChartContainerHistogramP50Value {
+            get {
+                return ResourceManager.GetString("ChartContainerHistogramP50Value", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Percentiles.
+        /// </summary>
+        public static string ChartContainerHistogramPercentiles {
+            get {
+                return ResourceManager.GetString("ChartContainerHistogramPercentiles", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Some histograms have no shared bucket boundaries. Percentiles cannot be calculated for those intervals. Use Show count to view observation counts..
         /// </summary>
         public static string ChartContainerIncompatibleHistogramBounds {
             get {
                 return ResourceManager.GetString("ChartContainerIncompatibleHistogramBounds", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Options.
-        /// </summary>
-        public static string ChartContainerOptionsHeader {
-            get {
-                return ResourceManager.GetString("ChartContainerOptionsHeader", resourceCulture);
             }
         }
         
@@ -196,15 +322,6 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Show change per interval.
-        /// </summary>
-        public static string ChartContainerShowChangePerIntervalLabel {
-            get {
-                return ResourceManager.GetString("ChartContainerShowChangePerIntervalLabel", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to Show count.
         /// </summary>
         public static string ChartContainerShowCountLabel {
@@ -213,6 +330,33 @@ namespace Aspire.Dashboard.Resources {
             }
         }
         
+        /// <summary>
+        ///   Looks up a localized string similar to Split.
+        /// </summary>
+        public static string ChartContainerSplit {
+            get {
+                return ResourceManager.GetString("ChartContainerSplit", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to None.
+        /// </summary>
+        public static string ChartContainerSplitNone {
+            get {
+                return ResourceManager.GetString("ChartContainerSplitNone", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Split by {0}.
+        /// </summary>
+        public static string ChartContainerSplitWithTag {
+            get {
+                return ResourceManager.GetString("ChartContainerSplitWithTag", resourceCulture);
+            }
+        }
+
         /// <summary>
         ///   Looks up a localized string similar to Table.
         /// </summary>
@@ -232,14 +376,23 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to {0} per interval.
+        ///   Looks up a localized string similar to {0} per second.
         /// </summary>
-        public static string ChartContainerUnitPerInterval {
+        public static string ChartContainerUnitPerSecond {
             get {
-                return ResourceManager.GetString("ChartContainerUnitPerInterval", resourceCulture);
+                return ResourceManager.GetString("ChartContainerUnitPerSecond", resourceCulture);
             }
         }
         
+        /// <summary>
+        ///   Looks up a localized string similar to Metric view.
+        /// </summary>
+        public static string ChartContainerViewLabel {
+            get {
+                return ResourceManager.GetString("ChartContainerViewLabel", resourceCulture);
+            }
+        }
+
         /// <summary>
         ///   Looks up a localized string similar to Remove all telemetry.
         /// </summary>
@@ -825,15 +978,6 @@ namespace Aspire.Dashboard.Resources {
             }
         }
 
-        /// <summary>
-        ///   Looks up a localized string similar to {0}: {1}.
-        /// </summary>
-        public static string PlotlyChartTooltipFieldFormat {
-            get {
-                return ResourceManager.GetString("PlotlyChartTooltipFieldFormat", resourceCulture);
-            }
-        }
-        
         /// <summary>
         ///   Looks up a localized string similar to Trace.
         /// </summary>
