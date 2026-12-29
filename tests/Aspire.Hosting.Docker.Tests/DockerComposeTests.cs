@@ -817,7 +817,10 @@ public class DockerComposeTests(ITestOutputHelper outputHelper)
                     [
                         new() { TargetPort = 53, PublishedPort = 5353, Protocol = "tcp" },
                         new() { TargetPort = 53, PublishedPort = 5353, Protocol = "udp" },
-                        new() { TargetPort = 54, PublishedPort = 5454 }
+                        new() { TargetPort = 54, PublishedPort = 5454 },
+                        // Ports added in PublishAsDockerComposeService have no matching endpoint.
+                        new() { TargetPort = 54, PublishedPort = 5455, Protocol = "udp" },
+                        new() { TargetPort = 54, PublishedPort = 5456, Protocol = "sctp" }
                     ]
                 }
             ]

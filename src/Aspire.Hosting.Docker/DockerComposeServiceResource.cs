@@ -571,13 +571,13 @@ public class DockerComposeServiceResource : Resource, IResourceWithParent<Docker
 
                 // Try to find a matching external endpoint to get the scheme
                 var targetPortStr = publisher.TargetPort?.ToString(CultureInfo.InvariantCulture);
-                // The same port can be published over both TCP and UDP. A missing protocol means TCP.
-                var protocol = string.Equals(publisher.Protocol, "udp", StringComparison.OrdinalIgnoreCase) ? ProtocolType.Udp : ProtocolType.Tcp;
+                // The same port can be published over several protocols. A missing protocol means TCP.
+                var protocol = string.IsNullOrEmpty(publisher.Protocol) ? nameof(ProtocolType.Tcp) : publisher.Protocol;
                 // A host port can equal another endpoint's container port, so match the container port first.
-                var endpointMapping = externalEndpointMappings.FirstOrDefault(m => m.InternalPort == targetPortStr && m.Protocol == protocol);
+                var endpointMapping = externalEndpointMappings.FirstOrDefault(m => m.InternalPort == targetPortStr && HasProtocol(m));
                 if (endpointMapping.EndpointName is null && endpointName is null)
                 {
-                    endpointMapping = externalEndpointMappings.FirstOrDefault(m => m.ExposedPort == publisher.TargetPort && m.Protocol == protocol);
+                    endpointMapping = externalEndpointMappings.FirstOrDefault(m => m.ExposedPort == publisher.TargetPort && HasProtocol(m));
                 }
 
                 if (endpointName is not null && !StringComparers.EndpointAnnotationName.Equals(endpointMapping.EndpointName, endpointName))
@@ -585,13 +585,8 @@ public class DockerComposeServiceResource : Resource, IResourceWithParent<Docker
                     continue;
                 }
 
-                var scheme = endpointMapping.Scheme ?? "http";
-                // A port number match alone does not make a UDP publisher a dashboard HTTP(S) endpoint.
-                if (TargetResource is DockerComposeAspireDashboardResource && scheme is ("http" or "https") &&
-                    !string.IsNullOrEmpty(publisher.Protocol) && !string.Equals(publisher.Protocol, "tcp", StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
+                // Only a TCP port without a matching endpoint can be assumed to serve HTTP.
+                var scheme = endpointMapping.Scheme ?? (string.Equals(protocol, nameof(ProtocolType.Tcp), StringComparison.OrdinalIgnoreCase) ? "http" : null);
 
                 if (endpointMapping.IsExternal || scheme is "http" or "https")
                 {
@@ -606,6 +601,8 @@ public class DockerComposeServiceResource : Resource, IResourceWithParent<Docker
                     var endpoint = $"{scheme}://{host}:{publisher.PublishedPort}";
                     endpoints.Add(endpoint);
                 }
+
+                bool HasProtocol(EndpointMapping mapping) => string.Equals(mapping.Protocol.ToString(), protocol, StringComparison.OrdinalIgnoreCase);
             }
         }
 
