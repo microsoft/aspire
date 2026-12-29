@@ -14,6 +14,10 @@ internal sealed class AzureSeedStore(string remote) : IDisposable
     private const string Ref = SeedStore.Ref;
     private const string RemoteName = "azure-ci-health";
     private readonly DirectoryInfo _scratch = Directory.CreateTempSubdirectory("azure-ci-health-");
+    private readonly Func<string, string[], CancellationToken, Task<ProcessResult>> _runGit = SeedStore.RunGitAsync;
+
+    internal AzureSeedStore(string remote, Func<string, string[], CancellationToken, Task<ProcessResult>> runGit)
+        : this(remote) => _runGit = runGit;
 
     internal Func<Task>? BeforePush { get; init; }
 
@@ -21,11 +25,8 @@ internal sealed class AzureSeedStore(string remote) : IDisposable
     {
         await GitAsync(token, "init", "--object-format=sha1").ConfigureAwait(false);
         await GitAsync(token, "remote", "add", RemoteName, remote).ConfigureAwait(false);
-        if (await GitAsync(token, "remote", "get-url", RemoteName).ConfigureAwait(false) != remote ||
-            await GitAsync(token, "remote", "get-url", "--push", RemoteName).ConfigureAwait(false) != remote)
-        {
-            throw new InvalidDataException("Git rewrote the Azure CI health fetch or push destination.");
-        }
+        await RequireSingleDestinationAsync(push: false, token).ConfigureAwait(false);
+        await RequireSingleDestinationAsync(push: true, token).ConfigureAwait(false);
     }
 
     public async Task<string> LookupAsync(CancellationToken token)
@@ -138,6 +139,7 @@ internal sealed class AzureSeedStore(string remote) : IDisposable
         {
             await BeforePush().ConfigureAwait(false);
         }
+        await RequireSingleDestinationAsync(push: true, token).ConfigureAwait(false);
         try
         {
             var result = await RunGitAsync(
@@ -160,6 +162,21 @@ internal sealed class AzureSeedStore(string remote) : IDisposable
         return commit;
     }
 
+    private async Task RequireSingleDestinationAsync(bool push, CancellationToken token)
+    {
+        // Git can push to every configured push URL, but get-url defaults to showing only the first.
+        string[] options = push ? ["--push"] : [];
+        var result = await RunGitAsync(["remote", "get-url", "--all", .. options, RemoteName], token).ConfigureAwait(false);
+        if (result.ExitCode != 0)
+        {
+            throw new SeedGitException($"Could not verify the Azure CI health Git destination: Git exited {result.ExitCode}.");
+        }
+        if (result.Output != remote + "\n" && result.Output != remote + "\r\n")
+        {
+            throw new InvalidDataException("Git must resolve exactly one Azure CI health destination matching the configured URL.");
+        }
+    }
+
     private async Task<string> GitAsync(CancellationToken token, params string[] args)
     {
         var result = await RunGitAsync(args, token).ConfigureAwait(false);
@@ -168,7 +185,7 @@ internal sealed class AzureSeedStore(string remote) : IDisposable
     }
 
     private Task<ProcessResult> RunGitAsync(string[] args, CancellationToken token) =>
-        SeedStore.RunGitAsync(_scratch.FullName, ["-c", "http.followRedirects=false", .. args], token);
+        _runGit(_scratch.FullName, ["-c", "http.followRedirects=false", .. args], token);
 
     public void Dispose()
     {
