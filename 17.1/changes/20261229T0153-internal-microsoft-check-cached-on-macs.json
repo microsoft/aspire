@@ -1,0 +1,21 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [
+    "@thomhurst"
+  ],
+  "description": "The internal Microsoft check is cached on Macs without Platform SSO, avoiding repeated work.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "⚡",
+  "firstMergedAt": "2026-12-29T01:53:18Z",
+  "lastMergedAt": "2026-12-29T01:53:18Z",
+  "name": "Internal Microsoft check cached on Macs",
+  "owner": "sebastienros",
+  "prs": [
+    23540
+  ]
+}

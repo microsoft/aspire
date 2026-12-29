@@ -1,0 +1,19 @@
+{
+  "area": "AppHost",
+  "areaEmoji": "🏠",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "Saving publish state no longer emits warnings for missing parameters.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🔇",
+  "firstMergedAt": "2026-12-29T01:54:03Z",
+  "lastMergedAt": "2026-12-29T01:54:03Z",
+  "name": "Missing parameter warnings skipped when saving publish state",
+  "owner": "spboyer",
+  "prs": [
+    23583
+  ]
+}

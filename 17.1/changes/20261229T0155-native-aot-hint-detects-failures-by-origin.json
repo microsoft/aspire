@@ -1,0 +1,19 @@
+{
+  "area": "AppHost",
+  "areaEmoji": "🏠",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "The file-based app PublishAot hint now detects Native AOT failures by their origin.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🎯",
+  "firstMergedAt": "2026-12-29T01:55:11Z",
+  "lastMergedAt": "2026-12-29T01:55:11Z",
+  "name": "Native AOT hint detects failures by origin",
+  "owner": "spboyer",
+  "prs": [
+    23599
+  ]
+}

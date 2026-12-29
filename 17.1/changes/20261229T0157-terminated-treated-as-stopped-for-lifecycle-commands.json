@@ -1,0 +1,21 @@
+{
+  "area": "AppHost",
+  "areaEmoji": "🏠",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [
+    "@ShmueLior"
+  ],
+  "description": "Resources in the Terminated state are now treated as stopped by lifecycle commands.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🛑",
+  "firstMergedAt": "2026-12-29T01:57:01Z",
+  "lastMergedAt": "2026-12-29T01:57:01Z",
+  "name": "Terminated treated as stopped for lifecycle commands",
+  "owner": "sebastienros",
+  "prs": [
+    23603
+  ]
+}

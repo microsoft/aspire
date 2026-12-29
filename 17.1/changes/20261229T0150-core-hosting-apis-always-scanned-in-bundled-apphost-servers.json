@@ -1,0 +1,21 @@
+{
+  "area": "AppHost",
+  "areaEmoji": "🏠",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [
+    "@anandt1201"
+  ],
+  "description": "Bundled AppHost servers now always scan core hosting APIs.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🧭",
+  "firstMergedAt": "2026-12-29T01:50:18Z",
+  "lastMergedAt": "2026-12-29T01:50:18Z",
+  "name": "Core hosting APIs always scanned in bundled AppHost servers",
+  "owner": "sebastienros",
+  "prs": [
+    22326
+  ]
+}

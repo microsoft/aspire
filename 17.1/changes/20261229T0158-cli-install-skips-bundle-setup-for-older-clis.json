@@ -1,0 +1,21 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [
+    "@4dwaffle"
+  ],
+  "description": "Installing a CLI that predates aspire setup now skips CLI bundle setup.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "📥",
+  "firstMergedAt": "2026-12-29T01:58:33Z",
+  "lastMergedAt": "2026-12-29T01:58:33Z",
+  "name": "CLI install skips bundle setup for older CLIs",
+  "owner": "adamint",
+  "prs": [
+    23289
+  ]
+}

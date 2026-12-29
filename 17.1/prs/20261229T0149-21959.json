@@ -1,0 +1,9 @@
+{
+  "author": "pcbeingused33",
+  "comment": "Playwright skill sync no longer follows links",
+  "mergedAt": "2026-12-29T01:49:45Z",
+  "number": 21959,
+  "runDate": "2026-12-29T06:10:00Z",
+  "status": "included",
+  "title": "fix(cli): avoid following links when syncing Playwright skills"
+}

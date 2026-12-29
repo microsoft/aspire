@@ -1,0 +1,9 @@
+{
+  "author": "luizcamposss",
+  "comment": "Bicep secret parameters marked secure",
+  "mergedAt": "2026-12-29T01:47:12Z",
+  "number": 23607,
+  "runDate": "2026-12-29T06:10:00Z",
+  "status": "included",
+  "title": "Mark Bicep parameters that contain secrets as secure"
+}

@@ -1,0 +1,9 @@
+{
+  "author": "itsrayeedscodespace",
+  "comment": "YARP TimeSpan env configuration fixed",
+  "mergedAt": "2026-12-29T01:47:53Z",
+  "number": 21925,
+  "runDate": "2026-12-29T06:10:00Z",
+  "status": "included",
+  "title": "Fix YARP TimeSpan environment configuration serialization"
+}

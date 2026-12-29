@@ -1,0 +1,21 @@
+{
+  "area": "Integrations",
+  "areaEmoji": "🔌",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [
+    "@4dwaffle"
+  ],
+  "description": "RequestTimeout is now applied when enriching a Cosmos DbContext.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "⏳",
+  "firstMergedAt": "2026-12-29T02:06:55Z",
+  "lastMergedAt": "2026-12-29T02:06:55Z",
+  "name": "Cosmos EF Core RequestTimeout applied",
+  "owner": "sebastienros",
+  "prs": [
+    23537
+  ]
+}

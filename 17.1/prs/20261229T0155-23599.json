@@ -1,0 +1,9 @@
+{
+  "author": "spboyer",
+  "comment": "Native AOT hint detects failures by origin",
+  "mergedAt": "2026-12-29T01:55:11Z",
+  "number": 23599,
+  "runDate": "2026-12-29T06:10:00Z",
+  "status": "included",
+  "title": "Detect Native AOT failures by origin for the file-based app PublishAot hint"
+}

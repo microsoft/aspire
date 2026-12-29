@@ -1,0 +1,9 @@
+{
+  "author": "RealBhupesh",
+  "comment": "Bicep temporary directory deleted",
+  "mergedAt": "2026-12-29T02:05:03Z",
+  "number": 23591,
+  "runDate": "2026-12-29T06:10:00Z",
+  "status": "included",
+  "title": "Delete the temporary directory created for Bicep templates"
+}

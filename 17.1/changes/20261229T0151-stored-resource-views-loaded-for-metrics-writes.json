@@ -1,0 +1,21 @@
+{
+  "area": "Dashboard",
+  "areaEmoji": "📊",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [
+    "@STARSCrazy"
+  ],
+  "description": "The dashboard loads stored resource views when the metrics write path loads a resource from the database.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🗄️",
+  "firstMergedAt": "2026-12-29T01:51:34Z",
+  "lastMergedAt": "2026-12-29T01:51:34Z",
+  "name": "Stored resource views loaded for metrics writes",
+  "owner": "sebastienros",
+  "prs": [
+    22603
+  ]
+}

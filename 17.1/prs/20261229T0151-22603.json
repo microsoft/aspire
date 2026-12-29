@@ -1,0 +1,9 @@
+{
+  "author": "STARSCrazy",
+  "comment": "Stored resource views loaded for metrics writes",
+  "mergedAt": "2026-12-29T01:51:34Z",
+  "number": 22603,
+  "runDate": "2026-12-29T06:10:00Z",
+  "status": "included",
+  "title": "Load stored resource views when the metrics write path loads a resource from the database"
+}

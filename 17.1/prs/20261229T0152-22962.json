@@ -1,0 +1,9 @@
+{
+  "author": "Gabriel-Silva-7",
+  "comment": "service.instance.id exports only the instance suffix",
+  "mergedAt": "2026-12-29T01:52:27Z",
+  "number": 22962,
+  "runDate": "2026-12-29T06:10:00Z",
+  "status": "included",
+  "title": "fix(hosting): export only the instance suffix as service.instance.id"
+}

@@ -1,0 +1,21 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [
+    "@pcbeingused33"
+  ],
+  "description": "The CLI avoids following links when syncing Playwright skills.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🔗",
+  "firstMergedAt": "2026-12-29T01:49:45Z",
+  "lastMergedAt": "2026-12-29T01:49:45Z",
+  "name": "Playwright skill sync no longer follows links",
+  "owner": "sebastienros",
+  "prs": [
+    21959
+  ]
+}

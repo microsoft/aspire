@@ -1,0 +1,9 @@
+{
+  "author": "thomhurst",
+  "comment": "Internal Microsoft check cached on Macs",
+  "mergedAt": "2026-12-29T01:53:18Z",
+  "number": 23540,
+  "runDate": "2026-12-29T06:10:00Z",
+  "status": "included",
+  "title": "Cache the internal Microsoft check on Macs without Platform SSO"
+}

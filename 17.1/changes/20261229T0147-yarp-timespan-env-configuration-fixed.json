@@ -1,0 +1,21 @@
+{
+  "area": "Integrations",
+  "areaEmoji": "🔌",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [
+    "@itsrayeedscodespace"
+  ],
+  "description": "YARP TimeSpan values are now serialized correctly in environment variable configuration.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "⏱️",
+  "firstMergedAt": "2026-12-29T01:47:53Z",
+  "lastMergedAt": "2026-12-29T01:47:53Z",
+  "name": "YARP TimeSpan env configuration fixed",
+  "owner": "sebastienros",
+  "prs": [
+    21925
+  ]
+}

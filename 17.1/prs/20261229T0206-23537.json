@@ -1,0 +1,9 @@
+{
+  "author": "4dwaffle",
+  "comment": "Cosmos EF Core RequestTimeout applied",
+  "mergedAt": "2026-12-29T02:06:55Z",
+  "number": 23537,
+  "runDate": "2026-12-29T06:10:00Z",
+  "status": "included",
+  "title": "Apply RequestTimeout when enriching a Cosmos DbContext"
+}

@@ -1,0 +1,21 @@
+{
+  "area": "Integrations",
+  "areaEmoji": "🔌",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [
+    "@4dwaffle"
+  ],
+  "description": "Configured Cosmos database and container names are now kept.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🏷️",
+  "firstMergedAt": "2026-12-29T02:12:13Z",
+  "lastMergedAt": "2026-12-29T02:12:13Z",
+  "name": "Configured Cosmos names kept",
+  "owner": "sebastienros",
+  "prs": [
+    23534
+  ]
+}

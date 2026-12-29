@@ -1,0 +1,21 @@
+{
+  "area": "Integrations",
+  "areaEmoji": "🔌",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [
+    "@RealBhupesh"
+  ],
+  "description": "The temporary directory created for Bicep templates is now cleaned up.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🧹",
+  "firstMergedAt": "2026-12-29T02:05:03Z",
+  "lastMergedAt": "2026-12-29T02:05:03Z",
+  "name": "Bicep temporary directory deleted",
+  "owner": "sebastienros",
+  "prs": [
+    23591
+  ]
+}

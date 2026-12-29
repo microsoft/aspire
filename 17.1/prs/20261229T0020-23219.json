@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "Git diagnostics preserved on cancellation",
+  "mergedAt": "2026-12-29T00:20:31Z",
+  "number": 23219,
+  "runDate": "2026-12-29T06:10:00Z",
+  "status": "included",
+  "title": "[automated] Preserve Git diagnostics when cancellation outlasts pipe capture"
+}

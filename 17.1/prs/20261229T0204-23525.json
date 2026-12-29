@@ -1,0 +1,9 @@
+{
+  "author": "spboyer",
+  "comment": "Colon-delimited Docker Compose env values preserved",
+  "mergedAt": "2026-12-29T02:04:19Z",
+  "number": 23525,
+  "runDate": "2026-12-29T06:10:00Z",
+  "status": "included",
+  "title": "Preserve colon-delimited Docker Compose environment values"
+}

@@ -1,0 +1,9 @@
+{
+  "author": "ShmueLior",
+  "comment": "Terminated treated as stopped for lifecycle commands",
+  "mergedAt": "2026-12-29T01:57:01Z",
+  "number": 23603,
+  "runDate": "2026-12-29T06:10:00Z",
+  "status": "included",
+  "title": "Treat Terminated as a stopped state for lifecycle commands"
+}

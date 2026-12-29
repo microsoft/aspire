@@ -1,0 +1,19 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "Git command failures now keep their diagnostic output even when cancellation outlasts pipe capture.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🩺",
+  "firstMergedAt": "2026-12-29T00:20:31Z",
+  "lastMergedAt": "2026-12-29T00:20:31Z",
+  "name": "Git diagnostics preserved on cancellation",
+  "owner": "radical",
+  "prs": [
+    23219
+  ]
+}

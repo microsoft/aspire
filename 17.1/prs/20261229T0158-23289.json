@@ -1,0 +1,9 @@
+{
+  "author": "4dwaffle",
+  "comment": "CLI install skips bundle setup for older CLIs",
+  "mergedAt": "2026-12-29T01:58:33Z",
+  "number": 23289,
+  "runDate": "2026-12-29T06:10:00Z",
+  "status": "included",
+  "title": "Skip CLI bundle setup when installing a CLI that predates aspire setup"
+}

@@ -1,0 +1,9 @@
+{
+  "author": "anandt1201",
+  "comment": "Core hosting APIs always scanned in bundled AppHost servers",
+  "mergedAt": "2026-12-29T01:50:18Z",
+  "number": 22326,
+  "runDate": "2026-12-29T06:10:00Z",
+  "status": "included",
+  "title": "Always scan core hosting APIs in bundled AppHost servers"
+}

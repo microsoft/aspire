@@ -1,0 +1,9 @@
+{
+  "author": "4dwaffle",
+  "comment": "Kafka config binding fixed",
+  "mergedAt": "2026-12-29T01:43:07Z",
+  "number": 23287,
+  "runDate": "2026-12-29T06:10:00Z",
+  "status": "included",
+  "title": "Remove the manual Kafka ProducerConfig/ConsumerConfig binding"
+}
