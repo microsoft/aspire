@@ -373,6 +373,7 @@ public sealed partial class SqliteResourceRepository : IResourceRepository, IRes
             InsertConsoleLogs(connection, transaction, resourceName, consoleLogsToInsert);
             TrimConsoleLogs(connection, transaction, _maxConsoleLogCount);
             transaction.Commit();
+            _database.EnforceMemoryLimit(connection);
 
             lock (_stateLock)
             {
@@ -409,6 +410,7 @@ public sealed partial class SqliteResourceRepository : IResourceRepository, IRes
             connection.Execute(
                 "DELETE FROM console_logs WHERE resource_name IN @ResourceNames;",
                 new { ResourceNames = resourceNames });
+            _database.ReleaseUnusedMemory(connection);
 
             lock (_stateLock)
             {

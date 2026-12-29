@@ -49,8 +49,8 @@ public sealed class DashboardDataSourcePool : IDisposable
                 var currentRun = _runStore.GetCurrentRun();
                 if (_current is null)
                 {
-                    var database = currentRun.IsInMemory
-                        ? DashboardSqliteDatabase.CreateInMemory()
+                    var database = currentRun.MemoryLimitBytes is { } memoryLimitBytes
+                        ? DashboardSqliteDatabase.CreateInMemory(memoryLimitBytes)
                         : new DashboardSqliteDatabase(currentRun.DatabasePath);
                     _current = new Lease(
                         database,

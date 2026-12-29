@@ -131,9 +131,10 @@ internal static class SqliteRepositoryTestHelpers
     }
 
     public static async Task<SqliteRepositoryTestContext<SqliteTelemetryRepository>> CreateInMemoryTelemetryRepositoryAsync(
-        IEnumerable<IOutgoingPeerResolver> outgoingPeerResolvers)
+        IEnumerable<IOutgoingPeerResolver> outgoingPeerResolvers,
+        long memoryLimitBytes)
     {
-        var database = DashboardSqliteDatabase.CreateInMemory();
+        var database = DashboardSqliteDatabase.CreateInMemory(memoryLimitBytes);
         await database.InitializeSchemaAsync(CancellationToken.None);
 
         return CreateTelemetryRepository(

@@ -114,6 +114,7 @@ public sealed partial class SqliteTelemetryRepository
                 _metricIngestionState.DimensionsToTrim.Clear();
                 _metricIngestionState.PendingDimensions.Clear();
                 _metricIngestionState.PendingDimensionAttributes.Clear();
+                _database.EnforceMemoryLimit(connection);
             }
             catch
             {
@@ -913,6 +914,7 @@ public sealed partial class SqliteTelemetryRepository
                 """, parameters, transaction);
             DeleteOrphanedScopes(connection, transaction);
             transaction.Commit();
+            _database.ReleaseUnusedMemory(connection);
             ClearIngestionCaches();
         }
     }

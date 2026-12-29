@@ -96,6 +96,7 @@ public sealed partial class SqliteTelemetryRepository
             MarkResourcesHaveLogs(connection, transaction, resourcesWithLogs);
             TrimLogsToCapacity(connection, transaction);
             transaction.Commit();
+            _database.EnforceMemoryLimit(connection);
         }
 
         return addedLogs;
@@ -884,6 +885,7 @@ public sealed partial class SqliteTelemetryRepository
                 """, parameters, transaction);
             DeleteOrphanedScopes(connection, transaction);
             transaction.Commit();
+            _database.ReleaseUnusedMemory(connection);
             ClearMetadataCache();
         }
     }

@@ -15,7 +15,7 @@ namespace Aspire.Dashboard.ServiceClient;
 /// <summary>
 /// Creates consistently configured connections to a dashboard run database.
 /// </summary>
-public sealed class DashboardSqliteDatabase : IDisposable
+public sealed partial class DashboardSqliteDatabase : IDisposable
 {
     private const string SchemaResourcePrefix = "Aspire.Dashboard.ServiceClient.DatabaseSchema.";
 
@@ -56,8 +56,9 @@ public sealed class DashboardSqliteDatabase : IDisposable
         }.ToString();
     }
 
-    private DashboardSqliteDatabase(string inMemoryDatabaseName)
+    private DashboardSqliteDatabase(string inMemoryDatabaseName, long memoryLimitBytes)
     {
+        _memoryLimitBytes = memoryLimitBytes;
         DatabasePath = inMemoryDatabaseName;
         IsInMemory = true;
 
@@ -83,10 +84,11 @@ public sealed class DashboardSqliteDatabase : IDisposable
     /// <summary>
     /// Creates a writable database that is stored in memory and never written to disk.
     /// </summary>
+    /// <param name="memoryLimitBytes">The database size at which the oldest data is removed.</param>
     /// <returns>A database whose data is discarded when the returned instance is disposed.</returns>
-    public static DashboardSqliteDatabase CreateInMemory() =>
+    public static DashboardSqliteDatabase CreateInMemory(long memoryLimitBytes) =>
         // Named in-memory databases are shared across the process. A unique name keeps instances isolated.
-        new($"aspire-dashboard-{Guid.NewGuid():N}");
+        new($"aspire-dashboard-{Guid.NewGuid():N}", memoryLimitBytes);
 
     /// <summary>
     /// Gets the full path to the dashboard database, or its name when the database is in memory.
@@ -202,10 +204,9 @@ public sealed class DashboardSqliteDatabase : IDisposable
             // every open. WAL appends writes sequentially and allows readers to continue while a writer commits.
             // See https://sqlite.org/pragma.html#pragma_journal_mode.
             // In-memory databases don't support WAL and always keep their journal in memory.
-            if (!IsInMemory)
-            {
-                connection.Execute("PRAGMA journal_mode = WAL;");
-            }
+            // They use auto_vacuum instead, which must be set before the first table is created and lets
+            // ReleaseUnusedMemory shrink the database. See https://sqlite.org/pragma.html#pragma_auto_vacuum.
+            connection.Execute(IsInMemory ? "PRAGMA auto_vacuum = INCREMENTAL;" : "PRAGMA journal_mode = WAL;");
 
             var schemaTableExists = connection.QuerySingle<long>("""
                 SELECT COUNT(*)

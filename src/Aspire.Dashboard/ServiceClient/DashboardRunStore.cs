@@ -92,6 +92,7 @@ internal sealed class DashboardRunStore : IDashboardRunStore, IDisposable
     private readonly string? _temporaryDirectory;
     private readonly FileLock? _runLock;
     private DashboardRunMetadata _metadata;
+    private readonly long? _memoryLimitBytes;
     private readonly ILogger<DashboardRunStore> _logger;
     private readonly TimeProvider _timeProvider;
     private readonly Action<string> _deleteRunDirectory;
@@ -192,6 +193,7 @@ internal sealed class DashboardRunStore : IDashboardRunStore, IDisposable
                 // Nothing is written to disk, so there is no directory to create, lock, or clean up.
                 CurrentWorkingDirectory = string.Empty;
                 DatabasePath = DatabaseFileName;
+                _memoryLimitBytes = options.Value.Data.MemoryLimitMegabytes * 1024L * 1024L;
                 break;
             default:
                 throw new InvalidOperationException($"Unexpected dashboard persistence mode: {PersistenceMode}");
@@ -400,7 +402,7 @@ internal sealed class DashboardRunStore : IDashboardRunStore, IDisposable
         {
             CreateDescriptor(_metadata, CurrentWorkingDirectory, isCurrent: true) with
             {
-                IsInMemory = PersistenceMode == DashboardPersistenceMode.Memory
+                MemoryLimitBytes = _memoryLimitBytes
             }
         };
 
@@ -797,9 +799,9 @@ public sealed record DashboardRunDescriptor(
     internal bool IsCompatible => SchemaVersion == DashboardRunStore.SchemaVersion;
 
     /// <summary>
-    /// Gets a value indicating whether the run is stored in memory, in which case <see cref="DatabasePath"/> isn't a file.
+    /// Gets the size limit of a run that is stored in memory, or <see langword="null"/> when <see cref="DatabasePath"/> is a file.
     /// </summary>
-    internal bool IsInMemory { get; init; }
+    internal long? MemoryLimitBytes { get; init; }
 
     /// <summary>
     /// Gets or sets a value indicating whether the dashboard run was pruned.

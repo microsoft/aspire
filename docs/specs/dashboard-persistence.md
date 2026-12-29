@@ -68,6 +68,8 @@ The AppHost console-log protocol does not identify the AppHost generation that p
 ASPIRE_DASHBOARD_PERSISTENCE_MODE=Memory
 ```
 
+The database is limited to 1 GB by default, and the oldest data is removed when it is full. Set `DASHBOARD__DATA__MEMORYLIMITMEGABYTES` to change the limit.
+
 ### AppHost resource traits and dashboard customizations
 
 Resources can declare non-sensitive metadata as immutable name/value traits. Repeated
@@ -141,6 +143,7 @@ The Dashboard binds persistence settings from configuration or their environment
 | `Dashboard:ApplicationName` | `ASPIRE_DASHBOARD_APPLICATION_NAME` | Logical application name that partitions persisted data |
 | `Dashboard:Data:Directory` | `ASPIRE_DASHBOARD_DATA_DIRECTORY` | Root directory for persistent Dashboard data |
 | `Dashboard:Data:PersistenceMode` | `ASPIRE_DASHBOARD_PERSISTENCE_MODE` | `None`, `Run`, `Resume`, or `Memory` |
+| `Dashboard:Data:MemoryLimitMegabytes` | `DASHBOARD__DATA__MEMORYLIMITMEGABYTES` | Database size limit in `Memory` mode, at least 16. The default is 1024 |
 
 An AppHost-launched Dashboard receives the normalized application name and defaults to `Run`. The AppHost can override the mode with `Aspire:Dashboard:PersistenceMode` or `ASPIRE_DASHBOARD_PERSISTENCE_MODE`.
 
@@ -230,7 +233,7 @@ Run discovery orders pinned runs before unpinned runs, then orders each group by
 
 All modes use the same SQLite repositories. `None` changes only the directory lifetime.
 
-`Memory` opens a uniquely named SQLite [in-memory database with a shared cache](https://www.sqlite.org/inmemorydb.html#sharedmemdb) and holds one connection open so the data outlives pooled connections. `temp_store` is `MEMORY`, so large sorts don't spill to temporary files. In-memory databases don't support WAL, and shared-cache table locks can make a reader and a writer wait for each other, so connections use `read_uncommitted`: a read can observe part of a batch that is still being written. The telemetry limits bound the number of retained rows, not bytes, so lower them to reduce memory use.
+`Memory` opens a uniquely named SQLite [in-memory database with a shared cache](https://www.sqlite.org/inmemorydb.html#sharedmemdb) and holds one connection open so the data outlives pooled connections. `temp_store` is `MEMORY`, so large sorts don't spill to temporary files. In-memory databases don't support WAL, and shared-cache table locks can make a reader and a writer wait for each other, so connections use `read_uncommitted`: a read can observe part of a batch that is still being written.
 
 The Dashboard uses the `Microsoft.Data.Sqlite.Core` package and explicitly references `SQLitePCLRaw.bundle_e_sqlite3` so the native SQLite runtime can be updated independently from the managed provider.
 
@@ -382,6 +385,14 @@ Console logs are persisted only after their stream is viewed or exported. The fr
 ### Database file size
 
 The Dashboard does not limit SQLite file size. `Run` retains ten databases but does not limit each database; long-running `Resume` databases require monitoring. Deleted rows leave reusable pages but do not shrink `dashboard.db` because the Dashboard does not run `VACUUM`. WAL files also use disk space. Telemetry limits are not disk quotas because attributes, span events, console logs, and metric cardinality can increase storage.
+
+### In-memory database size
+
+In `Memory` mode, the Dashboard checks the database size after it stores logs, traces, metrics, or console logs. When the size exceeds `Dashboard:Data:MemoryLimitMegabytes`, it removes the oldest rows until the database is 2% below the limit. It removes them from whichever of the four uses the most memory, by estimate, so a flood of metrics doesn't remove a small number of logs. The latest point of each metric dimension is kept unless those points alone exceed the limit.
+
+Resource snapshots and telemetry metadata, such as resource and scope attributes, aren't removed. The limit applies to database pages. The process uses more than that, because of allocator overhead, query results, and caches.
+
+Clearing data in the Dashboard also shrinks the in-memory database. The memory can then be reused, but the platform's allocator decides when it goes back to the operating system, so the process can keep its size.
 
 ### UI performance
 

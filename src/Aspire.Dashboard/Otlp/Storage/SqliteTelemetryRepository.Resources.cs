@@ -98,6 +98,7 @@ public sealed partial class SqliteTelemetryRepository
             DeleteOrphanedUninstrumentedPeers(connection, transaction);
             DeleteOrphanedScopes(connection, transaction);
             transaction.Commit();
+            _database.ReleaseUnusedMemory(connection);
             ClearIngestionCaches();
         }
     }

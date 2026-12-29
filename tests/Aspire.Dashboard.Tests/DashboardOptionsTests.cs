@@ -112,6 +112,22 @@ public sealed class DashboardOptionsTests
     }
 
     [Theory]
+    [InlineData(15, false)]
+    [InlineData(16, true)]
+    public void DataOptions_MemoryLimit_HasMinimum(int memoryLimitMegabytes, bool isValid)
+    {
+        var options = GetValidOptions();
+        options.Data.MemoryLimitMegabytes = memoryLimitMegabytes;
+
+        var result = new ValidateDashboardOptions().Validate(null, options);
+
+        Assert.Equal(isValid, result.Succeeded);
+        Assert.Equal(
+            isValid ? null : "Dashboard memory limit must be at least 16 MB. Dashboard:Data:MemoryLimitMegabytes is 15.",
+            result.FailureMessage);
+    }
+
+    [Theory]
     [InlineData(null, "Aspire")]
     [InlineData("", "Aspire")]
     [InlineData(" ", "Aspire")]

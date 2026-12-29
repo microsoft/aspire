@@ -388,7 +388,7 @@ public sealed class SqliteTelemetryPersistenceTests(ITestOutputHelper testOutput
         var resolvePeer = false;
         var backend = ModelTestHelpers.CreateResource(resourceName: "backend-TestId", displayName: "backend");
         using var outgoingPeerResolver = new TestOutgoingPeerResolver(onResolve: _ => resolvePeer ? (backend.Name, backend) : (null, null));
-        using var repositoryContext = await SqliteRepositoryTestHelpers.CreateInMemoryTelemetryRepositoryAsync([outgoingPeerResolver]);
+        using var repositoryContext = await SqliteRepositoryTestHelpers.CreateInMemoryTelemetryRepositoryAsync([outgoingPeerResolver], memoryLimitBytes: long.MaxValue);
         var scopeSpans = new ScopeSpans { Scope = CreateScope() };
         for (var i = 0; i < spanCount; i++)
         {

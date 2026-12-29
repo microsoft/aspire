@@ -35,8 +35,8 @@ public sealed class DashboardSqliteDatabaseTests(ITestOutputHelper testOutputHel
     [Fact]
     public async Task InMemory_ConnectionsShareDataUntilDatabaseIsDisposed()
     {
-        using var otherDatabase = DashboardSqliteDatabase.CreateInMemory();
-        var database = DashboardSqliteDatabase.CreateInMemory();
+        using var otherDatabase = DashboardSqliteDatabase.CreateInMemory(memoryLimitBytes: long.MaxValue);
+        var database = DashboardSqliteDatabase.CreateInMemory(memoryLimitBytes: long.MaxValue);
         await database.InitializeSchemaAsync(CancellationToken.None);
 
         // Clearing the pool closes every idle connection. The data must not depend on one of them staying open.
@@ -61,7 +61,7 @@ public sealed class DashboardSqliteDatabaseTests(ITestOutputHelper testOutputHel
     [Fact]
     public async Task InMemory_OpenReadTransaction_DoesNotBlockWriter()
     {
-        using var database = DashboardSqliteDatabase.CreateInMemory();
+        using var database = DashboardSqliteDatabase.CreateInMemory(memoryLimitBytes: long.MaxValue);
         await database.InitializeSchemaAsync(CancellationToken.None);
         using var readConnection = database.OpenConnection();
         using var readTransaction = readConnection.BeginTransaction(deferred: true);

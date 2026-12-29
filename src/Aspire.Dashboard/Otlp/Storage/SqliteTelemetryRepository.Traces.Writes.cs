@@ -123,6 +123,7 @@ public sealed partial class SqliteTelemetryRepository
             MarkResourcesHaveTraces(connection, transaction, resourcesWithTraces);
             TrimTracesToCapacity(connection, transaction);
             transaction.Commit();
+            _database.EnforceMemoryLimit(connection);
         }
 
         return addedSpans;
@@ -1244,6 +1245,7 @@ public sealed partial class SqliteTelemetryRepository
             DeleteOrphanedUninstrumentedPeers(connection, transaction);
             DeleteOrphanedScopes(connection, transaction);
             transaction.Commit();
+            _database.ReleaseUnusedMemory(connection);
             ClearMetadataCache();
         }
     }
