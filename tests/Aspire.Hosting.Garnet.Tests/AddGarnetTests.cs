@@ -157,9 +157,11 @@ public class AddGarnetTests(ITestOutputHelper testOutputHelper)
             {
                 RedirectStandardOutput = true
             };
+            // The path becomes part of a shell script, and the temp directory can contain spaces or quotes.
+            var quotedStubPath = $"'{stubPath.Replace("'", "'\\''")}'";
             foreach (var argument in configuration.Arguments)
             {
-                startInfo.ArgumentList.Add(argument.Value.Replace("/app/GarnetServer", stubPath));
+                startInfo.ArgumentList.Add(argument.Value.Replace("/app/GarnetServer", quotedStubPath));
             }
             startInfo.Environment["GARNET_PASSWORD"] = "p@ss";
 
