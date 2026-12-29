@@ -52,6 +52,22 @@ public class SeqTests
     }
 
     [Fact]
+    public void ServerUrlCanEndWithSlash()
+    {
+        var builder = Host.CreateEmptyApplicationBuilder(null);
+        SeqSettings settings = new SeqSettings();
+
+        builder.AddSeqEndpoint("seq", s =>
+        {
+            settings = s;
+            s.ServerUrl = "http://localhost:9876/";
+        });
+
+        Assert.Equal("http://localhost:9876/ingest/otlp/v1/logs", settings.Logs.Endpoint?.ToString());
+        Assert.Equal("http://localhost:9876/ingest/otlp/v1/traces", settings.Traces.Endpoint?.ToString());
+    }
+
+    [Fact]
     public void ApiKeySettingIsMergedWithConfiguredHeaders()
     {
         var builder = Host.CreateEmptyApplicationBuilder(null);
