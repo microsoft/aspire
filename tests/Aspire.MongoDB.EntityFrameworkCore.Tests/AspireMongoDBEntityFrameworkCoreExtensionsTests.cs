@@ -5,7 +5,9 @@ using Aspire.TestUtilities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using Xunit;
 
 namespace Aspire.MongoDB.EntityFrameworkCore.Tests;
@@ -73,6 +75,27 @@ public class AspireMongoDBEntityFrameworkCoreExtensionsTests
         using var host = builder.Build();
         var exception = Assert.Throws<InvalidOperationException>(host.Services.GetRequiredService<TestDbContext>);
         Assert.Contains("database name is required", exception.Message);
+    }
+
+    [Theory]
+    [InlineData(null, -1)]
+    [InlineData("0", -1)]
+    [InlineData("100", 100)]
+    public void HealthCheckTimeoutIsUsed(string? configuredTimeout, int expectedMilliseconds)
+    {
+        var builder = Host.CreateEmptyApplicationBuilder(null);
+        builder.Configuration.AddInMemoryCollection([
+            new KeyValuePair<string, string?>("ConnectionStrings:mongodb", ConnectionString),
+            new KeyValuePair<string, string?>("Aspire:MongoDB:EntityFrameworkCore:HealthCheckTimeout", configuredTimeout),
+        ]);
+
+        builder.AddMongoDbContext<TestDbContext>("mongodb", configureDbContextOptions: ConfigureDbContextOptionsBuilderForTesting);
+
+        using var host = builder.Build();
+        var options = host.Services.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value;
+
+        var registration = Assert.Single(options.Registrations);
+        Assert.Equal(TimeSpan.FromMilliseconds(expectedMilliseconds), registration.Timeout);
     }
 
     [Fact]
