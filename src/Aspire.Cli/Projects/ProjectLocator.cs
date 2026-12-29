@@ -189,7 +189,7 @@ internal sealed class ProjectLocator(
     {
         var allCandidates = await FindAppHostProjectFilesAsync(
             searchDirectory, stopAfterMultipleBuildableAppHosts: false, displayProgress: false, scope, maxDepth,
-            candidateWriter: null, onDirectoryEnumerated: null, skipValidation: false, checkSdkForConfiguredAppHost: false, cancellationToken);
+            candidateWriter: null, onDirectoryEnumerated: null, skipValidation: false, useAppHostSdkDiagnostics: false, cancellationToken);
         var candidates = allCandidates.BuildableAppHost.Concat(allCandidates.UnbuildableSuspectedAppHostProjects).ToList();
         candidates.Sort((x, y) => string.Compare(x.AppHostFile.FullName, y.AppHostFile.FullName, StringComparison.Ordinal));
         return candidates;
@@ -248,7 +248,7 @@ internal sealed class ProjectLocator(
         {
             await FindAppHostProjectFilesAsync(
                 searchDirectory, stopAfterMultipleBuildableAppHosts: false, displayProgress: false,
-                scope, maxDepth: null, candidateWriter, onDirectoryEnumerated, skipValidation: false, checkSdkForConfiguredAppHost: false, cancellationToken).ConfigureAwait(false);
+                scope, maxDepth: null, candidateWriter, onDirectoryEnumerated, skipValidation: false, useAppHostSdkDiagnostics: false, cancellationToken).ConfigureAwait(false);
             candidateWriter.TryComplete();
         }
         catch (Exception ex)
@@ -285,7 +285,7 @@ internal sealed class ProjectLocator(
         {
             var results = await FindAppHostProjectFilesAsync(
                 searchDirectory, stopAfterMultipleBuildableAppHosts: false, displayProgress: false,
-                scope, maxDepth, candidateWriter: null, onDirectoryEnumerated: null, skipValidation: true, checkSdkForConfiguredAppHost: false, cancellationToken);
+                scope, maxDepth, candidateWriter: null, onDirectoryEnumerated: null, skipValidation: true, useAppHostSdkDiagnostics: false, cancellationToken);
             return results.BuildableAppHost.Select(candidate => candidate.AppHostFile).ToList();
         }
 
@@ -318,7 +318,7 @@ internal sealed class ProjectLocator(
         ChannelWriter<AppHostProjectCandidate>? candidateWriter,
         Action<int>? onDirectoryEnumerated,
         bool skipValidation,
-        bool checkSdkForConfiguredAppHost,
+        bool useAppHostSdkDiagnostics,
         CancellationToken cancellationToken)
     {
         using var activity = telemetry.StartDiagnosticActivity();
@@ -342,7 +342,7 @@ internal sealed class ProjectLocator(
 
         // The .NET handler reports a missing SDK before it checks whether the file is an AppHost.
         bool IsUnsupportedAppHost(FileInfo file, IAppHostProject handler, AppHostValidationResult result)
-            => result.IsUnsupported && (!IsDotNetHandler(handler) || CouldBeDotNetAppHost(file, handler));
+            => result.IsUnsupported && (!useAppHostSdkDiagnostics || !IsDotNetHandler(handler) || CouldBeDotNetAppHost(file, handler));
 
         async Task<(List<AppHostProjectCandidate> BuildableAppHost, List<AppHostProjectCandidate> UnbuildableSuspectedAppHostProjects, List<FileInfo> UnsupportedProjects, bool HasDisabledConfiguredAppHost)> FindAppHostsAsync()
         {
@@ -416,8 +416,13 @@ internal sealed class ProjectLocator(
                     continue;
                 }
 
-                await CheckDotNetSdkForCandidateAsync(candidateFile, handler).ConfigureAwait(false);
                 candidatesWithHandlers.Add((candidateFile, handler));
+            }
+
+            var dotNetCandidate = candidatesWithHandlers.FirstOrDefault(candidate => ShouldCheckDotNetSdk(candidate.File, candidate.Handler));
+            if (dotNetCandidate.Handler is { } dotNetHandler)
+            {
+                await CheckDotNetSdkAsync(dotNetHandler).ConfigureAwait(false);
             }
 
             try
@@ -496,13 +501,12 @@ internal sealed class ProjectLocator(
 
             return (appHostProjects, unbuildableSuspectedAppHostProjects, unsupportedProjects, hasDisabledConfiguredAppHost);
 
-            async ValueTask CheckDotNetSdkForCandidateAsync(FileInfo file, IAppHostProject handler)
-            {
-                if (skipValidation || dotNetSdkChecked || !IsDotNetHandler(handler) || !CouldBeDotNetAppHost(file, handler))
-                {
-                    return;
-                }
+            bool ShouldCheckDotNetSdk(FileInfo file, IAppHostProject handler)
+                => !skipValidation && !dotNetSdkChecked && IsDotNetHandler(handler) &&
+                    (!useAppHostSdkDiagnostics || CouldBeDotNetAppHost(file, handler));
 
+            async ValueTask CheckDotNetSdkAsync(IAppHostProject handler)
+            {
                 dotNetSdkChecked = true;
                 if (!await SdkInstallHelper.EnsureSdkInstalledAsync(sdkInstaller, interactionService, telemetry, displayError: displayProgress, cancellationToken: cancellationToken))
                 {
@@ -568,11 +572,11 @@ internal sealed class ProjectLocator(
                     return;
                 }
 
-                // Listing validates the configured path directly; a single-file AppHost can be
-                // recognized without the SDK when it wasn't part of the filesystem walk.
-                if (checkSdkForConfiguredAppHost)
+                // A configured single-file AppHost can be recognized without MSBuild, so listing
+                // doesn't probe the SDK solely for the configured path.
+                if (useAppHostSdkDiagnostics && ShouldCheckDotNetSdk(settingsAppHost, handler))
                 {
-                    await CheckDotNetSdkForCandidateAsync(settingsAppHost, handler).ConfigureAwait(false);
+                    await CheckDotNetSdkAsync(handler).ConfigureAwait(false);
                 }
 
                 var validationResult = skipValidation
@@ -652,10 +656,11 @@ internal sealed class ProjectLocator(
 
             // A negative heuristic match is not proof: imports, custom SDKs and build properties
             // can supply AppHost markers. Only rule out simple projects with no such inputs.
-            if (root is null || root.Name != "Project" ||
+            const string msBuildNamespace = "http://schemas.microsoft.com/developer/msbuild/2003";
+            if (root is null || root.Name.LocalName != "Project" || root.Name.NamespaceName is not ("" or msBuildNamespace) ||
                 root.Attribute("Sdk")?.Value is not (null or "Microsoft.NET.Sdk" or "Microsoft.NET.Sdk.Web" or "Microsoft.NET.Sdk.Worker") ||
-                root.Attributes().Any(attribute => attribute.Name != "Sdk") ||
-                !root.Nodes().All(IsSimplePropertyGroup))
+                root.Attributes().Any(attribute => !attribute.IsNamespaceDeclaration && attribute.Name != "Sdk") ||
+                !root.Nodes().All(node => IsSimplePropertyGroup(node, root.Name.Namespace)))
             {
                 return false;
             }
@@ -688,11 +693,12 @@ internal sealed class ProjectLocator(
             return false;
         }
 
-        static bool IsSimplePropertyGroup(XNode node)
-            => node is XComment || (node is XElement group && group.Name == "PropertyGroup" && !group.HasAttributes &&
+        static bool IsSimplePropertyGroup(XNode node, XNamespace projectNamespace)
+            => node is XComment || (node is XElement group && group.Name.LocalName == "PropertyGroup" &&
+                group.Name.Namespace == projectNamespace && group.Attributes().All(attribute => attribute.IsNamespaceDeclaration) &&
                 group.Nodes().All(child => child is XComment || (child is XElement property &&
-                    !property.HasAttributes && property.Nodes().All(value => value is XText or XComment) &&
-                    property.Name.Namespace == XNamespace.None &&
+                    property.Name.Namespace == projectNamespace && property.Attributes().All(attribute => attribute.IsNamespaceDeclaration) &&
+                    property.Nodes().All(value => value is XText or XComment) &&
                     property.Name.LocalName is "TargetFramework" or "TargetFrameworks" or "OutputType" or "ImplicitUsings" or "Nullable")));
     }
 
@@ -1102,7 +1108,7 @@ internal sealed class ProjectLocator(
                     candidateWriter: null,
                     onDirectoryEnumerated: null,
                     skipValidation: false,
-                    checkSdkForConfiguredAppHost: false,
+                    useAppHostSdkDiagnostics: checkSdkForConfiguredAppHost,
                     cancellationToken: cancellationToken);
                 // Keep the requested directory as the selection boundary even if additional
                 // explicit-discovery candidate sources are introduced later.
@@ -1295,7 +1301,7 @@ internal sealed class ProjectLocator(
             candidateWriter: null,
             onDirectoryEnumerated: null,
             skipValidation: false,
-            checkSdkForConfiguredAppHost,
+            useAppHostSdkDiagnostics: checkSdkForConfiguredAppHost,
             cancellationToken: cancellationToken);
 
         logger.LogDebug("Found {ProjectFileCount} project files.", results.BuildableAppHost.Count);

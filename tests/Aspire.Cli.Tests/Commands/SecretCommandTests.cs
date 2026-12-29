@@ -993,14 +993,23 @@ public class SecretCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    [InlineData(true, true)]
-    public async Task SecretPath_MissingSdkOnlyBlocksAppHostCandidates(bool specifyDirectory, bool includeAppHost)
+    [InlineData(false, false, false)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, true, false)]
+    [InlineData(false, false, true)]
+    [InlineData(true, false, true)]
+    public async Task SecretPath_MissingSdkOnlyBlocksAppHostCandidates(bool specifyDirectory, bool includeAppHost, bool useLegacyNamespace)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        await File.WriteAllTextAsync(Path.Combine(workspace.WorkspaceRoot.FullName, "Library.csproj"), """<Project Sdk="Microsoft.NET.Sdk" />""");
+        var namespaceAttribute = useLegacyNamespace ? " xmlns=\"http://schemas.microsoft.com/developer/msbuild/2003\"" : "";
+        await File.WriteAllTextAsync(Path.Combine(workspace.WorkspaceRoot.FullName, "Library.csproj"), $"""
+            <Project Sdk="Microsoft.NET.Sdk"{namespaceAttribute}>
+              <PropertyGroup>
+                <TargetFramework>net10.0</TargetFramework>
+              </PropertyGroup>
+            </Project>
+            """);
         if (includeAppHost)
         {
             await File.WriteAllTextAsync(Path.Combine(workspace.WorkspaceRoot.FullName, "Orchestrator.csproj"), """<Project Sdk="Aspire.AppHost.Sdk" />""");
