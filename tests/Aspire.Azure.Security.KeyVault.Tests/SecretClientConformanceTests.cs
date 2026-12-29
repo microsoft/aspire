@@ -2,16 +2,13 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Aspire.Components.ConformanceTests;
-using Aspire.Components.TestUtilities;
-using Azure.Core;
-using Azure.Core.Extensions;
 using Azure.Identity;
 using Azure.Security.KeyVault.Secrets;
-using Microsoft.Extensions.Azure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using Xunit;
 
 namespace Aspire.Azure.Security.KeyVault.Tests;
@@ -95,43 +92,56 @@ public class SecretClientConformanceTests : ConformanceTests<SecretClient, Azure
         }
     }
 
+    // Keep the shared health check tests disabled until https://github.com/Xabaril/AspNetCore.Diagnostics.HealthChecks/issues/2279 is fixed.
     protected override void SetHealthCheck(AzureSecurityKeyVaultSettings options, bool enabled)
-        => options.DisableHealthChecks = !enabled;
+        => throw new NotImplementedException();
 
-    public override async Task HealthCheckReportsExpectedStatus(string? key)
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    [InlineData(null, true)]
+    public void DisableHealthChecksControlsRegistration(bool? disableHealthChecks, bool useKeyed)
     {
-        // The generic test checks for an IsAlive sentinel, but the Secrets probe treats a missing probe secret as healthy.
-        await VerifyStatusAsync(404, HealthStatus.Healthy);
-        await VerifyStatusAsync(403, HealthStatus.Unhealthy);
-
-        async Task VerifyStatusAsync(int statusCode, HealthStatus expected)
+        // Register without running the probe or enabling the shared status test.
+        var builder = Host.CreateEmptyApplicationBuilder(null);
+        if (useKeyed)
         {
-            var transport = new MockTransport(new MockResponse(statusCode));
-            var builder = Host.CreateEmptyApplicationBuilder(null);
-            if (key is null)
+            PopulateConfiguration(builder.Configuration, "key1");
+            PopulateConfiguration(builder.Configuration, "key2");
+            builder.AddKeyedAzureKeyVaultClient("key1", ConfigureSettings);
+            builder.AddKeyedAzureKeyVaultClient("key2", ConfigureSettings);
+        }
+        else
+        {
+            PopulateConfiguration(builder.Configuration);
+            builder.AddAzureKeyVaultClient("secrets", ConfigureSettings);
+        }
+
+        using var host = builder.Build();
+        var service = host.Services.GetService<HealthCheckService>();
+
+        if (disableHealthChecks is true)
+        {
+            Assert.Null(service);
+        }
+        else
+        {
+            Assert.NotNull(service);
+            var names = host.Services.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value.Registrations
+                .Select(registration => registration.Name)
+                .Order(StringComparer.Ordinal);
+            string[] expectedNames = useKeyed ? ["Azure_SecretClient_key1", "Azure_SecretClient_key2"] : ["Azure_SecretClient"];
+            Assert.Equal(expectedNames, names);
+        }
+
+        void ConfigureSettings(AzureSecurityKeyVaultSettings settings)
+        {
+            if (disableHealthChecks is bool value)
             {
-                builder.AddAzureKeyVaultClient("secrets", ConfigureSettings, ConfigureClient);
+                settings.DisableHealthChecks = value;
             }
-            else
-            {
-                builder.AddKeyedAzureKeyVaultClient(key, ConfigureSettings, ConfigureClient);
-            }
-
-            using var host = builder.Build();
-            var report = await host.Services.GetRequiredService<HealthCheckService>().CheckHealthAsync();
-
-            Assert.Equal(expected, report.Status);
-            Assert.Equal(expected, Assert.Single(report.Entries).Value.Status);
-            Assert.Equal(RequestMethod.Get, Assert.Single(transport.Requests).Method);
-
-            static void ConfigureSettings(AzureSecurityKeyVaultSettings settings)
-            {
-                settings.VaultUri = new Uri("https://health-probe.vault.azure.net/");
-                settings.Credential = new FoundryTestTokenCredential();
-            }
-
-            void ConfigureClient(IAzureClientBuilder<SecretClient, SecretClientOptions> client)
-                => client.ConfigureOptions(options => options.Transport = transport);
         }
     }
 

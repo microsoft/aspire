@@ -88,7 +88,8 @@ public class KeyClientConformanceTests : ConformanceTests<KeyClient, AzureSecuri
         }
     }
 
-    // The Key Vault integration only provides health checks for secrets.
+    // The Keys client does not register health checks. Secrets status coverage remains disabled
+    // until https://github.com/Xabaril/AspNetCore.Diagnostics.HealthChecks/issues/2279 is fixed.
     protected override void SetHealthCheck(AzureSecurityKeyVaultSettings options, bool enabled)
         => throw new NotImplementedException();
 
