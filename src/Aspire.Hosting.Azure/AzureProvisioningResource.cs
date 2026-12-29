@@ -128,14 +128,14 @@ public class AzureProvisioningResource(string name, Action<AzureResourceInfrastr
         }
         source.Append(compiledBicep.Value);
 
-        var generationPath = s_temporaryStorage.CreateTempSubdirectory("aspire").FullName;
-        var moduleSourcePath = Path.Combine(generationPath, "main.bicep");
-        File.WriteAllText(moduleSourcePath, source.ToString());
+        var temporaryDirectory = directory is null ? s_temporaryStorage.CreateTempSubdirectory("aspire").FullName : null;
+        var modulePath = Path.Combine(directory ?? temporaryDirectory!, $"{Name}.module.bicep");
+        File.WriteAllText(modulePath, source.ToString());
 
-        var moduleDestinationPath = Path.Combine(directory ?? generationPath, $"{Name}.module.bicep");
-        File.Copy(moduleSourcePath, moduleDestinationPath, true);
-
-        return new BicepTemplateFile(moduleDestinationPath, directory is null);
+        return new BicepTemplateFile(modulePath, deleteFileOnDispose: false)
+        {
+            DirectoryToDelete = deleteTemporaryFileOnDispose ? temporaryDirectory : null
+        };
     }
 
     private string? _generatedBicep;
@@ -145,7 +145,7 @@ public class AzureProvisioningResource(string name, Action<AzureResourceInfrastr
     {
         if (_generatedBicep is null)
         {
-            var template = GetBicepTemplateFile();
+            using var template = GetBicepTemplateFile();
             _generatedBicep = File.ReadAllText(template.Path);
         }
 
