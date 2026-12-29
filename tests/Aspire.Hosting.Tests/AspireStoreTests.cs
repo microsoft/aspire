@@ -200,7 +200,7 @@ public class AspireStoreTests(ITestOutputHelper outputHelper)
         var store = new AspireStore(workspace.Path, directoryService);
 
         // The final name is "<name>.<12 hex chars>.txt", so this name makes a 240 character file name. Common file
-        // systems allow 255, so any staging name that appends to the final name goes over the limit.
+        // systems allow 255, so a staging name that appended a GUID to the final name would go over the limit.
         var name = new string('a', 240 - ".000000000000.txt".Length);
         using var content = new MemoryStream(System.Text.Encoding.UTF8.GetBytes("content"));
 
@@ -209,6 +209,40 @@ public class AspireStoreTests(ITestOutputHelper outputHelper)
         Assert.Equal(240, Path.GetFileName(path).Length);
         Assert.Equal("content", File.ReadAllText(path));
         Assert.Equal([path], Directory.GetFiles(workspace.Path));
+    }
+
+    [Fact]
+    [SkipOnPlatform(TestPlatforms.Windows, "Windows supports long paths, so there's no whole-path limit to reach.")]
+    public void GetFileNameWithContent_CreatesFile_WhenFinalPathIsAtPathLimit()
+    {
+        // PATH_MAX includes the terminating null: 4096 on Linux and 1024 on macOS. Stay 16 characters under it because
+        // the kernel counts symlink expansion, such as /var to /private/var for the macOS temp directory.
+        var finalPathLength = (OperatingSystem.IsMacOS() ? 1023 : 4095) - 16;
+        const int HashedSuffixLength = 13; // "." and a 12 character hash.
+
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var directoryService = new FileSystemService(new ConfigurationBuilder().Build(), new Aspire.Shared.TemporaryStorage());
+
+        // Nest directories until a template name of at most 4 characters gives the final path that length. A short
+        // final name is the case where a staging name can be longer than the final name, and 16 characters of headroom
+        // is less than the 19 or more that a 36 character staging name would add.
+        var basePath = workspace.Path;
+        var nameLength = finalPathLength - basePath.Length - 1 - HashedSuffixLength;
+        while (nameLength > 4)
+        {
+            var segmentLength = Math.Min(200, nameLength - 2);
+            basePath = Path.Combine(basePath, new string('d', segmentLength));
+            nameLength -= segmentLength + 1;
+        }
+
+        var store = new AspireStore(basePath, directoryService);
+        using var content = new MemoryStream(System.Text.Encoding.UTF8.GetBytes("content"));
+
+        var path = store.GetFileNameWithContent(new string('a', nameLength), content);
+
+        Assert.Equal(finalPathLength, path.Length);
+        Assert.Equal("content", File.ReadAllText(path));
+        Assert.Equal([path], Directory.GetFiles(basePath));
     }
 
     [Theory]
