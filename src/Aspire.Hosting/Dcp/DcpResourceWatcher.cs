@@ -772,24 +772,30 @@ internal sealed class DcpResourceWatcher : IConsoleLogsService, IAsyncDisposable
         // counts for the flushed entries only; using counts rather than a set preserves legitimate
         // repeated lines while skipping only the overlapping copies.
         var counts = new Dictionary<LogEntryKey, int>();
-        DateTime? latestTimestamp = null;
-        var remainingCount = 0;
+        var streams = new Dictionary<LogEntryType, PendingStreamOverlap>();
 
         foreach (var logEntry in flushedLogEntries)
         {
             var key = LogEntryKey.Create(logEntry);
             counts.TryGetValue(key, out var count);
             counts[key] = count + 1;
-            remainingCount++;
+
+            if (!streams.TryGetValue(logEntry.Type, out var stream))
+            {
+                stream = new PendingStreamOverlap();
+                streams[logEntry.Type] = stream;
+            }
+
+            stream.RemainingCount++;
 
             if (logEntry.Timestamp is { } timestamp &&
-                (latestTimestamp is null || timestamp > latestTimestamp.Value))
+                (stream.LatestTimestamp is null || timestamp > stream.LatestTimestamp.Value))
             {
-                latestTimestamp = timestamp;
+                stream.LatestTimestamp = timestamp;
             }
         }
 
-        var newPendingDeduplication = new PendingFollowLogDeduplication(resourceUid, counts, latestTimestamp, remainingCount);
+        var newPendingDeduplication = new PendingFollowLogDeduplication(resourceUid, counts, streams);
         lock (_pendingFollowLogDeduplicationsLock)
         {
             _pendingFollowLogDeduplications[resourceName] = newPendingDeduplication;
@@ -824,34 +830,47 @@ internal sealed class DcpResourceWatcher : IConsoleLogsService, IAsyncDisposable
 
             logStream.PendingDeduplication = pendingDeduplication;
 
+            // Terminal-state snapshots can overlap with the follow stream, but only around the flush.
+            // Deduplicate against the flushed snapshot itself instead of rebuilding the full backlog
+            // for every follow batch for the lifetime of a chatty resource. DCP log timestamps are
+            // monotonic enough within one stream for this boundary: once a stream yields an entry that
+            // isn't part of the overlap and is newer than that stream's flushed entries, it has moved
+            // past the overlap window. Timestamp-less entries cannot establish that boundary, so they
+            // also end the overlap for their stream to avoid suppressing future repeated messages that
+            // happen to have the same content.
+            //
+            // The boundary is tracked per stream (stdout vs stderr) because ResourceLogSource reads the
+            // streams concurrently and yields bounded batches. A batch can therefore contain newer
+            // stderr entries while stdout's replay of the flushed entries is still queued behind it.
             List<LogEntry>? addedEntries = null;
             foreach (var logEntry in logEntries)
             {
-                // Consume at most one pending occurrence per matching entry. If a flushed snapshot
-                // contained the same line twice, the follow stream must replay it twice before both
-                // copies are treated as overlap.
-                var key = LogEntryKey.Create(logEntry);
-                if (pendingDeduplication.Counts.TryGetValue(key, out var count) && count > 0)
+                if (pendingDeduplication.Streams.TryGetValue(logEntry.Type, out var stream) && !stream.IsComplete)
                 {
-                    pendingDeduplication.Counts[key] = count - 1;
-                    pendingDeduplication.RemainingCount--;
-                    continue;
+                    // Consume at most one pending occurrence per matching entry. If a flushed snapshot
+                    // contained the same line twice, the follow stream must replay it twice before both
+                    // copies are treated as overlap.
+                    var key = LogEntryKey.Create(logEntry);
+                    if (pendingDeduplication.Counts.TryGetValue(key, out var count) && count > 0)
+                    {
+                        pendingDeduplication.Counts[key] = count - 1;
+                        stream.RemainingCount--;
+                        continue;
+                    }
+
+                    if (logEntry.Timestamp is null ||
+                        stream.LatestTimestamp is null ||
+                        logEntry.Timestamp > stream.LatestTimestamp.Value)
+                    {
+                        stream.HasPassedOverlap = true;
+                    }
                 }
 
                 addedEntries ??= [];
                 addedEntries.Add(logEntry);
             }
 
-            // Terminal-state snapshots can overlap with the follow stream, but only around the flush.
-            // Deduplicate against the flushed snapshot itself instead of rebuilding the full backlog
-            // for every follow batch for the lifetime of a chatty resource. DCP log timestamps are
-            // monotonic enough for this boundary: once the follow stream yields a newer timestamp, it
-            // has moved past the overlap window. Timestamp-less entries cannot establish that boundary,
-            // so drop the pending state after the first such batch to avoid suppressing future repeated
-            // messages that happen to have the same content.
-            if (pendingDeduplication.LatestTimestamp is null ||
-                pendingDeduplication.RemainingCount == 0 ||
-                logEntries.Any(entry => entry.Timestamp is null || entry.Timestamp > pendingDeduplication.LatestTimestamp.Value))
+            if (pendingDeduplication.Streams.Values.All(stream => stream.IsComplete))
             {
                 RemovePendingFollowLogDeduplication(resourceName, pendingDeduplication);
             }
@@ -1227,15 +1246,23 @@ internal sealed class DcpResourceWatcher : IConsoleLogsService, IAsyncDisposable
     private sealed class PendingFollowLogDeduplication(
         string? resourceUid,
         Dictionary<LogEntryKey, int> counts,
-        DateTime? latestTimestamp,
-        int remainingCount)
+        Dictionary<LogEntryType, PendingStreamOverlap> streams)
     {
         public string? ResourceUid { get; } = resourceUid;
 
         public Dictionary<LogEntryKey, int> Counts { get; } = counts;
 
-        public DateTime? LatestTimestamp { get; } = latestTimestamp;
+        public Dictionary<LogEntryType, PendingStreamOverlap> Streams { get; } = streams;
+    }
 
-        public int RemainingCount { get; set; } = remainingCount;
+    private sealed class PendingStreamOverlap
+    {
+        public DateTime? LatestTimestamp { get; set; }
+
+        public int RemainingCount { get; set; }
+
+        public bool HasPassedOverlap { get; set; }
+
+        public bool IsComplete => HasPassedOverlap || RemainingCount == 0;
     }
 }

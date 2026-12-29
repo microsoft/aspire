@@ -3325,6 +3325,90 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task ResourceLogging_NewerEntriesOnOneStreamDoNotEndDeduplicationForAnotherStream()
+    {
+        var builder = DistributedApplication.CreateBuilder(new DistributedApplicationOptions
+        {
+            AssemblyName = typeof(DistributedApplicationTests).Assembly.FullName
+        });
+
+        builder.AddContainer("database", "image");
+
+        const string flushedStdOutLine = "2024-08-19T06:10:33.000000000Z flushed stdout" + "\n";
+        const string flushedStdErrLine = "2024-08-19T06:10:33.000000000Z flushed stderr" + "\n";
+        const string newerStdErrLine = "2024-08-19T06:10:34.000000000Z newer stderr" + "\n";
+        const string newerStdOutLine = "2024-08-19T06:10:35.000000000Z newer stdout" + "\n";
+
+        var followPipes = new ConcurrentDictionary<string, Pipe>();
+        var followStreamCounts = new ConcurrentDictionary<string, int>();
+        var kubernetesService = new TestKubernetesService(startStreamWithFollow: (obj, logStreamType, follow) =>
+        {
+            if (follow == true && logStreamType is Logs.StreamTypeStdOut or Logs.StreamTypeStdErr)
+            {
+                if (followStreamCounts.AddOrUpdate(logStreamType, 1, (_, count) => count + 1) == 1)
+                {
+                    return followPipes.GetOrAdd(logStreamType, _ => new Pipe()).Reader.AsStream();
+                }
+
+                // The terminal flush reads the history the follow streams will later replay.
+                return new MemoryStream(Encoding.UTF8.GetBytes(logStreamType == Logs.StreamTypeStdOut ? flushedStdOutLine : flushedStdErrLine));
+            }
+
+            return new MemoryStream();
+        });
+        using var app = builder.Build();
+        var distributedAppModel = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var resourceLoggerService = new ResourceLoggerService();
+        var logLines = new ConcurrentQueue<LogLine>();
+
+        var appExecutor = CreateAppExecutor(distributedAppModel, kubernetesService: kubernetesService, resourceLoggerService: resourceLoggerService);
+        await appExecutor.RunApplicationAsync().DefaultTimeout();
+
+        var container = Assert.Single(kubernetesService.CreatedResources.OfType<Container>());
+        using var subscription = resourceLoggerService.Subscribe(container.Metadata.Name, batch =>
+        {
+            foreach (var logLine in batch)
+            {
+                logLines.Enqueue(logLine);
+            }
+        });
+
+        container.Status = new ContainerStatus { State = ContainerState.Running };
+        kubernetesService.PushResourceModified(container);
+
+        await AsyncTestHelpers.AssertIsTrueRetryAsync(
+            () => followPipes.ContainsKey(Logs.StreamTypeStdOut) && followPipes.ContainsKey(Logs.StreamTypeStdErr),
+            "Both follow streams should open.");
+
+        container.Status = new ContainerStatus { State = ContainerState.Exited };
+        kubernetesService.PushResourceModified(container);
+
+        await AsyncTestHelpers.AssertIsTrueRetryAsync(
+            () => logLines.Count(l => l.Content.Contains("flushed", StringComparison.Ordinal)) == 2,
+            "Terminal flush should deliver both flushed lines.");
+
+        // stderr replays its overlap and moves past the flush boundary before stdout replays anything.
+        await followPipes[Logs.StreamTypeStdErr].Writer.WriteAsync(Encoding.UTF8.GetBytes(flushedStdErrLine + newerStdErrLine));
+        await AsyncTestHelpers.AssertIsTrueRetryAsync(
+            () => logLines.Any(l => l.Content.Contains("newer stderr", StringComparison.Ordinal)),
+            "The newer stderr line should be delivered.");
+
+        await followPipes[Logs.StreamTypeStdOut].Writer.WriteAsync(Encoding.UTF8.GetBytes(flushedStdOutLine + newerStdOutLine));
+        await AsyncTestHelpers.AssertIsTrueRetryAsync(
+            () => logLines.Any(l => l.Content.Contains("newer stdout", StringComparison.Ordinal)),
+            "The newer stdout line should be delivered.");
+
+        Assert.Single(logLines, l => l.Content.Contains("flushed stdout", StringComparison.Ordinal));
+        Assert.Single(logLines, l => l.Content.Contains("flushed stderr", StringComparison.Ordinal));
+        Assert.False(appExecutor.ResourceWatcher.HasLogStreamPendingDeduplication(container.Metadata.Name));
+
+        foreach (var pipe in followPipes.Values)
+        {
+            pipe.Writer.Complete();
+        }
+    }
+
+    [Fact]
     public async Task ResourceLogging_OverlappingSameUidStreamCannotClearNewDeduplicationState()
     {
         var builder = DistributedApplication.CreateBuilder(new DistributedApplicationOptions
