@@ -222,10 +222,10 @@ function score(passed, evaluated) {
   return { passed, evaluated, rate: evaluated ? 100 * passed / evaluated : null };
 }
 
-function overviewRating(lane, counted, current, today, cutoff) {
+function overviewRating(lane, counted, observedScore, today, cutoff) {
   if (!lane.cadence) return null;
   let window = "Last 7 days";
-  let result = current;
+  let result;
   if (lane.cadence === "runs") {
     // Don't skip gaps in observation to manufacture a last-N sample.
     let start = today;
@@ -233,6 +233,10 @@ function overviewRating(lane, counted, current, today, cutoff) {
     const recent = lane.covered.has(date(today)) ? counted.filter((row) => row.at >= start && row.at <= cutoff).slice(-scheduledSample) : [];
     result = score(recent.filter((row) => row.initial === "success").length, recent.length);
     window = `Last ${recent.length} runs`;
+  } else {
+    const coveredDays = daysEnding(today, 7).filter((day) => lane.covered.has(day)).length;
+    result = observedScore(today - 6 * dayMs, cutoff);
+    if (coveredDays < 7) window += ` (${coveredDays} of 7 days covered)`;
   }
   if (result && result.evaluated >= minimumSample) {
     return { broken: result.rate < overviewPassThreshold, ...result, window };
@@ -278,13 +282,13 @@ export function snapshotLanes({ cutoff, lanes }) {
     const tone = idle ? (last.initial === "success" ? "success" : "danger") : toneFor(current);
     const coverage = [...lane.covered.keys()].sort();
     const currentRows = counted.filter((row) => row.at >= today - 6 * dayMs && row.at <= cutoff);
-    const latestCompleted = observed.findLast((row) => !row.running && ["success", "failure"].includes(row.final));
+    const latestCompleted = observed.findLast((row) => !row.running);
     const url = lane.provider === "azure-devops" ? `${azureOrg}/internal/_build?definitionId=${lane.definition_id}` :
       `https://github.com/${repository}/actions/workflows/${lane.workflow}`;
     return {
       id: lane.id, label: lane.pr ? "PR CI — first try" : `${lane.label} — ${lane.branch}`,
       group: lane.group, provider: lane.provider, critical: lane.critical, url, tone, priorTone: toneFor(prior), idle, current, prior, last48h,
-      overview: overviewRating(lane, counted, current, today, cutoff),
+      overview: overviewRating(lane, counted, observedScore, today, cutoff),
       status: { none: "Unknown", success: "Healthy", warning: "Degraded", danger: "Unhealthy" }[tone],
       ...(lane.pr ? { target: 70, greenFrom: green, orangeFrom: orange,
         afterReruns: current && counted.filter((row) => row.at >= today - 6 * dayMs && row.final === "success").length } : {}),
@@ -332,7 +336,7 @@ function azArgs(resource, query) {
     "--route-parameters", "project=internal", "repositoryId=microsoft-aspire", "--query-parameters", ...query, "--api-version", "7.1"];
 }
 
-export async function readSnapshot(provider, previous, now) {
+export async function readSnapshot(provider, previous, now = Date.now) {
   let revision, bytes;
   if (provider === "github") {
     const ref = await (await github(`https://api.github.com/repos/${repository}/git/ref/heads/${branch}`)).json();
@@ -358,5 +362,5 @@ export async function readSnapshot(provider, previous, now) {
       await rmdir(dir);
     }
   }
-  return { revision, ...decodeSnapshot(bytes, provider, now) };
+  return { revision, ...decodeSnapshot(bytes, provider, now()) };
 }

@@ -249,7 +249,8 @@ lanes (including Azure source indexing) over up to seven observed first tries.
 Scheduled lanes can look further back through continuously observed history
 because they run less often. Below three rated tries, the latest observed
 first try determines whether to show the lane. With at least three tries, a
-pass rate below 75% is red. Sources without rolling history show only their
+pass rate below 75% is red. For push lanes with gaps, the Overview rates runs
+from covered dates and labels the number of dates observed. Sources without rolling history show only their
 latest failures. Repository pages retain their own health colors.
 
 Aspire lanes show first-try results for the last 48 hours and seven UTC dates,
@@ -280,8 +281,11 @@ data goes; published data can lag recent runs by the publisher's cadence.
 
 To opt into live GitHub collection, set `ASPIRE_TEAM_APP_CI_HEALTH_CHECKOUT` in
 the canvas host's environment to the absolute path of a trusted Aspire checkout
-with its pinned .NET SDK installed. Restart the extension host to pick up the
-setting. The toolbar **Refresh** button runs that checkout's `tools/CiHealth`
+outside the canvas session's workspace, with its pinned .NET SDK installed.
+Restart the extension host to pick up the
+setting. The toolbar **Refresh** button gives that checkout's `tools/CiHealth`
+up to 15 minutes, including build and restore. Published snapshots remain
+available and refresh independently. The tool runs
 with `collect`, using the selected GitHub account and the upstream published
 seed. The checkout's build runs locally with that account token, so only configure
 a checkout you trust. Scheduled checks do not launch the tool. If the tool or

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setImmediate } from "node:timers/promises";
 import { gzipSync } from "node:zlib";
@@ -158,17 +159,62 @@ test("chart trend pools covered runs across a gap until the trailing window is e
   assert.deepEqual(days.slice(0, 2).map(({ passed, failed }) => [passed, failed]), [[null, null], [0, 1]]);
 });
 
-test("configured checkout runs only the read-only collector with the selected token and cleans its output", async () => {
-  const checkout = resolve("trusted-aspire");
+test("Overview rates enough observed first tries despite a gap in a push lane", () => {
+  const covered = new Map(dates.filter((day) => day !== "2026-12-10")
+    .map((day) => [day, Date.parse(day + "T18:00:00Z")]));
+  const records = [[8, "failure"], [9, "failure"], [12, "failure"], [14, "success"]].map(([day, initial]) => ({
+    at: Date.UTC(2026, 11, day, 12), initial, counted: true,
+  }));
+  const [lane] = snapshotLanes({ cutoff: now, lanes: [{
+    id: "github-ci-main", provider: "github-actions", group: "Main", cadence: "week", covered, records,
+  }] });
+  assert.equal(lane.current, null);
+  assert.deepEqual(lane.overview, { passed: 1, evaluated: 4, rate: 25, broken: true,
+    window: "Last 7 days (6 of 7 days covered)" });
+});
+
+test("build notes select the latest completion even if it was not rated", () => {
+  const [lane] = snapshotLanes({ cutoff: now, lanes: [{
+    id: "github-ci-main", provider: "github-actions", group: "Main",
+    covered: new Map([["2026-12-14", now]]),
+    records: [{ at: now - 2, final: "success", initial: "success", counted: true },
+      { at: now - 1, final: "timed_out" }, { at: now, final: null, running: true }],
+  }] });
+  assert.equal(lane.buildNotes.latest.final, "timed_out");
+});
+
+test("collector rejects a checkout alias of the session workspace before launching", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "ci-session-test-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const workspace = join(dir, "workspace");
+  await mkdir(join(workspace, "subdir"), { recursive: true });
+  await mkdir(join(workspace, "sibling"));
+  await writeFile(join(workspace, ".git"), "gitdir: ../administrative-dir\n");
+  const alias = join(dir, "alias");
+  await symlink(workspace, alias, process.platform === "win32" ? "junction" : "dir");
+  let launches = 0;
+  await assert.rejects(collectCiSnapshot(alias, "selected", {
+    sessionDirectory: join(workspace, "subdir"), run: async () => { launches++; },
+  }), { code: "session_checkout" });
+  await assert.rejects(collectCiSnapshot(join(workspace, "sibling"), "selected", {
+    sessionDirectory: join(workspace, "subdir"), run: async () => { launches++; },
+  }), { code: "session_checkout" });
+  assert.equal(launches, 0);
+});
+
+test("configured checkout runs only the read-only collector with the selected token and cleans its output", async (t) => {
+  const checkout = await mkdtemp(join(tmpdir(), "ci-trusted-test-"));
+  t.after(() => rm(checkout, { recursive: true, force: true }));
   let output;
-  const result = await collectCiSnapshot(checkout, "selected", { now: () => now, run: async (command, args, options) => {
+  const result = await collectCiSnapshot(checkout, "selected", { sessionDirectory: resolve("."), now: () => now, run: async (command, args, options) => {
     output = args[args.indexOf("--out-dir") + 1];
     assert.equal(command, "dotnet");
     assert.deepEqual(args, ["run", "--project", "tools/CiHealth", "--", "collect", "--config",
       "tools/CiHealth/config.json", "--out-dir", output, "--remote", "https://github.com/microsoft/aspire.git"]);
-    assert.equal(options.cwd, checkout);
+    assert.equal(options.cwd, await realpath(checkout));
     assert.equal(options.env.GH_TOKEN, "selected");
     assert.equal(options.env.AZURE_DEVOPS_EXT_PAT, undefined);
+    assert.equal(options.timeout, 15 * 60_000);
     await writeFile(join(output, "ci-health-seed.json.gz"), bytes(snapshot()));
   } });
   assert.equal(result.cutoff, now);
@@ -207,8 +253,8 @@ test("GitHub download uses the verified commit and skips unchanged revisions", a
     }
     return new Response(bytes(snapshot()));
   });
-  const published = await readSnapshot("github", null, now);
-  assert.equal(await readSnapshot("github", published, now), published);
+  const published = await readSnapshot("github", null, () => now);
+  assert.equal(await readSnapshot("github", published, () => now), published);
   assert.deepEqual(calls, [
     "https://api.github.com/repos/microsoft/aspire/git/ref/heads/memory/ci-health",
     `https://raw.githubusercontent.com/microsoft/aspire/${revision}/ci-health-seed.json.gz`,
@@ -273,6 +319,46 @@ test("explicit top-up joins an in-flight automatic check once", async () => {
   assert.deepEqual(calls, ["github", "azure", "collect"]);
   assert.equal(active().generation.last.audit, audit);
   assert.match(active().report.audit, /^local:/);
+});
+
+test("published snapshot refreshes continue while an explicit collector is stalled", async () => {
+  let time = now;
+  let finishCollection;
+  const state = createCiReport({ now: () => time, read: async (provider) => ({
+    revision: `${provider}-${time}`, cutoff: time, lanes: [],
+  }) });
+  const active = () => state.load().repositories[repository];
+  assert.equal(state.start({ automatic: false, collect: () => new Promise((resolve) => { finishCollection = resolve; }) }), true);
+  await setImmediate();
+  assert.match(active().report.audit, new RegExp(`^github-${now}:azure-${now}$`));
+  assert.equal(active().generation.collecting, true);
+  time += 30 * 60_000;
+  assert.equal(state.start({ automatic: true }), true);
+  await setImmediate();
+  assert.match(active().report.audit, new RegExp(`^github-${time}:azure-${time}$`));
+  finishCollection({ revision: "older-local", cutoff: now + 1000, lanes: [] });
+  await setImmediate();
+  assert.match(active().report.audit, new RegExp(`^github-${time}:azure-${time}$`));
+  assert.equal(active().generation.running, false);
+});
+
+test("a snapshot published during download is validated against the read time", async () => {
+  let time = now - 1000;
+  const calls = [];
+  const state = createCiReport({ now: () => time, read: async (provider, previous, clock) => {
+    calls.push(provider);
+    time += 1000;
+    const cutoff = now + (provider === "azure" ? 1000 : 0);
+    if (cutoff > (typeof clock === "function" ? clock() : clock)) throw new Error("future cutoff");
+    return { revision, cutoff, lanes: [] };
+  } });
+  assert.equal(state.start({ automatic: true }), true);
+  await setImmediate();
+  assert.equal(state.load().repositories[repository].report.azureAccess, null);
+  time += 10 * 60_000;
+  assert.equal(state.start({ automatic: true }), true);
+  await setImmediate();
+  assert.deepEqual(calls, ["github", "azure", "github", "azure"]);
 });
 
 test("first-load GitHub failure does not suppress the Azure snapshot", async () => {

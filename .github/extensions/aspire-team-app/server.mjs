@@ -979,7 +979,9 @@ async function handle(req, res, log, instanceId) {
         if (!(await allowed())) throw new Error("Health collection is no longer enabled.");
         const account = auth.accounts.find((a) => a.active && a.host === "github.com" &&
           a.status !== "failed" && a.repos.some((repo) => repo.toLowerCase() === ciRepository) && auth.tokenById.has(a.id));
-        return collectCiSnapshot(ciCheckout, auth.tokenById.get(account?.id));
+        return collectCiSnapshot(ciCheckout, auth.tokenById.get(account?.id), {
+          sessionDirectory: servers.get(instanceId)?.workingDirectory,
+        });
       } : undefined;
       const started = ciReports.start({ automatic: automatic === true, allowed, collect });
       return send(res, started ? 202 : 200, ciReports.load());
@@ -1273,13 +1275,14 @@ export async function startInstance(instanceId, log, sessionContext, previewSide
   let entry = servers.get(instanceId);
   if (entry) {
     entry.agentActions = agentActions;
+    entry.workingDirectory = sessionContext?.workingDirectory;
     return entry;
   }
   if (log) bgLog = log;
   const server = createServer((req, res) => handle(req, res, log, instanceId));
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const port = server.address().port;
-  entry = { server, url: `http://127.0.0.1:${port}/`, agentActions };
+  entry = { server, url: `http://127.0.0.1:${port}/`, agentActions, workingDirectory: sessionContext?.workingDirectory };
   servers.set(instanceId, entry);
   return entry;
 }

@@ -3401,6 +3401,7 @@ let previousCiRefreshMode;
 let ciPollTimer = null;
 let ciAgeTimer = null;
 let ciGenerateStarting = false;
+let queuedToolbarRepository = null;
 let healthPage = null;     // null = overview; otherwise a health repository group id
 const ciOpenLanes = new Set(); // report lane ids whose card is open under their table row
 
@@ -3787,7 +3788,9 @@ function ciLaneBuildNotes(lane) {
     '<p>Rates reflect first tries. Reruns do not erase first-try failures.</p>' +
     (notes?.firstDate ? '<p>Retained coverage: ' + esc(ciChartRange(notes.firstDate, notes.lastDate)) + ' (UTC).</p>' : '') +
     (covered.length ? '<p>Snapshot covers ' + covered.length + ' of ' + lane.daily.length + ' chart dates (UTC).</p>' : '') +
-    (latest ? '<p>Latest completed outcome: ' + at(latest) + ' \u00b7 ' + (latest.final === "success" ? "Passed" : "Failed") + '</p>' : '') +
+    (latest ? '<p>Latest completed outcome: ' + at(latest) + ' \u00b7 ' + esc(
+      latest.final === "success" ? "Passed" : latest.final === "failure" ? "Failed" :
+        (latest.final || "unknown").replaceAll("_", " ").replace(/^./, (char) => char.toUpperCase())) + '</p>' : '') +
     (evidence.length ? '<ul>' + [...evidence].reverse().map((run) => '<li>' + at(run) + ' \u00b7 ' +
       'Failed \u00b7 ' + (run.failedTestsLowerBound ? "at least " : "") + esc(run.failedTests) +
       ' failed tests in published evidence</li>').join('') + '</ul>' : '') + '</details>';
@@ -3914,7 +3917,7 @@ function toggleCiLane(button) {
     button.setAttribute("aria-expanded", "false");
     return;
   }
-  const group = healthRepositoryGroups().find((entry) => entry.id === healthPage);
+  const group = healthReportGroups().find((entry) => entry.id === healthPage);
   const lane = group && groupCi(group).lanes.find((entry) => entry.id === id);
   if (!lane || !row) return;
   ciOpenLanes.add(id);
@@ -4051,7 +4054,10 @@ function scheduleCiPoll() {
   if (ciPollTimer) { clearTimeout(ciPollTimer); ciPollTimer = null; }
   if (!ciReportVisible()) return;
   if (ciGenerationRunning()) {
-    ciPollTimer = setTimeout(loadCiReport, 5000);
+    ciPollTimer = setTimeout(async () => {
+      await loadCiReport();
+      await refreshCiReports(true);
+    }, 5000);
   } else if (prefs?.healthRefresh === "automatic") {
     ciPollTimer = setTimeout(async () => {
       await loadCiReport();
@@ -4102,8 +4108,11 @@ function receiveCiReport(data, explicit) {
   }
   for (const [repository, audit] of explicitCiGenerations) {
     const generation = data.repositories?.[repository]?.generation;
-    if (generation?.running === false && generation.last?.audit === audit) {
+    if (generation?.lastCollection?.audit === audit ||
+        (generation?.last?.audit === audit && !generation.collecting)) {
       explicitCiGenerations.delete(repository);
+      explicit = true;
+    } else if (generation?.last?.audit === audit) {
       explicit = true;
     }
   }
@@ -4136,26 +4145,31 @@ function loadCiReport() {
 }
 
 async function generateCiReport(repository, toolbarRefresh = false, automatic = false) {
-  if (!ciReportVisible() || ciGenerateStarting) return;
+  if (!ciReportVisible()) return;
+  if (ciGenerateStarting) {
+    if (toolbarRefresh) queuedToolbarRepository = repository;
+    return;
+  }
   ciGenerateStarting = true;
-  let data;
   try {
-    data = await postJSON("api/ci-report/generate", { repository, toolbarRefresh, ...(automatic ? { automatic } : {}) });
+    const data = await postJSON("api/ci-report/generate", { repository, toolbarRefresh, ...(automatic ? { automatic } : {}) });
+    ciGenerateStarting = false;
+    ciGenerationAcknowledgment++;
+    const generation = data.repositories?.[repository]?.generation;
+    if (!automatic && generation?.running && generation.audit) {
+      explicitCiGenerations.set(repository, generation.audit);
+    }
+    receiveCiReport(data, !automatic);
   } catch (e) {
     ciGenerateStarting = false;
     ciReportError = String((e && e.message) || e);
     if (ciReportVisible()) render();
+  } finally {
     scheduleCiPoll();
-    return;
+    const queued = queuedToolbarRepository;
+    queuedToolbarRepository = null;
+    if (queued && automatic) await generateCiReport(queued, true);
   }
-  ciGenerateStarting = false;
-  ciGenerationAcknowledgment++;
-  const generation = data.repositories?.[repository]?.generation;
-  if (!automatic && generation?.running && generation.audit) {
-    explicitCiGenerations.set(repository, generation.audit);
-  }
-  receiveCiReport(data, !automatic);
-  scheduleCiPoll();
 }
 
 // Ask the server to refresh full reports that are not already running or recent.
@@ -4168,7 +4182,7 @@ async function refreshCiReports(automatic = false) {
   for (const [repository, data] of Object.entries((pendingCiReport || ciReport)?.repositories || {})) {
     if (automatic && (repository !== "microsoft/aspire" || prefs?.healthRefresh !== "automatic")) continue;
     const gen = data.generation || {};
-    if (gen.running && (automatic || gen.collecting)) continue;
+    if (automatic ? (gen.checking ?? gen.running) : gen.collecting) continue;
     const finished = gen.last && (gen.last.ok || automatic) ? gen.last.finishedAt
       : gen.last ? null : data.report?.renderedAt;
     if (automatic && finished && Date.now() - new Date(finished).getTime() < CI_REFRESH_MIN_AGE_MS) continue;

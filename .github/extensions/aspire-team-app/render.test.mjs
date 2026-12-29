@@ -3078,6 +3078,65 @@ test("Opening automatic Health refreshes a stale report and waits ten minutes af
     },
   });
 
+  test("toolbar top-up waits for a pending automatic POST and is sent once", async () => {
+    const repository = "microsoft/aspire";
+    const posts = [];
+    let finishAutomatic;
+    const data = { repositories: { [repository]: { generation: {} } } };
+    const { api } = createRendererHarness({
+      setTimeout: () => 1,
+      async fetch(path, options) {
+        assert.equal(path, "api/ci-report/generate");
+        const body = JSON.parse(options.body);
+        posts.push(body);
+        if (body.automatic) await new Promise((resolve) => { finishAutomatic = resolve; });
+        return jsonResponse(data);
+      },
+    });
+    api.setState(healthDashboard([], emptyHealthCounts(), true));
+    api.setView("queue");
+    api.setPrefs({ ...rendererPrefs(), healthRefresh: "automatic" });
+    api.applyCiReport(data);
+    const automatic = api.refreshCiReports(true);
+    const manual = api.refreshCiReports();
+    const duplicate = api.refreshCiReports();
+    assert.equal(posts.length, 1);
+    finishAutomatic();
+    await Promise.all([automatic, manual, duplicate]);
+    assert.deepEqual(posts, [{ repository, toolbarRefresh: false, automatic: true }, { repository, toolbarRefresh: true }]);
+  });
+
+  test("a lane on a snapshot-only repository page expands and shows its latest timeout", () => {
+    const repository = "microsoft/aspire";
+    const lane = { id: "github-ci-main", label: "GitHub CI — main", group: "Main", tone: "warning",
+      daily: [], runs: [], buildNotes: { latest: { at: "2026-12-14T12:00:00Z", final: "timed_out" } } };
+    let click, detail, expanded;
+    const row = {
+      addEventListener(type, handler) { if (type === "click") click = handler; },
+      querySelector() { return button; },
+      insertAdjacentHTML(position, html) { assert.equal(position, "afterend"); detail = html; },
+    };
+    const button = {
+      dataset: { ciLane: lane.id }, closest: () => row,
+      setAttribute(name, value) { assert.equal(name, "aria-expanded"); expanded = value; },
+    };
+    const { app, api } = createRendererHarness({
+      setTimeout: () => 1,
+      querySelectorAll: (selector) => selector === ".ci-lane-row" ? [row] : [],
+    });
+    api.setState(healthDashboard([], emptyHealthCounts(), true));
+    api.setView("queue");
+    api.applyCiReport({
+      config: { repositories: { [repository]: { collection: "full", critical: [] } } },
+      repositories: { [repository]: { report: { audit: "snapshot", lanes: [lane] } } },
+    });
+    api.openHealthPage("repository:github.com/" + repository);
+    assert.match(app.innerHTML, /data-ci-lane="github-ci-main" aria-expanded="false"/);
+    click({ target: row });
+    assert.equal(expanded, "true");
+    assert.match(detail, /Latest completed outcome: .*Timed out/);
+  });
+
   api.setState(healthDashboard([], emptyHealthCounts(), true));
   api.setPrefs({ ...rendererPrefs(), healthRefresh: "automatic" });
   api.render();
