@@ -1,0 +1,17 @@
+{
+  "id": "gh-tests-quarantine-quarantine-tests-generate-test-runsheet-538a09304c7b",
+  "type": "infra-failure",
+  "title": "quarantine_tests / Generate test runsheet fails",
+  "error_pattern": "Process completed with exit code 1.",
+  "description": "The `quarantine_tests / Generate test runsheet` job of the `tests-quarantine.yml` workflow failed, with 1 more job(s) of the same run failing the same way. It failed this way in 1 run on `main`, on 2026-12-28.",
+  "occurrences": [
+    {
+      "run_id": 52310801827,
+      "run_attempt": 1,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/52310801827/attempts/1",
+      "job": "quarantine_tests / Generate test runsheet",
+      "observed_at": "2026-12-28T14:09:47Z",
+      "pr_number": 0
+    }
+  ]
+}

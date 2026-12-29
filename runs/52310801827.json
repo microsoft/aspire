@@ -1,0 +1,33 @@
+{
+  "run_id": 52310801827,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/52310801827",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-28T14:09:47Z",
+  "verdict": "transient-infra",
+  "pr": null,
+  "triggering_merge_pr": null,
+  "main_context": {
+    "last_successful_main_sha": "6b5be100045bafa9f23c5b04325c3a3569851ef9",
+    "failed_sha": "6b5be100045bafa9f23c5b04325c3a3569851ef9",
+    "candidate_merge_history_state": "unavailable",
+    "candidate_merges": null
+  },
+  "failed_jobs": [
+    {
+      "name": "quarantine_tests / Generate test runsheet",
+      "id": 161780623704,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/52310801827/job/161780623704",
+      "classification": "transient-infra",
+      "reason": "Every listed build failed this job with the same error line.",
+      "failed_steps": [
+        "Build the solution"
+      ]
+    }
+  ],
+  "failed_tests": [],
+  "causes": [
+    "gh-tests-quarantine-quarantine-tests-generate-test-runsheet-538a09304c7b"
+  ]
+}
