@@ -76,12 +76,8 @@ public sealed class KubernetesDeployWithPersistentVolumeTests(ITestOutputHelper 
                     .WithCapacity("1Gi")
                     .WithAccessMode(PersistentVolumeAccessMode.ReadWriteOnce);
 
-                // Pass an explicit volume name to WithDataVolume so the auto-generated
-                // "{AppHost}.{hash}-pg-data" form is not used. The auto-generated name
-                // contains a dot ('.'), and Kubernetes requires podSpec volumes[].name
-                // to be a DNS_LABEL (RFC 1123: lowercase alphanumerics and '-' only, no
-                // dots). See
-                // https://kubernetes.io/docs/concepts/overview/working-with-objects/names/#dns-label-names.
+                // WithPersistentVolume matches volumes by name, so WithDataVolume needs the
+                // same name. The name it generates by default would not match.
                 var postgres = builder.AddPostgres("pg")
                     .WithDataVolume("pg-data")
                     .WithPersistentVolume(pgData);

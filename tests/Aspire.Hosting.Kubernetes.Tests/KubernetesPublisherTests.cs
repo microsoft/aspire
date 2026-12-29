@@ -1212,6 +1212,41 @@ public class KubernetesPublisherTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task PublishAsync_VolumeNameWithoutValidCharacters_Throws()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path);
+
+        builder.AddKubernetesEnvironment("env").WithDashboard(false);
+        builder.AddContainer("app", "image").WithVolume("___", "/data");
+
+        using var app = builder.Build();
+
+        var ex = await Assert.ThrowsAnyAsync<Exception>(() => app.RunAsync());
+        Assert.Contains("Volume '___' on resource 'app' can't be published to Kubernetes.", ex.ToString());
+    }
+
+    [Fact]
+    public async Task PublishAsync_PersistentVolumeWithGeneratedVolumeName_Throws()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path);
+
+        var k8s = builder.AddKubernetesEnvironment("env").WithDashboard(false);
+        var data = k8s.AddPersistentVolume("pg-data");
+
+        // WithDataVolume() without a name generates a name like this one.
+        builder.AddContainer("pg", "image")
+            .WithVolume("my.apphost-10eacefeaa-pg-data", "/data")
+            .WithPersistentVolume(data);
+
+        using var app = builder.Build();
+
+        var ex = await Assert.ThrowsAnyAsync<Exception>(() => app.RunAsync());
+        Assert.Contains("Resource 'pg' uses persistent volume 'pg-data', but doesn't mount a volume with that name. Mounted volumes: 'my.apphost-10eacefeaa-pg-data'.", ex.ToString());
+    }
+
+    [Fact]
     public async Task PublishAsync_HandlesSpecialResourceName()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
