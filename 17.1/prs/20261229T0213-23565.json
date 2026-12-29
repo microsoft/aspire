@@ -1,0 +1,9 @@
+{
+  "author": "4dwaffle",
+  "comment": "Seq URL with trailing slash",
+  "mergedAt": "2026-12-29T02:13:36Z",
+  "number": 23565,
+  "runDate": "2026-12-29T12:07:33Z",
+  "status": "included",
+  "title": "Accept a Seq server URL with a trailing slash"
+}

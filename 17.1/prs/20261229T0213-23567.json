@@ -1,0 +1,9 @@
+{
+  "author": "4dwaffle",
+  "comment": "Named Key Vault settings for secrets",
+  "mergedAt": "2026-12-29T02:13:47Z",
+  "number": 23567,
+  "runDate": "2026-12-29T12:07:33Z",
+  "status": "included",
+  "title": "Read named Key Vault settings in AddAzureKeyVaultSecrets"
+}

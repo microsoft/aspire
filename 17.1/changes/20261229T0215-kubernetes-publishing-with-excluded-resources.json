@@ -1,0 +1,21 @@
+{
+  "area": "AppHost",
+  "areaEmoji": "🏠",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [
+    "@gabisonia"
+  ],
+  "description": "Kubernetes publishing no longer fails when a workload references a resource excluded from the manifest that has a development-only bind mount.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "☸️",
+  "firstMergedAt": "2026-12-29T02:15:32Z",
+  "lastMergedAt": "2026-12-29T02:15:32Z",
+  "name": "Kubernetes publishing with excluded resources",
+  "owner": "sebastienros",
+  "prs": [
+    23605
+  ]
+}

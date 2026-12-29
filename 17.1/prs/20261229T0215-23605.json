@@ -1,0 +1,9 @@
+{
+  "author": "gabisonia",
+  "comment": "Kubernetes publishing with excluded resources",
+  "mergedAt": "2026-12-29T02:15:32Z",
+  "number": 23605,
+  "runDate": "2026-12-29T12:07:33Z",
+  "status": "included",
+  "title": "Skip workload processing for excluded Kubernetes resources"
+}

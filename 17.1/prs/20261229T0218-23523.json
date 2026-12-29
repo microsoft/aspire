@@ -1,0 +1,9 @@
+{
+  "author": "4dwaffle",
+  "comment": "Compose container directory file paths",
+  "mergedAt": "2026-12-29T02:18:21Z",
+  "number": 23523,
+  "runDate": "2026-12-29T12:07:33Z",
+  "status": "included",
+  "title": "Publish sibling files of a container directory to the same Compose path"
+}

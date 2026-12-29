@@ -1,0 +1,21 @@
+{
+  "area": "AppHost",
+  "areaEmoji": "🏠",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [
+    "@Mr444-dev"
+  ],
+  "description": "Publishing now reports affected resource names and points to AsHostedAgent when compute resources targeting a Foundry project are not hosted agents.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🧭",
+  "firstMergedAt": "2026-12-29T02:17:21Z",
+  "lastMergedAt": "2026-12-29T02:17:21Z",
+  "name": "Clearer Foundry project compute errors",
+  "owner": "sebastienros",
+  "prs": [
+    21029
+  ]
+}

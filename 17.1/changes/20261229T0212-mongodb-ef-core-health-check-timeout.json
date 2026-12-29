@@ -1,0 +1,21 @@
+{
+  "area": "Integrations",
+  "areaEmoji": "🔌",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [
+    "@4dwaffle"
+  ],
+  "description": "The MongoDB Entity Framework Core integration now applies the HealthCheckTimeout setting to its health check (0 means no timeout).",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "⏱️",
+  "firstMergedAt": "2026-12-29T02:12:35Z",
+  "lastMergedAt": "2026-12-29T02:12:35Z",
+  "name": "MongoDB EF Core health check timeout",
+  "owner": "sebastienros",
+  "prs": [
+    23543
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "area": "Integrations",
+  "areaEmoji": "🔌",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [
+    "@4dwaffle"
+  ],
+  "description": "AddAzureEventProcessorClient now accepts a plain host name as the Event Hubs namespace, with the same default blob container name as the https:// form.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🏷️",
+  "firstMergedAt": "2026-12-29T02:13:17Z",
+  "lastMergedAt": "2026-12-29T02:13:17Z",
+  "name": "Event Hubs processor accepts host names",
+  "owner": "sebastienros",
+  "prs": [
+    23546
+  ]
+}

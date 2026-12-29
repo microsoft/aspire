@@ -1,0 +1,9 @@
+{
+  "author": "Mr444-dev",
+  "comment": "Clearer Foundry project compute errors",
+  "mergedAt": "2026-12-29T02:17:21Z",
+  "number": 21029,
+  "runDate": "2026-12-29T12:07:33Z",
+  "status": "included",
+  "title": "Improve error guidance for compute resources in Foundry projects"
+}

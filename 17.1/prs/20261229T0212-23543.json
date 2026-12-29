@@ -1,0 +1,9 @@
+{
+  "author": "4dwaffle",
+  "comment": "MongoDB EF Core health check timeout",
+  "mergedAt": "2026-12-29T02:12:35Z",
+  "number": 23543,
+  "runDate": "2026-12-29T12:07:33Z",
+  "status": "included",
+  "title": "Use HealthCheckTimeout in the MongoDB EF Core integration"
+}

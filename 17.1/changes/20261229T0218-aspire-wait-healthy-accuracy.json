@@ -1,0 +1,21 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [
+    "@RealBhupesh"
+  ],
+  "description": "aspire wait --status healthy no longer exits successfully for a resource that became unhealthy or crashed while ready callbacks ran.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "✅",
+  "firstMergedAt": "2026-12-29T02:18:31Z",
+  "lastMergedAt": "2026-12-29T02:18:31Z",
+  "name": "aspire wait healthy accuracy",
+  "owner": "sebastienros",
+  "prs": [
+    23589
+  ]
+}

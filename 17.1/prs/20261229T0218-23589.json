@@ -1,0 +1,9 @@
+{
+  "author": "RealBhupesh",
+  "comment": "aspire wait healthy accuracy",
+  "mergedAt": "2026-12-29T02:18:31Z",
+  "number": 23589,
+  "runDate": "2026-12-29T12:07:33Z",
+  "status": "included",
+  "title": "Don't report an unhealthy resource as healthy from aspire wait"
+}

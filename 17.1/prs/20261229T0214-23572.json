@@ -1,0 +1,9 @@
+{
+  "author": "4dwaffle",
+  "comment": "CI test summary tooling only; not user-facing",
+  "mergedAt": "2026-12-29T02:14:32Z",
+  "number": 23572,
+  "runDate": "2026-12-29T12:07:33Z",
+  "status": "excluded",
+  "title": "Fix truncated output and open details in the test summary"
+}

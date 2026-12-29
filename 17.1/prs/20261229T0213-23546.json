@@ -1,0 +1,9 @@
+{
+  "author": "4dwaffle",
+  "comment": "Event Hubs processor accepts host names",
+  "mergedAt": "2026-12-29T02:13:17Z",
+  "number": 23546,
+  "runDate": "2026-12-29T12:07:33Z",
+  "status": "included",
+  "title": "Accept a host name as the Event Hubs namespace of an event processor"
+}
