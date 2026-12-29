@@ -179,4 +179,69 @@ public sealed class ResourceLogSourceTests
             ["startup stderr", "startup stdout", "system"],
             entries.Select(entry => entry.Content).Order(StringComparer.Ordinal));
     }
+
+    [Fact]
+    public async Task SlowConsumerAppliesBackpressureToLogStreamReaders()
+    {
+        const int LineCount = 100_000;
+        var history = new StringBuilder();
+        for (var i = 0; i < LineCount; i++)
+        {
+            history.Append("line ").Append(i).Append('\n');
+        }
+
+        var historyBytes = Encoding.UTF8.GetBytes(history.ToString());
+        var stdout = new ReadCountingStream(historyBytes);
+        var executable = Executable.Create("app", "dotnet");
+        var kubernetesService = new TestKubernetesService(startStreamWithFollow: (_, streamType, _) =>
+            streamType == Logs.StreamTypeStdOut ? stdout : new MemoryStream());
+        var logSource = new ResourceLogSource<Executable>(
+            NullLogger.Instance,
+            kubernetesService,
+            executable,
+            follow: false);
+
+        await using var enumerator = logSource.GetAsyncEnumerator(CancellationToken.None);
+        Assert.True(await enumerator.MoveNextAsync().AsTask().DefaultTimeout());
+
+        // Pause the consumer and wait until the stream reader stops making progress. Without
+        // backpressure the reader drains the whole history into memory before it stops.
+        await Task.Run(async () =>
+        {
+            long previous;
+            do
+            {
+                previous = stdout.BytesRead;
+                await Task.Delay(TimeSpan.FromMilliseconds(200));
+            }
+            while (stdout.BytesRead != previous);
+        }).DefaultTimeout();
+
+        Assert.True(
+            stdout.BytesRead < historyBytes.Length / 4,
+            $"Expected the reader to stall while the consumer is paused, but it read {stdout.BytesRead} of {historyBytes.Length} bytes.");
+    }
+
+    // MemoryStream's async reads complete synchronously through these overloads, so counting
+    // here covers StreamReader's ReadAsync calls without double-counting.
+    private sealed class ReadCountingStream(byte[] buffer) : MemoryStream(buffer, writable: false)
+    {
+        private long _bytesRead;
+
+        public long BytesRead => Interlocked.Read(ref _bytesRead);
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            var read = base.Read(buffer, offset, count);
+            Interlocked.Add(ref _bytesRead, read);
+            return read;
+        }
+
+        public override int Read(Span<byte> buffer)
+        {
+            var read = base.Read(buffer);
+            Interlocked.Add(ref _bytesRead, read);
+            return read;
+        }
+    }
 }
