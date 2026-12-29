@@ -1,0 +1,69 @@
+{
+  "run_id": 51244931567,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/51244931567",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-29T05:13:26Z",
+  "verdict": "flaky-test",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 23497,
+    "title": "Format JSON with an incomplete surrogate pair in the text visualizer",
+    "author": "4dwaffle",
+    "state": "closed",
+    "head_branch": "fix/text-visualizer-invalid-surrogate",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/23497",
+    "merged_at": "2026-12-23T04:13:37Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "bc8bca6d95f8e052e13e2caa07ba70da0bad3dc7",
+    "failed_sha": "c27adeba6b5e258dc6cc4fc2f4782587c31aecfb",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "c27adeba6b5e258dc6cc4fc2f4782587c31aecfb",
+        "message": "Fix text visualizer crash for JSON with an incomplete surrogate pair (#23497) The dashboard page crashed when opening JSON that contains half of a surrogate pair in the text visualizer, such as {\"a\":\"hi \\ud83d\"}. JavaScript produces this when it shortens text in the middle of an emoji and writes it as JSON. It's valid JSON, but Utf8JsonReader.GetString throws InvalidOperationException for it. The text visualizer now shows the original text for this JSON, highlighted but not indented. It isn't re",
+        "html_url": "https://github.com/microsoft/aspire/commit/c27adeba6b5e258dc6cc4fc2f4782587c31aecfb",
+        "pull_request": {
+          "number": 23497,
+          "title": "Format JSON with an incomplete surrogate pair in the text visualizer",
+          "url": "https://github.com/microsoft/aspire/pull/23497",
+          "merged_at": "2026-12-23T04:13:37Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (macos-latest)",
+      "id": 158302325825,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51244931567/job/158302325825",
+      "classification": "flaky-test",
+      "reason": "The test's remote process was canceled while waiting for the DCP kubeconfig file, a timing-dependent wait; the test passed on the previous main run.",
+      "failed_steps": [
+        "Run tests (Linux/macOS)"
+      ]
+    }
+  ],
+  "failed_tests": [
+    {
+      "name": "Aspire.Cli.Tests.Utils.DcpConnectionLifetimeTests.Session_WhenParentExits_StopsApiServer(delayHandoff: False)",
+      "job": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (macos-latest)",
+      "error": "Microsoft.DotNet.RemoteExecutor.RemoteExecutionException : Remote process failed with an unhandled exception.",
+      "stack_trace": "\nChild exception:\n  System.Threading.Tasks.TaskCanceledException: A task was canceled.\n   at Aspire.Cli.Utils.EnvironmentChecker.DcpConnectionChecker.DcpConnectionTestSession.WaitForKubeconfigFileAsync(CancellationToken cancellationToken) in /_/src/Aspire.Cli/Utils/EnvironmentChecker/DcpConnectionChecker.cs:line 518\n   at Aspire.Cli.Utils.EnvironmentChecker.DcpConnectionChecker.DcpConnectionTestSession.StartAsync(String dcpDirectory, Boolean useDeveloperCertificate, CertificateManager certificateManager, IChildProcessFactory childProcessFactory, CliExecutionContext executionContext, IEnvironment environment, ITemporaryStorage temporaryStorage, ILogger logger, CancellationToken cancellationToken) in /_/src/Aspire.Cli/Utils/EnvironmentChecker/DcpConnectionChecker.cs:line 305\n   at Aspire.Cli.Utils.EnvironmentChecker.DcpConnectionChecker.DcpConnectionTestSession.StartAsync(String dcpDirectory, Boolean useDeveloperCertificate, CertificateManager certificateManager, IChildProcessFactory childProcessFactory, CliExecutionContext executionContext, IEnvironment environment, ITemporaryStorage temporaryStorage, ILogger logger, CancellationToken cancellationToken) in /_/src/Aspire.Cli/Utils/EnvironmentChecker/DcpConnectionChecker.cs:line 324\n   at Aspire.Cli.Tests.TestServices.DcpConnectionTestProcess.RunAsync(String dcpDirectory, String workingDirectory, String readinessName, String includeControllers, String preventGracefulStop) in /Users/runner/work/aspire/aspire/tests/Aspire.Cli.Tests/TestServices/DcpConnectionTestProcess.cs:line 114\n   at Microsoft.DotNet.RemoteExecutor.Program.Main(String[] args) in /_/src/Microsoft.DotNet.RemoteExecutor/src/Program.cs:line 65\n\nChild process:\n  Aspire.Cli.Tests, Version=42.42.42.42, Culture=neutral, PublicKeyToken=null Aspire.Cli.Tests.TestServices.DcpConnectionTestProcess System.Threading.Tasks.Task RunAsync(System.String, System.String, System.String, System.String, System.String)\n\nChild arguments:\n  /Users/runner/work/aspire/aspire/.pa",
+      "standard_output": "Temporary workspace created at: /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/Aspire.Cli.Tests/Workspace/kzhit0i1.1po\n[createdump] Gathering state for process 6222 \n[createdump] Crashing thread 4d03 signal 6 (0006)\n[createdump] Writing full dump to file /Users/runner/work/aspire/aspire/testresults/Aspire.Cli.Tests_6222_crash.dmp\n[createdump] Written 6105665800 bytes (372660 pages) to core file\n[createdump] Target process is alive\n[createdump] Dump successfully written in 82887ms\n\nUnhandled exception. System.Threading.Tasks.TaskCanceledException: A task was canceled.\n   at Aspire.Cli.Utils.EnvironmentChecker.DcpConnectionChecker.DcpConnectionTestSession.WaitForKubeconfigFileAsync(CancellationToken cancellationToken) in /_/src/Aspire.Cli/Utils/EnvironmentChecker/DcpConnectionChecker.cs:line 518\n   at Aspire.Cli.Utils.EnvironmentChecker.DcpConnectionChecker.DcpConnectionTestSession.StartAsync(String dcpDirectory, Boolean useDeveloperCertificate, CertificateManager certificateManager, IChildProcessFactory childProcessFactory, CliExecutionContext executionContext, IEnvironment environment, ITemporaryStorage temporaryStorage, ILogger logger, CancellationToken cancellationToken) in /_/src/Aspire.Cli/Utils/EnvironmentChecker/DcpConnectionChecker.cs:line 305\n   at Aspire.Cli.Utils.EnvironmentChecker.DcpConnectionChecker.DcpConnectionTestSession.StartAsync(String dcpDirectory, Boolean useDeveloperCertificate, CertificateManager certificateManager, IChildProcessFactory childProcessFactory, CliExecutionContext executionContext, IEnvironment environment, ITemporaryStorage temporaryStorage, ILogger logger, CancellationToken cancellationToken) in /_/src/Aspire.Cli/Utils/EnvironmentChecker/DcpConnectionChecker.cs:line 324\n   at Aspire.Cli.Tests.TestServices.DcpConnectionTestProcess.RunAsync(String dcpDirectory, String workingDirectory, String readinessName, String includeControllers, String preventGracefulStop) in /Users/runner/work/aspire/aspire/tests/Aspire.Cli.Tests/TestServices/DcpConnectionTestProcess.cs:line 114\n   at Microsoft.DotNet.RemoteExecutor.Program.Main(String[] args) in /_/src/Microsoft.DotNet.RemoteExecutor/src/Program.cs:line 65\n--- End of stack trace from previous location ---\n   at Microsoft.DotNet.RemoteExecutor.Program.Main(String[] args) in /_/src/Microsoft.DotNet.RemoteExecutor/src/Program.cs:line 97\n\n\n2026-12-23T04:42:20.215Z\tdebug\tdcp\tStarting DCP...\t{\"PID\": 6224, \"Exe\": \"/Users/runner/work/aspire/aspire/.packages/microsoft.developercontrolplane.darwin-arm64/0.28.0/tools/dcp\", \"Args\": [\"start-apiserver\", \"--server-only\", \"--monitor\", \"6222\", \"--kubeconfig\", \"/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/dcp-4z0JPU/kubeconfig\", \"-v=debug\"], \"Version\": \"{\\\"version\\\":\\\"0.28.0\\\",\\\"commitHash\\\":\\\"1c584d4d03130ae3188956bc3bb75bd4514a2ce8\\\",\\\"buildTimestamp\\\":\\\"2026-12-19T00:54:28Z\\\"}\"}\n2026-12-23T04:42:20.216Z\tinfo\tdcp.start-apiserver.monitor\tStarted monitoring process\t{\"PID\": 6222}\n\nDCP session directory: /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/dcp-4z0JPU\nDisposing temporary workspace at: /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/Aspire.Cli.Tests/Workspace/kzhit0i1.1po\n",
+      "standard_error": "",
+      "classification": "flaky",
+      "reason": "Cancellation during WaitForKubeconfigFileAsync is a timing-dependent wait failure, not a deterministic assertion.",
+      "job_id": 158302325825,
+      "execution_id": "75155c65-36a6-4246-b3a7-db91451d60ef",
+      "result_file": "00001.trx",
+      "result_format": "trx"
+    }
+  ],
+  "causes": [
+    "cli-dcpconnectionlifetime-parent-exit-kubeconfig-wait-canceled-macos"
+  ]
+}
