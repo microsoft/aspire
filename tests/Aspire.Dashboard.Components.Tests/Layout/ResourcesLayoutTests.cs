@@ -3544,8 +3544,8 @@ public class ResourcesLayoutTests : DashboardTestContext
         Assert.Equal(string.Empty, navigationManager.ToBaseRelativePath(navigationManager.Uri));
         var allRow = cut.Find(".resource-row-all");
         Assert.Equal("All resources", allRow.QuerySelector(".resource-row-name")!.TextContent.Trim());
-        Assert.True(allRow.ClassList.Contains("selected"));
-        Assert.Equal("page", allRow.QuerySelector(".resource-row-link")!.GetAttribute("aria-current"));
+        Assert.False(allRow.ClassList.Contains("selected"));
+        Assert.Null(allRow.QuerySelector(".resource-row-link")!.GetAttribute("aria-current"));
         Assert.Empty(cut.FindAll(".resource-row.selected[data-resource-name]"));
         // No tab is shown selected, but the overview is kept as the tab to open for a selection.
         Assert.Empty(header.FindAll(".resources-tab-header [aria-current]"));
@@ -3558,6 +3558,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         Assert.False(cut.Find(".resources-layout").ClassList.Contains("pane-full-canvas"));
         Assert.Equal("resources", navigationManager.ToBaseRelativePath(navigationManager.Uri));
         Assert.Equal(["tab-Overview"], header.FindAll(".resources-tab-header [aria-current='page']").Select(t => t.Id));
+        Assert.Equal("page", cut.Find(".resource-row-all.selected .resource-row-link").GetAttribute("aria-current"));
         Assert.Equal("All resources", cut.Find(".resource-header-title").TextContent.Trim());
     }
 

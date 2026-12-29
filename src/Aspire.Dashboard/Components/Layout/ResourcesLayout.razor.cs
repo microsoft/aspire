@@ -3046,10 +3046,9 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     }
 
     /// <summary>
-    /// Gets the selection a Ctrl+click (Cmd+click on macOS) adds a resource to or removes it from. "Select all" is an
-    /// empty selection, and toggling a resource then starts from every resource it stands for, so the click deselects
-    /// that resource instead of selecting it alone. Likewise a telemetry source's service name stands for each of its
-    /// instances, so one instance can be deselected.
+    /// Gets the selection a Ctrl+click (Cmd+click on macOS) adds to or removes from. On home it starts empty; on a page
+    /// scoped to "All resources" it starts with every resource so the click can deselect a resource. Likewise a
+    /// telemetry source's service name stands for each of its instances, so one instance can be deselected.
     /// </summary>
     private List<string> GetToggleBaseSelection()
     {
@@ -3164,9 +3163,8 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
     private bool IsSelected(string resourceName) => _selectedItems.Any(item => string.Equals(item.Name, resourceName, StringComparisons.ResourceName));
 
-    // An empty selection means everything is selected, so every row is shown selected. Only the look follows: the
-    // rows aren't each announced as current, "Select all" being pressed already says it.
-    private bool IsAllSelected => _selectedResourceNames.Count == 0;
+    // An empty selection scopes a page to all resources, but home is a list without a selection.
+    private bool IsAllSelected => !IsResourceListShownAsHome && _selectedResourceNames.Count == 0;
 
     private string? GetRowAriaCurrent(bool isSelected) => isSelected ? (IsMultiSelection ? "true" : "page") : null;
 
