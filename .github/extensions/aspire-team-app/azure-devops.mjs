@@ -521,24 +521,36 @@ export async function loadAzureDevOpsPipelineHealth(rawConfig, { now = new Date(
   const builds = Array.isArray(recent) ? recent.slice().sort(compareBuilds) : [];
   const latest = builds[0] ?? null;
 
-  let lastSuccess = builds.find((build) => normalizedResult(build) === "succeeded") ?? null;
+  const aspireRolling = config.organization.toLowerCase() === "https://dev.azure.com/dnceng" &&
+    config.project.toLowerCase() === "internal" &&
+    ((config.definitionId === 1602 && /^(?:refs\/heads\/main|refs\/heads\/release\/\d+\.\d+)$/.test(config.branch)) ||
+     (config.definitionId === 1693 && config.branch === DEFAULT_BRANCH));
+  const successResults = aspireRolling ? ["succeeded", "partiallySucceeded"] : ["succeeded"];
+  const succeeded = (build) => {
+    const result = normalizedResult(build);
+    return result === "succeeded" || (aspireRolling && result === "partiallysucceeded");
+  };
+  let lastSuccess = builds.find(succeeded) ?? null;
   if (!lastSuccess) {
-    const successes = await invokeAz(runAz, [
+    // Azure CLI accepts one result per query, so compare the newest of each
+    // successful outcome when there is no success in the recent build list.
+    const successes = await Promise.all(successResults.map((result) => invokeAz(runAz, [
       "pipelines", "build", "list",
       "--definition-ids", String(config.definitionId),
       "--organization", config.organization,
       "--project", config.project,
       "--branch", config.branch,
-      "--result", "succeeded",
+      "--result", result,
       "--top", "1",
-    ]);
-    lastSuccess = Array.isArray(successes) ? successes.sort(compareBuilds)[0] ?? null : null;
+    ])));
+    lastSuccess = successes.flatMap((batch) => Array.isArray(batch) ? batch.filter(succeeded) : [])
+      .sort(compareBuilds)[0] ?? null;
   }
 
-  const state = azureBuildState(latest);
-  const failureStreak = consecutiveUnhealthyBuilds(builds);
+  const state = azureBuildState(latest, succeeded);
+  const failureStreak = consecutiveUnhealthyBuilds(builds, succeeded);
   const failureStreakLowerBound = builds.length >= RECENT_BUILD_LIMIT
-    && !builds.some((build) => normalizedResult(build) === "succeeded");
+    && !builds.some(succeeded);
   let timelineRecords = [];
   let timelineError = null;
   if (latest?.id && (state === "failing" || state === "degraded")) {
@@ -907,12 +919,12 @@ function azureReasons({
   return reasons;
 }
 
-function azureBuildState(build) {
+function azureBuildState(build, succeeded) {
   if (!build) return "unknown";
   const status = String(build.status ?? "").toLowerCase();
   if (status && status !== "completed") return "running";
+  if (succeeded(build)) return "healthy";
   switch (normalizedResult(build)) {
-    case "succeeded": return "healthy";
     case "partiallysucceeded": return "degraded";
     case "failed": return "failing";
     case "canceled":
@@ -923,11 +935,11 @@ function azureBuildState(build) {
   }
 }
 
-function consecutiveUnhealthyBuilds(builds) {
+function consecutiveUnhealthyBuilds(builds, succeeded) {
   let count = 0;
   for (const build of builds) {
     if (String(build?.status ?? "").toLowerCase() !== "completed") continue;
-    if (normalizedResult(build) === "succeeded") break;
+    if (succeeded(build)) break;
     count++;
   }
   return count;

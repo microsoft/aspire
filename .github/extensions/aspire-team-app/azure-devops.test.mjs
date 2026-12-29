@@ -434,12 +434,73 @@ test("loadAzureDevOpsPipelineHealth reports failures, last success, and blocked 
   );
 
   assert.equal(health.state, "failing");
-  assert.equal(health.daysSinceSuccess, 5);
-  assert.equal(health.failureStreak, 2);
+  assert.equal(health.daysSinceSuccess, 1);
+  assert.equal(health.failureStreak, 1);
   assert.equal(health.failedRecords[0].name, "Build");
   assert.ok(health.reasons.some((reason) => reason.code === "upstream_stage_blocked_deployment"));
   assert.ok(health.reasons.some((reason) => reason.summary.includes("Publish Artifacts")));
   assert.equal(health.canOpenRepoSession, false);
+});
+
+test("partially succeeded Azure builds are healthy without a failure timeline", async () => {
+  const runAz = async (args) => {
+    if (args[0] === "pipelines" && args[1] === "show") return pipelineDefinition();
+    if (args[0] === "pipelines" && args[1] === "build" && !args.includes("--result")) {
+      return [build({ id: 42, result: "partiallySucceeded", finishTime: "2026-08-06T12:00:00Z" })];
+    }
+    throw new Error(`Unexpected az call: ${args.join(" ")}`);
+  };
+  const health = await loadAzureDevOpsPipelineHealth(
+    { url: "https://dev.azure.com/dnceng/internal/_build?definitionId=1602" },
+    { runAz, now: new Date("2026-08-06T15:00:00Z") },
+  );
+
+  assert.equal(health.state, "healthy");
+  assert.equal(health.latest.result, "partiallySucceeded");
+  assert.equal(health.lastSuccessAt, "2026-08-06T12:00:00Z");
+  assert.equal(health.failureStreak, 0);
+});
+
+test("older Azure partial successes can be the most recent successful build", async () => {
+  const runAz = async (args) => {
+    if (args[0] === "pipelines" && args[1] === "show") return pipelineDefinition();
+    if (args[0] === "devops") return { records: [] };
+    const filter = args.indexOf("--result");
+    if (filter < 0) return [build({ id: 3, result: "failed", finishTime: "2026-08-06T12:00:00Z" })];
+    return args[filter + 1] === "succeeded"
+      ? [build({ id: 1, result: "succeeded", finishTime: "2026-07-31T12:00:00Z" })]
+      : [build({ id: 2, result: "partiallySucceeded", finishTime: "2026-08-02T12:00:00Z" })];
+  };
+  const health = await loadAzureDevOpsPipelineHealth(
+    { url: "https://dev.azure.com/dnceng/internal/_build?definitionId=1602" },
+    { runAz, now: new Date("2026-08-06T15:00:00Z") },
+  );
+
+  assert.equal(health.lastSuccessAt, "2026-08-02T12:00:00Z");
+});
+
+test("custom Azure pipelines preserve the warning and failure streak for partial success", async () => {
+  const runAz = async (args) => {
+    if (args[0] === "pipelines" && args[1] === "show") return { ...pipelineDefinition(), id: 42 };
+    if (args[0] === "devops") {
+      assert.ok(args.includes("buildId=43"));
+      return { records: [{ type: "Task", name: "Publish", result: "failed" }] };
+    }
+    assert.equal(args.includes("--result"), false);
+    return [
+      build({ id: 43, result: "partiallySucceeded" }),
+      build({ id: 42, result: "failed" }),
+      build({ id: 41, result: "succeeded", finishTime: "2026-08-05T12:00:00Z" }),
+    ];
+  };
+  const health = await loadAzureDevOpsPipelineHealth(
+    { url: "https://dev.azure.com/dnceng/internal/_build?definitionId=42" },
+    { runAz, now: new Date("2026-08-06T15:00:00Z") },
+  );
+  assert.equal(health.state, "degraded");
+  assert.equal(health.failureStreak, 2);
+  assert.equal(health.lastSuccessAt, "2026-08-05T12:00:00Z");
+  assert.deepEqual(health.failedRecords.map(({ name }) => name), ["Publish"]);
 });
 
 test("Azure builds are ordered by queue time and build id, not completion time", async () => {
