@@ -7,6 +7,7 @@
 #pragma warning disable ASPIRECONTAINERRUNTIME001
 
 using System.Net;
+using System.Net.Sockets;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using Aspire.Hosting.ApplicationModel;
@@ -792,6 +793,46 @@ public class DockerComposeTests(ITestOutputHelper outputHelper)
         builder.AddContainer("api", "nginx:alpine")
             .WithEndpoint(name: "http", scheme: "http", port: 443, targetPort: 80, isExternal: true)
             .WithEndpoint(name: "https", scheme: "https", port: 80, targetPort: 443, isExternal: true);
+
+        using var app = builder.Build();
+        await app.RunAsync();
+
+        Assert.NotNull(reporter.PipelineSummary);
+        await Verify(reporter.PipelineSummary.OrderBy(item => item.Key));
+    }
+
+    [Fact]
+    public async Task ServiceEndpointSummaryMatchesPortsByProtocol()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var reporter = new TestPipelineActivityReporter(outputHelper);
+        var runtime = new FakeContainerRuntime(name: "Docker")
+        {
+            ComposeServices =
+            [
+                new()
+                {
+                    Service = "dns",
+                    Publishers =
+                    [
+                        new() { TargetPort = 53, PublishedPort = 5353, Protocol = "tcp" },
+                        new() { TargetPort = 53, PublishedPort = 5353, Protocol = "udp" },
+                        new() { TargetPort = 54, PublishedPort = 5454 }
+                    ]
+                }
+            ]
+        };
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path, step: WellKnownPipelineSteps.Deploy);
+        builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
+        builder.Services.AddSingleton<IContainerRuntime>(runtime);
+        builder.Services.AddSingleton<IContainerRuntimeResolver>(runtime);
+        builder.Services.AddSingleton<IPipelineActivityReporter>(reporter);
+        builder.Services.AddSingleton<IDeploymentStateManager, InMemoryDeploymentStateManager>();
+        builder.AddDockerComposeEnvironment("env").WithDashboard(false);
+        builder.AddContainer("dns", "image")
+            .WithEndpoint(name: "udp", scheme: "udp", port: 5353, targetPort: 53, isExternal: true, protocol: ProtocolType.Udp)
+            .WithEndpoint(name: "tcp", scheme: "tcp", port: 5353, targetPort: 53, isExternal: true)
+            .WithEndpoint(name: "unspecified", scheme: "tcp", port: 5454, targetPort: 54, isExternal: true);
 
         using var app = builder.Build();
         await app.RunAsync();

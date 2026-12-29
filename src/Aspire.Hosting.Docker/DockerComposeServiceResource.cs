@@ -571,11 +571,13 @@ public class DockerComposeServiceResource : Resource, IResourceWithParent<Docker
 
                 // Try to find a matching external endpoint to get the scheme
                 var targetPortStr = publisher.TargetPort?.ToString(CultureInfo.InvariantCulture);
+                // The same port can be published over both TCP and UDP. A missing protocol means TCP.
+                var protocol = string.Equals(publisher.Protocol, "udp", StringComparison.OrdinalIgnoreCase) ? ProtocolType.Udp : ProtocolType.Tcp;
                 // A host port can equal another endpoint's container port, so match the container port first.
-                var endpointMapping = externalEndpointMappings.FirstOrDefault(m => m.InternalPort == targetPortStr);
+                var endpointMapping = externalEndpointMappings.FirstOrDefault(m => m.InternalPort == targetPortStr && m.Protocol == protocol);
                 if (endpointMapping.EndpointName is null && endpointName is null)
                 {
-                    endpointMapping = externalEndpointMappings.FirstOrDefault(m => m.ExposedPort == publisher.TargetPort);
+                    endpointMapping = externalEndpointMappings.FirstOrDefault(m => m.ExposedPort == publisher.TargetPort && m.Protocol == protocol);
                 }
 
                 if (endpointName is not null && !StringComparers.EndpointAnnotationName.Equals(endpointMapping.EndpointName, endpointName))
