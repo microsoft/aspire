@@ -1193,6 +1193,42 @@ public static class ContainerResourceBuilderExtensions
     }
 
     /// <summary>
+    /// Adds a container label whose value is a reference expression.
+    /// </summary>
+    /// <typeparam name="T">The type of container resource.</typeparam>
+    /// <param name="builder">The resource builder for the container resource.</param>
+    /// <param name="key">The name of the label.</param>
+    /// <param name="value">The expression to resolve when the container is created or published.</param>
+    /// <returns>The <see cref="IResourceBuilder{T}"/>.</returns>
+    [AspireExportIgnore(Reason = "The ATS withContainerLabel export only accepts literal strings.")]
+    public static IResourceBuilder<T> WithContainerLabel<T>(this IResourceBuilder<T> builder, string key, ReferenceExpression value) where T : ContainerResource
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        ArgumentNullException.ThrowIfNull(value);
+
+        return builder.WithReferenceRelationship(value).WithContainerLabel(context => context.Labels[key] = value);
+    }
+
+    /// <summary>
+    /// Adds a container label whose value is the URL of a referenced endpoint.
+    /// </summary>
+    /// <typeparam name="T">The type of container resource.</typeparam>
+    /// <param name="builder">The resource builder for the container resource.</param>
+    /// <param name="key">The name of the label.</param>
+    /// <param name="value">The endpoint whose URL is used as the value of the label.</param>
+    /// <returns>The <see cref="IResourceBuilder{T}"/>.</returns>
+    [AspireExportIgnore(Reason = "The ATS withContainerLabel export only accepts literal strings.")]
+    public static IResourceBuilder<T> WithContainerLabel<T>(this IResourceBuilder<T> builder, string key, EndpointReference value) where T : ContainerResource
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        ArgumentNullException.ThrowIfNull(value);
+
+        return builder.WithReferenceRelationship(value.Resource).WithContainerLabel(context => context.Labels[key] = value);
+    }
+
+    /// <summary>
     /// Adds labels (key/value pairs of metadata) to the container, replacing the values of labels set earlier with the same names.
     /// </summary>
     /// <typeparam name="T">The type of container resource.</typeparam>
@@ -1255,7 +1291,7 @@ public static class ContainerResourceBuilderExtensions
     /// <para>
     /// Callbacks and <see cref="WithContainerLabel{T}(IResourceBuilder{T}, string, string)"/> calls are applied in the order they were added, so a
     /// later one replaces a label set by an earlier one. The remarks on <see cref="WithContainerLabel{T}(IResourceBuilder{T}, string, string)"/> apply.
-    /// A label with an empty value is left off a container that the AppHost runs, with a warning in the resource's log.
+    /// After suppression, a label with an invalid name or a null or empty value fails container creation or publishing.
     /// </para>
     /// <example>
     /// Label a container with a value known only when the AppHost runs:
@@ -1294,7 +1330,7 @@ public static class ContainerResourceBuilderExtensions
     /// <para>
     /// Callbacks and <see cref="WithContainerLabel{T}(IResourceBuilder{T}, string, string)"/> calls are applied in the order they were added, so a
     /// later one replaces a label set by an earlier one. The remarks on <see cref="WithContainerLabel{T}(IResourceBuilder{T}, string, string)"/> apply.
-    /// A label with an empty value is left off a container that the AppHost runs, with a warning in the resource's log.
+    /// After suppression, a label with an invalid name or a null or empty value fails container creation or publishing.
     /// </para>
     /// <example>
     /// Label a container with a value computed asynchronously:

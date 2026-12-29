@@ -29,7 +29,7 @@ public class ContainerLabelTests
 
         var labels = await GetLabelsAsync(container.Resource);
 
-        Assert.Equal(new Dictionary<string, string>
+        Assert.Equal(new Dictionary<string, object>
         {
             ["com.example.service"] = "app",
             ["com.example.owner"] = "team-xyz",
@@ -51,7 +51,7 @@ public class ContainerLabelTests
 
         var labels = await GetLabelsAsync(container.Resource);
 
-        Assert.Equal(new Dictionary<string, string>
+        Assert.Equal(new Dictionary<string, object>
         {
             ["com.example.a"] = "second",
             ["com.example.b"] = "second"
@@ -83,7 +83,27 @@ public class ContainerLabelTests
 
         var labels = await GetLabelsAsync(container.Resource);
 
-        Assert.Equal(new Dictionary<string, string> { ["com.example.kept"] = "yes" }, labels);
+        Assert.Equal(new Dictionary<string, object> { ["com.example.kept"] = "yes" }, labels);
+    }
+
+    [Fact]
+    public async Task GetContainerLabelsAsyncReturnsExpressionsAfterApplyingCallbacksAndSuppression()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var parameter = builder.AddParameter("label-value", "configured-value");
+        var expression = ReferenceExpression.Create($"{parameter.Resource}");
+        var container = builder.AddContainer("app", "image")
+            .SuppressContainerLabel("com.example.suppressed")
+            .WithContainerLabel(context =>
+            {
+                context.Labels["com.example.suppressed"] = null!;
+                context.Labels["com.example.expression"] = null!;
+            })
+            .WithContainerLabel(context => context.Labels["com.example.expression"] = expression);
+
+        var label = Assert.Single(await GetLabelsAsync(container.Resource));
+        Assert.Equal("com.example.expression", label.Key);
+        Assert.Same(expression, label.Value);
     }
 
     [Fact]
@@ -106,6 +126,6 @@ public class ContainerLabelTests
         Assert.Empty(container.Resource.Annotations.OfType<ContainerLabelCallbackAnnotation>());
     }
 
-    private static Task<Dictionary<string, string>> GetLabelsAsync(IResource resource) =>
+    private static Task<Dictionary<string, object>> GetLabelsAsync(IResource resource) =>
         resource.GetContainerLabelsAsync(new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run), NullLogger.Instance);
 }

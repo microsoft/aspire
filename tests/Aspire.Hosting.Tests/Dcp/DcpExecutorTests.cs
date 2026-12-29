@@ -5693,11 +5693,7 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
             .SuppressContainerLabel("com.example.suppressed")
             .WithContainerLabel("com.docker.compose.project", "my-app")
             .WithContainerLabel("com.example.suppressed", "value")
-            .WithContainerLabel(context =>
-            {
-                context.Labels["com.example.resource"] = context.Resource.Name;
-                context.Labels["com.example.empty"] = "";
-            })
+            .WithContainerLabel(context => context.Labels["com.example.resource"] = context.Resource.Name)
             .WithLifetime(ContainerLifetime.Persistent);
 
         // Persistent containers are named with a hash of the AppHost project.
@@ -5719,7 +5715,6 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
         var noLabelsContainer = Assert.Single(kubernetesService.CreatedResources.OfType<Container>(), c => c.AppModelResourceName == "NoLabels");
         Assert.Null(noLabelsContainer.Spec.Labels);
 
-        // The suppressed label and the one with an empty value (which DCP would reject) are left out.
         var labeledContainer = Assert.Single(kubernetesService.CreatedResources.OfType<Container>(), c => c.AppModelResourceName == "Labeled");
         Assert.True(labeledContainer.Spec.Persistent);
         Assert.NotNull(labeledContainer.Spec.Labels);
@@ -5768,6 +5763,82 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
         Assert.NotNull(container.Spec.Labels);
         var label = Assert.Single(container.Spec.Labels, l => l.Key == labelKey);
         Assert.Equal($"http://localhost:{allocatedPort}", label.Value);
+    }
+
+    [Fact]
+    public async Task ContainerEndpointLabelResolvesOnContainerNetwork()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        var executable = builder.AddExecutable("web", "web", builder.AppHostDirectory)
+            .WithHttpEndpoint(targetPort: 8080);
+        builder.AddContainer("labeled", "image")
+            .WithContainerLabel("com.example.endpoint", executable.GetEndpoint("http"));
+
+        var kubernetesService = new TestKubernetesService();
+        using var app = builder.Build();
+        await using var executor = CreateAppExecutor(
+            app.Services.GetRequiredService<DistributedApplicationModel>(),
+            kubernetesService: kubernetesService,
+            dcpOptions: new DcpOptions { EnableAspireContainerTunnel = true });
+
+        using var timeout = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
+        await executor.RunApplicationAsync(timeout.Token);
+
+        var tunnelService = Assert.Single(kubernetesService.CreatedResources.OfType<Service>(),
+            service => service.Metadata.Annotations.ContainsKey(CustomResource.ContainerTunnelInstanceName));
+        Assert.Equal(executable.Resource.Name, tunnelService.AppModelResourceName);
+        Assert.Equal("http", tunnelService.EndpointName);
+        var container = Assert.Single(kubernetesService.CreatedResources.OfType<Container>());
+        Assert.NotNull(container.Spec.Labels);
+        var label = Assert.Single(container.Spec.Labels, l => l.Key == "com.example.endpoint");
+        Assert.Equal($"http://{KnownHostNames.DefaultContainerTunnelHostName}:{tunnelService.AllocatedPort}", label.Value);
+    }
+
+    [Fact]
+    public async Task ContainerReferenceExpressionLabelResolvesParameter()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        var parameter = builder.AddParameter("label-value", "configured-value");
+        builder.AddContainer("labeled", "image")
+            .WithContainerLabel("com.example.parameter", ReferenceExpression.Create($"prefix-{parameter.Resource}"));
+
+        var kubernetesService = new TestKubernetesService();
+        using var app = builder.Build();
+        await using var executor = CreateAppExecutor(app.Services.GetRequiredService<DistributedApplicationModel>(), kubernetesService: kubernetesService);
+
+        using var timeout = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
+        await executor.RunApplicationAsync(timeout.Token);
+
+        var container = Assert.Single(kubernetesService.CreatedResources.OfType<Container>());
+        Assert.NotNull(container.Spec.Labels);
+        var label = Assert.Single(container.Spec.Labels, l => l.Key == "com.example.parameter");
+        Assert.Equal("prefix-configured-value", label.Value);
+    }
+
+    [Theory]
+    [InlineData("com.example.invalid", "", false)]
+    [InlineData("com.example.invalid", null, false)]
+    [InlineData("", "value", false)]
+    [InlineData(" ", "value", false)]
+    [InlineData("com.example.invalid", null, true)]
+    public async Task InvalidContainerLabelCallbackFailsContainerStart(string key, string? value, bool emptyExpression)
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        var container = builder.AddContainer("labeled", "image")
+            .WithContainerLabel(context => context.Labels[key] = emptyExpression ? ReferenceExpression.Empty : value!)
+            .WithExplicitStart();
+
+        var kubernetesService = new TestKubernetesService();
+        using var app = builder.Build();
+        await using var executor = CreateAppExecutor(app.Services.GetRequiredService<DistributedApplicationModel>(), kubernetesService: kubernetesService);
+
+        using var timeout = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
+        await executor.RunApplicationAsync(timeout.Token);
+
+        var reference = executor.GetResource(DcpExecutor.GetDcpInstance(container.Resource, instanceIndex: 0).Name);
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => executor.StartResourceAsync(reference, timeout.Token));
+        Assert.StartsWith($"Container label '{key}' on resource '{container.Resource.Name}'", error.Message);
+        Assert.Empty(kubernetesService.CreatedResources.OfType<Container>());
     }
 
     [Theory]

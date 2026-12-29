@@ -164,15 +164,8 @@ internal sealed class ContainerCreator : IObjectCreator<Container, ContainerNetw
     public async Task CreateObjectAsync(RenderedModelResource<Container> cr, ContainerNetworkEndpointContext context, ILogger logger, IDcpObjectFactory factory, CancellationToken cancellationToken)
     {
         var hostDependencies = (await GetHostDependenciesAsync(cr.ModelResource, cancellationToken).ConfigureAwait(false)).ToImmutableArray();
-
-        if (hostDependencies.Any())
-        {
-            await CreateHostDependentContainerAsync(cr, hostDependencies, context, factory, cancellationToken).ConfigureAwait(false);
-        }
-        else
-        {
-            await BuildAndCreateContainerAsync(cr, logger, factory, cancellationToken).ConfigureAwait(false);
-        }
+        await EnsureHostEndpointsAsync(hostDependencies, context, factory, cancellationToken).ConfigureAwait(false);
+        await BuildAndCreateContainerAsync(cr, context, logger, factory, cancellationToken).ConfigureAwait(false);
     }
 
     internal void PrepareContainerExecutables()
@@ -202,7 +195,7 @@ internal sealed class ContainerCreator : IObjectCreator<Container, ContainerNetw
         }
     }
 
-    private async Task BuildAndCreateContainerAsync(RenderedModelResource<Container> cr, ILogger logger, IDcpObjectFactory factory, CancellationToken cToken)
+    private async Task BuildAndCreateContainerAsync(RenderedModelResource<Container> cr, ContainerNetworkEndpointContext context, ILogger logger, IDcpObjectFactory factory, CancellationToken cToken)
     {
         cToken.ThrowIfCancellationRequested();
 
@@ -222,7 +215,7 @@ internal sealed class ContainerCreator : IObjectCreator<Container, ContainerNetw
         }
         spec.RunArgs = runArgs;
 
-        spec.Labels = await BuildContainerLabelsAsync(logger, cr.ModelResource, cToken).ConfigureAwait(false);
+        spec.Labels = await BuildContainerLabelsAsync(logger, modelContainer, context, factory, cToken).ConfigureAwait(false);
 
         var (configuration, pemCertificates, createFiles) = await BuildContainerConfiguration(cr, logger, cToken).ConfigureAwait(false);
 
@@ -400,9 +393,13 @@ internal sealed class ContainerCreator : IObjectCreator<Container, ContainerNetw
         return dashboard.Endpoints.Where(endpoint => endpointNames.Contains(endpoint.Name)).ToArray();
     }
 
-    internal async Task CreateHostDependentContainerAsync(RenderedModelResource<Container> cr, ImmutableArray<HostResourceWithEndpoints> hostDependencies, ContainerNetworkEndpointContext context, IDcpObjectFactory factory, CancellationToken cToken)
+    private async Task EnsureHostEndpointsAsync(ImmutableArray<HostResourceWithEndpoints> hostDependencies, ContainerNetworkEndpointContext context, IDcpObjectFactory factory, CancellationToken cToken)
     {
         cToken.ThrowIfCancellationRequested();
+        if (hostDependencies.IsEmpty)
+        {
+            return;
+        }
 
         await _containerNetworkEndpointProvisioner
             .EnsureEndpointsAsync(hostDependencies, context, factory, cToken)
@@ -414,8 +411,6 @@ internal sealed class ContainerCreator : IObjectCreator<Container, ContainerNetw
             .Select(e => e.AllAllocatedEndpoints.GetAllocatedEndpointAsync(KnownNetworkIdentifiers.DefaultAspireContainerNetwork, cToken))
             .ToArray();
         await Task.WhenAll(hostEndpointAllocatedTasks).ConfigureAwait(false);
-
-        await BuildAndCreateContainerAsync(cr, _loggerService.GetLogger(cr.ModelResource), factory, cToken).ConfigureAwait(false);
     }
 
     private async Task<(IExecutionConfigurationResult, ContainerPemCertificates?, List<ContainerCreateFileSystem>?)>
@@ -664,42 +659,39 @@ internal sealed class ContainerCreator : IObjectCreator<Container, ContainerNetw
 
     // Labels are evaluated when the container is created rather than when the DCP objects are prepared, because label
     // callbacks may depend on values (endpoints, other resources) that are only resolved by then.
-    private async Task<List<ContainerLabel>?> BuildContainerLabelsAsync(ILogger resourceLogger, IResource modelResource, CancellationToken cancellationToken)
+    private async Task<List<ContainerLabel>?> BuildContainerLabelsAsync(ILogger resourceLogger, IResource modelResource, ContainerNetworkEndpointContext context, IDcpObjectFactory factory, CancellationToken cancellationToken)
     {
-        Dictionary<string, string> labels;
-        try
+        var labels = await modelResource.GetContainerLabelsAsync(_executionContext, resourceLogger, cancellationToken).ConfigureAwait(false);
+        if (labels.Count == 0)
         {
-            labels = await modelResource.GetContainerLabelsAsync(_executionContext, resourceLogger, cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            resourceLogger.LogCritical(ex, "Failed to apply container labels. A dependency may have failed to start.");
-            throw new FailedToApplyEnvironmentException($"Failed to apply container labels to container {modelResource.Name}", ex);
+            // Leave labels out of the spec entirely when there are none to apply.
+            return null;
         }
 
-        var containerLabels = new List<ContainerLabel>(labels.Count);
-        foreach (var (key, value) in labels)
+        // Provision endpoints needed by the final label values before resolving them on the container's network.
+        var callerNetwork = modelResource.GetDefaultResourceNetwork();
+        var hostDependencies = labels.Values.GetEndpointReferences(_model, callerNetwork)
+            .Where(endpoint => (endpoint.ContextNetworkID ?? callerNetwork) == KnownNetworkIdentifiers.DefaultAspireContainerNetwork &&
+                endpoint.Exists && !endpoint.Resource.IsContainer())
+            .GroupBy(endpoint => endpoint.Resource, (resource, endpoints) => new HostResourceWithEndpoints(resource, endpoints.Select(endpoint => endpoint.EndpointAnnotation)))
+            .ToImmutableArray();
+        await EnsureHostEndpointsAsync(hostDependencies, context, factory, cancellationToken).ConfigureAwait(false);
+
+        var entries = labels.ToArray();
+        var containerLabels = await ConcurrentValueResolver.ResolveAllAsync(entries.Length, ResolveLabelAsync, cancellationToken).ConfigureAwait(false);
+        return [.. containerLabels];
+
+        async ValueTask<ContainerLabel> ResolveLabelAsync(int index, CancellationToken ct)
         {
-            // DCP's validation rejects a label with an empty value (and with it the whole container), although
-            // `docker run --label key=` accepts one. WithContainerLabel validates its value up front; a callback can still
-            // produce one, so leave just that label off rather than fail the container.
-            // See Container.ValidateCreate in https://github.com/microsoft/dcp/blob/main/api/v1/container_types.go.
-            if (string.IsNullOrEmpty(value))
+            var (key, value) = entries[index];
+            var resolved = (await modelResource.ResolveValueAsync(_executionContext, resourceLogger, value, cancellationToken: ct).ConfigureAwait(false))?.Value;
+            if (string.IsNullOrEmpty(resolved))
             {
-                resourceLogger.LogWarning("Container label '{LabelKey}' has an empty value and was not applied.", key);
-                continue;
+                throw new InvalidOperationException($"Container label '{key}' on resource '{modelResource.Name}' must have a non-empty value.");
             }
 
-            containerLabels.Add(new ContainerLabel { Key = key, Value = value });
+            return new ContainerLabel { Key = key, Value = resolved };
         }
-
-        // DCP adds its own com.microsoft.developer.usvc-dev.* labels after these when it runs the container, so its
-        // labels take precedence over a user label with the same key (addContainerCreationLabels and v1LabelsToMap in
-        // https://github.com/microsoft/dcp/blob/main/controllers/container_controller.go). Labels are also not part of
-        // DCP's default lifecycle key (ContainerSpec.GetLifecycleKey in api/v1/container_types.go), so a label change
-        // alone does not recreate a persistent container.
-        // A null list leaves "labels" out of the spec entirely, as before labels were supported.
-        return containerLabels.Count > 0 ? containerLabels : null;
     }
 
     private static async Task ApplyBuildArgumentsAsync(Container dcpContainerResource, IResource modelContainerResource, DistributedApplicationExecutionContext executionContext, ILogger logger, CancellationToken cancellationToken)

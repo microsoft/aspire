@@ -13,16 +13,17 @@ namespace Aspire.Hosting.ApplicationModel;
 /// <param name="resource">The resource whose container labels are being set.</param>
 /// <param name="labels">The labels set so far, which the callback adds to or changes. A new dictionary is created when <see langword="null"/>.</param>
 /// <param name="cancellationToken">A <see cref="CancellationToken"/>.</param>
-public sealed class ContainerLabelCallbackContext(DistributedApplicationExecutionContext executionContext, IResource resource, Dictionary<string, string>? labels = null, CancellationToken cancellationToken = default)
+public sealed class ContainerLabelCallbackContext(DistributedApplicationExecutionContext executionContext, IResource resource, Dictionary<string, object>? labels = null, CancellationToken cancellationToken = default)
 {
     /// <summary>
     /// Gets the labels of the container, keyed by label name.
     /// </summary>
     /// <remarks>
-    /// Label names are compared ordinally (case-sensitively), as container runtimes compare them. Values must not be empty
-    /// for a container run by the AppHost: a label with an empty value is left off the container, with a warning.
+    /// Label names are compared ordinally (case-sensitively) and must not be blank.
+    /// Values can be strings or expression values, just like <see cref="EnvironmentCallbackContext.EnvironmentVariables"/>.
+    /// They must not be <see langword="null"/> or resolve to an empty string.
     /// </remarks>
-    public Dictionary<string, string> Labels { get; } = labels ?? new(StringComparer.Ordinal);
+    public Dictionary<string, object> Labels { get; } = labels ?? new(StringComparer.Ordinal);
 
     /// <summary>
     /// Gets the resource whose container labels are being set.

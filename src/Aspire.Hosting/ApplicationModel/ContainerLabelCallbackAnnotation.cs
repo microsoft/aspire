@@ -16,7 +16,7 @@ namespace Aspire.Hosting.ApplicationModel;
 /// They run when the container is created in run mode, and when the container is published by publishers that support labels.
 /// </para>
 /// <para>
-/// To read the labels a resource would get, use
+/// To gather the unresolved labels for a resource, use
 /// <see cref="ResourceExtensions.GetContainerLabelsAsync(IResource, DistributedApplicationExecutionContext, Microsoft.Extensions.Logging.ILogger, CancellationToken)"/>,
 /// which runs the callbacks and then removes labels suppressed with
 /// <see cref="ContainerResourceBuilderExtensions.SuppressContainerLabel{T}(IResourceBuilder{T}, string)"/>.
