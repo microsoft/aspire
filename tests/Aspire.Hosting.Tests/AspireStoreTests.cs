@@ -150,25 +150,35 @@ public class AspireStoreTests(ITestOutputHelper outputHelper)
             var store = new AspireStore(workspace.Path, directoryService);
             var failures = new List<string>();
 
-            for (var i = 0; i < Iterations; i++)
+            try
             {
-                // Different content each time gives every iteration a new final path to race for.
-                var expected = new string((char)('a' + i % 26), 64 * 1024) + i;
-                using var content = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(expected));
-                barrier.SignalAndWait();
-
-                try
+                for (var i = 0; i < Iterations; i++)
                 {
-                    if (File.ReadAllText(store.GetFileNameWithContent("settings.txt", content)) != expected)
+                    // Different content each time gives every iteration a new final path to race for.
+                    var expected = new string((char)('a' + i % 26), 64 * 1024) + i;
+                    using var content = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(expected));
+                    barrier.SignalAndWait();
+
+                    try
                     {
-                        failures.Add($"Iteration {i}: incomplete content.");
+                        if (File.ReadAllText(store.GetFileNameWithContent("settings.txt", content)) != expected)
+                        {
+                            failures.Add($"Iteration {i}: incomplete content.");
+                        }
+                    }
+                    catch (IOException ex)
+                    {
+                        // Collect instead of throwing so that the other threads aren't left waiting at the barrier.
+                        failures.Add($"Iteration {i}: {ex.Message}");
                     }
                 }
-                catch (IOException ex)
-                {
-                    // Collect instead of throwing so that the other threads aren't left waiting at the barrier.
-                    failures.Add($"Iteration {i}: {ex.Message}");
-                }
+            }
+            catch
+            {
+                // Let the other threads go on without this one, so the test fails with this exception instead of
+                // hanging at the barrier.
+                barrier.RemoveParticipant();
+                throw;
             }
 
             return failures;
