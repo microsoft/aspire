@@ -80,6 +80,23 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task EmptyContainerLabelValueThrowsWhenPublishingContainerApps()
+    {
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputHelper);
+
+        builder.AddAzureContainerAppEnvironment("env");
+        builder.AddContainer("api", "myimage")
+            .WithContainerLabel(context => context.Labels["com.example.team"] = "");
+
+        using var app = builder.Build();
+
+        var outer = await Assert.ThrowsAsync<InvalidOperationException>(() => ExecuteBeforeStartHooksAsync(app, default));
+        var exception = Assert.IsType<InvalidOperationException>(outer.InnerException ?? outer);
+
+        Assert.Equal("Container label 'com.example.team' on resource 'api' must have a non-empty value.", exception.Message);
+    }
+
+    [Fact]
     public async Task AddContainerAppsInfrastructureAddsDeploymentTargetWithContainerAppToContainerResources()
     {
         var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputHelper);

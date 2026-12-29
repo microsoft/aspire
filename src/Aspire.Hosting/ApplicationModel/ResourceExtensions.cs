@@ -733,12 +733,12 @@ public static class ResourceExtensions
     /// <param name="logger">The logger passed to the callbacks.</param>
     /// <param name="cancellationToken">A cancellation token to observe during the asynchronous operation.</param>
     /// <returns>The labels, keyed by label name, with their unresolved values. The dictionary is empty when the resource has no labels.</returns>
-    /// <exception cref="InvalidOperationException">A remaining label has a blank key or a <see langword="null"/> value.</exception>
+    /// <exception cref="InvalidOperationException">A remaining label has a blank key, a <see langword="null"/> value, or an empty string value.</exception>
     /// <remarks>
     /// Orchestrators and publishers use this method to apply the labels set with
     /// <see cref="ContainerResourceBuilderExtensions.WithContainerLabel{T}(IResourceBuilder{T}, string, string)"/> and its overloads.
     /// It returns only labels set through the application model, not labels that the container runtime, the orchestrator
-    /// or the container image add. Each caller resolves the values and rejects labels that resolve to null or empty strings.
+    /// or the container image add. Each caller resolves expressions and rejects labels that resolve to <see langword="null"/> or empty strings.
     /// </remarks>
     [AspireExportIgnore(Reason = "Container label evaluation helper for orchestrators and publishers — not part of the ATS surface.")]
     public static async Task<Dictionary<string, object>> GetContainerLabelsAsync(
@@ -781,7 +781,7 @@ public static class ResourceExtensions
                 throw new InvalidOperationException($"Container label '{key}' on resource '{resource.Name}' must have a non-blank key.");
             }
 
-            if (value is null)
+            if (value is null or string { Length: 0 })
             {
                 throw new InvalidOperationException($"Container label '{key}' on resource '{resource.Name}' must have a non-empty value.");
             }

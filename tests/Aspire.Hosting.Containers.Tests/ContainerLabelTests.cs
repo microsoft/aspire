@@ -107,6 +107,18 @@ public class ContainerLabelTests
     }
 
     [Fact]
+    public async Task GetContainerLabelsAsyncRejectsEmptyCallbackValue()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var container = builder.AddContainer("app", "image")
+            .WithContainerLabel(context => context.Labels["com.example.team"] = "");
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => GetLabelsAsync(container.Resource));
+
+        Assert.Equal("Container label 'com.example.team' on resource 'app' must have a non-empty value.", exception.Message);
+    }
+
+    [Fact]
     public async Task WithContainerLabelInterpolatedStringKeepsReferences()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
