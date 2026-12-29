@@ -2,8 +2,12 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Aspire.Components.ConformanceTests;
+using Aspire.Components.TestUtilities;
+using Azure.Core;
+using Azure.Core.Extensions;
 using Azure.Identity;
 using Azure.Security.KeyVault.Secrets;
+using Microsoft.Extensions.Azure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -75,53 +79,43 @@ public class SecretClientConformanceTests : ConformanceTests<SecretClient, Azure
     {
         if (key is null)
         {
-            builder.AddAzureKeyVaultClient("secrets", ConfigureCredentials);
+            builder.AddAzureKeyVaultClient("secrets", configure);
         }
         else
         {
-            builder.AddKeyedAzureKeyVaultClient(key, ConfigureCredentials);
-        }
-
-        void ConfigureCredentials(AzureSecurityKeyVaultSettings settings)
-        {
-            if (CanConnectToServer)
-            {
-                settings.Credential = new DefaultAzureCredential();
-            }
-            configure?.Invoke(settings);
+            builder.AddKeyedAzureKeyVaultClient(key, configure);
         }
     }
 
-    // Keep the shared health check tests disabled until https://github.com/Xabaril/AspNetCore.Diagnostics.HealthChecks/issues/2279 is fixed.
     protected override void SetHealthCheck(AzureSecurityKeyVaultSettings options, bool enabled)
-        => throw new NotImplementedException();
+        => options.DisableHealthChecks = !enabled;
 
     [Theory]
     [InlineData(true, false)]
     [InlineData(false, false)]
+    [InlineData(null, false)]
     [InlineData(true, true)]
     [InlineData(false, true)]
     [InlineData(null, true)]
     public void DisableHealthChecksControlsRegistration(bool? disableHealthChecks, bool useKeyed)
     {
-        // Register without running the probe or enabling the shared status test.
+        // The inherited unkeyed toggle cases are not run on every test platform.
         var builder = Host.CreateEmptyApplicationBuilder(null);
         if (useKeyed)
         {
             PopulateConfiguration(builder.Configuration, "key1");
             PopulateConfiguration(builder.Configuration, "key2");
-            builder.AddKeyedAzureKeyVaultClient("key1", ConfigureSettings);
-            builder.AddKeyedAzureKeyVaultClient("key2", ConfigureSettings);
+            RegisterComponent(builder, ConfigureSettings, "key1");
+            RegisterComponent(builder, ConfigureSettings, "key2");
         }
         else
         {
             PopulateConfiguration(builder.Configuration);
-            builder.AddAzureKeyVaultClient("secrets", ConfigureSettings);
+            RegisterComponent(builder, ConfigureSettings);
         }
 
         using var host = builder.Build();
         var service = host.Services.GetService<HealthCheckService>();
-
         if (disableHealthChecks is true)
         {
             Assert.Null(service);
@@ -145,18 +139,52 @@ public class SecretClientConformanceTests : ConformanceTests<SecretClient, Azure
         }
     }
 
+    public override async Task HealthCheckReportsExpectedStatus(string? key)
+    {
+        // The shared test checks an IsAlive sentinel, but the Secrets probe treats a missing probe secret as healthy.
+        await VerifyStatusAsync(404, HealthStatus.Healthy);
+        await VerifyStatusAsync(403, HealthStatus.Unhealthy);
+
+        async Task VerifyStatusAsync(int statusCode, HealthStatus expected)
+        {
+            var transport = new MockTransport(new MockResponse(statusCode));
+            var builder = Host.CreateEmptyApplicationBuilder(null);
+            if (key is null)
+            {
+                builder.AddAzureKeyVaultClient("secrets", ConfigureSettings, ConfigureClient);
+            }
+            else
+            {
+                builder.AddKeyedAzureKeyVaultClient(key, ConfigureSettings, ConfigureClient);
+            }
+
+            using var host = builder.Build();
+            var report = await host.Services.GetRequiredService<HealthCheckService>().CheckHealthAsync();
+
+            Assert.Equal(expected, report.Status);
+            var entry = Assert.Single(report.Entries);
+            Assert.Equal(key is null ? "Azure_SecretClient" : $"Azure_SecretClient_{key}", entry.Key);
+            Assert.Equal(expected, entry.Value.Status);
+            Assert.Equal(RequestMethod.Get, Assert.Single(transport.Requests).Method);
+
+            static void ConfigureSettings(AzureSecurityKeyVaultSettings settings)
+            {
+                settings.VaultUri = new Uri("https://health-probe.vault.azure.net/");
+                settings.Credential = new FoundryTestTokenCredential();
+            }
+
+            void ConfigureClient(IAzureClientBuilder<SecretClient, SecretClientOptions> client)
+                => client.ConfigureOptions(options => options.Transport = transport);
+        }
+    }
+
     protected override void SetMetrics(AzureSecurityKeyVaultSettings options, bool enabled)
         => throw new NotImplementedException();
 
-    // When the server isn't reachable, make TriggerActivity fail fast instead of letting the component fall back to
-    // DefaultAzureCredential, whose credential chain can take longer than the RemoteExecutor timeout.
+    // Only the activity probe needs to choose credentials based on vault reachability. Offline, avoid the
+    // DefaultAzureCredential chain, which can take longer than the RemoteExecutor timeout.
     protected override void ConfigureActivitySourceTestOptions(AzureSecurityKeyVaultSettings options)
-    {
-        if (!CanConnectToServer)
-        {
-            options.Credential = UnavailableTokenCredential.Instance;
-        }
-    }
+        => options.Credential = CanConnectToServer ? new DefaultAzureCredential() : UnavailableTokenCredential.Instance;
 
     protected override void SetTracing(AzureSecurityKeyVaultSettings options, bool enabled)
         => options.DisableTracing = !enabled;
