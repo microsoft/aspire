@@ -645,6 +645,9 @@ public class KubernetesPublisherTests(ITestOutputHelper outputHelper)
             .WithContainerLabel("url", "http://api:8080")
             .WithContainerLabel("Bad_Prefix/name", "ok")
             .WithContainerLabel("app.kubernetes.io/component", "other")
+            .WithContainerLabel("example.com\n/prefix", "ok")
+            .WithContainerLabel("lfname\n", "ok")
+            .WithContainerLabel("lfvalue", "ok\n")
             .WithContainerLabel("fine", "ok");
 
         var app = builder.Build();
@@ -661,6 +664,9 @@ public class KubernetesPublisherTests(ITestOutputHelper outputHelper)
             [
                 "Container label 'Bad_Prefix/name' on resource 'myapp' isn't a valid Kubernetes label key. Keys are an optional DNS subdomain prefix and '/', followed by a name of up to 63 alphanumeric characters, '-', '_' or '.', starting and ending with an alphanumeric character. See https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/#syntax-and-character-set.",
                 "Container label 'app.kubernetes.io/component' on resource 'myapp' can't be used with Kubernetes because Aspire uses it to select the resource's pods.",
+                "Container label 'example.com\n/prefix' on resource 'myapp' isn't a valid Kubernetes label key. Keys are an optional DNS subdomain prefix and '/', followed by a name of up to 63 alphanumeric characters, '-', '_' or '.', starting and ending with an alphanumeric character. See https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/#syntax-and-character-set.",
+                "Container label 'lfname\n' on resource 'myapp' isn't a valid Kubernetes label key. Keys are an optional DNS subdomain prefix and '/', followed by a name of up to 63 alphanumeric characters, '-', '_' or '.', starting and ending with an alphanumeric character. See https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/#syntax-and-character-set.",
+                "Container label 'lfvalue' on resource 'myapp' has the value 'ok\n', which isn't a valid Kubernetes label value. Values are up to 63 alphanumeric characters, '-', '_' or '.', starting and ending with an alphanumeric character. See https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/#syntax-and-character-set.",
                 "Container label 'url' on resource 'myapp' has the value 'http://api:8080', which isn't a valid Kubernetes label value. Values are up to 63 alphanumeric characters, '-', '_' or '.', starting and ending with an alphanumeric character. See https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/#syntax-and-character-set.",
             ],
             messages);

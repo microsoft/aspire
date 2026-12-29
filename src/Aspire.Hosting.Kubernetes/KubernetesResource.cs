@@ -585,10 +585,11 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
     private static bool IsValidKubernetesLabelValue(string value) =>
         value.Length is > 0 and <= 63 && KubernetesLabelNamePattern().IsMatch(value);
 
-    [GeneratedRegex("^[A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?$")]
+    // \z rather than $: in .NET, $ also matches before a trailing "\n", which Kubernetes rejects.
+    [GeneratedRegex("^[A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?\\z")]
     private static partial Regex KubernetesLabelNamePattern();
 
-    [GeneratedRegex("^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$")]
+    [GeneratedRegex("^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*\\z")]
     private static partial Regex KubernetesLabelPrefixPattern();
 
     private async Task ProcessEnvironmentAsync(KubernetesEnvironmentContext environmentContext, DistributedApplicationExecutionContext executionContext, List<Exception> errors, CancellationToken cancellationToken)
