@@ -15,8 +15,13 @@ const NON_RETRYABLE_ERROR_FLAG = Symbol('aspireNonRetryableError');
  * `beforeRetry` exists to wipe partial state between attempts, so it can only run when the state
  * is known. A non-retryable failure means it is not: wiping and rebuilding on top of it is the
  * hazard rather than the remedy.
+ *
+ * `backoffFactor` multiplies the delay after every failed attempt. A fixed delay retries inside a
+ * single rate-limit window: ExTester's `get-chromedriver` fetches a manifest from
+ * raw.githubusercontent.com, and five attempts 15 seconds apart all received HTTP 429. Growing the
+ * delay spreads the attempts across a much longer span for the same number of requests.
  */
-function runWithRetries(execute, { attempts, retryDelayMs, beforeRetry, description }) {
+function runWithRetries(execute, { attempts, retryDelayMs, backoffFactor = 1, maxRetryDelayMs = Infinity, beforeRetry, description, sleep = sleepSynchronously }) {
   let lastError;
   for (let attempt = 1; attempt <= attempts; attempt++) {
     try {
@@ -31,11 +36,21 @@ function runWithRetries(execute, { attempts, retryDelayMs, beforeRetry, descript
 
       console.warn(`${description} failed on attempt ${attempt}/${attempts}: ${error instanceof Error ? error.message : String(error)}`);
       beforeRetry?.();
-      sleepSynchronously(retryDelayMs);
+      sleep(getRetryDelayMs(retryDelayMs, backoffFactor, attempt, maxRetryDelayMs));
     }
   }
 
   throw lastError;
+}
+
+/**
+ * Returns the wait after the given 1-based failed attempt: `retryDelayMs`, then times `backoffFactor`
+ * each time. The growth is capped at `maxRetryDelayMs` so a raised attempt count does not make each
+ * wait grow without bound, but a base delay already above the cap is never shortened. The cap limits
+ * a single wait only; it does not bound the total time spent across all attempts.
+ */
+function getRetryDelayMs(retryDelayMs, backoffFactor, attempt, maxRetryDelayMs = Infinity) {
+  return Math.min(retryDelayMs * backoffFactor ** (attempt - 1), Math.max(retryDelayMs, maxRetryDelayMs));
 }
 
 /**

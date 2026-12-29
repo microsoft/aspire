@@ -136,7 +136,7 @@ public abstract class MetricsTests : TelemetryRepositoryTestBase
         return await GetDeltaInstrumentAsync(points, start, start.AddMinutes(1), TimeSpan.FromMinutes(1), includeExemplars: false);
     }
 
-    private async Task<OtlpInstrumentData> GetDeltaInstrumentAsync(IEnumerable<NumberDataPoint> points, DateTime startTime, DateTime endTime, TimeSpan dataPointInterval, bool includeExemplars)
+    private async Task<OtlpInstrumentData> GetDeltaInstrumentAsync(IEnumerable<NumberDataPoint> points, DateTime startTime, DateTime endTime, TimeSpan? dataPointInterval, bool includeExemplars)
     {
         using var repositoryContext = await CreateRepositoryAsync();
         var sum = new Sum { AggregationTemporality = AggregationTemporality.Delta, IsMonotonic = true };
@@ -222,6 +222,66 @@ public abstract class MetricsTests : TelemetryRepositoryTestBase
         Assert.Equal(4, value.Value);
         Assert.Equal(DateTimeToUnixNanoseconds(start.AddSeconds(10)), value.EndTimeUnixNano);
         Assert.Equal(DateTimeToUnixNanoseconds(start.AddSeconds(10)), Assert.Single(value.Exemplars).TimeUnixNano);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task GetInstrumentAsync_ResentDeltaInterval_KeysExemplarsByEnd(int dataPointIntervalSeconds)
+    {
+        var start = s_testTime.AddMinutes(1);
+        var windowEnd = start.AddSeconds(4);
+        var original = CreateDeltaPoint(2, start.AddSeconds(1), start.AddSeconds(2));
+        original.Exemplars.Add(CreateExemplar(start.AddMilliseconds(1_500), 2));
+        var third = CreateDeltaPoint(3, start.AddSeconds(2), start.AddSeconds(3));
+        third.Exemplars.Add(CreateExemplar(start.AddMilliseconds(2_500), 3));
+        var resent = CreateDeltaPoint(20, start.AddSeconds(1), start.AddSeconds(2));
+        resent.Exemplars.Add(CreateExemplar(start.AddMilliseconds(1_750), 20));
+        var fourth = CreateDeltaPoint(4, start.AddSeconds(3), start.AddSeconds(4));
+        fourth.Exemplars.Add(CreateExemplar(start.AddMilliseconds(3_500), 4));
+
+        // A delta's stored start is the previous export's end, so these exports are stored as [0s, 1s], [1s, 2s],
+        // [2s, 3s], [3s, 2s] for the resend and [2s, 4s]. The resend replaces the export ending at 2s, and the exports
+        // ending at 3s and 4s share a stored start of 2s but are different observations, each with its own exemplar.
+        var instrument = await GetDeltaInstrumentAsync(
+            [
+                CreateDeltaPoint(1, start, start.AddSeconds(1)),
+                original,
+                third,
+                resent,
+                fourth
+            ],
+            start, windowEnd, dataPointIntervalSeconds == 0 ? null : TimeSpan.FromSeconds(dataPointIntervalSeconds), includeExemplars: true);
+
+        var values = Assert.Single(instrument.Dimensions).Values
+            .Cast<MetricValue<long>>()
+            .OrderBy(value => value.EndTimeUnixNano)
+            .Select(value => (Value: value.Value, End: value.EndTimeUnixNano, Exemplars: value.Exemplars.Select(exemplar => exemplar.Value).ToArray()))
+            .ToArray();
+        // The superseded export's exemplar stays with the resend that replaced it, like a resent delta histogram.
+        (long Value, ulong End, double[] Exemplars)[] expected = dataPointIntervalSeconds switch
+        {
+            2 =>
+            [
+                (21, DateTimeToUnixNanoseconds(start.AddSeconds(2)), [2, 20]),
+                (7, DateTimeToUnixNanoseconds(start.AddSeconds(4)), [3, 4])
+            ],
+            _ =>
+            [
+                (1, DateTimeToUnixNanoseconds(start.AddSeconds(1)), []),
+                (20, DateTimeToUnixNanoseconds(start.AddSeconds(2)), [2, 20]),
+                (3, DateTimeToUnixNanoseconds(start.AddSeconds(3)), [3]),
+                (4, DateTimeToUnixNanoseconds(start.AddSeconds(4)), [4])
+            ]
+        };
+        Assert.Equal(expected.Length, values.Length);
+        for (var i = 0; i < expected.Length; i++)
+        {
+            Assert.Equal(expected[i].Value, values[i].Value);
+            Assert.Equal(expected[i].End, values[i].End);
+            Assert.Equal(expected[i].Exemplars, values[i].Exemplars);
+        }
     }
 
     [Fact]

@@ -1,0 +1,567 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="1.2" xsi:schemaLocation="urn:oasis:names:tc:xliff:document:1.2 xliff-core-1.2-transitional.xsd">
+  <file datatype="xml" source-language="en" target-language="de" original="../FluentComponents.resx">
+    <body>
+      <trans-unit id="AppBar_MoreItems">
+        <source>View more apps</source>
+        <target state="translated">Weitere Apps anzeigen</target>
+        <note>Accessible label of the app bar button that shows apps that do not fit.</note>
+      </trans-unit>
+      <trans-unit id="AutoComplete_MaximumSelectedOptionsMessage">
+        <source>The maximum number of {0} selected items has been reached.</source>
+        <target state="translated">Die maximale Anzahl {0} ausgewählten Elemente wurde erreicht.</target>
+        <note>Message shown in an autocomplete field when no more options can be selected. {0} is the maximum number of selected items (for example, 3).</note>
+      </trans-unit>
+      <trans-unit id="AutoComplete_RemoveSelectedItem">
+        <source>Remove {0}</source>
+        <target state="translated">{0} entfernen</target>
+        <note>Accessible label of the button that removes a selected option from an autocomplete field. {0} is the option text (for example, apiservice).</note>
+      </trans-unit>
+      <trans-unit id="Calendar_FieldMustBeADate">
+        <source>The {0} field must be a date.</source>
+        <target state="translated">Das Feld „{0}“ muss ein Datum sein.</target>
+        <note>Validation message for a date field. {0} is the field label (for example, Start date).</note>
+      </trans-unit>
+      <trans-unit id="ColorPickerInput_InvalidHexMessage">
+        <source>Invalid hexadecimal color value</source>
+        <target state="translated">Ungültiger hexadezimaler Farbwert</target>
+        <note>Validation message shown when a color picker field does not contain a valid hexadecimal color such as #FF0000.</note>
+      </trans-unit>
+      <trans-unit id="ColorPickerInput_OpenPickerTitle">
+        <source>Open color picker</source>
+        <target state="translated">Farbauswahl öffnen</target>
+        <note>Accessible title of the button that opens a color picker.</note>
+      </trans-unit>
+      <trans-unit id="DataGrid_EmptyContent">
+        <source>No data to show.</source>
+        <target state="translated">Keine anzuzeigenden Daten vorhanden.</target>
+        <note>Message shown in a Fluent UI data grid that has no rows, for example an empty resource or log list.</note>
+      </trans-unit>
+      <trans-unit id="DataGrid_ErrorContent">
+        <source>An error occurred while retrieving data.</source>
+        <target state="translated">Fehler beim Abrufen der Daten.</target>
+        <note>Message shown in a Fluent UI data grid when loading its rows failed.</note>
+      </trans-unit>
+      <trans-unit id="DataGrid_LoadingContent">
+        <source>Loading...</source>
+        <target state="translated">Wird geladen...</target>
+        <note>Message shown in a Fluent UI data grid while its rows load.</note>
+      </trans-unit>
+      <trans-unit id="DataGrid_OptionsMenu">
+        <source>Column options</source>
+        <target state="translated">Spaltenoptionen</target>
+        <note>Accessible label of the button that opens a Fluent UI data grid column menu.</note>
+      </trans-unit>
+      <trans-unit id="DataGrid_ReorderMenu">
+        <source>Reorder columns</source>
+        <target state="translated">Spalten neu anordnen</target>
+        <note>Menu item in a Fluent UI data grid column menu that moves columns.</note>
+      </trans-unit>
+      <trans-unit id="DataGrid_ReorderMoveLeft">
+        <source>Move left</source>
+        <target state="translated">Nach links verschieben</target>
+        <note>Button that moves a Fluent UI data grid column one position left.</note>
+      </trans-unit>
+      <trans-unit id="DataGrid_ReorderMoveRight">
+        <source>Move right</source>
+        <target state="translated">Nach rechts</target>
+        <note>Button that moves a Fluent UI data grid column one position right.</note>
+      </trans-unit>
+      <trans-unit id="DataGrid_ReorderMoveToEnd">
+        <source>Move to end</source>
+        <target state="translated">Ans Ende verschieben</target>
+        <note>Button that moves a Fluent UI data grid column to the last position.</note>
+      </trans-unit>
+      <trans-unit id="DataGrid_ReorderMoveToStart">
+        <source>Move to start</source>
+        <target state="translated">Zum Anfang verschieben</target>
+        <note>Button that moves a Fluent UI data grid column to the first position.</note>
+      </trans-unit>
+      <trans-unit id="DataGrid_ResizeDiscrete">
+        <source>Column width</source>
+        <target state="translated">Spaltenbreite</target>
+        <note>Label of the Fluent UI data grid control that changes a column width in steps.</note>
+      </trans-unit>
+      <trans-unit id="DataGrid_ResizeExact">
+        <source>Column width (in pixels)</source>
+        <target state="translated">Spaltenbreite (in Pixel)</target>
+        <note>Label of the Fluent UI data grid field where the user types a column width in pixels.</note>
+      </trans-unit>
+      <trans-unit id="DataGrid_ResizeGrow">
+        <source>Grow column width</source>
+        <target state="translated">Spaltenbreite vergrößern</target>
+        <note>Button that makes a Fluent UI data grid column wider.</note>
+      </trans-unit>
+      <trans-unit id="DataGrid_ResizeMenu">
+        <source>Resize</source>
+        <target state="translated">Größe ändern</target>
+        <note>Menu item in a Fluent UI data grid column menu that resizes the column. "Resize" is an action.</note>
+      </trans-unit>
+      <trans-unit id="DataGrid_ResizeReset">
+        <source>Reset column widths</source>
+        <target state="translated">Spaltenbreiten zurücksetzen</target>
+        <note>Button that restores the default Fluent UI data grid column widths. "Reset" is an action.</note>
+      </trans-unit>
+      <trans-unit id="DataGrid_ResizeShrink">
+        <source>Shrink column width</source>
+        <target state="translated">Spaltenbreite verkleinern</target>
+        <note>Button that makes a Fluent UI data grid column narrower.</note>
+      </trans-unit>
+      <trans-unit id="DataGrid_ResizeSubmit">
+        <source>Set column widths</source>
+        <target state="translated">Spaltenbreiten festlegen</target>
+        <note>Button that applies the column width typed by the user in a Fluent UI data grid.</note>
+      </trans-unit>
+      <trans-unit id="DataGrid_SelectColumn_AllChecked">
+        <source>All rows are selected</source>
+        <target state="translated">Alle Zeilen sind ausgewählt.</target>
+        <note>Accessible state of the select-all checkbox in a Fluent UI data grid when every row is selected.</note>
+      </trans-unit>
+      <trans-unit id="DataGrid_SelectColumn_AllIndeterminate">
+        <source>Some rows are selected</source>
+        <target state="translated">Einige Zeilen sind ausgewählt.</target>
+        <note>Accessible state of the select-all checkbox in a Fluent UI data grid when some rows are selected.</note>
+      </trans-unit>
+      <trans-unit id="DataGrid_SelectColumn_AllUnchecked">
+        <source>No rows are selected</source>
+        <target state="translated">Es sind keine Zeilen ausgewählt.</target>
+        <note>Accessible state of the select-all checkbox in a Fluent UI data grid when no row is selected.</note>
+      </trans-unit>
+      <trans-unit id="DataGrid_SelectColumn_RowChecked">
+        <source>Row selected</source>
+        <target state="translated">Zeile ausgewählt</target>
+        <note>Accessible state of a row checkbox in a Fluent UI data grid. Describes a state, not an action.</note>
+      </trans-unit>
+      <trans-unit id="DataGrid_SelectColumn_RowUnchecked">
+        <source>Row not selected</source>
+        <target state="translated">Zeile nicht ausgewählt</target>
+        <note>Accessible state of a row checkbox in a Fluent UI data grid. Describes a state, not an action.</note>
+      </trans-unit>
+      <trans-unit id="DataGrid_SortAnnouncement">
+        <source>Sorted by {0}</source>
+        <target state="translated">Sortiert nach „{0}“</target>
+        <note>Screen reader announcement after a Fluent UI data grid is sorted. {0} is a list of columns and directions joined with the sort separator (for example, "Name ascending, then by State descending").</note>
+      </trans-unit>
+      <trans-unit id="DataGrid_SortAnnouncementCleared">
+        <source>Sorting cleared</source>
+        <target state="translated">Sortierung aufgehoben</target>
+        <note>Screen reader announcement after all sorting is removed from a Fluent UI data grid.</note>
+      </trans-unit>
+      <trans-unit id="DataGrid_SortAnnouncementSeparator">
+        <source>, then by </source>
+        <target state="translated">, dann nach </target>
+        <note>Separator between columns in the Fluent UI data grid sort announcement, including its surrounding spaces and leading comma.</note>
+      </trans-unit>
+      <trans-unit id="DataGrid_SortAscending">
+        <source>Sort ascending</source>
+        <target state="translated">Aufsteigend sortieren</target>
+        <note>Accessible label of a Fluent UI data grid control that sorts the column in ascending order.</note>
+      </trans-unit>
+      <trans-unit id="DataGrid_SortColumnAscending">
+        <source>{0} ascending</source>
+        <target state="translated">{0} aufsteigend</target>
+        <note>Part of a Fluent UI data grid screen reader announcement. {0} is the column title (for example, Name).</note>
+      </trans-unit>
+      <trans-unit id="DataGrid_SortColumnDescending">
+        <source>{0} descending</source>
+        <target state="translated">{0} absteigend</target>
+        <note>Part of a Fluent UI data grid screen reader announcement. {0} is the column title (for example, Name).</note>
+      </trans-unit>
+      <trans-unit id="DataGrid_SortDescending">
+        <source>Sort descending</source>
+        <target state="translated">Absteigend sortieren</target>
+        <note>Accessible label of a Fluent UI data grid control that sorts the column in descending order.</note>
+      </trans-unit>
+      <trans-unit id="DataGrid_SortDirectionAscending">
+        <source>ascending</source>
+        <target state="translated">aufsteigend</target>
+        <note>Sort direction inserted into the Fluent UI data grid sort level label. Lowercase because it appears mid-sentence.</note>
+      </trans-unit>
+      <trans-unit id="DataGrid_SortDirectionDescending">
+        <source>descending</source>
+        <target state="translated">absteigend</target>
+        <note>Sort direction inserted into the Fluent UI data grid sort level label. Lowercase because it appears mid-sentence.</note>
+      </trans-unit>
+      <trans-unit id="DataGrid_SortLevel">
+        <source>Sorted {0}, sort level {1} of {2}</source>
+        <target state="translated">Sortiert {0}, Sortierebene {1} von {2}</target>
+        <note>Accessible description of a sorted Fluent UI data grid column. {0} is the translated sort direction ("ascending" or "descending"). {1} is the sort level of this column (for example, 1). {2} is the total number of sorted columns (for example, 2).</note>
+      </trans-unit>
+      <trans-unit id="DataGrid_SortMenu">
+        <source>Sort</source>
+        <target state="translated">Sortieren</target>
+        <note>Menu item in a Fluent UI data grid column menu that sorts by that column. "Sort" is an action.</note>
+      </trans-unit>
+      <trans-unit id="DataGrid_SortMenuAddToSort">
+        <source>Add</source>
+        <target state="translated">Hinzufügen</target>
+        <note>Button in the Fluent UI data grid multi-column sort menu that adds the column as another sort level. "Add" is an action.</note>
+      </trans-unit>
+      <trans-unit id="DataGrid_SortMenuAscending">
+        <source>Sort (ascending)</source>
+        <target state="translated">Sortieren (aufsteigend)</target>
+        <note>Menu item in a Fluent UI data grid column menu that sorts the column in ascending order.</note>
+      </trans-unit>
+      <trans-unit id="DataGrid_SortMenuClearAllSorts">
+        <source>Clear all</source>
+        <target state="translated">Alle löschen</target>
+        <note>Button in the Fluent UI data grid sort menu that removes sorting from every column. "Clear all" is an action.</note>
+      </trans-unit>
+      <trans-unit id="DataGrid_SortMenuClearSort">
+        <source>Clear</source>
+        <target state="translated">Löschen</target>
+        <note>Button in the Fluent UI data grid sort menu that removes sorting from this column. "Clear" is an action.</note>
+      </trans-unit>
+      <trans-unit id="DataGrid_SortMenuDescending">
+        <source>Sort (descending)</source>
+        <target state="translated">Sortieren (absteigend)</target>
+        <note>Menu item in a Fluent UI data grid column menu that sorts the column in descending order.</note>
+      </trans-unit>
+      <trans-unit id="DataGrid_SortMenuResetAllSorts">
+        <source>Reset</source>
+        <target state="translated">Zurücksetzen</target>
+        <note>Button in the Fluent UI data grid sort menu that restores the default sort order. "Reset" is an action.</note>
+      </trans-unit>
+      <trans-unit id="DataGrid_ToggleNesting">
+        <source>Toggle nesting</source>
+        <target state="translated">Schachtelung umschalten</target>
+        <note>Accessible label of the button that expands or collapses child rows in a Fluent UI data grid.</note>
+      </trans-unit>
+      <trans-unit id="DataGrid_ToggleRowDetails">
+        <source>Toggle row details</source>
+        <target state="translated">Zeilendetails ein- oder ausblenden</target>
+        <note>Accessible label of the button that shows or hides the details of a Fluent UI data grid row.</note>
+      </trans-unit>
+      <trans-unit id="DatePicker_ButtonTitle">
+        <source>Show date picker</source>
+        <target state="translated">Datumsauswahl anzeigen</target>
+        <note>Accessible title of the button that opens a date picker.</note>
+      </trans-unit>
+      <trans-unit id="ErrorBoundary_Close">
+        <source>Close</source>
+        <target state="translated">Schließen</target>
+        <note>Button that dismisses an unexpected-error message. "Close" is an action.</note>
+      </trans-unit>
+      <trans-unit id="ErrorBoundary_Message">
+        <source>An unhandled error has occurred. Please, contact your IT support.</source>
+        <target state="translated">Es ist ein unbehandelter Fehler aufgetreten. Wenden Sie sich an den IT-Support.</target>
+        <note>Body of the message Fluent UI shows when a component fails unexpectedly.</note>
+      </trans-unit>
+      <trans-unit id="ErrorBoundary_Title">
+        <source>An error occurred</source>
+        <target state="translated">Es ist ein Fehler aufgetreten</target>
+        <note>Title of the message Fluent UI shows when a component fails unexpectedly.</note>
+      </trans-unit>
+      <trans-unit id="Field_ErrorMessage">
+        <source>An error occurred</source>
+        <target state="translated">Es ist ein Fehler aufgetreten</target>
+        <note>Default message shown under a Fluent UI form field in an error state.</note>
+      </trans-unit>
+      <trans-unit id="Field_SuccessMessage">
+        <source>Valid data</source>
+        <target state="translated">Gültige Daten</target>
+        <note>Default message shown under a Fluent UI form field whose value is valid.</note>
+      </trans-unit>
+      <trans-unit id="Field_WarningMessage">
+        <source>Please, check this value</source>
+        <target state="translated">Überprüfen Sie diesen Wert.</target>
+        <note>Default message shown under a Fluent UI form field in a warning state.</note>
+      </trans-unit>
+      <trans-unit id="FluentInputBase_Required">
+        <source>Required</source>
+        <target state="translated">Erforderlich</target>
+        <note>Appended to the accessible label of a required form field, after a comma. "Required" describes a state.</note>
+      </trans-unit>
+      <trans-unit id="FluentInputBase_RequiredMessage">
+        <source>This field is required</source>
+        <target state="translated">Dieses Feld ist erforderlich.</target>
+        <note>Validation message shown under a required form field that is empty.</note>
+      </trans-unit>
+      <trans-unit id="FluentInputFile_LoadingBefore">
+        <source>Loading...</source>
+        <target state="translated">Wird geladen...</target>
+        <note>Status shown in a file upload control before uploading starts.</note>
+      </trans-unit>
+      <trans-unit id="FluentInputFile_LoadingCanceled">
+        <source>Canceled</source>
+        <target state="translated">Abgebrochen</target>
+        <note>Status shown in a file upload control when the upload was canceled. "Canceled" describes a state.</note>
+      </trans-unit>
+      <trans-unit id="FluentInputFile_LoadingCompleted">
+        <source>Completed</source>
+        <target state="translated">Abgeschlossen</target>
+        <note>Status shown in a file upload control when all files are uploaded. "Completed" describes a state.</note>
+      </trans-unit>
+      <trans-unit id="FluentInputFile_LoadingInProgress">
+        <source>Loading {0}/{1} - {2}</source>
+        <target state="translated">Wird geladen: {0}/{1} – {2}</target>
+        <note>Progress shown in a file upload control. {0} is the one-based number of the file being uploaded (for example, 2 for the second file). {1} is the total number of files (for example, 5). {2} is the name of the file being uploaded (for example, logs.json).</note>
+      </trans-unit>
+      <trans-unit id="LabelInfo_InfoActionText">
+        <source>Learn more</source>
+        <target state="translated">Weitere Informationen</target>
+        <note>Link next to a field label that opens more help.</note>
+      </trans-unit>
+      <trans-unit id="LabelInfo_InfoText">
+        <source>More information</source>
+        <target state="translated">Weitere Informationen</target>
+        <note>Accessible label of the information icon next to a field label.</note>
+      </trans-unit>
+      <trans-unit id="LayoutHamburger_Close">
+        <source>Close</source>
+        <target state="translated">Schließen</target>
+        <note>Fluent UI button that closes the navigation menu. "Close" is an action.</note>
+      </trans-unit>
+      <trans-unit id="LayoutHamburger_Title">
+        <source>Menu</source>
+        <target state="translated">Menü</target>
+        <note>Accessible title of the Fluent UI hamburger button that opens the navigation menu.</note>
+      </trans-unit>
+      <trans-unit id="MessageBar_Dismiss">
+        <source>Hide this message</source>
+        <target state="translated">Diese Nachricht ausblenden</target>
+        <note>Accessible label of the button that closes a message bar.</note>
+      </trans-unit>
+      <trans-unit id="MessageBox_ButtonCancel">
+        <source>Cancel</source>
+        <target state="translated">Abbrechen</target>
+        <note>Button that cancels a Fluent UI dialog. "Cancel" is an action.</note>
+      </trans-unit>
+      <trans-unit id="MessageBox_ButtonNo">
+        <source>No</source>
+        <target state="translated">Nein</target>
+        <note>Button in a Fluent UI confirmation dialog that declines the action.</note>
+      </trans-unit>
+      <trans-unit id="MessageBox_ButtonOk">
+        <source>OK</source>
+        <target state="translated">OK</target>
+        <note>Button that dismisses a Fluent UI message dialog.</note>
+      </trans-unit>
+      <trans-unit id="MessageBox_ButtonYes">
+        <source>Yes</source>
+        <target state="translated">Ja</target>
+        <note>Button in a Fluent UI confirmation dialog that accepts the action, for example "Stop the resource?".</note>
+      </trans-unit>
+      <trans-unit id="MessageBox_Confirmation">
+        <source>Confirmation</source>
+        <target state="translated">Bestätigung</target>
+        <note>Default title of a Fluent UI confirmation dialog that asks the user to confirm an action.</note>
+      </trans-unit>
+      <trans-unit id="MessageBox_Error">
+        <source>Error</source>
+        <target state="translated">Fehler</target>
+        <note>Default title of a Fluent UI error message dialog.</note>
+      </trans-unit>
+      <trans-unit id="MessageBox_Information">
+        <source>Information</source>
+        <target state="translated">Informationen</target>
+        <note>Default title of a Fluent UI information message dialog.</note>
+      </trans-unit>
+      <trans-unit id="MessageBox_Success">
+        <source>Success</source>
+        <target state="translated">Erfolgreich</target>
+        <note>Default title of a Fluent UI success message dialog.</note>
+      </trans-unit>
+      <trans-unit id="MessageBox_Warning">
+        <source>Warning</source>
+        <target state="translated">Warnung</target>
+        <note>Default title of a Fluent UI warning message dialog.</note>
+      </trans-unit>
+      <trans-unit id="Nav_ToggleTitle">
+        <source>Toggle navigation</source>
+        <target state="translated">Navigation umschalten</target>
+        <note>Accessible title of the button that expands or collapses the navigation pane.</note>
+      </trans-unit>
+      <trans-unit id="Paginator_GoFirstPage">
+        <source>Go to first page</source>
+        <target state="translated">Zur ersten Seite wechseln</target>
+        <note>Accessible label of the paginator button that goes to the first page.</note>
+      </trans-unit>
+      <trans-unit id="Paginator_GoLastPage">
+        <source>Go to last page</source>
+        <target state="translated">Zur letzten Seite wechseln</target>
+        <note>Accessible label of the paginator button that goes to the last page.</note>
+      </trans-unit>
+      <trans-unit id="Paginator_GoNextPage">
+        <source>Go to next page</source>
+        <target state="translated">Zur nächsten Seite wechseln</target>
+        <note>Accessible label of the paginator button that goes to the next page.</note>
+      </trans-unit>
+      <trans-unit id="Paginator_GoPreviousPage">
+        <source>Go to previous page</source>
+        <target state="translated">Zur vorherigen Seite wechseln</target>
+        <note>Accessible label of the paginator button that goes to the previous page.</note>
+      </trans-unit>
+      <trans-unit id="Paginator_Status">
+        <source>Page {0} of {1}</source>
+        <target state="translated">Seite {0} von {1}</target>
+        <note>Paginator status. {0} is the current page number (for example, 2). {1} is the total number of pages (for example, 7).</note>
+      </trans-unit>
+      <trans-unit id="Paginator_SummaryItem">
+        <source>{0} item</source>
+        <target state="translated">{0} Element</target>
+        <note>Paginator summary when there is exactly one item. {0} is the item count (1).</note>
+      </trans-unit>
+      <trans-unit id="Paginator_SummaryItems">
+        <source>{0} items</source>
+        <target state="translated">{0} Elemente</target>
+        <note>Paginator summary when there are several items. {0} is the item count (for example, 42).</note>
+      </trans-unit>
+      <trans-unit id="Paginator_SummaryNoItems">
+        <source>No items</source>
+        <target state="translated">Keine Elemente</target>
+        <note>Paginator summary when there are no items.</note>
+      </trans-unit>
+      <trans-unit id="PresenceStatus_Available">
+        <source>available</source>
+        <target state="translated">verfügbar</target>
+        <note>Presence status of a person shown next to their avatar. Lowercase in English because it appears after the name; describes a state.</note>
+      </trans-unit>
+      <trans-unit id="PresenceStatus_Away">
+        <source>away</source>
+        <target state="translated">abwesend</target>
+        <note>Presence status of a person shown next to their avatar. Lowercase in English because it appears after the name; describes a state.</note>
+      </trans-unit>
+      <trans-unit id="PresenceStatus_Blocked">
+        <source>blocked</source>
+        <target state="translated">blockiert</target>
+        <note>Presence status of a person shown next to their avatar. Lowercase in English because it appears after the name; describes a state.</note>
+      </trans-unit>
+      <trans-unit id="PresenceStatus_Busy">
+        <source>busy</source>
+        <target state="translated">besetzt</target>
+        <note>Presence status of a person shown next to their avatar. Lowercase in English because it appears after the name; describes a state.</note>
+      </trans-unit>
+      <trans-unit id="PresenceStatus_DoNotDisturb">
+        <source>do not disturb</source>
+        <target state="translated">nicht stören</target>
+        <note>Presence status of a person shown next to their avatar. Lowercase in English because it appears after the name; describes a state.</note>
+      </trans-unit>
+      <trans-unit id="PresenceStatus_Offline">
+        <source>offline</source>
+        <target state="translated">offline</target>
+        <note>Presence status of a person shown next to their avatar. Lowercase in English because it appears after the name; describes a state.</note>
+      </trans-unit>
+      <trans-unit id="PresenceStatus_OutOfOffice">
+        <source>out of office</source>
+        <target state="translated">Abwesend</target>
+        <note>Presence status of a person shown next to their avatar. Lowercase in English because it appears after the name; describes a state.</note>
+      </trans-unit>
+      <trans-unit id="PresenceStatus_Unknown">
+        <source>unknown</source>
+        <target state="translated">unbekannt</target>
+        <note>Presence status of a person shown next to their avatar. Lowercase in English because it appears after the name; describes a state.</note>
+      </trans-unit>
+      <trans-unit id="ProfileMenu_Title">
+        <source>Profile menu</source>
+        <target state="translated">Profilmenü</target>
+        <note>Accessible title of the user profile menu.</note>
+      </trans-unit>
+      <trans-unit id="SortableList_ItemDropped">
+        <source>Dropped, position {0} of {1}</source>
+        <target state="translated">Abgelegt, Position {0} von {1}</target>
+        <note>Screen reader announcement when the user drops an item in a reorderable list. {0} is the final position (for example, 3). {1} is the number of items (for example, 5).</note>
+      </trans-unit>
+      <trans-unit id="SortableList_ItemGrabbed">
+        <source>Grabbed, position {0} of {1}</source>
+        <target state="translated">Aufgenommen, Position {0} von {1}</target>
+        <note>Screen reader announcement when the user picks up an item in a reorderable list. {0} is the item position (for example, 2). {1} is the number of items (for example, 5).</note>
+      </trans-unit>
+      <trans-unit id="SortableList_ItemMoved">
+        <source>Moved to position {0} of {1}</source>
+        <target state="translated">An Position {0} von {1} verschoben</target>
+        <note>Screen reader announcement while moving an item in a reorderable list. {0} is the new position (for example, 3). {1} is the number of items (for example, 5).</note>
+      </trans-unit>
+      <trans-unit id="Tabs_MoreItems">
+        <source>View {0} more tabs</source>
+        <target state="translated">{0} weitere Registerkarten anzeigen</target>
+        <note>Accessible label of the button that shows tabs that do not fit. {0} is the number of hidden tabs (for example, 3).</note>
+      </trans-unit>
+      <trans-unit id="TimeAgo_DayAgo">
+        <source>{0} day ago</source>
+        <target state="translated">Vor {0} Tag</target>
+        <note>Relative time, singular form. {0} is the number of days (for example, 1).</note>
+      </trans-unit>
+      <trans-unit id="TimeAgo_DaysAgo">
+        <source>{0} days ago</source>
+        <target state="translated">vor {0} Tagen</target>
+        <note>Relative time, plural form. {0} is the number of days (for example, 5).</note>
+      </trans-unit>
+      <trans-unit id="TimeAgo_HourAgo">
+        <source>{0} hour ago</source>
+        <target state="translated">Vor {0} Stunde</target>
+        <note>Relative time, singular form. {0} is the number of hours (for example, 1).</note>
+      </trans-unit>
+      <trans-unit id="TimeAgo_HoursAgo">
+        <source>{0} hours ago</source>
+        <target state="translated">Vor {0} Stunden</target>
+        <note>Relative time, plural form. {0} is the number of hours (for example, 5).</note>
+      </trans-unit>
+      <trans-unit id="TimeAgo_MinuteAgo">
+        <source>{0} minute ago</source>
+        <target state="translated">Vor {0} Minute</target>
+        <note>Relative time, singular form. {0} is the number of minutes (for example, 1).</note>
+      </trans-unit>
+      <trans-unit id="TimeAgo_MinutesAgo">
+        <source>{0} minutes ago</source>
+        <target state="translated">Vor {0} Minuten</target>
+        <note>Relative time, plural form. {0} is the number of minutes (for example, 5).</note>
+      </trans-unit>
+      <trans-unit id="TimeAgo_MonthAgo">
+        <source>{0} month ago</source>
+        <target state="translated">Vor {0} Monat</target>
+        <note>Relative time, singular form. {0} is the number of months (for example, 1).</note>
+      </trans-unit>
+      <trans-unit id="TimeAgo_MonthsAgo">
+        <source>{0} months ago</source>
+        <target state="translated">vor {0} Monaten</target>
+        <note>Relative time, plural form. {0} is the number of months (for example, 5).</note>
+      </trans-unit>
+      <trans-unit id="TimeAgo_SecondAgo">
+        <source>Just now</source>
+        <target state="translated">Gerade eben</target>
+        <note>Relative time shown for something that happened 10 seconds ago or less.</note>
+      </trans-unit>
+      <trans-unit id="TimeAgo_SecondsAgo">
+        <source>{0} seconds ago</source>
+        <target state="translated">Vor {0} Sekunden</target>
+        <note>Relative time, plural form, used after more than 10 seconds. {0} is the number of seconds (for example, 30).</note>
+      </trans-unit>
+      <trans-unit id="TimeAgo_YearAgo">
+        <source>{0} year ago</source>
+        <target state="translated">Vor {0} Jahr</target>
+        <note>Relative time, singular form. {0} is the number of years (for example, 1).</note>
+      </trans-unit>
+      <trans-unit id="TimeAgo_YearsAgo">
+        <source>{0} years ago</source>
+        <target state="translated">vor {0} Jahren</target>
+        <note>Relative time, plural form. {0} is the number of years (for example, 5).</note>
+      </trans-unit>
+      <trans-unit id="Toast_Dismiss">
+        <source>Close</source>
+        <target state="translated">Schließen</target>
+        <note>Accessible label of the button that closes a toast notification. "Close" is an action.</note>
+      </trans-unit>
+      <trans-unit id="TreeItem_LoadingMessage">
+        <source>Loading...</source>
+        <target state="translated">Wird geladen...</target>
+        <note>Placeholder shown in a tree view while child items load.</note>
+      </trans-unit>
+      <trans-unit id="Wizard_LabelButtonDone">
+        <source>Done</source>
+        <target state="translated">Fertig</target>
+        <note>Button in a wizard that finishes the last step. "Done" is an action.</note>
+      </trans-unit>
+      <trans-unit id="Wizard_LabelButtonNext">
+        <source>Next</source>
+        <target state="translated">Weiter</target>
+        <note>Button in a wizard that goes to the next step.</note>
+      </trans-unit>
+      <trans-unit id="Wizard_LabelButtonPrevious">
+        <source>Previous</source>
+        <target state="translated">Zurück</target>
+        <note>Button in a wizard that goes back to the previous step.</note>
+      </trans-unit>
+    </body>
+  </file>
+</xliff>

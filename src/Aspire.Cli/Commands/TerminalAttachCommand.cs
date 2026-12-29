@@ -39,7 +39,7 @@ internal sealed class TerminalAttachCommand : BaseCommand
 
     private static readonly Argument<string> s_resourceArgument = new("resource")
     {
-        Description = TerminalCommandStrings.ResourceArgumentDescription
+        Description = string.Format(CultureInfo.CurrentCulture, TerminalCommandStrings.ResourceArgumentDescription, "aspire ps", "aspire describe")
     };
 
     private static readonly OptionWithLegacy<FileInfo?> s_appHostOption =

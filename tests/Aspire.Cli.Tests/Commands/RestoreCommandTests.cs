@@ -216,7 +216,7 @@ public class RestoreCommandTests(ITestOutputHelper outputHelper)
         await File.WriteAllTextAsync(Path.Combine(root.FullName, "package-lock.json"), "{}");
         await File.WriteAllTextAsync(Path.Combine(directory.FullName, "package.json"), """{"name":"app"}""");
         var monitor = new TestAuxiliaryBackchannelMonitor();
-        var executionFactory = new TestProcessExecutionFactory { AttemptCallback = (_, _) => (-1, diagnostic) };
+        var executionFactory = new TestChildProcessFactory { AttemptCallback = (_, _) => (-1, diagnostic) };
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
             options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
@@ -291,8 +291,8 @@ public class RestoreCommandTests(ITestOutputHelper outputHelper)
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
             options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
-            options.DotNetCliExecutionFactoryFactory = provider => TestProcessExecutionFactory.CreateForCliGuardian(
-                provider.GetRequiredService<IEnvironment>(), provider.GetRequiredService<ILogger<ProcessExecutionFactory>>());
+            options.DotNetCliExecutionFactoryFactory = provider => TestChildProcessFactory.CreateForCliGuardian(
+                provider.GetRequiredService<IEnvironment>(), provider.GetRequiredService<ILogger<CliChildProcessFactory>>());
         });
         services.AddSingleton<Aspire.Cli.Processes.IAppHostStopper>(stopper);
         using var provider = services.BuildServiceProvider();

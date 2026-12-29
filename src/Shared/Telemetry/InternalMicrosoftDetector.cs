@@ -706,6 +706,16 @@ internal sealed partial class InternalMicrosoftDetector : IInternalMicrosoftDete
         // The Platform SSO command has no JSON mode and is explicitly diagnostic, so parse each
         // labeled object independently and fail closed if its structure changes.
         // See https://developer.apple.com/documentation/authenticationservices/creating-extensions-that-support-platform-sso.
+
+        // A Mac that is not registered with Platform SSO prints "(null)" for every section. That is an
+        // expected negative, not a failure: a failed probe keeps the detector result out of the cache.
+        if (IsMacPlatformSsoSectionNull(output, "Device Configuration") &&
+            IsMacPlatformSsoSectionNull(output, "Login Configuration") &&
+            IsMacPlatformSsoSectionNull(output, "User Configuration"))
+        {
+            return InternalMicrosoftProbeResult.NotDetected;
+        }
+
         var deviceConfiguration = TryParseMacPlatformSsoSection(output, "Device Configuration");
         var loginConfiguration = TryParseMacPlatformSsoSection(output, "Login Configuration");
         var userConfiguration = TryParseMacPlatformSsoSection(output, "User Configuration");
@@ -1658,7 +1668,7 @@ internal sealed partial class InternalMicrosoftDetector : IInternalMicrosoftDete
         return _environment.GetEnvironmentVariables();
     }
 
-    private static JsonObject? TryParseMacPlatformSsoSection(string output, string sectionName)
+    private static int FindMacPlatformSsoSectionContent(string output, string sectionName)
     {
         var sectionHeader = $"{sectionName}:";
         var headerIndex = -1;
@@ -1668,7 +1678,7 @@ internal sealed partial class InternalMicrosoftDetector : IInternalMicrosoftDete
             var candidateIndex = output.IndexOf(sectionHeader, searchIndex, StringComparison.Ordinal);
             if (candidateIndex < 0)
             {
-                return null;
+                return -1;
             }
 
             if (candidateIndex == 0 || output[candidateIndex - 1] is '\r' or '\n')
@@ -1682,16 +1692,28 @@ internal sealed partial class InternalMicrosoftDetector : IInternalMicrosoftDete
 
         if (headerIndex < 0)
         {
-            return null;
+            return -1;
         }
 
-        var objectStart = headerIndex + sectionHeader.Length;
-        while (objectStart < output.Length && char.IsWhiteSpace(output[objectStart]))
+        var contentStart = headerIndex + sectionHeader.Length;
+        while (contentStart < output.Length && char.IsWhiteSpace(output[contentStart]))
         {
-            objectStart++;
+            contentStart++;
         }
 
-        if (objectStart >= output.Length || output[objectStart] != '{')
+        return contentStart < output.Length ? contentStart : -1;
+    }
+
+    private static bool IsMacPlatformSsoSectionNull(string output, string sectionName)
+    {
+        var contentStart = FindMacPlatformSsoSectionContent(output, sectionName);
+        return contentStart >= 0 && output.AsSpan(contentStart).StartsWith("(null)", StringComparison.Ordinal);
+    }
+
+    private static JsonObject? TryParseMacPlatformSsoSection(string output, string sectionName)
+    {
+        var objectStart = FindMacPlatformSsoSectionContent(output, sectionName);
+        if (objectStart < 0 || output[objectStart] != '{')
         {
             return null;
         }

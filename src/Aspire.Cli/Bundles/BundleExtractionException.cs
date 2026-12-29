@@ -133,21 +133,24 @@ internal sealed class BundleExtractionException : InvalidOperationException
             _ => throw new ArgumentOutOfRangeException(nameof(phase), phase, null),
         };
 
+        // Retrying the original command preserves the extraction directory. A bare
+        // 'aspire setup --force' defaults to its parent for managed installs such as WinGet.
+        const string retryAdvice = "Retry the same command. If it still fails, reinstall the Aspire CLI using your original installer or package manager (such as WinGet).";
         var advice = (phase, reason) switch
         {
             (_, BundleExtractionFailureReason.AccessDenied) =>
-                "Access was denied. Check that you can write to the Aspire installation directory and that antivirus software is not blocking it, then run 'aspire setup --force'.",
+                $"Access was denied. Check that you can write to the Aspire installation directory and that antivirus software is not blocking it. {retryAdvice}",
             (_, BundleExtractionFailureReason.FileInUse) =>
-                "A file is in use by another process. Close other Aspire processes, then run 'aspire setup --force'.",
+                $"A file is in use by another process. Close other Aspire processes. {retryAdvice}",
             (_, BundleExtractionFailureReason.DiskFull) =>
-                "The disk is full. Free up disk space, then run 'aspire setup --force'.",
+                $"The disk is full. Free up disk space. {retryAdvice}",
             (_, BundleExtractionFailureReason.CorruptPayload) =>
                 "The embedded bundle is corrupt. Reinstall the Aspire CLI.",
             (BundleExtractionPhase.Verify, _) =>
-                "Antivirus software might have removed files. Run 'aspire setup --force' to retry, or reinstall the Aspire CLI.",
+                $"Antivirus software might have removed files. {retryAdvice}",
             (BundleExtractionPhase.ValidateLayout, _) =>
                 "Reinstall the Aspire CLI. If the problem continues, report it at https://github.com/microsoft/aspire/issues and include the CLI log.",
-            _ => "Run 'aspire setup --force' to retry, or reinstall the Aspire CLI.",
+            _ => retryAdvice,
         };
 
         return $"{failure} {advice}";

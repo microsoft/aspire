@@ -279,21 +279,28 @@ sealed partial class TestSummaryGenerator
                     reportBuilder.AppendLine();
                     reportBuilder.AppendLine("### StdOut");
 
-                    var startSpan = stdOutSpan[..Math.Min(halfLength, stdOutSpan.Length)];
-                    reportBuilder.AppendLine(startSpan.ToString());
-
-                    if (stdOutSpan.Length > halfLength)
+                    if (stdOutSpan.Length <= 2 * halfLength)
                     {
+                        reportBuilder.Append(stdOutSpan);
+                    }
+                    else
+                    {
+                        reportBuilder.Append(stdOutSpan[..halfLength]);
+                        reportBuilder.AppendLine();
                         reportBuilder.AppendLine(CultureInfo.InvariantCulture, $"{Environment.NewLine}... (snip) ...{Environment.NewLine}");
                         var endSpan = stdOutSpan[^halfLength..];
                         // `endSpan` might not begin at the true beginning of the original line
                         reportBuilder.Append("... ");
                         reportBuilder.Append(endSpan);
                     }
+
+                    // The closing code fence must be on its own line
+                    reportBuilder.AppendLine();
                 }
 
                 reportBuilder.AppendLine("```");
                 reportBuilder.AppendLine();
+                reportBuilder.AppendLine("</details>");
                 reportBuilder.AppendLine("</div>");
             }
         }

@@ -11,6 +11,103 @@ namespace Infrastructure.Tests;
 /// <summary>Exercises workflow-run admission, evidence acquisition and incomplete-result handling through the CLI.</summary>
 public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper output) : AnalyzeCiFailureScenario(output)
 {
+    [Theory]
+    [InlineData("Build test project", "failure", "empty", "success")]
+    [InlineData("Set up .NET Core", "failure", "missing", "success")]
+    [InlineData("Build test project", "failure", "stale", "success")]
+    [InlineData("Build test project", "failure", "missing", "failure")]
+    [InlineData("Download prebuilt CLI E2E polyglot Docker image", "cancelled", "empty", "success")]
+    [InlineData("Set up .NET Core", "timed_out", "missing", "skipped")]
+    [RequiresTools(["git"])]
+    public async Task PreTestFailureDoesNotBlockOtherObservedFailures(string failedStep, string conclusion, string artifact, string uploadConclusion)
+    {
+        var job = AnalyzeCiFailureFixtures.CreatePreTestFailureJob(failedStep);
+        job["conclusion"] = conclusion;
+        job["steps"]![0]!["conclusion"] = conclusion;
+        job["steps"]![5]!["conclusion"] = uploadConclusion;
+        var result = await RunCollectionAsync("pre-test-" + artifact, useWorkflowAdapter: true, testJob: job);
+
+        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.Contains("analysis_ready=true", await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "workflow-output")));
+        var evidence = AnalyzeCiFailure.TransientJson.Read<AnalyzeCiFailure.EvidenceBundle>(
+            await File.ReadAllTextAsync(Path.Combine(EvidenceDirectory, "evidence.json")));
+        Assert.Equal(AnalyzeCiFailure.EvidenceState.Complete, evidence.TestEvidence.State);
+        Assert.Empty(evidence.TestEvidence.Problems);
+        Assert.Equal([77L, 79L], evidence.Jobs.Select(job => job.Id));
+        var failure = Assert.Single(evidence.TestEvidence.Failures);
+        Assert.Equal("Other.Failure", failure.Name);
+        Assert.Equal(79, failure.JobId);
+        Assert.Equal(11, Assert.Single(failure.Sources).ArtifactId);
+        var diagnostics = JsonNode.Parse(await File.ReadAllTextAsync(DiagnosticSummary))!;
+        var plan = Assert.Single(diagnostics["events"]!.AsArray(), entry =>
+            entry!["action"]!.GetValue<string>() == "artifact-plan" &&
+            entry["detail"]!["artifact"]!.GetValue<string>() == "logs-Infrastructure-ubuntu-latest")!;
+        Assert.False(plan["detail"]!["results_required"]!.GetValue<bool>());
+        Assert.Equal(artifact == "empty" ? ["10"] : Array.Empty<string>(),
+            plan["detail"]!["ids"]!.AsArray().Select(id => id!.GetValue<string>()));
+    }
+
+    [Theory]
+    [InlineData("completed", "failure")]
+    [InlineData("completed", "success")]
+    [InlineData("completed", "cancelled")]
+    [InlineData("completed", "timed_out")]
+    [InlineData("in_progress", null)]
+    [InlineData("completed", null)]
+    [RequiresTools(["git"])]
+    public async Task MissingReportsAfterTestExecutionStillBlockOtherObservedFailures(string status, string? conclusion)
+    {
+        var job = AnalyzeCiFailureFixtures.CreatePreTestFailureJob();
+        job["steps"]![3]!["status"] = status;
+        job["steps"]![3]!["conclusion"] = conclusion;
+
+        var result = await RunCollectionAsync("pre-test-empty", useWorkflowAdapter: true, testJob: job);
+
+        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.Contains("analysis_ready=false", await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "workflow-output")));
+        var evidence = AnalyzeCiFailure.TransientJson.Read<AnalyzeCiFailure.EvidenceBundle>(
+            await File.ReadAllTextAsync(Path.Combine(EvidenceDirectory, "evidence.json")));
+        Assert.Equal(AnalyzeCiFailure.EvidenceState.Unavailable, evidence.TestEvidence.State);
+        Assert.NotEmpty(evidence.TestEvidence.Problems);
+        Assert.Equal("Other.Failure", Assert.Single(evidence.TestEvidence.Failures).Name);
+    }
+
+    [Theory]
+    [InlineData("missing-test")]
+    [InlineData("extra-test-failure")]
+    [InlineData("bare-test-ran")]
+    [InlineData("unnamed-failure")]
+    [RequiresTools(["git"])]
+    public async Task MissingReportsBlockAnalysisWhenStepMetadataCannotProveTestsWereSkipped(string scenario)
+    {
+        var job = AnalyzeCiFailureFixtures.CreatePreTestFailureJob();
+        var steps = job["steps"]!.AsArray();
+        switch (scenario)
+        {
+            case "missing-test":
+                steps.RemoveAt(3);
+                break;
+            case "extra-test-failure":
+                steps[0]!["name"] = "Run tests (Linux ARM64)";
+                break;
+            case "bare-test-ran":
+                steps.Add(new JsonObject { ["number"] = 7, ["name"] = "Run tests", ["status"] = "completed", ["conclusion"] = "success" });
+                break;
+            case "unnamed-failure":
+                steps[0]!.AsObject().Remove("name");
+                break;
+        }
+
+        var result = await RunCollectionAsync("pre-test-missing", useWorkflowAdapter: true, testJob: job);
+
+        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.Contains("analysis_ready=false", await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "workflow-output")));
+        var evidence = AnalyzeCiFailure.TransientJson.Read<AnalyzeCiFailure.EvidenceBundle>(
+            await File.ReadAllTextAsync(Path.Combine(EvidenceDirectory, "evidence.json")));
+        Assert.Equal(AnalyzeCiFailure.EvidenceState.Unavailable, evidence.TestEvidence.State);
+        Assert.Equal("Other.Failure", Assert.Single(evidence.TestEvidence.Failures).Name);
+    }
+
     [Fact]
     [RequiresTools(["git"])]
     public async Task CompletedJobsCannotClaimRunnerLossFromMatchingWorkflowAnnotations()

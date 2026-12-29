@@ -196,7 +196,7 @@ internal static class FluentUISetupHelpers
         BrowserTimeProvider? browserTimeProvider = null,
         IDashboardRunStore? dashboardRunStore = null)
     {
-        context.Services.AddFluentUIComponents();
+        context.Services.AddDashboardFluentUIComponents();
         context.JSInterop.SetupVoid("Microsoft.FluentUI.Blazor.Utilities.DomFunctions.focus", _ => true).SetVoidResult();
         context.JSInterop.SetupVoid("Microsoft.FluentUI.Blazor.Utilities.Attributes.observeAttributeChange", _ => true).SetVoidResult();
         context.JSInterop.SetupVoid("Microsoft.FluentUI.Blazor.Components.TextInput.attachImmediateEvent", _ => true).SetVoidResult();
@@ -382,7 +382,7 @@ internal static class FluentUISetupHelpers
 
     public static void SetupFluentUIComponents(BunitContext context, bool setupAspireMenuButtonModule = true)
     {
-        context.Services.AddFluentUIComponents();
+        context.Services.AddDashboardFluentUIComponents();
         context.Services.AddScoped<NavigationDialogService>();
         context.Services.AddScoped<IDialogService>(services => services.GetRequiredService<NavigationDialogService>());
 

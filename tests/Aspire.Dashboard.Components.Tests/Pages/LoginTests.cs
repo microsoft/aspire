@@ -57,6 +57,7 @@ public partial class LoginTests : DashboardTestContext
         var tokenInput = cut.FindComponent<FluentTextInput>();
         Assert.Equal(TextInputType.Password, tokenInput.Instance.TextInputType);
         Assert.Equal("password", tokenInput.Find("#token-text-field").GetAttribute("type"));
+        Assert.False(tokenInput.Find("fluent-text-input").HasAttribute("data-aspire-secret-input"));
     }
 
     [Fact]

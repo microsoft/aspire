@@ -44,6 +44,7 @@ public partial class TraceDetail : ComponentBase, IComponentWithTelemetry, IDisp
     private string? _elementIdBeforeDetailsViewOpened;
     private string? _pendingFocusElementId;
     private AspireFluentDataGrid<SpanWaterfallViewModel> _dataGrid = null!;
+    private readonly GridLiveRefresh _liveRefresh = new();
     private GridColumnManager _manager = null!;
     private IList<GridColumn> _gridColumns = null!;
     private readonly List<MenuButtonItem> _traceActionsMenuItems = [];
@@ -248,7 +249,6 @@ public partial class TraceDetail : ComponentBase, IComponentWithTelemetry, IDisp
             PageViewModel.SelectedData = null;
 
             await UpdateDetailViewDataAsync();
-            UpdateSubscription();
 
             // If parameters change after render then the grid is automatically updated.
             // Explicitly update data grid to support navigating between traces via span links.
@@ -296,6 +296,7 @@ public partial class TraceDetail : ComponentBase, IComponentWithTelemetry, IDisp
 
     private async Task UpdateDetailViewDataAsync()
     {
+        using var load = _liveRefresh.BeginLoad();
         var updateVersion = Interlocked.Increment(ref _detailViewUpdateVersion);
         var traceId = TraceId;
         var resources = TelemetryRepository.GetResources();
@@ -310,6 +311,8 @@ public partial class TraceDetail : ComponentBase, IComponentWithTelemetry, IDisp
             // page title rendering never observes a trace without the resource list used to format its source name.
             _resources = resources;
             _trace = trace;
+            // Capture span updates that arrive while the initial waterfall is still loading.
+            UpdateSubscription();
         }
 
         if (trace == null)
@@ -389,31 +392,36 @@ public partial class TraceDetail : ComponentBase, IComponentWithTelemetry, IDisp
         if (_trace == null)
         {
             _tracesSubscription?.Dispose();
+            _tracesSubscription = null;
             return;
         }
 
         if (_tracesSubscription is null || _tracesSubscription.ResourceKey != _trace.FirstSpan.Source.ResourceKey)
         {
             _tracesSubscription?.Dispose();
-            _tracesSubscription = TelemetryRepository.OnNewTraces(_trace.FirstSpan.Source.ResourceKey, SubscriptionType.Read, () => InvokeAsync(async () =>
-            {
-                if (_trace == null)
-                {
-                    return;
-                }
+            _tracesSubscription = TelemetryRepository.OnNewTraces(_trace.FirstSpan.Source.ResourceKey, SubscriptionType.Read,
+                () => InvokeAsync(() => _liveRefresh.RequestRefreshAsync(RefreshTraceAsync)));
+        }
+    }
 
-                // Only update trace if required.
-                if (TelemetryRepository.HasUpdatedTrace(_trace))
-                {
-                    await UpdateDetailViewDataAsync();
-                    StateHasChanged();
-                    await _dataGrid.SafeRefreshDataAsync();
-                }
-                else
-                {
-                    Logger.LogTrace("Trace '{TraceId}' is unchanged.", TraceId);
-                }
-            }));
+    private async Task RefreshTraceAsync()
+    {
+        if (_cts.IsCancellationRequested || _trace is not { } trace)
+        {
+            return;
+        }
+
+        if (!TelemetryRepository.HasUpdatedTrace(trace))
+        {
+            Logger.LogTrace("Trace '{TraceId}' is unchanged.", TraceId);
+            return;
+        }
+
+        await UpdateDetailViewDataAsync();
+        if (!_cts.IsCancellationRequested)
+        {
+            StateHasChanged();
+            await _dataGrid.SafeRefreshDataAsync();
         }
     }
 

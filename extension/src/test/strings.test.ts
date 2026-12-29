@@ -39,6 +39,32 @@ suite('utils/strings tests', () => {
             'Set up Go debugging support to debug resources in this app.');
     });
 
+    test('Functions launch errors keep commands, options and property names intact', () => {
+        assert.deepStrictEqual(
+            [
+                locStrings.azureFunctionsPowerShellShimArgument,
+                locStrings.azureFunctionsTemporaryFolderCharacters('C:\\Temp%'),
+                locStrings.azureFunctionsJsonOutputFileInUse('/tmp/worker.json'),
+                locStrings.azureFunctionsJsonOutputFileHeldByStoppedLaunch('/tmp/worker.json'),
+                locStrings.azureFunctionsJsonOutputFileUnresolvedLink('/tmp/alias.json'),
+                locStrings.azureFunctionsInvalidExternalBuildConfiguration,
+                locStrings.azureFunctionsExternalBuildEvaluationFailed('Functions.csproj'),
+                locStrings.azureFunctionsUnsupportedSdkInvocation,
+                locStrings.azureFunctionsSdkEndpointConflict,
+            ],
+            [
+                'Azure Functions launch arguments containing "%" or "!" cannot be preserved through a Windows .cmd or .bat shim. Remove these characters or select a Core Tools command that is not a Windows command shim.',
+                'The temporary folder "C:\\Temp%" contains "%" or "!", which cmd.exe and Windows .cmd or .bat shims can\'t pass to Azure Functions Core Tools. Set the TEMP environment variable to a folder without these characters, then restart VS Code.',
+                'Another running Azure Functions launch already uses the --json-output-file "/tmp/worker.json". Launches that run at the same time, such as replicas, can\'t share this file. Remove --json-output-file from the project\'s RunArguments, the launch profile, and the resource arguments, or run a single replica.',
+                'The Azure Functions host from a stopped launch that uses the --json-output-file "/tmp/worker.json" hasn\'t exited. End that host\'s Core Tools process, then start the resource again. To avoid waiting for a stopped host, remove --json-output-file from the project\'s RunArguments, the launch profile, and the resource arguments.',
+                'The --json-output-file "/tmp/alias.json" is a symbolic link that doesn\'t lead to an existing file, so Aspire can\'t tell which file the Azure Functions host will write. Create the file that the link points to, or set --json-output-file to that file\'s path instead of the link.',
+                'The Azure Functions external-build launch configuration is invalid. An absolute project path and build working directory, suppress_build=true, and valid optional build configuration and environment are required. Aspire will not rebuild the project.',
+                'Could not evaluate the prebuilt Azure Functions project Functions.csproj using its supplied build context. Check the project and build settings. Aspire will not rebuild the project.',
+                'The prebuilt Azure Functions project must use func start, func host start, or cmd /C func start as its SDK run command. Other launch commands are not supported. Aspire will not rebuild the project.',
+                'The prebuilt Azure Functions project defines port or HTTPS settings in SDK RunArguments that do not match the Aspire endpoint. Configure endpoint settings in the launch profile or AppHost instead. Aspire will not rebuild the project.',
+            ]);
+    });
+
 	test('formatText formats correctly ', () => {
         const input = 'This is a test :ice: :rocket: :bug: :microscope: :linked_paperclips: :chart_increasing: :chart_decreasing: :locked_with_key: :play_button: :check_mark: :cross_mark: :hammer_and_wrench:';
         const expectedOutput = 'This is a test 🧊 🚀 🐛 🔬 🔗 📈 📉 🔒 ▶️ ✅ ❌ 🛠️';

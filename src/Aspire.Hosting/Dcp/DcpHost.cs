@@ -4,6 +4,7 @@
 using System.Buffers;
 using System.Collections;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.IO.Pipelines;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
@@ -14,6 +15,7 @@ using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Diagnostics;
 using Aspire.Hosting.Dcp.Process;
 using Aspire.Hosting.Resources;
+using Aspire.Hosting.Utils;
 using Aspire.Shared;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -145,13 +147,13 @@ internal sealed class DcpHost
                 if (hasNoTrustedCerts)
                 {
                     title = InteractionStrings.NoDeveloperCertificateTrustedTitle;
-                    message = InteractionStrings.NoDeveloperCertificateTrustedMessage;
+                    message = string.Format(CultureInfo.CurrentCulture, InteractionStrings.NoDeveloperCertificateTrustedMessage, "https://aka.ms/aspire/devcerts");
                     _logger.LogWarning("No trusted Aspire development certificate was found. See https://aka.ms/aspire/devcerts for more information.");
                 }
                 else
                 {
                     title = InteractionStrings.DeveloperCertificateNotFullyTrustedTitle;
-                    message = InteractionStrings.DeveloperCertificateNotFullyTrustedMessage;
+                    message = string.Format(CultureInfo.CurrentCulture, InteractionStrings.DeveloperCertificateNotFullyTrustedMessage, "https://aka.ms/aspire/devcerts");
                     _logger.LogWarning("The most recent development certificate isn't fully trusted. See https://aka.ms/aspire/devcerts for more information.");
                 }
 
@@ -362,11 +364,12 @@ internal sealed class DcpHost
         // Currently this contains the Unix socket for logging and the kubeconfig
         dcpProcessSpec.EnvironmentVariables.Add("DCP_SESSION_FOLDER", locations.DcpSessionDir);
 
+        var removeMsBuildPaths = ShouldRemoveInheritedMsBuildPaths(_configuration);
         foreach (DictionaryEntry de in Environment.GetEnvironmentVariables())
         {
             var key = de.Key?.ToString();
             var val = de.Value?.ToString();
-            if (key is not null && val is not null && !DcpEnvironmentVariables.IsExcluded(key))
+            if (key is not null && val is not null && !DcpEnvironmentVariables.IsExcluded(key, removeMsBuildPaths))
             {
                 dcpProcessSpec.EnvironmentVariables[key] = val;
             }
@@ -398,6 +401,16 @@ internal sealed class DcpHost
         }
 
         return dcpProcessSpec;
+    }
+
+    private static bool ShouldRemoveInheritedMsBuildPaths(IConfiguration configuration)
+    {
+        DebugSessionInfoParser.TryGetSupportedLaunchConfigurations(
+            configuration[KnownConfigNames.DebugSessionInfo],
+            out var ideCapabilities);
+        return MsBuildPathEnvironmentVariables.ShouldRemoveInherited(
+            hasIdeSession: !string.IsNullOrEmpty(configuration[KnownConfigNames.DebugSessionPort]),
+            ideCapabilities);
     }
 
     private void ConfigureBundledConPty(IDictionary<string, string> environmentVariables)
@@ -655,7 +668,7 @@ internal sealed class DcpHost
         if (!installed)
         {
             string title = InteractionStrings.ContainerRuntimeNotInstalledTitle;
-            string message = InteractionStrings.ContainerRuntimeNotInstalledMessage;
+            string message = string.Format(CultureInfo.CurrentCulture, InteractionStrings.ContainerRuntimeNotInstalledMessage, "https://aka.ms/aspire/containers");
 
             var options = new NotificationInteractionOptions
             {

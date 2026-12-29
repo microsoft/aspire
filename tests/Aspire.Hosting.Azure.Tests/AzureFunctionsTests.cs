@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIREAZUREFUNCTIONS001
+#pragma warning disable CS0618 // Deliberate coverage of the retained legacy Azure Functions API.
 
 using System.Reflection;
 using System.Text.Json.Nodes;
@@ -271,6 +272,36 @@ public class AzureFunctionsTests(ITestOutputHelper outputHelper)
             arg => Assert.Equal("--port", arg),
             arg => Assert.Equal("9876", arg)
         );
+    }
+
+    [Theory]
+    [InlineData("-p 7071", "http", 7071)]
+    [InlineData("--port=7071", "http", 7071)]
+    [InlineData("-p:7071", "http", 7071)]
+    [InlineData("--p 7071", "http", 7071)]
+    [InlineData("-port 7071", "http", 7071)]
+    [InlineData("--port 7071 --useHttps false", "http", 7071)]
+    [InlineData("--port 7071 --useHttps=true", "https", 7071)]
+    [InlineData("--useHttps false", "http", null)]
+    public async Task AddAzureFunctionsProject_EndpointMatchesCoreToolsLaunchProfileOptions(string arguments, string scheme, int? port)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var path = AzureFunctionsTestHelpers.CreateProject(workspace.Path, arguments);
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+        var functions = builder.AddAzureFunctionsProject("funcapp", path);
+
+        var endpoint = Assert.Single(functions.Resource.Annotations.OfType<EndpointAnnotation>());
+        Assert.Equal(scheme, endpoint.Name);
+        Assert.Equal(scheme, endpoint.UriScheme);
+        Assert.Equal(port, endpoint.Port);
+        Assert.Equal(port, endpoint.TargetPort);
+        Assert.Equal(port is null, endpoint.IsProxied);
+        functions.WithEndpoint(scheme, endpoint => endpoint.TargetPort ??= 9876);
+        using var app = builder.Build();
+
+        // Aspire supplies a listener port only when the launch profile doesn't select one.
+        string[] expectedArguments = port is null ? ["--port", "9876"] : [];
+        Assert.Equal(expectedArguments, await ArgumentEvaluator.GetArgumentListAsync(functions.Resource, app.Services));
     }
 
     [Fact]

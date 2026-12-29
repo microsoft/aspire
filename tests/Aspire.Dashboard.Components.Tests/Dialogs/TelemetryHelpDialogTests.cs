@@ -77,10 +77,10 @@ public sealed class TelemetryHelpDialogTests : DashboardTestContext
 
     [Theory]
     [InlineData(OtlpAuthMode.Unsecured, true, null)]
-    [InlineData(OtlpAuthMode.ApiKey, true, nameof(Resources.Dialogs.TelemetryHelpApiKeyDescription))]
-    [InlineData(OtlpAuthMode.ClientCertificate, true, nameof(Resources.Dialogs.TelemetryHelpCertificateDescription))]
+    [InlineData(OtlpAuthMode.ApiKey, true, "Set OTEL_EXPORTER_OTLP_HEADERS to x-otlp-api-key=<your-api-key>, replacing <your-api-key> with the dashboard's configured OTLP API key.")]
+    [InlineData(OtlpAuthMode.ClientCertificate, true, "Configure your OTLP exporter to present a client certificate trusted by the dashboard. Use your SDK's OTLP exporter settings to specify the certificate and private key.")]
     [InlineData(OtlpAuthMode.ApiKey, false, null)]
-    public void Render_AuthenticationGuidanceNeverIncludesSecrets(OtlpAuthMode mode, bool hasEndpoint, string? resourceName)
+    public void Render_AuthenticationGuidanceNeverIncludesSecrets(OtlpAuthMode mode, bool hasEndpoint, string? expectedGuidance)
     {
         const string primarySecret = "primary-secret-never-render";
         const string secondarySecret = "secondary-secret-never-render";
@@ -97,9 +97,10 @@ public sealed class TelemetryHelpDialogTests : DashboardTestContext
         var cut = Render<TelemetryHelpDialog>();
 
         Assert.Equal(
-            resourceName is null ? [] : new[] { Resources.Dialogs.ResourceManager.GetString(resourceName) },
+            expectedGuidance is null ? [] : new[] { expectedGuidance },
             cut.FindAll(".markdown-container p").Select(paragraph => paragraph.TextContent)
-                .Where(text => text == Resources.Dialogs.TelemetryHelpApiKeyDescription || text == Resources.Dialogs.TelemetryHelpCertificateDescription));
+                .Where(text => text.StartsWith("Set OTEL_EXPORTER_OTLP_HEADERS", StringComparison.Ordinal) ||
+                    text.StartsWith("Configure your OTLP exporter to present a client certificate", StringComparison.Ordinal)));
         Assert.False(cut.Markup.Contains(primarySecret, StringComparison.Ordinal));
         Assert.False(cut.Markup.Contains(secondarySecret, StringComparison.Ordinal));
     }

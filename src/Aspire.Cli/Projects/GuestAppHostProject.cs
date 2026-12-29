@@ -48,7 +48,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
     private readonly IAppHostServerProjectFactory _appHostServerProjectFactory;
     private readonly ICertificateService _certificateService;
     private readonly IDotNetCliRunner _runner;
-    private readonly IProcessExecutionFactory _processExecutionFactory;
+    private readonly IChildProcessFactory _childProcessFactory;
     private readonly IPackagingService _packagingService;
     private readonly IConfiguration _configuration;
     private readonly IFeatures _features;
@@ -83,7 +83,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         IAppHostServerProjectFactory appHostServerProjectFactory,
         ICertificateService certificateService,
         IDotNetCliRunner runner,
-        IProcessExecutionFactory processExecutionFactory,
+        IChildProcessFactory childProcessFactory,
         IPackagingService packagingService,
         IConfiguration configuration,
         IFeatures features,
@@ -106,7 +106,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         _appHostServerProjectFactory = appHostServerProjectFactory;
         _certificateService = certificateService;
         _runner = runner;
-        _processExecutionFactory = processExecutionFactory;
+        _childProcessFactory = childProcessFactory;
         _packagingService = packagingService;
         _configuration = configuration;
         _features = features;
@@ -244,7 +244,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         if (integrations.Any(i => i.Source == IntegrationSource.Npm)
             && !KnownFeatures.IsHostingIntegrationsEnabled(_features, config))
         {
-            throw new InvalidOperationException(ErrorStrings.HostingIntegrationsFeatureNotEnabled);
+            throw new InvalidOperationException(string.Format(CultureInfo.CurrentCulture, ErrorStrings.HostingIntegrationsFeatureNotEnabled, "aspire config set features.experimentalHostingIntegrations true"));
         }
 
         var codeGenPackage = await _languageDiscovery.GetPackageForLanguageAsync(_resolvedLanguage.LanguageId, cancellationToken);
@@ -692,6 +692,10 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             if (context.EnvironmentVariables.TryGetValue(KnownConfigNames.AspireSecretsFile, out var aspireSecretsFile))
             {
                 launchSettingsEnvVars[KnownConfigNames.AspireSecretsFile] = aspireSecretsFile;
+            }
+            if (context.EnvironmentVariables.TryGetValue(KnownConfigNames.InteractivityEnabled, out var interactivityEnabled))
+            {
+                launchSettingsEnvVars[KnownConfigNames.InteractivityEnabled] = interactivityEnabled;
             }
             if (context.IsTestRun && context.EnvironmentVariables.TryGetValue(KnownConfigNames.TestOutputPath, out var testOutputPath))
             {
@@ -1208,9 +1212,9 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         {
             var exitCodePath = Path.Combine(resultDirectory.FullName, "exit-code");
             var startInfo = NpmRunner.CreateNpmProcessStartInfo(npmPath, ["install"], hostDir, _environment, null);
-            await using var execution = _processExecutionFactory.CreateExecution(
+            await using var execution = _childProcessFactory.Create(
                 startInfo,
-                new ProcessInvocationOptions
+                new ChildProcessOptions
                 {
                     Lifetime = ChildProcessLifetime.OwnedTree,
                     CompletionPath = exitCodePath,
@@ -1560,6 +1564,10 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             if (context.EnvironmentVariables.TryGetValue(KnownConfigNames.AspireSecretsFile, out var aspireSecretsFile))
             {
                 launchSettingsEnvVars[KnownConfigNames.AspireSecretsFile] = aspireSecretsFile;
+            }
+            if (context.EnvironmentVariables.TryGetValue(KnownConfigNames.InteractivityEnabled, out var interactivityEnabled))
+            {
+                launchSettingsEnvVars[KnownConfigNames.InteractivityEnabled] = interactivityEnabled;
             }
 
             var environmentVariables = CreateGuestEnvironmentVariables(
@@ -2044,9 +2052,9 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         // Find updates for SDK version and packages
         string? newSdkVersion = null;
         ExceptionDispatchInfo? updateCheckFailure = null;
-        var updates = await _interactionService.ShowStatusAsync(
-            UpdateCommandStrings.AnalyzingProjectStatus,
-            async () =>
+        var updates = await _interactionService.ShowDynamicStatusAsync(
+            string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.AnalyzeProjectFormat, context.AppHostFile.Name),
+            async (report, _supportsStyledStatus) =>
             {
                 var packageUpdates = new List<(string PackageId, string CurrentVersion, string NewVersion)>();
 
@@ -2079,6 +2087,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                         }
 
                         var currentVersion = entry.Version;
+                        report(string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.CheckingPackageFormat, packageId));
                         try
                         {
                             var packages = await context.Channel.GetPackagesAsync(packageId, directory, cancellationToken);
@@ -2692,7 +2701,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                 _logger,
                 _environment,
                 _profilingTelemetry,
-                _processExecutionFactory,
+                _childProcessFactory,
                 _fileLoggerProvider,
                 installDependencies);
 

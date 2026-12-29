@@ -31,7 +31,7 @@ internal static class TemplateSourceConfiguration
     {
         if (value.ValueKind is not JsonValueKind.Object)
         {
-            throw new TemplateSourceConfigurationException(settingPath, NewCommandStrings.InvalidConfiguredTemplateSource);
+            throw new TemplateSourceConfigurationException(settingPath, string.Format(CultureInfo.CurrentCulture, NewCommandStrings.InvalidConfiguredTemplateSource, "path", "repository", "ref", "aspire template source add"));
         }
 
         string? path = null;
@@ -213,7 +213,7 @@ internal static class TemplateSourceConfiguration
             // The general config setter replaces scalar parents with objects. Do not silently
             // discard an existing directory/repository string when adding source fields.
             throw new TemplateSourceConfigurationException($"{AspireConfigFile.TemplateSourcesSectionName}.{parts[1]}",
-                string.Format(CultureInfo.CurrentCulture, NewCommandStrings.TemplateSourceCannotExtendString, $"{AspireConfigFile.TemplateSourcesSectionName}.{parts[1]}"));
+                string.Format(CultureInfo.CurrentCulture, NewCommandStrings.TemplateSourceCannotExtendStringWithDeleteCommand, $"aspire config delete {AspireConfigFile.TemplateSourcesSectionName}.{parts[1]} --global"));
         }
 
         return key;

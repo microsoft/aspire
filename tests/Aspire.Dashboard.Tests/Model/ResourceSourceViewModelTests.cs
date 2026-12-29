@@ -74,6 +74,43 @@ public sealed class ResourceSourceViewModelTests
         }
     }
 
+    [Theory]
+    [InlineData("user-secrets", "User secrets")]
+    [InlineData("configuration-file", "Configuration file")]
+    [InlineData("other-configuration-provider", "Other configuration provider")]
+    [InlineData("appsettings.json", "appsettings.json")]
+    [InlineData(null, null)]
+    public void ResourceSourceViewModel_Parameter_UsesValueSourceInsteadOfConfigurationKey(string? valueSource, string? expectedValue)
+    {
+        var properties = new Dictionary<string, ResourcePropertyViewModel>
+        {
+            [KnownProperties.Resource.Source] = new ResourcePropertyViewModel(KnownProperties.Resource.Source, Value.ForString("Parameters:api-key"), false, null, 0, displayName: null, isHighlighted: false)
+        };
+        if (valueSource is not null)
+        {
+            properties[KnownProperties.Parameter.ValueSource] = new ResourcePropertyViewModel(KnownProperties.Parameter.ValueSource, Value.ForString(valueSource), false, null, 0, displayName: null, isHighlighted: true);
+        }
+
+        var resource = ModelTestHelpers.CreateResource(
+            resourceType: KnownResourceTypes.Parameter,
+            properties: properties);
+
+        var actual = ResourceSourceViewModel.GetSourceViewModel(resource);
+
+        if (expectedValue is null)
+        {
+            Assert.Null(actual);
+        }
+        else
+        {
+            Assert.NotNull(actual);
+            Assert.Equal(expectedValue, actual.Value);
+            Assert.Equal(expectedValue, actual.Tooltip);
+            Assert.Equal(KnownProperties.Parameter.ValueSource, actual.Property.Name);
+            Assert.Null(actual.ContentAfterValue);
+        }
+    }
+
     public static TheoryData<TestData, ExpectedData?> ResourceSourceViewModel_ReturnsCorrectValue_TestData()
     {
         var data = new TheoryData<TestData, ExpectedData?>();

@@ -45,7 +45,7 @@ internal sealed class DotNetBasedAppHostServerProject : IAppHostServerProject
     private readonly string _repoRoot;
     private readonly IDotNetCliRunner _dotNetCliRunner;
     private readonly IPackagingService _packagingService;
-    private readonly IProcessExecutionFactory _processExecutionFactory;
+    private readonly IChildProcessFactory _childProcessFactory;
     private readonly IEnvironment _environment;
     private readonly ILogger _logger;
     private readonly string? _logFilePath;
@@ -57,7 +57,7 @@ internal sealed class DotNetBasedAppHostServerProject : IAppHostServerProject
         string repoRoot,
         IDotNetCliRunner dotNetCliRunner,
         IPackagingService packagingService,
-        IProcessExecutionFactory processExecutionFactory,
+        IChildProcessFactory childProcessFactory,
         IEnvironment environment,
         ILogger<DotNetBasedAppHostServerProject> logger,
         string? projectModelPath = null,
@@ -69,7 +69,7 @@ internal sealed class DotNetBasedAppHostServerProject : IAppHostServerProject
         _repoRoot = Path.GetFullPath(repoRoot) + Path.DirectorySeparatorChar;
         _dotNetCliRunner = dotNetCliRunner;
         _packagingService = packagingService;
-        _processExecutionFactory = processExecutionFactory;
+        _childProcessFactory = childProcessFactory;
         _environment = environment;
         _logger = logger;
         _logFilePath = logFilePath;
@@ -497,7 +497,7 @@ internal sealed class DotNetBasedAppHostServerProject : IAppHostServerProject
         var outputCollector = new OutputCollector();
         var projectFile = new FileInfo(Path.Combine(_projectModelPath, ProjectFileName));
 
-        var options = new ProcessInvocationOptions
+        var options = new DotNetCliOptions
         {
             NoAutoResponse = true,
             StandardOutputCallback = outputCollector.AppendOutput,
@@ -558,8 +558,8 @@ internal sealed class DotNetBasedAppHostServerProject : IAppHostServerProject
         var dotnetExe = _environment.IsWindows() ? "dotnet.exe" : "dotnet";
 
         // Only the command line, working directory and environment of this ProcessStartInfo reach the
-        // child; ProcessExecutionFactory derives the launch mode (stdio, console, job) from the
-        // ProcessInvocationOptions below so every child is spawned the same way.
+        // child; CliChildProcessFactory derives the launch mode (stdio, console, job) from the
+        // DotNetCliOptions below so every child is spawned the same way.
         var startInfo = new ProcessStartInfo(dotnetExe)
         {
             WorkingDirectory = _projectModelPath,
@@ -633,11 +633,11 @@ internal sealed class DotNetBasedAppHostServerProject : IAppHostServerProject
         var outputCollector = new OutputCollector();
 
         // The execution local is forward-referenced by the log callbacks so they can read the
-        // child's pid per line. ProcessInvocationOptions.StandardOutputCallback is Action<string>
-        // (line only), but the AppHost wants the pid in each trace line (#16729). ProcessExecution
+        // child's pid per line. ChildProcessOptions.StandardOutputCallback is Action<string>
+        // (line only), but the AppHost wants the pid in each trace line (#16729). ChildProcess
         // publishes the child pid before it starts stdout/stderr pumps so immediate output can read
         // ProcessId.
-        IProcessExecution execution = null!;
+        IChildProcess execution = null!;
 
         void OnStdout(string line)
         {
@@ -651,22 +651,20 @@ internal sealed class DotNetBasedAppHostServerProject : IAppHostServerProject
             outputCollector.AppendError(line);
         }
 
-        var options = new ProcessInvocationOptions
+        var options = new ChildProcessOptions
         {
             StandardOutputCallback = OnStdout,
             StandardErrorCallback = OnStderr,
             IsolateConsole = runControl?.IsolateConsole ?? false,
             KillOnParentExit = runControl?.KillOnParentExit ?? false,
             Lifetime = ChildProcessLifetime.AppHost,
-            GracefulShutdownSignaler = runControl?.GracefulShutdownSignaler,
-            ShutdownService = runControl?.ShutdownService,
             // The graceful ladder always tree-kills on escalation; this fallback only matters when
             // graceful services were not wired (non-Run callers), where it preserves the old session
             // behavior of force-killing the tree on Unix but only the root on Windows.
             KillEntireProcessTreeOnCancel = !_environment.IsWindows(),
-        };
+        }.WithGracefulShutdown(runControl?.GracefulShutdownSignaler, runControl?.ShutdownService);
 
-        execution = _processExecutionFactory.CreateExecution(startInfo, options);
+        execution = _childProcessFactory.Create(startInfo, options);
 
         try
         {
@@ -687,7 +685,7 @@ internal sealed class DotNetBasedAppHostServerProject : IAppHostServerProject
         {
             var (exitCode, configPaths) = await _dotNetCliRunner.GetNuGetConfigPathsAsync(
                 new DirectoryInfo(workingDirectory),
-                new ProcessInvocationOptions(),
+                new DotNetCliOptions(),
                 cancellationToken);
 
             if (exitCode != 0)

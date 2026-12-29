@@ -12,6 +12,7 @@ using Aspire.Cli.Telemetry;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Cli.Utils;
+using Aspire.Shared;
 using Aspire.TestUtilities;
 using Aspire.Tests;
 using Aspire.TypeSystem;
@@ -31,23 +32,23 @@ public class GuestRuntimeTests(ITestOutputHelper outputHelper)
             "test",
             _loggerFactory.CreateLogger<ProcessGuestLauncher>(),
             fileLoggerProvider: fileLoggerProvider,
-            processExecutionFactory: TestProcessExecutionFactory.CreateForCliGuardian(
-                new TestEnvironment(), _loggerFactory.CreateLogger<ProcessExecutionFactory>()),
+            childProcessFactory: TestChildProcessFactory.CreateForCliGuardian(
+                new TestEnvironment(), _loggerFactory.CreateLogger<CliChildProcessFactory>()),
             outputCollectorCreated: null);
 
     private GuestRuntime CreateRuntime(
         RuntimeSpec? spec = null,
         ProfilingTelemetry? profilingTelemetry = null,
         CommandSpec[]? installDependencies = null,
-        IProcessExecutionFactory? processExecutionFactory = null)
+        IChildProcessFactory? childProcessFactory = null)
     {
         return new GuestRuntime(
             spec ?? CreateTestSpec(),
             _loggerFactory.CreateLogger<GuestRuntime>(),
             new TestEnvironment(),
             profilingTelemetry ?? new ProfilingTelemetry(new ConfigurationBuilder().Build()),
-            processExecutionFactory ?? TestProcessExecutionFactory.CreateForCliGuardian(
-                new TestEnvironment(), _loggerFactory.CreateLogger<ProcessExecutionFactory>()),
+            childProcessFactory ?? TestChildProcessFactory.CreateForCliGuardian(
+                new TestEnvironment(), _loggerFactory.CreateLogger<CliChildProcessFactory>()),
             installDependencies: installDependencies);
     }
 
@@ -626,13 +627,13 @@ public class GuestRuntimeTests(ITestOutputHelper outputHelper)
                         EnvironmentVariables = commandEnvironment
                     }
                 ]);
-            var processExecutionFactory = new TestProcessExecutionFactory();
+            var childProcessFactory = new TestChildProcessFactory();
             var runtime = CreateRuntime(spec);
             var launcher = new ProcessGuestLauncher(
                 "java",
                 _loggerFactory.CreateLogger<ProcessGuestLauncher>(),
                 fileLoggerProvider: null,
-                processExecutionFactory,
+                childProcessFactory,
                 outputCollectorCreated: null);
             var appHostFile = new FileInfo(Path.Combine(root.FullName, "AppHost.java"));
 
@@ -646,7 +647,7 @@ public class GuestRuntimeTests(ITestOutputHelper outputHelper)
 
             Assert.Equal(0, exitCode);
             Assert.Collection(
-                processExecutionFactory.CreatedExecutions,
+                childProcessFactory.CreatedExecutions,
                 preExecute => Assert.Equal(
                     effectiveJava,
                     preExecute.FileName,
@@ -841,7 +842,7 @@ public class GuestRuntimeTests(ITestOutputHelper outputHelper)
         File.WriteAllText(Path.Combine(root.FullName, "pnpm-workspace.yaml"), "packages: ['packages/*']");
         var executableDirectory = root.CreateSubdirectory("bin");
         ProcessTestHelpers.CreateScript(executableDirectory, "pnpm", "exit 1", "@exit /b 1");
-        var executionFactory = new TestProcessExecutionFactory
+        var childProcessFactory = new TestChildProcessFactory
         {
             AttemptCallback = (attempt, _) => (attempt, scenario) switch
             {
@@ -861,7 +862,7 @@ public class GuestRuntimeTests(ITestOutputHelper outputHelper)
             DetectionPatterns = ["apphost.mts"],
             Execute = new CommandSpec { Command = "npx", Args = ["tsx", "{appHostFile}"] }
         }, TypeScriptAppHostToolchain.Pnpm, appHostDirectory);
-        var runtime = CreateRuntime(spec, processExecutionFactory: executionFactory);
+        var runtime = CreateRuntime(spec, childProcessFactory: childProcessFactory);
 
         var (exitCode, output) = await runtime.InstallDependenciesAsync(
             appHostDirectory,
@@ -869,7 +870,7 @@ public class GuestRuntimeTests(ITestOutputHelper outputHelper)
             statusDisplay: null,            CancellationToken.None);
 
         Assert.Equal(expectedExitCode, exitCode);
-        var executions = executionFactory.CreatedExecutions.Cast<TestProcessExecution>();
+        var executions = childProcessFactory.CreatedExecutions.Cast<TestChildProcess>();
         if (expectedExitCode == 0)
         {
             Assert.Collection(executions,
@@ -885,7 +886,7 @@ public class GuestRuntimeTests(ITestOutputHelper outputHelper)
             Assert.Equal(expectedOutput, output.GetLines().Last());
         }
 
-        static void AssertProbeCommand(TestProcessExecution probe)
+        static void AssertProbeCommand(TestChildProcess probe)
         {
             Assert.Equal(["--filter", ".", "list", "--depth", "-1", "--json", "--no-fail-if-no-match"], probe.Arguments);
         }
@@ -911,7 +912,7 @@ public class GuestRuntimeTests(ITestOutputHelper outputHelper)
             File.WriteAllBytes(workspaceFilePath, originalContents);
         }
 
-        var executionFactory = new TestProcessExecutionFactory
+        var childProcessFactory = new TestChildProcessFactory
         {
             AttemptCallback = (_, _) =>
             {
@@ -934,7 +935,7 @@ public class GuestRuntimeTests(ITestOutputHelper outputHelper)
                 InstallDependencies = new CommandSpec { Command = "pnpm", Args = ["install"] },
                 Execute = new CommandSpec { Command = "pnpm", Args = ["exec", "tsx", "{appHostFile}"] }
             },
-            processExecutionFactory: executionFactory);
+            childProcessFactory: childProcessFactory);
 
         var (exitCode, output) = await runtime.InstallDependenciesAsync(
             appHostDirectory,
@@ -999,7 +1000,7 @@ public class GuestRuntimeTests(ITestOutputHelper outputHelper)
         File.WriteAllText(workspaceFilePath, "packages: []\n");
         const string changedContents = "packages:\n  - app\n";
 
-        var executionFactory = new TestProcessExecutionFactory
+        var childProcessFactory = new TestChildProcessFactory
         {
             AttemptCallback = (_, _) =>
             {
@@ -1017,7 +1018,7 @@ public class GuestRuntimeTests(ITestOutputHelper outputHelper)
                 InstallDependencies = new CommandSpec { Command = "pnpm", Args = ["install"] },
                 Execute = new CommandSpec { Command = "pnpm", Args = ["exec", "tsx", "{appHostFile}"] }
             },
-            processExecutionFactory: executionFactory);
+            childProcessFactory: childProcessFactory);
 
         var (exitCode, _) = await runtime.InstallDependenciesAsync(
             appHostDirectory,
@@ -1040,7 +1041,7 @@ public class GuestRuntimeTests(ITestOutputHelper outputHelper)
         var localWorkspaceFilePath = Path.Combine(appHostDirectory.FullName, "pnpm-workspace.yaml");
         var executableDirectory = root.CreateSubdirectory("bin");
         ProcessTestHelpers.CreateScript(executableDirectory, "pnpm", "exit 1", "@exit /b 1");
-        var executionFactory = new TestProcessExecutionFactory
+        var childProcessFactory = new TestChildProcessFactory
         {
             AttemptCallback = (attempt, _) =>
             {
@@ -1064,7 +1065,7 @@ public class GuestRuntimeTests(ITestOutputHelper outputHelper)
             DetectionPatterns = ["apphost.mts"],
             Execute = new CommandSpec { Command = "npx", Args = ["tsx", "{appHostFile}"] }
         }, TypeScriptAppHostToolchain.Pnpm, appHostDirectory);
-        var runtime = CreateRuntime(spec, processExecutionFactory: executionFactory);
+        var runtime = CreateRuntime(spec, childProcessFactory: childProcessFactory);
 
         var (exitCode, _) = await runtime.InstallDependenciesAsync(
             appHostDirectory,
@@ -1074,7 +1075,7 @@ public class GuestRuntimeTests(ITestOutputHelper outputHelper)
         Assert.Equal(1, exitCode);
         Assert.Equal(ancestorWorkspaceContents, File.ReadAllText(ancestorWorkspaceFilePath));
         Assert.False(File.Exists(localWorkspaceFilePath));
-        Assert.Collection(executionFactory.CreatedExecutions.Cast<TestProcessExecution>(),
+        Assert.Collection(childProcessFactory.CreatedExecutions.Cast<TestChildProcess>(),
             probe => Assert.Equal(["--filter", ".", "list", "--depth", "-1", "--json", "--no-fail-if-no-match"], probe.Arguments),
             install => Assert.Equal(["install", "--ignore-workspace"], install.Arguments));
     }

@@ -105,7 +105,7 @@ public class PrebuiltAppHostServerChannelResolutionTests(ITestOutputHelper outpu
             new TestDotNetSdkInstaller(),
             MockPackagingServiceFactory.Create(),
             TestExecutionContextFactory.CreateTestContext(),
-            new TestProcessExecutionFactory(),
+            new TestChildProcessFactory(),
             new TestEnvironment(),
             NullLogger.Instance);
     }

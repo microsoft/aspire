@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
+using System.Reflection;
 using System.Threading.Channels;
 using Aspire.Dashboard.Components.Controls;
 using Aspire.Dashboard.Components.Layout;
@@ -9,6 +11,7 @@ using Aspire.Dashboard.Components.Resize;
 using Aspire.Dashboard.Components.Tests.Shared;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Model.BrowserStorage;
+using Aspire.Dashboard.Otlp.Storage;
 using Aspire.Dashboard.Tests.Shared;
 using Aspire.Dashboard.Utils;
 using Aspire.Tests.Shared.DashboardModel;
@@ -25,6 +28,40 @@ namespace Aspire.Dashboard.Components.Tests.Pages;
 [UseCulture("en-US")]
 public class TerminalsTests : DashboardTestContext
 {
+    [Theory]
+    [MemberData(nameof(DashboardLocalizationTestHelpers.ScrollPageCases), MemberType = typeof(DashboardLocalizationTestHelpers))]
+    public Task Render_UsesLocalizedTerminalCopyLabel(string cultureName, bool legacy, bool scoped) =>
+        DashboardLocalizationTestHelpers.WithCultureAsync(cultureName, () =>
+        {
+            var storage = new TestSessionStorage();
+            TerminalsSetupHelpers.SetupPage(this, CreateClient(TerminalSetupHelpers.CreateTerminalResource("shell")), storage);
+            var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+            Services.GetRequiredService<DimensionManager>().InvokeOnViewportInformationChanged(viewport);
+            var page = legacy
+                ? typeof(Terminals).Assembly.GetType("Aspire.Dashboard.Components.Legacy.Pages.Terminals", throwOnError: true)!
+                : typeof(Terminals);
+            var path = DashboardUrls.TerminalsUrl(scoped ? "shell" : null);
+            Services.GetRequiredService<NavigationManager>().NavigateTo(legacy ? $"/legacy{path}" : path);
+            var cut = Render<DynamicComponent>(p => p
+                .AddCascadingValue(viewport)
+                .Add(c => c.Type, page)
+                .Add(c => c.Parameters, scoped ? new Dictionary<string, object> { [nameof(Terminals.ResourceName)] = "shell" } : null));
+
+            cut.WaitForAssertion(() =>
+            {
+                if (!scoped)
+                {
+                    Assert.Equal(Resources.TerminalStrings.TerminalsSelectAResource, cut.Find("[role='status']").TextContent.Trim());
+                    return;
+                }
+
+                var copy = cut.Find(".terminal-selection-copy");
+                Assert.Equal(Resources.ControlsStrings.GridValueCopyToClipboard, copy.GetAttribute("aria-label"));
+                Assert.Equal(Resources.ControlsStrings.GridValueCopyToClipboard, copy.GetAttribute("data-tooltip"));
+            });
+            return Task.CompletedTask;
+        });
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -145,6 +182,277 @@ public class TerminalsTests : DashboardTestContext
         Assert.Equal("http://localhost/terminals", navigation.Uri);
     }
 
+    [Fact]
+    public void ModernLayout_SelectedResourceWithoutTerminal_KeepsSelectionAndExplains()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        TerminalsSetupHelpers.SetupResourcesPage(this, viewport, CreateClient(
+            TerminalSetupHelpers.CreateTerminalResource("shell"),
+            ModelTestHelpers.CreateResource("cache")));
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo(DashboardUrls.TerminalsUrl("cache"));
+
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport).Add(p => p.Body, builder =>
+        {
+            builder.OpenComponent<Terminals>(0);
+            builder.AddAttribute(1, nameof(Terminals.ResourceName), "cache");
+            builder.CloseComponent();
+        }));
+
+        cut.WaitForAssertion(() => Assert.Equal(Resources.TerminalStrings.TerminalsResourceHasNoTerminal,
+            cut.Find(".resource-terminal-page [role='status']").TextContent.Trim()));
+        Assert.Empty(cut.FindComponents<TerminalView>());
+        Assert.Equal(["cache"], cut.Instance.SelectedResourceNames);
+        Assert.Equal("http://localhost/terminals/resource/cache", navigation.Uri);
+    }
+
+    [Fact]
+    public async Task ModernLayout_RoutedResourceUpdates_KeepRouteWhenNoResourceHasTerminal()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        // The layout and the page each subscribe to resources, so every subscription gets its own channel.
+        var channels = new List<Channel<IReadOnlyList<ResourceViewModelChange>>>();
+        var client = new TestDashboardClient(isEnabled: true, initialResources: [ModelTestHelpers.CreateResource("cache")],
+            resourceChannelProvider: () =>
+            {
+                var channel = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
+                lock (channels)
+                {
+                    channels.Add(channel);
+                }
+                return channel;
+            });
+        TerminalsSetupHelpers.SetupResourcesPage(this, viewport, client);
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        const string url = "http://localhost/terminals/resource/cache";
+        navigation.NavigateTo(url);
+
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport).Add(p => p.Body, builder =>
+        {
+            builder.OpenComponent<Terminals>(0);
+            builder.AddAttribute(1, nameof(Terminals.ResourceName), "cache");
+            builder.CloseComponent();
+        }));
+
+        cut.WaitForAssertion(() => Assert.Equal(Resources.TerminalStrings.TerminalsResourceHasNoTerminal, GetStatusText(cut)));
+        Assert.Equal(url, navigation.Uri);
+
+        await BroadcastAsync(new(ResourceViewModelChangeType.Upsert, TerminalSetupHelpers.CreateTerminalResource("cache")));
+        cut.WaitForAssertion(() => Assert.Equal("cache", cut.FindComponent<TerminalView>().Instance.ResourceName));
+        Assert.Equal(url, navigation.Uri);
+
+        await BroadcastAsync(new(ResourceViewModelChangeType.Delete, TerminalSetupHelpers.CreateTerminalResource("cache")));
+        cut.WaitForAssertion(() => Assert.Equal(
+            string.Format(CultureInfo.CurrentCulture, Resources.Resources.ResourceOverviewNotFound, "cache"), GetStatusText(cut)));
+        Assert.Empty(cut.FindComponents<TerminalView>());
+        Assert.Equal(url, navigation.Uri);
+
+        async Task BroadcastAsync(ResourceViewModelChange change)
+        {
+            Channel<IReadOnlyList<ResourceViewModelChange>>[] subscribers;
+            lock (channels)
+            {
+                subscribers = [.. channels];
+            }
+            foreach (var channel in subscribers)
+            {
+                await channel.Writer.WriteAsync([change]);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ModernLayout_RoutedDisplayName_KeepsResolvedInstanceWhenReplicaWithSameDisplayNameArrives(bool firstHasTerminal)
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        // The layout and the page each subscribe to resources, so every subscription gets its own channel.
+        var channels = new List<Channel<IReadOnlyList<ResourceViewModelChange>>>();
+        var first = firstHasTerminal
+            ? TerminalSetupHelpers.CreateTerminalResource("shell-first", displayName: "shell")
+            : ModelTestHelpers.CreateResource("shell-first", displayName: "shell");
+        var client = new TestDashboardClient(isEnabled: true,
+            initialResources: [first],
+            resourceChannelProvider: () =>
+            {
+                var channel = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
+                lock (channels)
+                {
+                    channels.Add(channel);
+                }
+                return channel;
+            });
+        TerminalsSetupHelpers.SetupResourcesPage(this, viewport, client);
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo(DashboardUrls.TerminalsUrl("shell"));
+
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport).Add(p => p.Body, builder =>
+        {
+            builder.OpenComponent<Terminals>(0);
+            builder.AddAttribute(1, nameof(Terminals.ResourceName), "shell");
+            builder.CloseComponent();
+        }));
+        if (firstHasTerminal)
+        {
+            cut.WaitForAssertion(() => Assert.Equal("shell-first", cut.FindComponent<TerminalView>().Instance.ResourceName));
+        }
+        else
+        {
+            cut.WaitForAssertion(() => Assert.Equal(Resources.TerminalStrings.TerminalsResourceHasNoTerminal, GetStatusText(cut)));
+        }
+        cut.WaitForAssertion(() =>
+        {
+            lock (channels)
+            {
+                Assert.Equal(2, channels.Count);
+            }
+        });
+
+        Channel<IReadOnlyList<ResourceViewModelChange>>[] subscribers;
+        lock (channels)
+        {
+            subscribers = [.. channels];
+        }
+        foreach (var channel in subscribers)
+        {
+            await channel.Writer.WriteAsync([new(ResourceViewModelChangeType.Upsert, TerminalSetupHelpers.CreateTerminalResource("shell-second", displayName: "shell"))]);
+        }
+
+        cut.WaitForAssertion(() => Assert.Equal(2, cut.Instance.GetPaneRows().Count()));
+        // The name is now ambiguous. The page keeps the instance it showed, and doesn't switch to the new one.
+        if (firstHasTerminal)
+        {
+            cut.WaitForAssertion(() => Assert.Equal("shell-first", cut.FindComponent<TerminalView>().Instance.ResourceName));
+        }
+        else
+        {
+            cut.WaitForAssertion(() => Assert.Equal(
+                string.Format(CultureInfo.CurrentCulture, Resources.Resources.ResourceOverviewNotFound, "shell"), GetStatusText(cut)));
+            Assert.Empty(cut.FindComponents<TerminalView>());
+        }
+    }
+
+    [Fact]
+    public void ModernLayout_RouteToResourceWithoutTerminal_DoesNotShowTerminalWithSameDisplayName()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        TerminalsSetupHelpers.SetupResourcesPage(this, viewport, CreateClient(
+            ModelTestHelpers.CreateResource("shell"),
+            TerminalSetupHelpers.CreateTerminalResource("shell-terminal", displayName: "shell")));
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        const string url = "http://localhost/terminals/resource/shell";
+        navigation.NavigateTo(url);
+
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport).Add(p => p.Body, builder =>
+        {
+            builder.OpenComponent<Terminals>(0);
+            builder.AddAttribute(1, nameof(Terminals.ResourceName), "shell");
+            builder.CloseComponent();
+        }));
+
+        cut.WaitForAssertion(() => Assert.Equal(Resources.TerminalStrings.TerminalsResourceHasNoTerminal, GetStatusText(cut)));
+        Assert.Empty(cut.FindComponents<TerminalView>());
+        Assert.Equal(url, navigation.Uri);
+    }
+
+    [Fact]
+    public async Task ModernLayout_RoutedResourceArrivesWhileSavingState_KeepsRoute()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        // The layout and the page each subscribe to resources, so every subscription gets its own channel.
+        var channels = new List<Channel<IReadOnlyList<ResourceViewModelChange>>>();
+        var client = new TestDashboardClient(isEnabled: true, initialResources: [ModelTestHelpers.CreateResource("cache")],
+            resourceChannelProvider: () =>
+            {
+                var channel = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
+                lock (channels)
+                {
+                    channels.Add(channel);
+                }
+                return channel;
+            });
+        TerminalsSetupHelpers.SetupResourcesPage(this, viewport, client);
+        var storage = Assert.IsType<TestSessionStorage>(Services.GetRequiredService<ISessionStorage>());
+        // Hold the first save of the page state open so the routed resource arrives while the page awaits it.
+        var saveStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseSave = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        storage.OnSetTaskAsync = (key, _) =>
+        {
+            if (key != BrowserStorageKeys.TerminalsPageState || !saveStarted.TrySetResult())
+            {
+                return Task.CompletedTask;
+            }
+            return releaseSave.Task;
+        };
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        const string url = "http://localhost/terminals/resource/api";
+        navigation.NavigateTo(url);
+
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport).Add(p => p.Body, builder =>
+        {
+            builder.OpenComponent<Terminals>(0);
+            builder.AddAttribute(1, nameof(Terminals.ResourceName), "api");
+            builder.CloseComponent();
+        }));
+        await saveStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        cut.WaitForAssertion(() =>
+        {
+            lock (channels)
+            {
+                Assert.Equal(2, channels.Count);
+            }
+        });
+
+        Channel<IReadOnlyList<ResourceViewModelChange>>[] subscribers;
+        lock (channels)
+        {
+            subscribers = [.. channels];
+        }
+        foreach (var channel in subscribers)
+        {
+            await channel.Writer.WriteAsync([new(ResourceViewModelChangeType.Upsert, TerminalSetupHelpers.CreateTerminalResource("api"))]);
+        }
+        cut.WaitForAssertion(() => Assert.Equal("api", cut.FindComponent<TerminalView>().Instance.ResourceName));
+
+        releaseSave.SetResult();
+        await cut.InvokeAsync(() => { });
+        Assert.Equal(url, navigation.Uri);
+        Assert.Equal("api", cut.FindComponent<TerminalView>().Instance.ResourceName);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ModernLayout_RouteWithoutResource_ReportsNotFoundUnlessTelemetrySource(bool telemetrySource)
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        TerminalsSetupHelpers.SetupResourcesPage(this, viewport, CreateClient(TerminalSetupHelpers.CreateTerminalResource("shell")));
+        // The telemetry helper sends data for a source named "test".
+        const string resourceName = "test";
+        if (telemetrySource)
+        {
+            await TelemetryHelpSetupHelpers.AddSignalAsync(Services.GetRequiredService<SqliteTelemetryRepository>(), AspireDataType.StructuredLogs);
+        }
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo(DashboardUrls.TerminalsUrl(resourceName));
+
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport).Add(p => p.Body, builder =>
+        {
+            builder.OpenComponent<Terminals>(0);
+            builder.AddAttribute(1, nameof(Terminals.ResourceName), resourceName);
+            builder.CloseComponent();
+        }));
+
+        var expected = telemetrySource
+            ? Resources.TerminalStrings.TerminalsResourceHasNoTerminal
+            : string.Format(CultureInfo.CurrentCulture, Resources.Resources.ResourceOverviewNotFound, resourceName);
+        cut.WaitForAssertion(() => Assert.Equal(expected, GetStatusText(cut)));
+        Assert.Empty(cut.FindComponents<TerminalView>());
+        Assert.Equal([resourceName], cut.Instance.SelectedResourceNames);
+        Assert.Equal("http://localhost/terminals/resource/test", navigation.Uri);
+    }
+
     [Theory]
     [InlineData(null, false)]
     [InlineData(false, false)]
@@ -262,6 +570,40 @@ public class TerminalsTests : DashboardTestContext
         Assert.Empty(cut.FindComponents<TerminalView>());
         Assert.Equal("http://localhost/terminals/resource/shell", Services.GetRequiredService<NavigationManager>().Uri);
         Assert.Empty(client.ClosedTerminals);
+    }
+
+    [Fact]
+    public async Task ModernLayout_DisposalDuringInitialization_DoesNotSubscribeToLayout()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        TerminalsSetupHelpers.SetupResourcesPage(this, viewport, CreateClient(TerminalSetupHelpers.CreateTerminalResource("shell")),
+            services => services.AddSingleton<ISessionStorage>(new TestSessionStorage
+            {
+                OnGetTaskAsync = async _ =>
+                {
+                    await pending.Task;
+                    return (false, null);
+                }
+            }));
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.TerminalsUrl("shell"));
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport).Add(p => p.Body, builder =>
+        {
+            builder.OpenComponent<Terminals>(0);
+            builder.AddAttribute(1, nameof(Terminals.ResourceName), "shell");
+            builder.CloseComponent();
+        }));
+        var page = cut.FindComponent<Terminals>();
+        var renderCount = page.RenderCount;
+
+        await cut.InvokeAsync(() => page.Instance.DisposeAsync().AsTask());
+        pending.SetResult();
+        page.WaitForState(() => page.RenderCount > renderCount);
+
+        // A disposed page must not stay subscribed, or the layout keeps it alive and keeps calling its handler.
+        var handlers = (typeof(ResourcesLayout).GetField(nameof(ResourcesLayout.ResourcesChanged), BindingFlags.Instance | BindingFlags.NonPublic)!
+            .GetValue(cut.Instance) as Action)?.GetInvocationList() ?? [];
+        Assert.All(handlers, handler => Assert.NotSame(page.Instance, handler.Target));
     }
 
     [Fact]
@@ -794,6 +1136,9 @@ public class TerminalsTests : DashboardTestContext
     private static TestDashboardClient CreateClient(params ResourceViewModel[] resources)
         => new(isEnabled: true, initialResources: resources,
             resourceChannelProvider: () => Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>());
+
+    private static string GetStatusText(IRenderedComponent<ResourcesLayout> cut)
+        => cut.Find(".resource-terminal-page [role='status']").TextContent.Trim();
 
     private IRenderedComponent<Terminals> RenderPage(string? resourceName, bool isDesktop = true)
     {

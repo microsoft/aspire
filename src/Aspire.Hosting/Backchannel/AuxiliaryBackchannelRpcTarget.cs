@@ -787,17 +787,37 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
         var wasHealthy = ResourceNotificationService.IsHealthyForWait(resourceEvent);
         if (wasHealthy || (waitsForCompletion && ResourceNotificationService.HasSuccessfulStartupTask(resourceEvent.Snapshot)))
         {
+            // A healthy replica can exit while its ready callback is running, before the event
+            // is published. Wait for the callback and then inspect the exit code. A migration,
+            // however, can lose its startup readiness entirely when the database is dropped.
+            var readyBehavior = waitsForCompletion ? WaitBehavior.StopOnResourceUnavailable : WaitBehavior.WaitOnResourceUnavailable;
             var (readyEvent, isReady) = await notificationService.WaitForResourceReadyAsync(
-                resourceEvent, target.DisplayName, WaitBehavior.StopOnResourceUnavailable, loggedHealthWait: false, cancellationToken).ConfigureAwait(false);
+                resourceEvent, target.DisplayName, readyBehavior, loggedHealthWait: false, cancellationToken).ConfigureAwait(false);
             resourceEvent = readyEvent;
             if (isReady && wasHealthy)
             {
-                return new WaitForResourceResponse
+                // Health checks continue while ready callbacks run. Recheck the same replica,
+                // waiting for recovery if it turned unhealthy during the callback.
+                var instanceTarget = new WaitResourceTarget(target.DisplayName, resourceEvent.ResourceId, null);
+                resourceEvent = await WaitForResourceEventAsync(
+                    notificationService,
+                    instanceTarget,
+                    re => ResourceNotificationService.ShouldYieldHealthyWait(WaitBehavior.StopOnResourceUnavailable, re),
+                    $"Resource '{target.DisplayName}' failed to become healthy before the operation was cancelled.",
+                    cancellationToken).ConfigureAwait(false);
+
+                // A resource that became ready and exited successfully also satisfies the wait.
+                // DCP can report the stop before the exit code, so require an explicit zero.
+                if (ResourceNotificationService.IsHealthyForWait(resourceEvent) || resourceEvent.Snapshot.ExitCode is 0)
                 {
-                    Success = true,
-                    State = resourceEvent.Snapshot.State?.Text,
-                    HealthStatus = resourceEvent.Snapshot.HealthStatus?.ToString()
-                };
+                    return new WaitForResourceResponse
+                    {
+                        Success = true,
+                        State = resourceEvent.Snapshot.State?.Text,
+                        HealthStatus = resourceEvent.Snapshot.HealthStatus?.ToString(),
+                        ExitCode = resourceEvent.Snapshot.ExitCode
+                    };
+                }
             }
         }
 

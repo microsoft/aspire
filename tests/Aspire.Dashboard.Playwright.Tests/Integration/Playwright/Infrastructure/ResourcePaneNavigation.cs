@@ -53,6 +53,17 @@ internal static class ResourcePaneNavigation
         menu.Locator($"fluent-menu-item[data-tooltip='{text}']");
 
     /// <summary>
+    /// Selects every resource in a group of the resource list from the menu in its header.
+    /// </summary>
+    public static async Task SelectAllInGroupAsync(IPage page, ILocator group)
+    {
+        // The menu button is hidden until its header is hovered, except on touch screens.
+        await group.Locator(".resource-tag-header").HoverAsync();
+        await group.Locator(".resource-tag-action").ClickAsync();
+        await page.GetByRole(AriaRole.Menuitem, new() { Name = Resources.Layout.ResourcePaneGroupSelectAll, Exact = true }).ClickAsync();
+    }
+
+    /// <summary>
     /// Opens the overview of all resources. The dashboard's home page, "/", shows the resource list with no view open:
     /// the full-page table on desktop, the open drawer on narrow layouts. Its "All resources" row opens the overview at
     /// /resources. /resources itself already shows the overview.

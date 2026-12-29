@@ -39,6 +39,25 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
 {
     private static readonly ViewportInformation s_viewport = new(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
 
+    [Theory]
+    [MemberData(nameof(DashboardLocalizationTestHelpers.DashboardCultures), MemberType = typeof(DashboardLocalizationTestHelpers))]
+    public Task VolumeCopy_RendersLocalizedClipboardFeedback(string cultureName) =>
+        DashboardLocalizationTestHelpers.WithCultureAsync(cultureName, () =>
+        {
+            SetupOverview(new TestDashboardClient(isEnabled: true,
+                initialResources: [ModelTestHelpers.CreateResource("test", volumes: [new(0, "data", "/data", "volume", false)])],
+                resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+            var cut = RenderOverview(s_viewport);
+            cut.WaitForAssertion(() =>
+            {
+                var copy = cut.Find("[aria-labelledby='overview-volumes-title'] [data-copybutton='true']");
+                Assert.Equal(Dashboard.Resources.ControlsStrings.GridValueCopyToClipboard, copy.GetAttribute("aria-label"));
+                Assert.Equal(Dashboard.Resources.ControlsStrings.GridValueCopied, copy.GetAttribute("data-postcopy"));
+                Assert.Equal(Dashboard.Resources.ControlsStrings.GridValueCopyFailed, copy.GetAttribute("data-copyfailed"));
+            });
+            return Task.CompletedTask;
+        });
+
     [Fact]
     public async Task TelemetryStats_LinkToAllMetricsAndFailedTracesForResource()
     {
@@ -528,10 +547,10 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
         status.WaitForAssertion(() =>
         {
             var names = status.FindAll("td.nameColumn");
-            Assert.Equal(isParameter ? ["Display name", "State", "Type"] : ["Display name", "State", "Health state", "Type", "Start time", "Stop time", "Source"],
+            Assert.Equal(isParameter ? ["Display name", "State", "Type", "Start time"] : ["Display name", "State", "Health state", "Type", "Start time", "Stop time", "Source"],
                 names.Select(cell => cell.TextContent.Trim()));
             Assert.Equal(isParameter ? ["test-item", "Running", resourceType] : ["test-item", "Running", "Healthy", resourceType],
-                names.Take(4).Select(cell => cell.NextElementSibling!.TextContent.Trim()));
+                names.Take(isParameter ? 3 : 4).Select(cell => cell.NextElementSibling!.TextContent.Trim()));
             Assert.Single(status.FindAll("td.valueColumn svg.resource-icon"));
         });
 
@@ -580,6 +599,36 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
             Assert.Equal(text, cut.Find("[data-resource-name='test'] .state-dot + span").TextContent);
             Assert.Contains(stateClass, cut.Find("[data-resource-name='test'] .state-dot").ClassList);
         }
+    }
+
+    [Theory]
+    [InlineData(KnownResourceState.Exited, -1, "Exited (Non-zero)")]
+    [InlineData(KnownResourceState.Finished, 1, "Finished (Non-zero)")]
+    [InlineData(KnownResourceState.Exited, 0, "Exited")]
+    [InlineData(KnownResourceState.Finished, null, "Finished")]
+    public async Task StoppedResource_ShowsSameStateInPickerAndStatusCard(KnownResourceState state, int? exitCode, string expectedLabel)
+    {
+        var properties = new Dictionary<string, ResourcePropertyViewModel>();
+        if (exitCode is int code)
+        {
+            properties.Add(KnownProperties.Resource.ExitCode, new(KnownProperties.Resource.ExitCode, Value.ForNumber(code),
+                isValueSensitive: false, knownProperty: null, sortOrder: 0, displayName: null, isHighlighted: false));
+        }
+
+        SetupOverview(new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("test", state: state, properties: properties)],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        var storage = Assert.IsType<TestLocalStorage>(Services.GetRequiredService<ILocalStorage>());
+        storage.OnGetUnprotectedAsync = key => key == BrowserStorageKeys.ResourcePaneCollapsed ? (true, true) : (false, null);
+        var cut = RenderOverview(s_viewport);
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+
+        await cut.Find("#resourcePanePickerButton").ClickAsync(new());
+
+        var status = cut.FindComponent<OverviewStatusCard>();
+        var stateCell = Assert.Single(status.FindAll("td.nameColumn"), cell => cell.TextContent.Trim() == "State").NextElementSibling!;
+        Assert.Equal(expectedLabel, stateCell.TextContent.Trim());
+        Assert.Equal(expectedLabel, cut.Find(".resource-picker-popover [data-resource-name='test'] .state-dot + span").TextContent);
     }
 
     [Theory]
@@ -861,7 +910,13 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
             configureServices: services => services.AddSingleton<ITelemetryRepository>(provider =>
                 new TestTelemetryRepository(provider.GetRequiredService<SqliteTelemetryRepository>())
                 {
-                    OnOverviewLogsRegistered = callback => notifyLogs = callback,
+                    OnNewLogsRegistered = (subscription, callback) =>
+                    {
+                        if (subscription.ResourceKey is not null && subscription.SubscriptionType == SubscriptionType.Other)
+                        {
+                            notifyLogs = callback;
+                        }
+                    },
                     OnNewResourcesSubscribed = subscription => subscription.Dispose(),
                     GetOverviewLogsAsyncHandler = async (_, _, _, token) =>
                     {

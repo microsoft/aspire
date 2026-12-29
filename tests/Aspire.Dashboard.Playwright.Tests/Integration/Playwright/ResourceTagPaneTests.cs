@@ -24,7 +24,7 @@ public sealed class ResourceTagPaneTests : PlaywrightTestsBase<ResourceTagPaneTe
 
     [Fact]
     [OuterloopTest("Resource-intensive Playwright browser test")]
-    public async Task TagHeader_SelectsTaggedResourcesAndChevronTogglesGroup()
+    public async Task TagHeader_TogglesGroupAndMenuOrModifierSelectsTaggedResources()
     {
         await RunTestAsync(async page =>
         {
@@ -35,17 +35,16 @@ public sealed class ResourceTagPaneTests : PlaywrightTestsBase<ResourceTagPaneTe
             var pane = page.Locator(".resource-pane");
             var title = page.Locator("h1.resource-title");
             var tagGroup = pane.GetByRole(AriaRole.Group, new LocatorGetByRoleOptions { Name = Tag, Exact = true });
-            var tagLink = tagGroup.Locator(".resource-tag-link");
+            var toggle = tagGroup.Locator(".resource-tag-toggle");
             await Assertions.Expect(title).ToHaveTextAsync("tag-b");
 
-            await tagLink.ClickAsync();
+            await ResourcePaneNavigation.SelectAllInGroupAsync(page, tagGroup);
             await Assertions.Expect(page).ToHaveURLAsync(new Regex(@"/resources\?resource=tag-a&resource=tag-c$"));
             await Assertions.Expect(title).ToHaveTextAsync(string.Format(CultureInfo.CurrentCulture, Resources.Layout.ResourceHeaderSelectedResources, 2));
-            await Assertions.Expect(tagLink).ToHaveAttributeAsync("aria-current", "true");
+            await Assertions.Expect(toggle).ToHaveAttributeAsync("aria-current", "true");
             await Assertions.Expect(tagGroup.Locator(".resource-row a[aria-current='true']")).ToHaveCountAsync(2);
 
-            // The chevron only expands and collapses the group; the selection stays the same.
-            var toggle = tagGroup.GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = string.Format(CultureInfo.CurrentCulture, Resources.Layout.ResourcePaneTagGroupToggle, Tag) });
+            // Clicking the header only expands and collapses the group; the selection stays the same.
             await toggle.ClickAsync();
             await Assertions.Expect(toggle).ToHaveAttributeAsync("aria-expanded", "false");
             await Assertions.Expect(tagGroup.Locator(".resource-row")).ToHaveCountAsync(0);
@@ -59,12 +58,80 @@ public sealed class ResourceTagPaneTests : PlaywrightTestsBase<ResourceTagPaneTe
             // Selecting a single resource of the tag no longer selects the tag.
             await tagGroup.GetByRole(AriaRole.Link, new LocatorGetByRoleOptions { Name = "tag-a" }).ClickAsync();
             await Assertions.Expect(page).ToHaveURLAsync(new Regex("/resources/tag-a$"));
-            await Assertions.Expect(tagLink).Not.ToHaveAttributeAsync("aria-current", "true");
+            await Assertions.Expect(toggle).Not.ToHaveAttributeAsync("aria-current", "true");
 
             var untaggedGroup = pane.GetByRole(AriaRole.Group, new LocatorGetByRoleOptions { Name = Resources.Layout.ResourcePaneUntaggedGroup, Exact = true });
-            await untaggedGroup.Locator(".resource-tag-link").ClickAsync();
+            await ResourcePaneNavigation.SelectAllInGroupAsync(page, untaggedGroup);
             await Assertions.Expect(page).ToHaveURLAsync(new Regex("/resources/tag-b$"));
             await Assertions.Expect(title).ToHaveTextAsync("tag-b");
+
+            // Shift+click extends the selection from tag-b through the group, without also extending a text selection.
+            await page.EvaluateAsync("() => window.getSelection().selectAllChildren(document.querySelector('.resource-content'))");
+            await toggle.ClickAsync(new() { Modifiers = [KeyboardModifier.Shift] });
+            await Assertions.Expect(tagGroup.Locator(".resource-row a[aria-current='true']")).ToHaveCountAsync(2);
+            await Assertions.Expect(untaggedGroup.Locator(".resource-row a[aria-current='true']")).ToHaveCountAsync(1);
+            await Assertions.Expect(toggle).ToHaveAttributeAsync("aria-expanded", "true");
+            Assert.Equal(string.Empty, await page.EvaluateAsync<string>("() => window.getSelection().toString()"));
+        });
+    }
+
+    [Fact]
+    [OuterloopTest("Resource-intensive Playwright browser test")]
+    public async Task BrowserHistoryDoesNotReuseLaterTagRowAsTheRangeAnchor()
+    {
+        await RunTestAsync(async page =>
+        {
+            await DashboardServerFixture.AddResourceTagsAsync(page, new()
+            {
+                ["tag-a"] = ["Alpha"],
+                ["tag-b"] = ["Beta"],
+                ["tag-c"] = ["Alpha", "Beta"]
+            });
+            await page.SetViewportSizeAsync(1280, 900);
+            await page.GotoAsync("/resources/tag-c?pane=tags");
+
+            var pane = page.Locator(".resource-pane");
+            var alpha = pane.GetByRole(AriaRole.Group, new() { Name = "Alpha", Exact = true });
+            var beta = pane.GetByRole(AriaRole.Group, new() { Name = "Beta", Exact = true });
+            await beta.GetByRole(AriaRole.Link, new() { Name = "tag-b", Exact = true }).ClickAsync();
+            await Assertions.Expect(page).ToHaveURLAsync(new Regex("/resources/tag-b$"));
+            await beta.GetByRole(AriaRole.Link, new() { Name = "tag-c", Exact = true }).ClickAsync();
+            await Assertions.Expect(page).ToHaveURLAsync(new Regex("/resources/tag-c$"));
+            await page.GoBackAsync();
+            await Assertions.Expect(page).ToHaveURLAsync(new Regex("/resources/tag-b$"));
+            await page.GoBackAsync();
+            await Assertions.Expect(page).ToHaveURLAsync(new Regex(@"/resources/tag-c\?pane=tags$"));
+            await alpha.GetByRole(AriaRole.Link, new() { Name = "tag-a", Exact = true }).ClickAsync(new() { Modifiers = [KeyboardModifier.Shift] });
+
+            await Assertions.Expect(page).ToHaveURLAsync(new Regex(@"/resources\?resource=tag-a&resource=tag-c$"));
+        });
+    }
+
+    [Fact]
+    [OuterloopTest("Resource-intensive Playwright browser test")]
+    public async Task BrowserBackToSameSelectionDoesNotReuseLaterTagRowAsTheRangeAnchor()
+    {
+        await RunTestAsync(async page =>
+        {
+            await DashboardServerFixture.AddResourceTagsAsync(page, new()
+            {
+                ["tag-a"] = ["Alpha"],
+                ["tag-b"] = ["Beta"],
+                ["tag-c"] = ["Alpha", "Beta"]
+            });
+            await page.SetViewportSizeAsync(1280, 900);
+            await page.GotoAsync("/resources/tag-c?pane=tags");
+
+            var pane = page.Locator(".resource-pane");
+            var alpha = pane.GetByRole(AriaRole.Group, new() { Name = "Alpha", Exact = true });
+            var beta = pane.GetByRole(AriaRole.Group, new() { Name = "Beta", Exact = true });
+            await beta.GetByRole(AriaRole.Link, new() { Name = "tag-c", Exact = true }).ClickAsync();
+            await Assertions.Expect(page).ToHaveURLAsync(new Regex("/resources/tag-c$"));
+            await page.GoBackAsync();
+            await Assertions.Expect(page).ToHaveURLAsync(new Regex(@"/resources/tag-c\?pane=tags$"));
+            await alpha.GetByRole(AriaRole.Link, new() { Name = "tag-a", Exact = true }).ClickAsync(new() { Modifiers = [KeyboardModifier.Shift] });
+
+            await Assertions.Expect(page).ToHaveURLAsync(new Regex(@"/resources\?resource=tag-a&resource=tag-c$"));
         });
     }
 

@@ -2,9 +2,9 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Aspire.Cli.Configuration;
-using Aspire.Cli.DotNet;
 using Aspire.Cli.Processes;
 using Aspire.Cli.Utils;
+using Aspire.Shared;
 
 namespace Aspire.Cli.Projects;
 
@@ -28,7 +28,7 @@ internal sealed record AppHostServerPrepareResult(
 /// <param name="SocketPath">RPC socket the server is publishing on.</param>
 /// <param name="OutputCollector">Captured stdout/stderr for failure display.</param>
 /// <param name="Execution">
-/// The started <see cref="IProcessExecution"/> that owns the server child. Callers observe state
+/// The started <see cref="IChildProcess"/> that owns the server child. Callers observe state
 /// (<see cref="Aspire.Shared.IChildProcess.HasExited"/>, <see cref="Aspire.Shared.IChildProcess.ExitCode"/>,
 /// <see cref="Aspire.Shared.IChildProcess.ProcessId"/>), drive its lifetime via
 /// <see cref="Aspire.Shared.IChildProcess.WaitForExitAsync(CancellationToken)"/> (which runs the shared
@@ -38,7 +38,7 @@ internal sealed record AppHostServerPrepareResult(
 internal sealed record AppHostServerRunResult(
     string SocketPath,
     OutputCollector OutputCollector,
-    IProcessExecution Execution);
+    IChildProcess Execution);
 
 /// <summary>
 /// Controls how <see cref="IAppHostServerProject.RunAsync"/> spawns and tears down the server child.

@@ -48,6 +48,29 @@ public sealed class GenerateTestSummaryToolTests : IClassFixture<GenerateTestSum
         Assert.Contains("### StdOut", result.Output, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(7_000, false)]
+    [InlineData(12_000, true)]
+    public async Task ReportSeparatesFailedTestsWithLongOutput(int length, bool snipped)
+    {
+        var stdOut = string.Concat(Enumerable.Range(0, length / 5).Select(i => $"{i:0000}."));
+        var trxPath = Path.Combine(_workspace.Path, "long.trx");
+        TestTrxBuilder.CreateTrxFile(
+            trxPath,
+            new TestTrxCase("Tests.Type.First", "Tests.Type.First", "Failed", ErrorMessage: "boom", StdOut: stdOut),
+            new TestTrxCase("Tests.Type.Second", "Tests.Type.Second", "Failed", ErrorMessage: "boom"));
+
+        var result = await RunToolAsync(trxPath);
+
+        Assert.Equal(0, result.ExitCode);
+        var lines = result.Output.Split('\n').Select(line => line.Trim()).ToArray();
+        Assert.Equal(2, lines.Count(line => line.StartsWith("<details>", StringComparison.Ordinal)));
+        Assert.Equal(2, lines.Count(line => line == "</details>"));
+        Assert.Equal(2, lines.Count(line => line == "```"));
+        Assert.Equal(!snipped, lines.Contains(stdOut));
+        Assert.Equal(snipped, lines.Contains("... (snip) ..."));
+    }
+
     [Fact]
     public async Task FailedTestsJsonListsOnlyFailedTestNames()
     {

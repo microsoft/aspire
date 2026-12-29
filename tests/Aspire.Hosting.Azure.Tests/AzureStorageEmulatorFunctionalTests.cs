@@ -17,6 +17,33 @@ public class AzureStorageEmulatorFunctionalTests(ITestOutputHelper testOutputHel
 {
     [Fact]
     [RequiresFeature(TestFeature.ContainerRuntime)]
+    public async Task AzureStorageEmulator_WithExplicitStart_HealthyWhenReusingRunningContainer()
+    {
+        using var workspace = TemporaryWorkspace.Create(testOutputHelper);
+        var firstRun = true;
+        await PersistentContainerTestHelpers.AssertResourceReusesContainerAsync(
+            testOutputHelper,
+            builder =>
+            {
+                builder.Configuration["AppHost:Directory"] = workspace.Path;
+
+                var storage = builder.AddAzureStorage("storage")
+                    .RunAsEmulator(emulator => emulator.WithPersistentLifetime());
+
+                // Let the first AppHost start Azurite. The second discovers the running container
+                // without requesting another start, so its health check must work without a start event.
+                if (!firstRun)
+                {
+                    storage.WithExplicitStart();
+                }
+
+                firstRun = false;
+            },
+            "storage");
+    }
+
+    [Fact]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task VerifyWaitForOnAzureStorageEmulatorForBlobsBlocksDependentResources()
     {
         var cts = new CancellationTokenSource(TimeSpan.FromMinutes(3));
@@ -286,12 +313,15 @@ public class AzureStorageEmulatorFunctionalTests(ITestOutputHelper testOutputHel
     }
     [Fact]
     [RequiresFeature(TestFeature.ContainerRuntime)]
-    public Task AzureStorageEmulator_WithPersistentLifetime_ReusesContainersAndPorts()
+    public async Task AzureStorageEmulator_WithPersistentLifetime_ReusesContainersAndPorts()
     {
-        return PersistentContainerTestHelpers.AssertResourcesReuseContainersAsync(
+        using var workspace = TemporaryWorkspace.Create(testOutputHelper);
+        await PersistentContainerTestHelpers.AssertResourcesReuseContainersAsync(
             testOutputHelper,
             builder =>
             {
+                builder.Configuration["AppHost:Directory"] = workspace.Path;
+
                 builder.AddAzureStorage("storage1").RunAsEmulator(container => container.WithPersistentLifetime());
                 builder.AddAzureStorage("storage2").RunAsEmulator(container => container.WithPersistentLifetime());
             },

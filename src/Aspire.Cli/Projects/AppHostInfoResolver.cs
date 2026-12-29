@@ -140,7 +140,7 @@ internal sealed partial class AppHostInfoResolver(IDotNetCliRunner runner, IAppH
             items: ["PackageReference", "AspireProjectOrPackageReference", "PackageVersion"],
             properties: ["IsAspireHost", "AspireHostingSDKVersion", "AspireUseCliBundle", "UserSecretsId", "RunCommand", "TargetPath", "RunWorkingDirectory", "RunArguments", "TargetFramework", "TargetFrameworks"],
             targets: ["ComputeRunArguments"],
-            new ProcessInvocationOptions(),
+            new DotNetCliOptions(),
             cancellationToken).ConfigureAwait(false);
         var (exitCode, jsonDocument) = evaluation;
 

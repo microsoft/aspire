@@ -43,7 +43,7 @@ public class AppHostServerProjectTests(ITestOutputHelper outputHelper) : IDispos
         // Use workspace root as repo root for testing
         var repoRoot = _workspace.WorkspaceRoot.FullName;
 
-        return new DotNetBasedAppHostServerProject(appPath, socketPath, repoRoot, runner, packagingService, new TestProcessExecutionFactory(), new TestEnvironment(), logger);
+        return new DotNetBasedAppHostServerProject(appPath, socketPath, repoRoot, runner, packagingService, new TestChildProcessFactory(), new TestEnvironment(), logger);
     }
 
     [Fact]
@@ -63,7 +63,7 @@ public class AppHostServerProjectTests(ITestOutputHelper outputHelper) : IDispos
         };
         var project = new DotNetBasedAppHostServerProject(
             _workspace.WorkspaceRoot.FullName, "test.sock", _workspace.WorkspaceRoot.FullName,
-            runner, MockPackagingServiceFactory.Create(), new TestProcessExecutionFactory(),
+            runner, MockPackagingServiceFactory.Create(), new TestChildProcessFactory(),
             new TestEnvironment(), NullLogger<DotNetBasedAppHostServerProject>.Instance);
 
         var (success, _) = await project.BuildAsync().DefaultTimeout();
@@ -133,7 +133,7 @@ public class AppHostServerProjectTests(ITestOutputHelper outputHelper) : IDispos
                 var project = new DotNetBasedAppHostServerProject(
                         appPath.FullName, "test.sock", repoRoot.FullName,
                         new TestDotNetCliRunner(), packagingService,
-                        new TestProcessExecutionFactory(), new TestEnvironment(),
+                        new TestChildProcessFactory(), new TestEnvironment(),
                         NullLogger<DotNetBasedAppHostServerProject>.Instance,
                         projectModelPath: projectModelPath.FullName,
                         restoreRootConfigDirectory: repoRoot.FullName);
@@ -543,7 +543,7 @@ public class AppHostServerProjectTests(ITestOutputHelper outputHelper) : IDispos
 
         // Use a workspace-local ProjectModelPath for test isolation
         var projectModelPath = Path.Combine(appPath, ".aspire_server");
-        var project = new DotNetBasedAppHostServerProject(appPath, "test.sock", appPath, runner, packagingService, new TestProcessExecutionFactory(), new TestEnvironment(), logger, projectModelPath);
+        var project = new DotNetBasedAppHostServerProject(appPath, "test.sock", appPath, runner, packagingService, new TestChildProcessFactory(), new TestEnvironment(), logger, projectModelPath);
 
         var packages = new List<IntegrationReference>
         {
@@ -623,7 +623,7 @@ public class AppHostServerProjectTests(ITestOutputHelper outputHelper) : IDispos
             appPath,
             new TestDotNetCliRunner(),
             packagingService,
-            new TestProcessExecutionFactory(),
+            new TestChildProcessFactory(),
             new TestEnvironment(),
             NullLogger<DotNetBasedAppHostServerProject>.Instance,
             projectModelPath);
@@ -667,7 +667,7 @@ public class AppHostServerProjectTests(ITestOutputHelper outputHelper) : IDispos
             appPath,
             new TestDotNetCliRunner(),
             packagingService,
-            new TestProcessExecutionFactory(),
+            new TestChildProcessFactory(),
             new TestEnvironment(),
             NullLogger<DotNetBasedAppHostServerProject>.Instance,
             projectModelPath);
@@ -713,7 +713,7 @@ public class AppHostServerProjectTests(ITestOutputHelper outputHelper) : IDispos
             appPath,
             new TestDotNetCliRunner(),
             packagingService,
-            new TestProcessExecutionFactory(),
+            new TestChildProcessFactory(),
             new TestEnvironment(),
             NullLogger<DotNetBasedAppHostServerProject>.Instance,
             projectModelPath);

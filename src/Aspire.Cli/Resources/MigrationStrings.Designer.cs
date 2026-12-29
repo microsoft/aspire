@@ -124,7 +124,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Migration completed, but regenerating the SDK code failed. Run &apos;aspire restore&apos; to regenerate it..
+        ///   Looks up a localized string similar to Migration completed, but regenerating the SDK code failed. Run &apos;{0}&apos; to regenerate it..
         /// </summary>
         internal static string RegenerateFailedWarning {
             get {

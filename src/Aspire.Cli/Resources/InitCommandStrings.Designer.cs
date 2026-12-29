@@ -205,7 +205,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The --file-based option requires C#. Select --language csharp or omit --file-based..
+        ///   Looks up a localized string similar to The {0} option requires C#. Select {1} or omit {0}..
         /// </summary>
         internal static string FileBasedRequiresCSharp {
             get {

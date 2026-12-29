@@ -37,7 +37,7 @@ internal sealed class AppHostServerProjectFactory(
     IDotNetSdkInstaller sdkInstaller,
     CliExecutionContext executionContext,
     IEnvironment environment,
-    IProcessExecutionFactory processExecutionFactory,
+    IChildProcessFactory childProcessFactory,
     ITemporaryStorage temporaryStorage,
     ILoggerFactory loggerFactory) : IAppHostServerProjectFactory
 {
@@ -95,7 +95,7 @@ internal sealed class AppHostServerProjectFactory(
         if (IsNativeServerEnabled(appPath))
         {
             return await NativeAppHostServerProject.CreateAsync(appPath, bundleService, environment,
-                processExecutionFactory, temporaryStorage, loggerFactory.CreateLogger<NativeAppHostServerProject>(), cancellationToken).ConfigureAwait(false);
+                childProcessFactory, temporaryStorage, loggerFactory.CreateLogger<NativeAppHostServerProject>(), cancellationToken).ConfigureAwait(false);
         }
 
         var socketPath = CliPathHelper.CreateGuestAppHostSocketPath("apphost.sock");
@@ -110,7 +110,7 @@ internal sealed class AppHostServerProjectFactory(
                 repoRoot,
                 dotNetCliRunner,
                 packagingService,
-                processExecutionFactory,
+                childProcessFactory,
                 environment,
                 loggerFactory.CreateLogger<DotNetBasedAppHostServerProject>(),
                 // SDK commands do not reuse these server builds. Put the build files in
@@ -154,7 +154,7 @@ internal sealed class AppHostServerProjectFactory(
                 sdkInstaller,
                 packagingService,
                 executionContext,
-                processExecutionFactory,
+                childProcessFactory,
                 environment,
                 loggerFactory.CreateLogger<PrebuiltAppHostServer>(),
                 layoutLease,

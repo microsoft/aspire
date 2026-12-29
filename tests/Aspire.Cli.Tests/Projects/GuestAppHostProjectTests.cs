@@ -24,6 +24,7 @@ using Aspire.Cli.Utils;
 using Aspire.Hosting;
 using Aspire.Hosting.Backchannel;
 using Aspire.Hosting.Utils;
+using Aspire.Shared;
 using Aspire.TypeSystem;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Configuration;
@@ -79,7 +80,7 @@ public class GuestAppHostProjectTests : IDisposable
             appHostServerProjectFactory: new TestAppHostServerProjectFactory
             {
                 CreateAsyncCallback = (path, _) => Task.FromResult<IAppHostServerProject>(
-                    new NativeAppHostServerProject(path, executable, new TestProcessExecutionFactory(), new Aspire.Shared.TemporaryStorage(), NullLogger.Instance))
+                    new NativeAppHostServerProject(path, executable, new TestChildProcessFactory(), new Aspire.Shared.TemporaryStorage(), NullLogger.Instance))
             },
             serverSessionFactory: sessionFactory);
 
@@ -115,7 +116,7 @@ public class GuestAppHostProjectTests : IDisposable
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             project.BuildAndGenerateSdkAsync(root, updateDependencies: false, cancellationToken: TestContext.Current.CancellationToken));
 
-        Assert.Equal(ErrorStrings.HostingIntegrationsFeatureNotEnabled, exception.Message);
+        Assert.Equal(string.Format(System.Globalization.CultureInfo.CurrentCulture, ErrorStrings.HostingIntegrationsFeatureNotEnabled, "aspire config set features.experimentalHostingIntegrations true"), exception.Message);
     }
 
     [Fact]
@@ -1450,6 +1451,46 @@ public class GuestAppHostProjectTests : IDisposable
     }
 
     [Fact]
+    public async Task UpdatePackagesAsync_WhenPackageProgressReportingFails_PropagatesException()
+    {
+        var configPath = Path.Combine(_workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName);
+        await File.WriteAllTextAsync(configPath, """
+            {
+              "sdk": { "version": "1.0.0" },
+              "packages": { "Aspire.Hosting": "1.0.0" }
+            }
+            """);
+        var appHostPath = Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.ts");
+        await File.WriteAllTextAsync(appHostPath, "// test apphost");
+        var progressFailure = new InvalidOperationException("Package progress reporting failed.");
+        var packageStatus = string.Format(System.Globalization.CultureInfo.CurrentCulture, UpdateCommandStrings.CheckingPackageFormat, "Aspire.Hosting");
+        var interaction = new TestInteractionService
+        {
+            ShowDynamicStatusCallback = status =>
+            {
+                if (status == packageStatus)
+                {
+                    throw progressFailure;
+                }
+            }
+        };
+        var project = CreateGuestAppHostProject(interactionService: interaction);
+        var context = new UpdatePackagesContext
+        {
+            HasExplicitChannel = false,
+            AppHostFile = new FileInfo(appHostPath),
+            Channel = CreateGuestUpdateChannel("1.0.0", explicitChannel: false),
+            ConfirmBinding = PromptBinding.CreateDefault(false),
+            NuGetConfigDirBinding = PromptBinding.CreateDefault<string?>(null),
+        };
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => project.UpdatePackagesAsync(context, CancellationToken.None));
+
+        Assert.Same(progressFailure, exception);
+    }
+
+    [Fact]
     public async Task AddPackageAsync_WhenRegenerationFails_DoesNotMutateConfig()
     {
         var configPath = Path.Combine(_workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName);
@@ -2093,7 +2134,10 @@ public class GuestAppHostProjectTests : IDisposable
             AppHostFile = appHostFile,
             WorkingDirectory = _workspace.WorkspaceRoot,
             Isolated = true,
-            EnvironmentVariables = new Dictionary<string, string>()
+            EnvironmentVariables = new Dictionary<string, string>
+            {
+                [KnownConfigNames.InteractivityEnabled] = "false"
+            }
         };
 
         var exitCode = await project.RunAsync(context, CancellationToken.None);
@@ -2104,6 +2148,7 @@ public class GuestAppHostProjectTests : IDisposable
         Assert.Equal(expectedWorkloadId, sessionFactory.CapturedEnvironmentVariables[KnownConfigNames.DcpWorkloadId]);
         Assert.Equal(image, sessionFactory.CapturedEnvironmentVariables[KnownConfigNames.ContainerTunnelBaseImage]);
         Assert.Equal("true", sessionFactory.CapturedEnvironmentVariables["DcpPublisher__RandomizePorts"]);
+        Assert.Equal("false", sessionFactory.CapturedEnvironmentVariables[KnownConfigNames.InteractivityEnabled]);
         Assert.False(sessionFactory.CapturedEnvironmentVariables.ContainsKey(KnownConfigNames.PersistPortsInIsolatedMode));
     }
 
@@ -2591,7 +2636,7 @@ public class GuestAppHostProjectTests : IDisposable
             }
         };
         var serverSession = new FakeAppHostServerSession(rpcClient);
-        var processExecutionFactory = new TestProcessExecutionFactory
+        var childProcessFactory = new TestChildProcessFactory
         {
             AsyncAttemptCallback = (_, options, _) =>
             {
@@ -2608,7 +2653,7 @@ public class GuestAppHostProjectTests : IDisposable
                     Task.FromResult<IAppHostServerProject>(new FakeSucceedingAppHostServerProject(path))
             },
             serverSessionFactory: new FakeAppHostServerSessionFactory { Session = serverSession },
-            processExecutionFactory: processExecutionFactory);
+            childProcessFactory: childProcessFactory);
         var backchannelCompletion = new TaskCompletionSource<IAppHostCliBackchannel>(TaskCreationOptions.RunContinuationsAsynchronously);
         var context = new PublishContext
         {
@@ -2637,7 +2682,7 @@ public class GuestAppHostProjectTests : IDisposable
         var runtimeExecutable = Environment.ProcessPath;
         Assert.NotNull(runtimeExecutable);
         using var cancellationSource = new CancellationTokenSource();
-        var processExecutionFactory = new TestProcessExecutionFactory
+        var childProcessFactory = new TestChildProcessFactory
         {
             AsyncAttemptCallback = (_, _, _) =>
             {
@@ -2674,7 +2719,7 @@ public class GuestAppHostProjectTests : IDisposable
                     Task.FromResult<IAppHostServerProject>(new FakeSucceedingAppHostServerProject(path))
             },
             serverSessionFactory: new FakeAppHostServerSessionFactory { Session = new FakeAppHostServerSession(rpcClient) },
-            processExecutionFactory: processExecutionFactory);
+            childProcessFactory: childProcessFactory);
         var backchannelCompletion = new TaskCompletionSource<IAppHostCliBackchannel>(TaskCreationOptions.RunContinuationsAsynchronously);
         var context = new PublishContext
         {
@@ -2699,7 +2744,7 @@ public class GuestAppHostProjectTests : IDisposable
         Assert.NotNull(runtimeExecutable);
         var guestOutputWritten = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var allowGuestExit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var processExecutionFactory = new TestProcessExecutionFactory
+        var childProcessFactory = new TestChildProcessFactory
         {
             AsyncAttemptCallback = async (_, options, cancellationToken) =>
             {
@@ -2727,7 +2772,7 @@ public class GuestAppHostProjectTests : IDisposable
                     Task.FromResult<IAppHostServerProject>(new FakeSucceedingAppHostServerProject(path))
             },
             serverSessionFactory: new FakeAppHostServerSessionFactory { Session = new FakeAppHostServerSession(rpcClient) },
-            processExecutionFactory: processExecutionFactory);
+            childProcessFactory: childProcessFactory);
         var context = new PublishContext
         {
             AppHostFile = appHostFile,
@@ -2755,7 +2800,7 @@ public class GuestAppHostProjectTests : IDisposable
         var guestOutputWritten = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var allowGuestExit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var backchannelAttempted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var processExecutionFactory = new TestProcessExecutionFactory
+        var childProcessFactory = new TestChildProcessFactory
         {
             AsyncAttemptCallback = async (_, options, cancellationToken) =>
             {
@@ -2798,7 +2843,7 @@ public class GuestAppHostProjectTests : IDisposable
                     Task.FromResult<IAppHostServerProject>(new FakeSucceedingAppHostServerProject(path))
             },
             serverSessionFactory: new FakeAppHostServerSessionFactory { Session = serverSession },
-            processExecutionFactory: processExecutionFactory);
+            childProcessFactory: childProcessFactory);
         var backchannelCompletion = new TaskCompletionSource<IAppHostCliBackchannel>(TaskCreationOptions.RunContinuationsAsynchronously);
         var context = new PublishContext
         {
@@ -2882,7 +2927,7 @@ public class GuestAppHostProjectTests : IDisposable
         await File.WriteAllTextAsync(appHostFile.FullName, "// test apphost");
         var runtimeExecutable = Environment.ProcessPath;
         Assert.NotNull(runtimeExecutable);
-        var processExecutionFactory = new TestProcessExecutionFactory
+        var childProcessFactory = new TestChildProcessFactory
         {
             AsyncAttemptCallback = (_, _, _) => Task.FromResult((1, (string?)null))
         };
@@ -2907,7 +2952,7 @@ public class GuestAppHostProjectTests : IDisposable
                     Task.FromResult<IAppHostServerProject>(new FakeSucceedingAppHostServerProject(path))
             },
             serverSessionFactory: new FakeAppHostServerSessionFactory { Session = new FakeAppHostServerSession(rpcClient) },
-            processExecutionFactory: processExecutionFactory);
+            childProcessFactory: childProcessFactory);
         var backchannelCompletion = new TaskCompletionSource<IAppHostCliBackchannel>(TaskCreationOptions.RunContinuationsAsynchronously);
         var context = new PublishContext
         {
@@ -2956,7 +3001,7 @@ public class GuestAppHostProjectTests : IDisposable
             appHostServerProjectFactory: new TestAppHostServerProjectFactory
             {
                 CreateAsyncCallback = (path, _) => Task.FromResult<IAppHostServerProject>(
-                    new NativeAppHostServerProject(path, executable, new TestProcessExecutionFactory(), new Aspire.Shared.TemporaryStorage(), NullLogger.Instance))
+                    new NativeAppHostServerProject(path, executable, new TestChildProcessFactory(), new Aspire.Shared.TemporaryStorage(), NullLogger.Instance))
             },
             serverSessionFactory: sessions);
         string[] arguments = step is null ? [] : ["--operation", "publish", "--step", step];
@@ -3022,6 +3067,7 @@ public class GuestAppHostProjectTests : IDisposable
             WorkingDirectory = _workspace.WorkspaceRoot,
             Arguments = ["--environment", "Staging"]
         };
+        context.EnvironmentVariables[KnownConfigNames.InteractivityEnabled] = "false";
         var secretsFilePath = secretsFileName is null ? null : Path.Combine(_workspace.WorkspaceRoot.FullName, secretsFileName);
         if (secretsFilePath is not null)
         {
@@ -3038,6 +3084,7 @@ public class GuestAppHostProjectTests : IDisposable
             Path.Combine(AppContext.BaseDirectory, ".home", ".aspire"),
             sessionFactory.CapturedEnvironmentVariables[KnownConfigNames.AspireHome]);
         Assert.Equal("Staging", sessionFactory.CapturedEnvironmentVariables["DOTNET_ENVIRONMENT"]);
+        Assert.Equal("false", sessionFactory.CapturedEnvironmentVariables[KnownConfigNames.InteractivityEnabled]);
         Assert.Equal(secretsFilePath is not null, sessionFactory.CapturedEnvironmentVariables.ContainsKey(KnownConfigNames.AspireSecretsFile));
         if (secretsFilePath is not null)
         {
@@ -3162,6 +3209,8 @@ public class GuestAppHostProjectTests : IDisposable
         var result = await project.UpdatePackagesAsync(context, CancellationToken.None);
 
         Assert.True(result.UpdatesApplied);
+        Assert.Contains(string.Format(System.Globalization.CultureInfo.CurrentCulture, UpdateCommandStrings.AnalyzeProjectFormat, "apphost.ts"), interactionService.DynamicStatusTexts);
+        Assert.Contains(string.Format(System.Globalization.CultureInfo.CurrentCulture, UpdateCommandStrings.CheckingPackageFormat, "Aspire.Hosting"), interactionService.DynamicStatusTexts);
         Assert.Empty(interactionService.DisplayedErrors);
         Assert.Collection(interactionService.DisplayedMessages,
             m =>
@@ -3314,7 +3363,7 @@ public class GuestAppHostProjectTests : IDisposable
         DirectoryInfo? homeDirectory = null,
         IConfiguration? configuration = null,
         string? identityVersion = null,
-        IProcessExecutionFactory? processExecutionFactory = null)
+        IChildProcessFactory? childProcessFactory = null)
     {
         var effectiveConfiguration = configuration ?? _configuration;
         var effectiveEnvironment = environment ?? new TestEnvironment();
@@ -3357,8 +3406,8 @@ public class GuestAppHostProjectTests : IDisposable
             appHostServerProjectFactory: appHostServerProjectFactory ?? new TestAppHostServerProjectFactory(),
             certificateService: new TestCertificateService(),
             runner: new TestDotNetCliRunner(),
-            processExecutionFactory: processExecutionFactory ?? TestProcessExecutionFactory.CreateForCliGuardian(
-                effectiveEnvironment, _loggerFactory.CreateLogger<ProcessExecutionFactory>()),
+            childProcessFactory: childProcessFactory ?? TestChildProcessFactory.CreateForCliGuardian(
+                effectiveEnvironment, _loggerFactory.CreateLogger<CliChildProcessFactory>()),
             packagingService: new TestPackagingService(),
             configuration: effectiveConfiguration,
             features: new Features(effectiveConfiguration, NullLogger<Features>.Instance),

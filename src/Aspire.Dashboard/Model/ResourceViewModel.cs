@@ -428,17 +428,15 @@ public sealed class DisplayedResourcePropertyViewModel : IPropertyGridItem
         // Known and unknown properties are displayed together. Avoid any duplicate keys.
         _key = propertyViewModel.KnownProperty != null ? propertyViewModel.KnownProperty.Key : GetUnknownKey(propertyViewModel.Name);
 
-        _tooltip = new(() => propertyViewModel.Value.HasStringValue ? propertyViewModel.Value.StringValue : GetTraitText(propertyViewModel) ?? propertyViewModel.Value.ToString());
+        _tooltip = new(() => propertyViewModel.Value.HasStringValue
+            ? (propertyViewModel.Name == KnownProperties.Parameter.ValueSource
+                ? ResourceSourceViewModel.GetParameterSourceDisplayName(propertyViewModel.Value.StringValue)
+                : propertyViewModel.Value.StringValue)
+            : GetTraitText(propertyViewModel) ?? propertyViewModel.Value.ToString());
 
         _displayValue = new(() =>
         {
-            var value = propertyViewModel.Value is { HasStringValue: true, StringValue: var stringValue }
-                ? stringValue
-                : GetTraitText(propertyViewModel) is { } traitText
-                ? traitText
-                // Complex values such as arrays and objects will be output as JSON.
-                // Consider how complex values are rendered in the future.
-                : propertyViewModel.Value.ToString();
+            var value = _tooltip.Value;
 
             if (propertyViewModel.Name == KnownProperties.Container.Id)
             {
