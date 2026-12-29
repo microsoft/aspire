@@ -15,6 +15,7 @@ namespace Aspire.Cli.EndToEnd.Tests;
 public sealed class WaitCommandTests(ITestOutputHelper output)
 {
     [Fact]
+    [CaptureWorkspaceOnFailure]
     public async Task CreateStartWaitAndStopAspireProject()
     {
         var repoRoot = CliE2ETestHelpers.GetRepoRoot();
@@ -22,7 +23,7 @@ public sealed class WaitCommandTests(ITestOutputHelper output)
 
         var workspace = TemporaryWorkspace.Create(output);
 
-        using var terminal = CliE2ETestHelpers.CreateDockerTestTerminal(repoRoot, strategy, output, mountDockerSocket: true, workspace: workspace);
+        using var terminal = CliE2ETestHelpers.CreateDockerTestTerminal(repoRoot, strategy, output, workspace: workspace);
 
         var counter = new SequenceCounter();
         var auto = new Hex1bTerminalAutomator(terminal, defaultTimeout: TimeSpan.FromSeconds(500));
@@ -34,26 +35,19 @@ public sealed class WaitCommandTests(ITestOutputHelper output)
         // Install the Aspire CLI
         await auto.InstallAspireCliAsync(strategy, counter);
 
-        // Create a new project using aspire new
-        await auto.AspireNewAsync("AspireWaitApp", counter);
+        // Keep the frontend's dependency on the API, but don't make this CLI wait test depend on a Redis container.
+        await auto.AspireNewAsync("AspireWaitApp", counter, useRedisCache: false);
 
         // Navigate to the AppHost directory
         await auto.TypeAsync("cd AspireWaitApp/AspireWaitApp.AppHost");
         await auto.EnterAsync();
         await auto.WaitForSuccessPromptAsync(counter);
 
-        // Start the AppHost in the background using aspire start
-        await auto.TypeAsync("aspire start");
-        await auto.EnterAsync();
-        await auto.WaitUntilTextAsync(RunCommandStrings.AppHostStartedSuccessfully, timeout: TimeSpan.FromMinutes(3));
-        await auto.WaitForSuccessPromptAsync(counter);
+        // Check the exit status rather than the startup banner, whose casing varies across CLI versions.
+        await auto.RunCommandAsync("aspire start", counter, TimeSpan.FromMinutes(3));
 
-        // Wait for the webfrontend resource to be up (running).
-        // Use a longer timeout in Docker-in-Docker where container startup is slower.
-        await auto.TypeAsync("aspire wait webfrontend --status up --timeout 300");
-        await auto.EnterAsync();
-        await auto.WaitUntilTextAsync("is up (running).", timeout: TimeSpan.FromMinutes(6));
-        await auto.WaitForSuccessPromptAsync(counter);
+        await auto.RunCommandAsync("aspire wait webfrontend --status up --timeout 300", counter, TimeSpan.FromMinutes(6));
+        Assert.Contains("Resource 'webfrontend' is up (running).", auto.CreateSnapshot().GetScreenText());
 
         // Stop the AppHost using aspire stop
         await auto.TypeAsync("aspire stop");
