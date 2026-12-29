@@ -13,6 +13,7 @@ using Aspire.Hosting.Utils;
 using Aspire.TestUtilities;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using static Aspire.Hosting.Utils.AzureManifestUtils;
@@ -889,6 +890,35 @@ public class AzureAppServiceTests(ITestOutputHelper outputHelper)
             builder.AddExecutable("exe", "path/to/executable", ".")
                 .PublishAsDockerFile()
                 .PublishAsAzureAppServiceWebsite((_, _) => { }));
+    }
+
+    [Fact]
+    public async Task ContainerLabelsLogWarningBecauseAppServiceDoesNotSupportThem()
+    {
+        var sink = new TestSink();
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputHelper);
+        builder.Services.AddLogging(logging => logging.AddProvider(new TestLoggerProvider(sink)));
+
+        builder.AddAzureAppServiceEnvironment("env");
+
+        // App Service only deploys containers built from a Dockerfile; its contents don't matter here.
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        File.WriteAllText(Path.Combine(workspace.Path, "Dockerfile"), "");
+
+        builder.AddDockerfile("api", workspace.Path)
+            .WithHttpEndpoint(targetPort: 8080)
+            .WithExternalHttpEndpoints()
+            .WithContainerLabel("com.example.team", "payments");
+        builder.AddDockerfile("unlabeled", workspace.Path)
+            .WithHttpEndpoint(targetPort: 8080)
+            .WithExternalHttpEndpoints();
+
+        using var app = builder.Build();
+
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        var warning = Assert.Single(sink.Writes, w => w.LogLevel == LogLevel.Warning && w.Message?.Contains("Container labels") == true);
+        Assert.Equal("Container labels on resource 'api' aren't supported by Azure App Service and won't be applied.", warning.Message);
     }
 
     [Fact]

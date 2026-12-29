@@ -85,6 +85,15 @@ internal sealed class ContainerAppEnvironmentContext(
         {
             _containerApps[resource] = context = CreateContainerAppContext(resource);
             await context.ProcessResourceAsync(cancellationToken).ConfigureAwait(false);
+
+            // Azure Container Apps has no equivalent of runtime container labels, so tell the user
+            // instead of dropping them silently.
+            if (resource.HasAnnotationOfType<ContainerLabelCallbackAnnotation>())
+            {
+                Logger.LogWarning(
+                    "Container labels on resource '{ResourceName}' aren't supported by Azure Container Apps and won't be applied.",
+                    resource.Name);
+            }
         }
 
         var provisioningResource = new AzureContainerAppResource(resource.Name + "-containerapp", context.BuildContainerApp, resource)
