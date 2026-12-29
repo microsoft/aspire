@@ -6,12 +6,14 @@
 #pragma warning disable ASPIREPIPELINES003
 #pragma warning disable ASPIRECONTAINERRUNTIME001
 
+using System.Text;
 using System.Text.Json.Nodes;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
 using Aspire.Hosting.Publishing;
 using Aspire.Hosting.Tests;
 using Aspire.Hosting.Utils;
+using Aspire.TestUtilities;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Aspire.Hosting.Kubernetes.Tests;
@@ -1732,6 +1734,60 @@ public class KubernetesDeployTests(ITestOutputHelper outputHelper)
             .AppendContentAsFile(await File.ReadAllTextAsync(Path.Combine(templatesPath, "config.yaml")), "yaml")
             .AppendContentAsFile(await File.ReadAllTextAsync(Path.Combine(templatesPath, "secrets.yaml")), "yaml")
             .AppendContentAsFile(await File.ReadAllTextAsync(overridePath), "yaml");
+    }
+
+    [Fact]
+    [RequiresTools(["helm"])]
+    public async Task DeferredValueProvider_WithSecret_UsesOverrideFromSecretsSection()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+
+        using var builder = TestDistributedApplicationBuilder.Create(
+            DistributedApplicationOperation.Publish,
+            workspace.Path,
+            step: WellKnownPipelineSteps.Publish);
+        var mockActivityReporter = new TestPipelineActivityReporter(outputHelper);
+
+        builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
+        builder.Services.AddSingleton<IPipelineActivityReporter>(mockActivityReporter);
+
+        builder.AddKubernetesEnvironment("env").WithDashboard(false);
+        var password = builder.AddParameter("password", secret: true);
+        var host = new TestValueProvider("db.example.com", "{db.outputs.host}");
+
+        builder.AddContainer("myapp", "nginx")
+            .WithEnvironment(context =>
+            {
+                context.EnvironmentVariables["DB_HOST"] = host;
+                context.EnvironmentVariables["DB_CONNECTION"] = ReferenceExpression.Create($"Host={host};Password={password}");
+            });
+
+        using var app = builder.Build();
+        await app.RunAsync();
+
+        // Charts published before the value moved to the Secret were overridden under "config".
+        var overridePath = Path.Combine(workspace.Path, "overrides.yaml");
+        await File.WriteAllTextAsync(overridePath, """
+            config:
+              myapp:
+                DB_HOST: "override.example.com"
+                DB_CONNECTION: "old-path"
+            secrets:
+              myapp:
+                DB_CONNECTION: "new-path"
+            """);
+
+        var rendered = new StringBuilder();
+        var errors = new StringBuilder();
+        var exitCode = await new DefaultHelmRunner().RunAsync(
+            $"template override-test . -f \"{overridePath}\" --show-only templates/myapp/config.yaml --show-only templates/myapp/secrets.yaml --show-only templates/myapp/deployment.yaml",
+            workspace.Path,
+            line => rendered.AppendLine(line),
+            line => errors.AppendLine(line),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(exitCode == 0, errors.ToString());
+        await Verify(rendered.ToString(), "yaml");
     }
 
     [Fact]
