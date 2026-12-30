@@ -45,7 +45,7 @@ internal class ResourceHealthCheckService(ILogger<ResourceHealthCheckService> lo
                     if (state == null)
                     {
                         // The resource has entered a running state so it's time to start monitoring it's health.
-                        state = new ResourceMonitorState(logger, resourceEvent, stoppingToken);
+                        state = new ResourceMonitorState(logger, resourceEvent, timeProvider, stoppingToken);
 
                         lock (_resourceMonitoringStates)
                         {
@@ -387,14 +387,16 @@ internal class ResourceHealthCheckService(ILogger<ResourceHealthCheckService> lo
     internal class ResourceMonitorState
     {
         private readonly ILogger _logger;
+        private readonly TimeProvider _timeProvider;
         private readonly CancellationTokenSource _cts;
         private readonly object _lock = new object();
         private readonly string _resourceName;
         private TaskCompletionSource? _delayInterruptTcs;
 
-        public ResourceMonitorState(ILogger logger, ResourceEvent initialEvent, CancellationToken serviceStoppingToken)
+        public ResourceMonitorState(ILogger logger, ResourceEvent initialEvent, TimeProvider timeProvider, CancellationToken serviceStoppingToken)
         {
             _logger = logger;
+            _timeProvider = timeProvider;
             _cts = CancellationTokenSource.CreateLinkedTokenSource(serviceStoppingToken);
             _resourceName = initialEvent.Resource.Name;
             LatestEvent = initialEvent;
@@ -446,7 +448,7 @@ internal class ResourceHealthCheckService(ILogger<ResourceHealthCheckService> lo
 
             // Don't throw to avoid writing the thrown exception to the debug console.
             // See https://github.com/microsoft/aspire/issues/7486
-            await delayInterruptedTask.WaitAsync(delay, cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            await delayInterruptedTask.WaitAsync(delay, _timeProvider, cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             var delayInterrupted = delayInterruptedTask.IsCompletedSuccessfully == true;
 
             return delayInterrupted;

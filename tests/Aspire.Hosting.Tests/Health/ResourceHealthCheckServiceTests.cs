@@ -3,13 +3,13 @@
 
 using System.Threading.Channels;
 using Aspire.Hosting.Health;
+using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Testing;
-using Microsoft.Extensions.Time.Testing;
 
 namespace Aspire.Hosting.Tests.Health;
 
@@ -263,25 +263,15 @@ public class ResourceHealthCheckServiceTests(ITestOutputHelper testOutputHelper)
     {
         using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
-        // Only the test moves this clock, so the non-healthy duration is known at each step.
-        var timeProvider = new FakeTimeProvider(DateTimeOffset.Now);
-        var delays = Channel.CreateUnbounded<string>();
-        var testSink = new TestSink();
-        testSink.MessageLogged += context =>
-        {
-            const string delayMessage = "Resource 'resource' health check monitoring loop starting delay of ";
-            if (context.Message?.StartsWith(delayMessage, StringComparison.Ordinal) is true)
-            {
-                delays.Writer.TryWrite(context.Message[delayMessage.Length..].TrimEnd('.'));
-            }
-        };
-
-        builder.Services.AddLogging(logging => logging.AddProvider(new TestLoggerProvider(testSink)));
+        var timeProvider = new RecordingFakeTimeProvider();
+        var checks = Channel.CreateUnbounded<TaskCompletionSource<HealthCheckResult>>();
         builder.Services.AddSingleton<TimeProvider>(timeProvider);
-
-        var isHealthy = false;
-        builder.Services.AddHealthChecks().AddCheck("resource_check", () =>
-            Volatile.Read(ref isHealthy) ? HealthCheckResult.Healthy() : HealthCheckResult.Unhealthy());
+        builder.Services.AddHealthChecks().AddAsyncCheck("resource_check", async cancellationToken =>
+        {
+            var result = new TaskCompletionSource<HealthCheckResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+            await checks.Writer.WriteAsync(result, cancellationToken);
+            return await result.Task.WaitAsync(cancellationToken);
+        });
 
         var resource = builder.AddResource(new ParentResource("resource"))
                               .WithHealthCheck("resource_check");
@@ -302,35 +292,40 @@ public class ResourceHealthCheckServiceTests(ITestOutputHelper testOutputHelper)
         }).DefaultTimeout();
 
         var minimum = rhcs.MinNonHealthyHealthCheckInterval;
-        Assert.Equal(minimum.ToString(), await ReadDelayAsync());
+        var check = await ReadCheckAsync();
+        check.SetResult(HealthCheckResult.Unhealthy());
 
-        timeProvider.Advance(TimeSpan.FromMilliseconds(90));
-        await AssertDelayChangesAsync(from: minimum, to: TimeSpan.FromMilliseconds(30));
+        check = await AdvanceToNextCheckAsync(minimum);
+        // Advance while a check is in progress to exercise the backoff without running extra checks.
+        timeProvider.Advance(TimeSpan.FromMilliseconds(80));
+        check.SetResult(HealthCheckResult.Unhealthy());
 
-        timeProvider.Advance(TimeSpan.FromSeconds(10));
-        await AssertDelayChangesAsync(from: TimeSpan.FromMilliseconds(30), to: rhcs.MaxNonHealthyHealthCheckInterval);
+        check = await AdvanceToNextCheckAsync(TimeSpan.FromMilliseconds(30));
+        timeProvider.Advance(TimeSpan.FromMilliseconds(100));
+        check.SetResult(HealthCheckResult.Unhealthy());
 
-        Volatile.Write(ref isHealthy, true);
-        await AssertDelayChangesAsync(from: rhcs.MaxNonHealthyHealthCheckInterval, to: rhcs.HealthyHealthCheckInterval);
+        check = await AdvanceToNextCheckAsync(rhcs.MaxNonHealthyHealthCheckInterval);
+        check.SetResult(HealthCheckResult.Healthy());
 
-        Volatile.Write(ref isHealthy, false);
-        await AssertDelayChangesAsync(from: rhcs.HealthyHealthCheckInterval, to: minimum);
+        check = await AdvanceToNextCheckAsync(rhcs.HealthyHealthCheckInterval);
+        check.SetResult(HealthCheckResult.Unhealthy());
+
+        await AdvanceToNextCheckAsync(minimum);
 
         await app.StopAsync(abortTokenSource.Token).DefaultTimeout();
 
-        Task<string> ReadDelayAsync() => delays.Reader.ReadAsync(abortTokenSource.Token).DefaultTimeout();
+        Task<TaskCompletionSource<HealthCheckResult>> ReadCheckAsync() =>
+            checks.Reader.ReadAsync(abortTokenSource.Token).DefaultTimeout();
 
-        async Task AssertDelayChangesAsync(TimeSpan from, TimeSpan to)
+        async Task<TaskCompletionSource<HealthCheckResult>> AdvanceToNextCheckAsync(TimeSpan interval)
         {
-            string delay;
-            do
-            {
-                // Skip checks that ran before the change.
-                delay = await ReadDelayAsync();
-            }
-            while (delay == from.ToString());
-
-            Assert.Equal(to.ToString(), delay);
+            var dueTime = await timeProvider.ScheduledDelays.ReadAsync(abortTokenSource.Token).DefaultTimeout();
+            Assert.Equal(interval, dueTime);
+            var finalStep = TimeSpan.FromMilliseconds(1);
+            timeProvider.Advance(interval - finalStep);
+            Assert.False(checks.Reader.TryRead(out _));
+            timeProvider.Advance(finalStep);
+            return await ReadCheckAsync();
         }
     }
 
@@ -341,7 +336,7 @@ public class ResourceHealthCheckServiceTests(ITestOutputHelper testOutputHelper)
 
         var channel = Channel.CreateUnbounded<DateTimeOffset>();
 
-        var timeProvider = new FakeTimeProvider(DateTimeOffset.Now);
+        var timeProvider = new RecordingFakeTimeProvider();
 
         builder.Services.AddSingleton<TimeProvider>(timeProvider);
         builder.Services.AddHealthChecks().AddAsyncCheck("resource_check", async () =>
@@ -366,9 +361,11 @@ public class ResourceHealthCheckServiceTests(ITestOutputHelper testOutputHelper)
         await app.ResourceNotifications.WaitForResourceAsync(resource.Resource.Name, KnownResourceStates.Running, abortTokenSource.Token).DefaultTimeout();
 
         var firstCheck = await channel.Reader.ReadAsync(abortTokenSource.Token).DefaultTimeout();
+        await timeProvider.ScheduledDelays.ReadAsync(abortTokenSource.Token).DefaultTimeout();
         timeProvider.Advance(TimeSpan.FromSeconds(5));
 
         var secondCheck = await channel.Reader.ReadAsync(abortTokenSource.Token).DefaultTimeout();
+        await timeProvider.ScheduledDelays.ReadAsync(abortTokenSource.Token).DefaultTimeout();
         timeProvider.Advance(TimeSpan.FromSeconds(5));
 
         var thirdCheck = await channel.Reader.ReadAsync(abortTokenSource.Token).DefaultTimeout();
