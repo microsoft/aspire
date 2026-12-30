@@ -19,17 +19,18 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 /// the type's full name.
 /// </param>
 /// <param name="File">Path relative to the repository root, using <c>/</c> separators.</param>
-/// <param name="Line">1-based line of the attribute.</param>
+/// <param name="Line">1-based line where the attribute starts.</param>
+/// <param name="EndLine">1-based line where the attribute ends; later than <paramref name="Line"/> when it is wrapped.</param>
 /// <param name="Kind">One of <see cref="TestMarkerLister.QuarantinedTestKind"/>, <see cref="TestMarkerLister.ActiveIssueKind"/>, <see cref="TestMarkerLister.SkipKind"/> or <see cref="TestMarkerLister.OuterloopTestKind"/>.</param>
 /// <param name="Issue">The first http(s) URL in the attribute's reason argument, if any.</param>
-/// <param name="Attribute">The attribute source text, with line breaks collapsed to single spaces.</param>
+/// <param name="Attribute">The attribute source text with Roslyn's normalized whitespace.</param>
 /// <param name="Scope"><c>method</c> or <c>type</c>.</param>
 /// <param name="Conditional">
 /// True when the marker only applies under a condition: an <c>ActiveIssue</c> with arguments after the issue URL
 /// (platforms, or a condition type and member), a <c>Skip</c> combined with <c>SkipUnless</c>/<c>SkipWhen</c>, or a
 /// <c>Skip</c> whose value is a <c>?:</c> expression.
 /// </param>
-internal sealed record TestMarker(string Method, string File, int Line, string Kind, string? Issue, string Attribute, string Scope, bool Conditional);
+internal sealed record TestMarker(string Method, string File, int Line, int EndLine, string Kind, string? Issue, string Attribute, string Scope, bool Conditional);
 
 /// <summary>A file that could not be read or parsed. Markers from such a file are not reported.</summary>
 internal sealed record TestMarkerError(string File, string Message);
@@ -181,11 +182,11 @@ internal static class TestMarkerLister
                     continue;
                 }
 
-                var line = attribute.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+                var span = attribute.GetLocation().GetLineSpan();
                 // Roslyn's canonical spacing, so a respaced or reflowed attribute reads the same:
                 //   [ActiveIssue(\n    "https://...",\n    TestPlatforms.Windows)] -> ActiveIssue("https://...", TestPlatforms.Windows)
                 var attributeText = attribute.NormalizeWhitespace().ToString();
-                markers.Add(new TestMarker(name, displayPath, line, marker.Kind, marker.Issue, attributeText, scope, marker.Conditional));
+                markers.Add(new TestMarker(name, displayPath, span.StartLinePosition.Line + 1, span.EndLinePosition.Line + 1, marker.Kind, marker.Issue, attributeText, scope, marker.Conditional));
             }
         }
 
@@ -223,6 +224,7 @@ internal static class TestMarkerLister
                 json.WriteString("method", m.Method);
                 json.WriteString("file", m.File);
                 json.WriteNumber("line", m.Line);
+                json.WriteNumber("endLine", m.EndLine);
                 json.WriteString("kind", m.Kind);
                 json.WriteString("issue", m.Issue);
                 json.WriteString("attribute", m.Attribute);

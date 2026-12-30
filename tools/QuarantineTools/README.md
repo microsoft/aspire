@@ -59,7 +59,8 @@ Each JSON record in `markers` has:
 |-------|-------|
 | `method` | `Namespace.Type.Method`, nested types joined with `+`. This is the form `-q`/`-u` accept. For a type-level marker it is the type name. |
 | `file` | Path relative to the repository root, with `/` separators. |
-| `line` | 1-based line of the attribute. |
+| `line` | 1-based line where the attribute starts. |
+| `endLine` | 1-based line where the attribute ends (the same as `line` unless it is wrapped). |
 | `kind` | `QuarantinedTest`, `ActiveIssue`, `Skip` or `OuterloopTest`. |
 | `issue` | First http(s) URL in the attribute's reason string literal, or `null`. |
 | `attribute` | Attribute source text with Roslyn's normalized whitespace, so respacing or reflowing the attribute doesn't change it. |

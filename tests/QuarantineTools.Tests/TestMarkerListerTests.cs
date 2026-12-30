@@ -218,6 +218,7 @@ public class TestMarkerListerTests(ITestOutputHelper output)
 
         var marker = Assert.Single(lfMarkers);
         Assert.Equal("ActiveIssue(\"https://github.com/microsoft/aspire/issues/1\", typeof(PlatformDetection), nameof(PlatformDetection.IsWindows))", marker.Attribute);
+        Assert.Equal((4, 7), (marker.Line, marker.EndLine));
         Assert.Equal(lfMarkers, crlfMarkers);
     }
 
@@ -400,7 +401,7 @@ public class TestMarkerListerTests(ITestOutputHelper output)
     [Fact]
     public void Sort_BreaksTiesByLineThenKind()
     {
-        static TestMarker Marker(int line, string kind) => new("N.C.M", "tests/C.cs", line, kind, null, kind, "method", false);
+        static TestMarker Marker(int line, string kind) => new("N.C.M", "tests/C.cs", line, line, kind, null, kind, "method", false);
         TestMarker[] unsorted = [Marker(9, "QuarantinedTest"), Marker(5, "Skip"), Marker(5, "ActiveIssue")];
 
         var sorted = TestMarkerLister.Sort(unsorted);

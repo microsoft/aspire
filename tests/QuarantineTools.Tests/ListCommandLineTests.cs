@@ -54,6 +54,7 @@ public class ListCommandLineTests(ITestOutputHelper output)
                   "method": "N.A.M",
                   "file": "{{expectedFile}}",
                   "line": 1,
+                  "endLine": 1,
                   "kind": "QuarantinedTest",
                   "issue": "https://github.com/microsoft/aspire/issues/1",
                   "attribute": "QuarantinedTest(\"https://github.com/microsoft/aspire/issues/1\")",
