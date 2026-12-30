@@ -1169,6 +1169,49 @@ public class ResourcesLayoutTests : DashboardTestContext
         Assert.Equal(GetExpectedLayoutStyle(isValid ? expectedWidth : "50vw"), cut.Find(".resources-layout").GetAttribute("style"));
     }
 
+    [Theory]
+    [InlineData("unexpected", true)]
+    [InlineData("canceled", false)]
+    [InlineData("disposed", false)]
+    public async Task PaneWidth_DispatchesUnexpectedCallbackFailures(string failureKind, bool dispatch)
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("api")],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        Exception failure = failureKind switch
+        {
+            "unexpected" => new InvalidOperationException("Unexpected resize failure."),
+            "canceled" => new OperationCanceledException(),
+            "disposed" => new ObjectDisposedException("browser storage"),
+            _ => throw new ArgumentOutOfRangeException(nameof(failureKind))
+        };
+        var storage = Assert.IsType<TestLocalStorage>(Services.GetRequiredService<ILocalStorage>());
+        storage.OnSetUnprotectedAsync = (key, _) =>
+        {
+            if (key == BrowserStorageKeys.ResourcePaneWidth)
+            {
+                throw failure;
+            }
+        };
+
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+
+        if (dispatch)
+        {
+            await ResizeAsync();
+            Assert.Same(failure, await Renderer.UnhandledException.DefaultTimeout());
+        }
+        else
+        {
+            Assert.IsAssignableFrom(failure.GetType(), await Record.ExceptionAsync(ResizeAsync));
+            Assert.False(Renderer.UnhandledException.IsCompleted);
+        }
+
+        Task ResizeAsync() => cut.InvokeAsync(() => cut.Instance.SetPaneWidthFractionAsync(0.5));
+    }
+
     private static string GetExpectedLayoutStyle(string expandedWidth) =>
         string.Create(CultureInfo.InvariantCulture,
             $"--resource-pane-expanded-width: {expandedWidth}; --resource-pane-min-width: {ResourcesLayout.MinimumPaneWidthPx}px; --resource-pane-max-width: {ResourcesLayout.MaximumPaneWidthPx}px");
@@ -1650,8 +1693,8 @@ public class ResourcesLayoutTests : DashboardTestContext
         var cut = await RenderTagGroupsAsync(selected: "tag-c",
             ("tag-a", "Alpha"), ("tag-c", "Alpha"), ("tag-b", "Beta"), ("tag-c", "Beta"));
         var navigation = Services.GetRequiredService<NavigationManager>();
-        // The same selection at another location, like a pane or tab change in the query.
-        var start = navigation.Uri + "?pane=tags";
+        // The same selection at another location, like a filter change in the query.
+        var start = navigation.Uri + "?filter=initial";
         await cut.InvokeAsync(() => navigation.NavigateTo(start));
         cut.Render();
 
@@ -2389,15 +2432,15 @@ public class ResourcesLayoutTests : DashboardTestContext
             ],
             resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
         var navigation = Services.GetRequiredService<NavigationManager>();
-        navigation.NavigateTo("/resources/shell?pane=tags#output");
+        navigation.NavigateTo("/resources/shell?filter=initial#output");
         var header = Render<SectionOutlet>(p => p.Add(p => p.SectionName, MainLayout.HeaderContextSectionName));
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
         cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
         await header.Find("#tab-Terminal").ClickAsync(new MouseEventArgs());
-        Assert.Equal("http://localhost/terminals/resource/shell?pane=tags#output", navigation.Uri);
+        Assert.Equal("http://localhost/terminals/resource/shell?filter=initial#output", navigation.Uri);
         cut.Render();
         await header.Find("#tab-Overview").ClickAsync(new MouseEventArgs());
-        Assert.Equal("http://localhost/resources/shell?pane=tags#output", navigation.Uri);
+        Assert.Equal("http://localhost/resources/shell?filter=initial#output", navigation.Uri);
     }
 
     [Fact]
@@ -3056,8 +3099,8 @@ public class ResourcesLayoutTests : DashboardTestContext
             ],
             resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
         var navigation = Services.GetRequiredService<NavigationManager>();
-        const string initialUrl = "/resources?resource=api&resource=shell&pane=tags&filter=one&filter=two#output";
-        const string terminalUrl = "/terminals/resource/shell?pane=tags&filter=one&filter=two#output";
+        const string initialUrl = "/resources?resource=api&resource=shell&filter=one&filter=two#output";
+        const string terminalUrl = "/terminals/resource/shell?filter=one&filter=two#output";
         navigation.NavigateTo(initialUrl);
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
         cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
@@ -4186,71 +4229,6 @@ public class ResourcesLayoutTests : DashboardTestContext
         Assert.Empty(cut.FindAll(".resource-tag-group"));
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task AppHost_LegacyTagsViewSelectsAndPersistsTagGrouping(bool fromStorage)
-    {
-        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
-        var channel = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
-        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
-            initialResources: [ModelTestHelpers.CreateResource("api")], resourceChannelProvider: () => channel));
-        var storage = Assert.IsType<TestLocalStorage>(Services.GetRequiredService<ILocalStorage>());
-        storage.OnGetUnprotectedAsync = key => fromStorage && key == BrowserStorageKeys.ResourcePaneMode ? (true, "Tags") : (false, null);
-        string? storedGrouping = null;
-        string? storedPaneMode = null;
-        storage.OnSetUnprotectedAsync = (key, value) =>
-        {
-            if (key == BrowserStorageKeys.ResourcePaneGrouping)
-            {
-                storedGrouping = Assert.IsType<string>(value);
-            }
-            else if (key == BrowserStorageKeys.ResourcePaneMode)
-            {
-                storedPaneMode = Assert.IsType<string>(value);
-            }
-        };
-        await Services.GetRequiredService<ResourceTagStore>().AddTagAsync("api", "Backend");
-        Services.GetRequiredService<NavigationManager>().NavigateTo(fromStorage ? DashboardUrls.ResourceListUrl() : DashboardUrls.TagsUrl());
-        var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() =>
-        {
-            Assert.Equal("Backend", Assert.Single(cut.FindAll(".resource-tag-group")).GetAttribute("aria-label"));
-            Assert.Equal(ResourcePaneMode.Resources, Services.GetRequiredService<ResourcePaneState>().Mode);
-            Assert.Equal("Tags", storedGrouping);
-            Assert.Equal(nameof(ResourcePaneMode.Resources), storedPaneMode);
-        });
-    }
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void AppHost_LegacyTagsNavigationHandlesDisconnectedPersistence(bool grouping)
-    {
-        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
-        var channel = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
-        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
-            initialResources: [ModelTestHelpers.CreateResource("api")], resourceChannelProvider: () => channel));
-        var storage = Assert.IsType<TestLocalStorage>(Services.GetRequiredService<ILocalStorage>());
-        var disconnectedKey = grouping ? BrowserStorageKeys.ResourcePaneGrouping : BrowserStorageKeys.ResourcePaneMode;
-        var attempted = false;
-        storage.OnSetUnprotectedAsync = (key, _) =>
-        {
-            if (key == disconnectedKey)
-            {
-                attempted = true;
-                throw new JSDisconnectedException("The circuit disconnected during navigation.");
-            }
-        };
-        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.TagsUrl());
-        var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() =>
-        {
-            Assert.True(attempted);
-            Assert.True(cut.Instance.IsLoaded);
-        });
-    }
-
     [Fact]
     public async Task AppHost_StateGroupingCombinesUnknownStatesAndTracksResourceUpdates()
     {
@@ -4318,7 +4296,6 @@ public class ResourcesLayoutTests : DashboardTestContext
         ResourceSetupHelpers.SetupResourcesLayout(this, viewport, client);
         await AddTelemetryAsync("api");
         await AddTelemetryAsync("worker");
-        Services.GetRequiredService<ResourcePaneState>().SetMode(ResourcePaneMode.Tags);
         Services.GetRequiredService<NavigationManager>().NavigateTo(path);
 
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
@@ -4649,7 +4626,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         });
 
         // Former telemetry pane links are ignored, so all resources still include the app's resources.
-        navigation.NavigateTo("/structuredlogs?pane=telemetry");
+        navigation.NavigateTo("/structuredlogs?logLevel=error");
         cut.Render();
         await AddTelemetryAsync("worker");
         cut.WaitForAssertion(() =>
@@ -4734,7 +4711,6 @@ public class ResourcesLayoutTests : DashboardTestContext
         {
             BrowserStorageKeys.ResourcePaneCollapsed,
             BrowserStorageKeys.ResourcePaneWidth,
-            BrowserStorageKeys.ResourcePaneMode,
             BrowserStorageKeys.ResourcePaneGrouping,
             BrowserStorageKeys.ResourcePaneKinds,
             BrowserStorageKeys.ResourcesShowHiddenResources,
@@ -4848,7 +4824,7 @@ public class ResourcesLayoutTests : DashboardTestContext
     }
 
     [Fact]
-    public void OnInitialize_WhenStoredPaneModeMatches_SkipsRedundantWrite()
+    public void OnInitialize_LoadsWithoutWritingWhenSettingsAreUnavailable()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
         var client = new TestDashboardClient(
@@ -4858,23 +4834,17 @@ public class ResourcesLayoutTests : DashboardTestContext
         ResourceSetupHelpers.SetupResourcesLayout(this, viewport, client);
 
         var localStorage = Assert.IsType<TestLocalStorage>(Services.GetRequiredService<ILocalStorage>());
-        localStorage.OnGetUnprotectedAsync = key => key == BrowserStorageKeys.ResourcePaneMode
-            ? (true, nameof(ResourcePaneMode.Resources))
-            : (false, null);
-        var paneModeWrites = 0;
-        localStorage.OnSetUnprotectedAsync = (key, _) =>
-        {
-            if (key == BrowserStorageKeys.ResourcePaneMode)
-            {
-                paneModeWrites++;
-            }
-        };
+        localStorage.IsUnprotectedReadFailed = _ => true;
+        localStorage.OnSetUnprotectedAsync = (key, _) => throw new JSException($"Cannot save '{key}'.");
 
-        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.StructuredLogsUrl("api"));
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceListUrl());
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
 
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
-        Assert.Equal(0, paneModeWrites);
+        cut.WaitForAssertion(() =>
+        {
+            Assert.True(cut.Instance.IsLoaded);
+            Assert.Equal(["api"], cut.Instance.GetAllResourceNames());
+        });
     }
 
     [Fact]

@@ -271,7 +271,7 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
             },
             MessageBarIntent.Warning,
             DashboardUIHelpers.MessageBarSection,
-            _ => DashboardUIHelpers.DispatchSettingsWriteErrorsAsync(
+            _ => DashboardUIHelpers.DispatchCallbackErrorsAsync(
                 Settings.SetUnprotectedAsync(BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey, true), DispatchExceptionAsync));
     }
 
@@ -708,7 +708,7 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
     }
 
     public Task OnPageKeyDownAsync(AspireKeyboardShortcut shortcut) =>
-        DashboardUIHelpers.DispatchSettingsWriteErrorsAsync(HandleShortcutAsync(shortcut), DispatchExceptionAsync);
+        DashboardUIHelpers.DispatchCallbackErrorsAsync(HandleShortcutAsync(shortcut), DispatchExceptionAsync);
 
     private async Task HandleShortcutAsync(AspireKeyboardShortcut shortcut)
     {

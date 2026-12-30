@@ -70,7 +70,7 @@ public class LocalBrowserStorageTests
             BrowserStorageKeys.ResourcePaneCollapsed,
             BrowserStorageKeys.ResourcePaneGrouping,
             BrowserStorageKeys.ResourcePaneKinds,
-            BrowserStorageKeys.ResourcePaneMode
+            "Missing"
         ]);
         browser.Items.Clear();
 
@@ -80,7 +80,7 @@ public class LocalBrowserStorageTests
         Assert.True(snapshot.GetUnprotected<bool>(BrowserStorageKeys.ResourcePaneCollapsed).Value);
         Assert.True(snapshot.GetUnprotected<string>(BrowserStorageKeys.ResourcePaneGrouping).InvalidValue);
         Assert.Equal(["Project", "Container"], snapshot.GetUnprotected<List<string>>(BrowserStorageKeys.ResourcePaneKinds).Value);
-        var missing = snapshot.GetUnprotected<string>(BrowserStorageKeys.ResourcePaneMode);
+        var missing = snapshot.GetUnprotected<string>("Missing");
         Assert.False(missing.Success);
         Assert.False(missing.ReadFailed);
         Assert.False(missing.InvalidValue);
@@ -119,7 +119,7 @@ public class LocalBrowserStorageTests
         var width = snapshot.GetUnprotected<int>(BrowserStorageKeys.ResourcePaneWidth);
         Assert.False(width.Success);
         Assert.True(width.ReadFailed);
-        Assert.Throws<ArgumentException>("key", () => snapshot.GetUnprotected<int>(BrowserStorageKeys.ResourcePaneMode));
+        Assert.Throws<ArgumentException>("key", () => snapshot.GetUnprotected<int>("Unrequested"));
     }
 
     [Fact]

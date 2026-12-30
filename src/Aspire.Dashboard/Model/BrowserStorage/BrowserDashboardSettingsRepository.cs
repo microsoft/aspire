@@ -50,7 +50,7 @@ internal sealed class BrowserDashboardSettingsRepository(ILocalStorage storage, 
         {
             await save().ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is (JSException or OperationCanceledException) and not JSDisconnectedException)
+        catch (JSException ex)
         {
             throw new DashboardSettingsWriteException($"Unable to write dashboard setting '{key}' to browser local storage.", ex);
         }

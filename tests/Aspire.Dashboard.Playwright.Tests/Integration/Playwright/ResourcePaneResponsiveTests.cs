@@ -102,7 +102,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
             {
                 await page.AddInitScriptAsync($"localStorage.setItem('{BrowserStorageKeys.ResourcePaneWidth}', '0.4')");
             }
-            await page.GotoAsync("/resources/cache?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources/cache");
             var picker = page.Locator("#resourcePanePickerButton");
             await picker.ClickAsync();
             var popup = page.Locator(".resource-picker-popover:popover-open");
@@ -127,7 +128,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
             await fixture.SeedActivityAsync();
             await page.SetViewportSizeAsync(2000, 1000);
             await page.EmulateMediaAsync(new() { ReducedMotion = ReducedMotion.NoPreference });
-            await page.GotoAsync("/resources/cache?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources/cache");
             await Assertions.Expect(page.Locator(".resource-row[data-resource-name='cache']").First).ToBeVisibleAsync();
             if (remountPane)
             {
@@ -166,7 +168,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
         {
             await page.SetViewportSizeAsync(1440, 900);
             await page.EmulateMediaAsync(new() { ReducedMotion = ReducedMotion.Reduce });
-            await page.GotoAsync("/resources/cache?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources/cache");
             await page.GetByRole(AriaRole.Button, new() { Name = "Settings", Exact = true }).ClickAsync();
             await page.GetByRole(AriaRole.Button, new() { Name = dark ? "Dark" : "Light", Exact = true }).ClickAsync();
             await page.GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true }).Last.ClickAsync();
@@ -239,7 +242,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
         {
             await page.SetViewportSizeAsync(2000, 1000);
             await page.EmulateMediaAsync(new() { ReducedMotion = ReducedMotion.Reduce });
-            await page.GotoAsync("/resources/cache?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources/cache");
             // These are expanded-list rows: a compact row is a single 32px line, and a comfortable one has two lines.
             foreach (var (density, lineHeight, rowHeight) in new[]
                 { ("Compact", 16d, 32d), ("Comfortable", 18d, 52d) })
@@ -298,7 +302,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                 """);
             await page.SetViewportSizeAsync(1440, 900);
             await page.EmulateMediaAsync(new() { ReducedMotion = ReducedMotion.Reduce });
-            await page.GotoAsync("/resources/cache?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources/cache");
             var resizer = page.Locator(".resource-pane-resizer");
             await AssertSavedWidthAsync(507, savedFraction);
             await fixture.PublishAsync([
@@ -387,7 +392,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                 })();
                 """);
             await page.SetViewportSizeAsync(2000, 1000);
-            await page.GotoAsync("/resources?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources");
             await Assertions.Expect(page.Locator(".resource-row[data-resource-name]")).ToHaveCountAsync(8);
             var resources = Enumerable.Range(0, 28).Select(MetadataResourcesFixture.CreatePerformanceResource).ToArray();
             await fixture.PublishAsync([
@@ -486,7 +492,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
         await RunTestAsync(async page =>
         {
             await page.SetViewportSizeAsync(2000, 1000);
-            await page.GotoAsync("/resources/api?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources/api");
             var origin = new Uri(page.Url).GetLeftPart(UriPartial.Authority);
             foreach (var density in new[] { "Compact", "Comfortable" })
             {
@@ -542,7 +549,7 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
             {
                 await page.Context.AddCookiesAsync([new() { Name = ".AspNetCore.Culture", Value = $"c={name}|uic={name}", Url = origin }]);
                 fixture.StartDynamicSession();
-                await page.GotoAsync("/resources/api?pane=tags");
+                await page.GotoAsync("/resources/api");
                 await Assertions.Expect(page.Locator(".resource-row[data-resource-name='api']").First).ToBeVisibleAsync();
             }
         });
@@ -559,7 +566,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
             fixture.StartDynamicSession();
             await page.EmulateMediaAsync(new() { ReducedMotion = reducedMotion ? ReducedMotion.Reduce : ReducedMotion.NoPreference });
             await page.SetViewportSizeAsync(1440, 1000);
-            await page.GotoAsync("/resources/cache?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources/cache");
             var separator = page.Locator(".resource-pane-resizer");
             await Assertions.Expect(separator).ToBeVisibleAsync();
             await Assertions.Expect(separator).ToHaveAttributeAsync("aria-disabled", "false");
@@ -641,7 +649,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
             await fixture.SeedActivityAsync([("cache", 20), ("api", 20), ("frontend", 20)]);
             await page.SetViewportSizeAsync(1440, 900);
             await page.EmulateMediaAsync(new() { ReducedMotion = reducedMotion ? ReducedMotion.Reduce : ReducedMotion.NoPreference });
-            await page.GotoAsync("/resources/cache?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources/cache");
             var tracesTab = page.Locator(".resources-tab-header").GetByRole(AriaRole.Link, new() { Name = "Traces", Exact = true });
             if (reducedMotion)
             {
@@ -690,7 +699,11 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
             await page.EmulateMediaAsync(new() { ReducedMotion = ReducedMotion.Reduce });
             // The expanded list is the dashboard's home, so it's opened directly rather than by closing a resource's
             // overview. The data tabs have no close button for it.
-            await page.GotoAsync(fullCanvas ? "/" : "/resources/cache?pane=tags");
+            if (!fullCanvas)
+            {
+                await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            }
+            await page.GotoAsync(fullCanvas ? "/" : "/resources/cache");
             if (width <= 768)
             {
                 await page.Locator(".resource-picker").ClickAsync();
@@ -785,7 +798,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
         {
             await page.SetViewportSizeAsync(1440, 900);
             await page.EmulateMediaAsync(new() { ReducedMotion = ReducedMotion.Reduce });
-            await page.GotoAsync("/resources/cache?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources/cache");
             await Assertions.Expect(page.Locator(".resource-row.selected[data-resource-name='cache']").First).ToBeVisibleAsync();
             await Assertions.Expect(page.Locator(".resource-row:not(.selected)[data-resource-name]").First).ToBeVisibleAsync();
             await page.Locator(".resource-row-all .resource-row-link").ClickAsync();
@@ -834,7 +848,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
         {
             fixture.StartDynamicSession();
             await page.SetViewportSizeAsync(1440, 1000);
-            await page.GotoAsync("/resources/api?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources/api");
             await Assertions.Expect(page.Locator(".resource-row[data-resource-name]")).ToHaveCountAsync(8);
             await page.GetByRole(AriaRole.Button, new() { Name = "Settings", Exact = true }).ClickAsync();
             await page.GetByRole(AriaRole.Button, new() { Name = dark ? "Dark" : "Light", Exact = true }).ClickAsync();
@@ -966,7 +981,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
             fixture.StartDynamicSession();
             await fixture.SeedActivityAsync();
             await page.SetViewportSizeAsync(2000, 1000);
-            await page.GotoAsync("/resources/api?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources/api");
             await page.Locator("#resourcePaneGroupingButton").ClickAsync();
             await page.GetByRole(AriaRole.Menuitemradio, new() { Name = "None", Exact = true }).ClickAsync();
             await Assertions.Expect(page.Locator(".resource-row[data-resource-name]")).ToHaveCountAsync(6);
@@ -1256,7 +1272,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
             fixture.StartDynamicSession();
             await fixture.SeedActivityAsync();
             await page.SetViewportSizeAsync(width, 900);
-            await page.GotoAsync("/resources/cache?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources/cache");
             await Assertions.Expect(page.Locator(".resource-row[data-resource-name]")).ToHaveCountAsync(8);
             await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
             await ResourcePaneNavigation.ToggleResourceListAsync(page);
@@ -1360,7 +1377,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
             fixture.StartDynamicSession();
             var seededTime = await fixture.SeedActivityAsync();
             await page.SetViewportSizeAsync(2000, 1000);
-            await page.GotoAsync("/resources/cache?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources/cache");
             await Assertions.Expect(page.Locator(".resource-row[data-resource-name]")).ToHaveCountAsync(8);
             await ResourcePaneNavigation.ToggleResourceListAsync(page);
             var row = page.Locator(".resource-row[data-resource-name='api']").First;
@@ -1430,7 +1448,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
         {
             await fixture.SeedActivityAsync();
             await page.SetViewportSizeAsync(2000, 1000);
-            await page.GotoAsync("/resources/api?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources/api");
             await page.GetByRole(AriaRole.Button, new() { Name = "Settings", Exact = true }).ClickAsync();
             await page.GetByRole(AriaRole.Button, new() { Name = dark ? "Dark" : "Light", Exact = true }).ClickAsync();
             await page.GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true }).Last.ClickAsync();
@@ -1539,7 +1558,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
         await RunTestAsync(async page =>
         {
             await page.SetViewportSizeAsync(1440, 1000);
-            await page.GotoAsync("/resources/api?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources/api");
             await page.GetByRole(AriaRole.Button, new() { Name = "Settings", Exact = true }).ClickAsync();
             await page.GetByRole(AriaRole.Button, new() { Name = dark ? "Dark" : "Light", Exact = true }).ClickAsync();
             await page.GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true }).Last.ClickAsync();
@@ -1626,7 +1646,7 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
     }
 
     [Theory]
-    [InlineData("/resources/cache?pane=tags", false)]
+    [InlineData("/resources/cache", false)]
     [InlineData("/structuredlogs/resource/cache", true)]
     [OuterloopTest("Resource-intensive Playwright browser test")]
     public async Task ExtremeName_RetainsFullAccessibleAndHoverKeyboardDisclosure(string url, bool unavailable)
@@ -1634,6 +1654,10 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
         await RunTestAsync(async page =>
         {
             await page.SetViewportSizeAsync(1440, 900);
+            if (!unavailable)
+            {
+                await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            }
             await page.GotoAsync(url);
             var expectedTooltip = unavailable
                 ? $"{MetadataResourcesFixture.LongResourceName}\n{Resources.Layout.ResourcePaneNoStructuredLogs}"
@@ -1667,7 +1691,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
         await RunTestAsync(async page =>
         {
             await page.SetViewportSizeAsync(1440, 900);
-            await page.GotoAsync("/resources/cache?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources/cache");
             foreach (var (density, sidebarHeight, fullCanvasHeight) in new[] { ("Compact", 32d, 32d), ("Comfortable", 52d, 52d) })
             {
                 await page.SetViewportSizeAsync(1440, 900);
@@ -1821,7 +1846,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
         {
             await page.SetViewportSizeAsync(width, 900);
             await page.EmulateMediaAsync(new() { ReducedMotion = reducedMotion ? ReducedMotion.Reduce : ReducedMotion.NoPreference });
-            await page.GotoAsync("/resources/cache?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources/cache");
             if (width <= 768)
             {
                 await page.Locator(".resource-picker").ClickAsync();
@@ -1899,7 +1925,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
         {
             await page.SetViewportSizeAsync(1440, 900);
             await page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light });
-            await page.GotoAsync("/resources/cache?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources/cache");
             await page.GetByRole(AriaRole.Button, new() { Name = "Settings", Exact = true }).ClickAsync();
             await page.GetByRole(AriaRole.Button, new() { Name = "Compact", Exact = true }).ClickAsync();
             await page.GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true }).Last.ClickAsync();
@@ -1985,7 +2012,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
             {
                 await page.SetViewportSizeAsync(1440, 900);
                 await page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light });
-                await page.GotoAsync("/resources/cache?pane=tags");
+                await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+                await page.GotoAsync("/resources/cache");
                 await UseCompactSidebarAsync(page, paneWidth);
                 var pane = page.Locator(".resource-pane");
 
@@ -2083,7 +2111,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
             await RunTestAsync(async page =>
             {
                 await page.SetViewportSizeAsync(1440, 900);
-                await page.GotoAsync("/resources/cache?pane=tags");
+                await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+                await page.GotoAsync("/resources/cache");
                 await page.GetByRole(AriaRole.Button, new() { Name = "Settings", Exact = true }).ClickAsync();
                 await page.GetByRole(AriaRole.Button, new() { Name = density, Exact = true }).ClickAsync();
                 await page.GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true }).Last.ClickAsync();
@@ -2261,7 +2290,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
         await RunTestAsync(async page =>
         {
             await page.SetViewportSizeAsync(1440, 900);
-            await page.GotoAsync("/resources/cache?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources/cache");
             await UseCompactSidebarAsync(page, 420);
             var pane = page.Locator(".resource-pane");
             var tooltip = page.Locator("aspire-tooltip-provider fluent-tooltip[aria-hidden='false']");
@@ -2328,7 +2358,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
         {
             await page.SetViewportSizeAsync(1440, 900);
             await page.EmulateMediaAsync(new() { ColorScheme = dark ? ColorScheme.Dark : ColorScheme.Light });
-            await page.GotoAsync("/resources/cache?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources/cache");
             await page.GetByRole(AriaRole.Button, new() { Name = "Settings", Exact = true }).ClickAsync();
             await page.GetByRole(AriaRole.Button, new() { Name = "Compact", Exact = true }).ClickAsync();
             await page.GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true }).Last.ClickAsync();
@@ -2448,7 +2479,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
         {
             await page.SetViewportSizeAsync(width, height);
             await page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Dark });
-            await page.GotoAsync("/resources?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources");
             await ResourcePaneNavigation.GoHomeAsync(page);
             var pane = page.Locator(".resource-pane");
             var row = pane.Locator("[data-resource-name='frontend']");
@@ -2485,7 +2517,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
         {
             fixture.StartDynamicSession();
             await page.SetViewportSizeAsync(2000, 900);
-            await page.GotoAsync("/resources?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources");
             await ResourcePaneNavigation.ToggleResourceListAsync(page);
             await fixture.PublishAsync([new(ResourceViewModelChangeType.Upsert, ModelTestHelpers.CreateResource("api",
                 state: KnownResourceState.Running, resourceType: KnownResourceTypes.Project, urls:
@@ -2524,7 +2557,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
         {
             fixture.StartDynamicSession();
             await page.SetViewportSizeAsync(1440, 900);
-            await page.GotoAsync("/resources?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources");
             await ResourcePaneNavigation.ToggleResourceListAsync(page);
             await Assertions.Expect(page.Locator(".pane-full-canvas")).ToBeVisibleAsync();
             const string first = "https://example.test/a-long-address-that-fills-the-urls-column-on-its-own-and-more";
@@ -2574,7 +2608,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
         {
             await page.SetViewportSizeAsync(1440, 900);
             await page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Dark });
-            await page.GotoAsync("/resources?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources");
             var pane = page.Locator(".resource-pane");
             var api = pane.Locator("[data-resource-name='api']").First;
             var metadata = api.Locator(".resource-row-wide-metadata");

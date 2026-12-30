@@ -177,7 +177,8 @@ public sealed class ResourcePaneContextMenuTests(ResourceTagPaneTests.TaggedReso
         {
             await DashboardServerFixture.AddResourceTagsAsync(page, new() { ["tag-b"] = ["Backend", "Public"] });
             await page.SetViewportSizeAsync(1440, 900);
-            await page.GotoAsync("/resources/tag-a?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources/tag-a");
             var rows = page.Locator("[data-resource-name='tag-b'] .resource-row-link");
             await Assertions.Expect(rows).ToHaveCountAsync(2);
             var target = rows.Last;

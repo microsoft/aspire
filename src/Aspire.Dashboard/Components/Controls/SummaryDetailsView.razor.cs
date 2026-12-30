@@ -247,7 +247,7 @@ public partial class SummaryDetailsView<T> : IGlobalKeydownListener, IDisposable
     };
 
     public Task OnPageKeyDownAsync(AspireKeyboardShortcut shortcut) =>
-        DashboardUIHelpers.DispatchSettingsWriteErrorsAsync(HandleShortcutAsync(shortcut), DispatchExceptionAsync);
+        DashboardUIHelpers.DispatchCallbackErrorsAsync(HandleShortcutAsync(shortcut), DispatchExceptionAsync);
 
     private async Task HandleShortcutAsync(AspireKeyboardShortcut shortcut)
     {

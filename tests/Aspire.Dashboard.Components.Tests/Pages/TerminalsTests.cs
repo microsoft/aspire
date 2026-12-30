@@ -77,7 +77,7 @@ public class TerminalsTests : DashboardTestContext
             ? (true, new Terminals.TerminalsPageState("second")) : (false, null);
         var navigation = Services.GetRequiredService<NavigationManager>();
         string? resourceName = "first";
-        navigation.NavigateTo(DashboardUrls.TerminalsUrl(resourceName) + "?pane=tags#output");
+        navigation.NavigateTo(DashboardUrls.TerminalsUrl(resourceName) + "#output");
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport).Add(p => p.Body, builder =>
         {
             builder.OpenComponent<Terminals>(0);
@@ -87,7 +87,7 @@ public class TerminalsTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal("http://localhost/terminals/resource/first?pane=tags#output", navigation.Uri);
+            Assert.Equal("http://localhost/terminals/resource/first#output", navigation.Uri);
             Assert.Equal(ResourceTab.Terminal, cut.Instance.CurrentTab);
             var viewer = cut.FindComponent<TerminalView>().Instance;
             Assert.Equal("first-instance", viewer.ResourceName);

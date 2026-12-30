@@ -788,11 +788,11 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
         await changes.Writer.WriteAsync([new(ResourceViewModelChangeType.Upsert, CreateResource("test", "updated-source"))]);
         cut.WaitForAssertion(() => AssertRevealedSource("updated-source"));
 
-        navigation.NavigateTo("/resources/other?pane=resources#details");
+        navigation.NavigateTo("/resources/other?filter=initial#details");
         cut.Render();
         cut.WaitForAssertion(() => AssertMaskedSource("other"));
 
-        navigation.NavigateTo("/resources/test?pane=resources#details");
+        navigation.NavigateTo("/resources/test?filter=initial#details");
         cut.Render();
         cut.WaitForAssertion(() => AssertMaskedSource("test"));
 
@@ -964,7 +964,7 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
     private void SetupOverview(TestDashboardClient client)
     {
         ResourceSetupHelpers.SetupResourceOverview(this, s_viewport, client);
-        Services.GetRequiredService<NavigationManager>().NavigateTo("/resources/test?pane=resources#details");
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/resources/test?filter=initial#details");
     }
 
     private IRenderedComponent<ResourcesLayout> RenderOverview(ViewportInformation viewport, string? resourceName = "test") =>

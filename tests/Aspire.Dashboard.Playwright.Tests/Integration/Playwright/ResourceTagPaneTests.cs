@@ -30,7 +30,8 @@ public sealed class ResourceTagPaneTests : PlaywrightTestsBase<ResourceTagPaneTe
         {
             await DashboardServerFixture.AddResourceTagsAsync(page, new() { ["tag-a"] = [Tag], ["tag-c"] = [Tag] });
             await page.SetViewportSizeAsync(1280, 900);
-            await page.GotoAsync("/resources/tag-b?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources/tag-b");
 
             var pane = page.Locator(".resource-pane");
             var title = page.Locator("h1.resource-title");
@@ -88,7 +89,8 @@ public sealed class ResourceTagPaneTests : PlaywrightTestsBase<ResourceTagPaneTe
                 ["tag-c"] = ["Alpha", "Beta"]
             });
             await page.SetViewportSizeAsync(1280, 900);
-            await page.GotoAsync("/resources/tag-c?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources/tag-c?filter=initial");
 
             var pane = page.Locator(".resource-pane");
             var alpha = pane.GetByRole(AriaRole.Group, new() { Name = "Alpha", Exact = true });
@@ -100,7 +102,7 @@ public sealed class ResourceTagPaneTests : PlaywrightTestsBase<ResourceTagPaneTe
             await page.GoBackAsync();
             await Assertions.Expect(page).ToHaveURLAsync(new Regex("/resources/tag-b$"));
             await page.GoBackAsync();
-            await Assertions.Expect(page).ToHaveURLAsync(new Regex(@"/resources/tag-c\?pane=tags$"));
+            await Assertions.Expect(page).ToHaveURLAsync(new Regex(@"/resources/tag-c\?filter=initial$"));
             await alpha.GetByRole(AriaRole.Link, new() { Name = "tag-a", Exact = true }).ClickAsync(new() { Modifiers = [KeyboardModifier.Shift] });
 
             await Assertions.Expect(page).ToHaveURLAsync(new Regex(@"/resources\?resource=tag-a&resource=tag-c$"));
@@ -120,7 +122,8 @@ public sealed class ResourceTagPaneTests : PlaywrightTestsBase<ResourceTagPaneTe
                 ["tag-c"] = ["Alpha", "Beta"]
             });
             await page.SetViewportSizeAsync(1280, 900);
-            await page.GotoAsync("/resources/tag-c?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources/tag-c?filter=initial");
 
             var pane = page.Locator(".resource-pane");
             var alpha = pane.GetByRole(AriaRole.Group, new() { Name = "Alpha", Exact = true });
@@ -128,7 +131,7 @@ public sealed class ResourceTagPaneTests : PlaywrightTestsBase<ResourceTagPaneTe
             await beta.GetByRole(AriaRole.Link, new() { Name = "tag-c", Exact = true }).ClickAsync();
             await Assertions.Expect(page).ToHaveURLAsync(new Regex("/resources/tag-c$"));
             await page.GoBackAsync();
-            await Assertions.Expect(page).ToHaveURLAsync(new Regex(@"/resources/tag-c\?pane=tags$"));
+            await Assertions.Expect(page).ToHaveURLAsync(new Regex(@"/resources/tag-c\?filter=initial$"));
             await alpha.GetByRole(AriaRole.Link, new() { Name = "tag-a", Exact = true }).ClickAsync(new() { Modifiers = [KeyboardModifier.Shift] });
 
             await Assertions.Expect(page).ToHaveURLAsync(new Regex(@"/resources\?resource=tag-a&resource=tag-c$"));

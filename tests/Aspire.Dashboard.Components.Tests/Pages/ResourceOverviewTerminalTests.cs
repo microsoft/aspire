@@ -47,8 +47,8 @@ public class ResourceOverviewTerminalTests : DashboardTestContext
     }
 
     [Theory]
-    [InlineData("?pane=tags#output")]
-    [InlineData("?pane=tags&terminal=true#output")]
+    [InlineData("?filter=initial#output")]
+    [InlineData("?filter=initial&terminal=true#output")]
     public async Task OpenTerminal_UsesDedicatedRouteAndPreservesViewState(string viewState)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
