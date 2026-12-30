@@ -34,7 +34,7 @@
       </trans-unit>
       <trans-unit id="DashboardAuthFailedHint">
         <source>Authenticate with the dashboard either with a {0} including a valid login token (e.g. {1}), or with an {2} matching the dashboard's configured API key.</source>
-        <target state="new">Authenticate with the dashboard either with a {0} including a valid login token (e.g. {1}), or with an {2} matching the dashboard's configured API key.</target>
+        <target state="translated">Pano ile kimlik doğrulaması için, geçerli bir oturum açma belirteci içeren bir {0} (ör. {1}) veya panonun yapılandırılmış API anahtarıyla eşleşen bir {2} kullanın.</target>
         <note>Hint after a dashboard authentication failure. {0} is --dashboard-url. {1} is an example login URL (http://localhost:18888/login?t=TOKEN). {2} is --api-key.</note>
       </trans-unit>
       <trans-unit id="DashboardConnectionFailed">
@@ -99,7 +99,7 @@
       </trans-unit>
       <trans-unit id="DashboardUrlInvalidHint">
         <source>Specify an absolute URL like '{0}'.</source>
-        <target state="new">Specify an absolute URL like '{0}'.</target>
+        <target state="translated">'{0}' gibi mutlak bir URL belirtin.</target>
         <note>Hint when the given dashboard URL is invalid. {0} is an example absolute URL (http://localhost:18888).</note>
       </trans-unit>
       <trans-unit id="DashboardUrlNotReachable">
@@ -114,7 +114,7 @@
       </trans-unit>
       <trans-unit id="DashboardUrlOptionDescription">
         <source>Base URL of a standalone Aspire Dashboard (e.g. {0}). Login URLs are also accepted and automatically normalized.</source>
-        <target state="new">Base URL of a standalone Aspire Dashboard (e.g. {0}). Login URLs are also accepted and automatically normalized.</target>
+        <target state="translated">Tek başına çalışan bir Aspire Panosu'nun taban URL'si (ör. {0}). Oturum açma URL'leri de kabul edilir ve otomatik olarak normalleştirilir.</target>
         <note>Help text for the dashboard URL option. {0} is an example URL (http://localhost:18888).</note>
       </trans-unit>
       <trans-unit id="Description">

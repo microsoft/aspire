@@ -333,7 +333,7 @@ credentials supplied by the app.
 ### CI health data branch
 
 The **Publish CI health seed** workflow refreshes the GitHub Actions data for
-the CI Health page every three hours from the default branch. It
+the CI Health page every hour from the default branch. It
 publishes `ci-health-seed.json.gz` to the `memory/ci-health` branch, replacing
 the branch with a single commit so it holds only the latest snapshot.
 Only the default branch can publish. Collection uses a read-only token and

@@ -17,7 +17,8 @@ internal class ResourceHealthCheckService(ILogger<ResourceHealthCheckService> lo
 
     // Internal for testing.
     internal TimeSpan HealthyHealthCheckInterval { get; set; } = TimeSpan.FromSeconds(30);
-    internal TimeSpan NonHealthyHealthCheckStepInterval { get; set; } = TimeSpan.FromSeconds(1);
+    internal TimeSpan MinNonHealthyHealthCheckInterval { get; set; } = TimeSpan.FromSeconds(1);
+    internal TimeSpan MaxNonHealthyHealthCheckInterval { get; set; } = TimeSpan.FromSeconds(5);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -44,7 +45,7 @@ internal class ResourceHealthCheckService(ILogger<ResourceHealthCheckService> lo
                     if (state == null)
                     {
                         // The resource has entered a running state so it's time to start monitoring it's health.
-                        state = new ResourceMonitorState(logger, resourceEvent, stoppingToken);
+                        state = new ResourceMonitorState(logger, resourceEvent, timeProvider, stoppingToken);
 
                         lock (_resourceMonitoringStates)
                         {
@@ -136,7 +137,7 @@ internal class ResourceHealthCheckService(ILogger<ResourceHealthCheckService> lo
         var lastHealthCheckTimestamp = 0L;
         var lastDelayInterrupted = false;
         var resourceReadyEventFired = false;
-        var nonHealthyReportCount = 0;
+        long? nonHealthyStartTimestamp = null;
         ResourceEvent? currentEvent = null;
 
         while (!cancellationToken.IsCancellationRequested)
@@ -179,11 +180,11 @@ internal class ResourceHealthCheckService(ILogger<ResourceHealthCheckService> lo
                         resourceReadyEventFired = true;
                         FireResourceReadyEvent(resource, cancellationToken);
                     }
-                    nonHealthyReportCount = 0;
+                    nonHealthyStartTimestamp = null;
                 }
                 else
                 {
-                    nonHealthyReportCount++;
+                    nonHealthyStartTimestamp ??= timeProvider.GetTimestamp();
                 }
 
                 currentEvent = state.LatestEvent;
@@ -220,15 +221,39 @@ internal class ResourceHealthCheckService(ILogger<ResourceHealthCheckService> lo
             lastHealthCheckTimestamp = timeProvider.GetTimestamp();
 
             // Long delay if the resource is healthy.
-            // Non-heathy delay increases with each consecutive non-healthy report.
-            var delayInterval = nonHealthyReportCount == 0
-                ? HealthyHealthCheckInterval
-                : NonHealthyHealthCheckStepInterval * Math.Min(5, nonHealthyReportCount);
+            // Non-healthy delay increases with the time the resource has been non-healthy.
+            var delayInterval = nonHealthyStartTimestamp is { } startTimestamp
+                ? GetNonHealthyDelay(timeProvider.GetElapsedTime(startTimestamp))
+                : HealthyHealthCheckInterval;
 
             logger.LogTrace("Resource '{ResourceName}' health check monitoring loop starting delay of {DelayInterval}.", resource.Name, delayInterval);
 
             lastDelayInterrupted = await state.DelayAsync(currentEvent, delayInterval, cancellationToken).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// Gets the delay before the next check of a resource that has been non-healthy for <paramref name="nonHealthyDuration"/>.
+    /// </summary>
+    /// <remarks>
+    /// The delay is a third of the duration, within the minimum and maximum. A resource that starts in a few seconds is
+    /// noticed soon after it is ready, and one that stays non-healthy isn't checked too often.
+    /// </remarks>
+    internal TimeSpan GetNonHealthyDelay(TimeSpan nonHealthyDuration)
+    {
+        var delay = nonHealthyDuration / 3;
+
+        if (delay < MinNonHealthyHealthCheckInterval)
+        {
+            return MinNonHealthyHealthCheckInterval;
+        }
+
+        if (delay > MaxNonHealthyHealthCheckInterval)
+        {
+            return MaxNonHealthyHealthCheckInterval;
+        }
+
+        return delay;
     }
 
     private static bool ContainsAnyHealthReportChange(HealthReport report, ImmutableArray<HealthReportSnapshot> latestHealthReportSnapshots)
@@ -362,14 +387,16 @@ internal class ResourceHealthCheckService(ILogger<ResourceHealthCheckService> lo
     internal class ResourceMonitorState
     {
         private readonly ILogger _logger;
+        private readonly TimeProvider _timeProvider;
         private readonly CancellationTokenSource _cts;
         private readonly object _lock = new object();
         private readonly string _resourceName;
         private TaskCompletionSource? _delayInterruptTcs;
 
-        public ResourceMonitorState(ILogger logger, ResourceEvent initialEvent, CancellationToken serviceStoppingToken)
+        public ResourceMonitorState(ILogger logger, ResourceEvent initialEvent, TimeProvider timeProvider, CancellationToken serviceStoppingToken)
         {
             _logger = logger;
+            _timeProvider = timeProvider;
             _cts = CancellationTokenSource.CreateLinkedTokenSource(serviceStoppingToken);
             _resourceName = initialEvent.Resource.Name;
             LatestEvent = initialEvent;
@@ -421,7 +448,7 @@ internal class ResourceHealthCheckService(ILogger<ResourceHealthCheckService> lo
 
             // Don't throw to avoid writing the thrown exception to the debug console.
             // See https://github.com/microsoft/aspire/issues/7486
-            await delayInterruptedTask.WaitAsync(delay, cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            await delayInterruptedTask.WaitAsync(delay, _timeProvider, cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             var delayInterrupted = delayInterruptedTask.IsCompletedSuccessfully == true;
 
             return delayInterrupted;

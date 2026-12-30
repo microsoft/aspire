@@ -99,7 +99,7 @@
       </trans-unit>
       <trans-unit id="DashboardUrlInvalidHint">
         <source>Specify an absolute URL like '{0}'.</source>
-        <target state="new">Specify an absolute URL like '{0}'.</target>
+        <target state="translated">Especifique una dirección URL absoluta como "{0}".</target>
         <note>Hint when the given dashboard URL is invalid. {0} is an example absolute URL (http://localhost:18888).</note>
       </trans-unit>
       <trans-unit id="DashboardUrlNotReachable">
@@ -114,7 +114,7 @@
       </trans-unit>
       <trans-unit id="DashboardUrlOptionDescription">
         <source>Base URL of a standalone Aspire Dashboard (e.g. {0}). Login URLs are also accepted and automatically normalized.</source>
-        <target state="new">Base URL of a standalone Aspire Dashboard (e.g. {0}). Login URLs are also accepted and automatically normalized.</target>
+        <target state="translated">Dirección URL base de un panel independiente de Aspire (por ejemplo, {0}). Las direcciones URL de inicio de sesión también se aceptan y se normalizan automáticamente.</target>
         <note>Help text for the dashboard URL option. {0} is an example URL (http://localhost:18888).</note>
       </trans-unit>
       <trans-unit id="Description">

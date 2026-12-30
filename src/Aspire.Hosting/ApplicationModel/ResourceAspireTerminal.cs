@@ -104,13 +104,13 @@ internal sealed class ResourceAspireTerminal : ITerminalBackend
         ArgumentNullException.ThrowIfNull(text);
 
         var connection = await EnsureConnectedAsync(cancellationToken).ConfigureAwait(false);
-        await TerminalAutomation.SendTextAsync(connection.Automator, text, cancellationToken).ConfigureAwait(false);
+        await TerminalAutomation.SendTextAsync(connection.Terminal, text, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task SendKeyAsync(AspireTerminalKey key, CancellationToken cancellationToken = default)
     {
         var connection = await EnsureConnectedAsync(cancellationToken).ConfigureAwait(false);
-        await TerminalAutomation.SendKeyAsync(connection.Terminal, connection.Automator, key, cancellationToken).ConfigureAwait(false);
+        await TerminalAutomation.SendKeyAsync(connection.Terminal, key, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task WaitForTextAsync(string text, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
