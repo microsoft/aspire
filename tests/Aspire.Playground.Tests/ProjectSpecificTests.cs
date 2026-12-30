@@ -3,9 +3,12 @@
 
 using System.Text.RegularExpressions;
 using Aspire.Hosting;
+using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Tests.Utils;
 using Aspire.TestUtilities;
 using Microsoft.AspNetCore.InternalTesting;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using SamplesIntegrationTests;
 using SamplesIntegrationTests.Infrastructure;
 using Xunit;
@@ -35,25 +38,61 @@ public class ProjectSpecificTests(ITestOutputHelper _testOutput)
     [Fact]
     public async Task KafkaTest()
     {
-        var appHost = await DistributedApplicationTestFactory.CreateAsync(typeof(Projects.KafkaBasic_AppHost), _testOutput);
+        // Keep verbose resource logs on the console; attaching them to the test output
+        // can push the failing assertion and stack trace out of the CI log tail.
+        var appHost = await DistributedApplicationTestFactory.CreateAsync(typeof(Projects.KafkaBasic_AppHost), testOutput: null);
         await using var app = await appHost.BuildAsync();
 
-        await app.StartAsync();
-        await app.WaitForResources().WaitAsync(TestConstants.ExtraLongTimeoutTimeSpan);
+        var phase = "starting the AppHost";
+        try
+        {
+            await app.StartAsync();
 
-        // Wait for the producer to start sending messages
-        await app.WaitForTextAsync("Hello, World!").WaitAsync(TestConstants.ExtraLongTimeoutTimeSpan);
+            phase = "waiting for all resources to run";
+            await app.WaitForResources().WaitAsync(TestConstants.ExtraLongTimeoutTimeSpan);
 
-        // Wait for the consumer to receive some messages
-        await WaitForAllTextAsync(app,
-            [
-                "Hello, World! 343",
-                "Received 1000 messages."
-            ],
-            timeoutSecs: 120);
+            phase = "waiting for the producer's Hello, World! message";
+            await app.WaitForTextAsync("Hello, World!").WaitAsync(TestConstants.ExtraLongTimeoutTimeSpan);
 
-        app.EnsureNoErrorsLogged();
-        await app.StopAsync();
+            phase = "waiting for the consumer's message milestones";
+            await WaitForAllTextAsync(app,
+                [
+                    "Hello, World! 343",
+                    "Received 1000 messages."
+                ],
+                timeoutSecs: 120);
+
+            phase = "checking for logged errors";
+            app.EnsureNoErrorsLogged();
+
+            phase = "stopping the AppHost";
+            await app.StopAsync();
+        }
+        catch
+        {
+            _testOutput.WriteLine($"KafkaTest failed while {phase}.");
+            foreach (var resource in app.Services.GetRequiredService<DistributedApplicationModel>().Resources)
+            {
+                if (app.ResourceNotifications.TryGetCurrentState(resource.Name, out var resourceEvent))
+                {
+                    var snapshot = resourceEvent.Snapshot;
+                    _testOutput.WriteLine($"{resource.Name}: state={snapshot.State?.Text}, health={snapshot.HealthStatus}, exit={snapshot.ExitCode}");
+                }
+                else
+                {
+                    _testOutput.WriteLine($"{resource.Name}: no current state");
+                }
+            }
+
+            var (appHostLogs, resourceLogs) = app.GetLogs();
+            foreach (var log in appHostLogs.Concat(resourceLogs).Where(log => log.Level >= LogLevel.Error).TakeLast(5))
+            {
+                var message = log.Message.Split('\n', 2)[0];
+                _testOutput.WriteLine($"{log.Category}: {message[..Math.Min(message.Length, 400)]}");
+            }
+
+            throw;
+        }
     }
 
     [Fact]
