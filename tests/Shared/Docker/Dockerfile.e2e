@@ -37,12 +37,12 @@ WORKDIR /repo
 COPY . .
 
 # Full build: restore, build, pack, then bundle (native AOT CLI).
-RUN mkdir -p /opt/aspire-cli && if [ "$SKIP_SOURCE_BUILD" != "true" ]; then \
+RUN mkdir -p /opt/aspire-bundle && if [ "$SKIP_SOURCE_BUILD" != "true" ]; then \
       ./restore.sh && \
       ./build.sh --pack -c Release /p:StabilizePackageVersion=false && \
       ./build.sh --bundle -c Release /p:StabilizePackageVersion=false && \
       if ls /repo/artifacts/bundle/aspire-*-linux-x64.tar.gz 1>/dev/null 2>&1; then \
-        tar -xzf /repo/artifacts/bundle/aspire-*-linux-x64.tar.gz -C /opt/aspire-cli; \
+        tar -xzf /repo/artifacts/bundle/aspire-*-linux-x64.tar.gz -C /opt/aspire-bundle; \
       fi; \
     fi
 
@@ -100,8 +100,8 @@ RUN apt-get update -qq && \
 RUN curl -LsSf https://astral.sh/uv/install.sh | sh
 ENV PATH="/root/.local/bin:${PATH}"
 
-# Copy only the installed CLI, not the archive. The directory is empty in CI.
-COPY --from=build /opt/aspire-cli/ /root/.aspire/
+# Copy the extracted bundle components without retaining the archive. The directory is empty in CI.
+COPY --from=build /opt/aspire-bundle/ /root/.aspire/
 
 # --- Aspire CLI setup ---
 
