@@ -1,9 +1,10 @@
 # Quarantine Tools
 
-Roslyn based utility to add or remove `[QuarantinedTest]` or `[ActiveIssue]` attributes on test methods.
+Roslyn based utility to add, remove or list `[QuarantinedTest]` and `[ActiveIssue]` attributes on test methods.
 
 - Quarantine: adds `[QuarantinedTest("<issue url>")]` or `[ActiveIssue("<issue url>")]`
 - Unquarantine: removes any `QuarantinedTest` or `ActiveIssue` attribute from the method
+- List: reports every test method or type that carries a quarantine, disable, skip or outerloop marker
 
 ## Prerequisites
 
@@ -34,21 +35,62 @@ dotnet run --project tools/QuarantineTools -- -q -r tests/MySubset -i https://gi
 dotnet run --project tools/QuarantineTools -- -q -a MyCompany.Testing.CustomQuarantinedTest -i https://example.com/issue/1 N1.N2.C.M
 ```
 
+## Listing marked tests
+
+`-l`/`--list` is read-only. It parses the files with Roslyn, so markers in comments or string literals are not
+reported and an attribute is always attributed to the method it is applied to, even when it is on a different
+line from the method name.
+
+```bash
+# One tab-separated line per marker: kind ("?" suffix when conditional), scope, name, issue ("-" if none), file:line
+dotnet run --project tools/QuarantineTools -- --list
+
+# JSON for automation
+dotnet run --project tools/QuarantineTools -- --list --json
+
+# Only some files, e.g. the files changed by a pull request (non-.cs paths are ignored)
+dotnet run --project tools/QuarantineTools -- --list --json --files tests/A.Tests/FooTests.cs tests/B.Tests/BarTests.cs
+```
+
+Each JSON record in `markers` has:
+
+| Field | Value |
+|-------|-------|
+| `method` | `Namespace.Type.Method`, nested types joined with `+`. This is the form `-q`/`-u` accept. For a type-level marker it is the type name. |
+| `file` | Path relative to the repository root, with `/` separators. |
+| `line` | 1-based line of the attribute. |
+| `kind` | `QuarantinedTest`, `ActiveIssue`, `Skip` or `OuterloopTest`. |
+| `issue` | First http(s) URL in the attribute's reason string literal, or `null`. |
+| `attribute` | Attribute source text, with line breaks collapsed to a space. |
+| `scope` | `method` or `type`. |
+| `conditional` | `true` when the marker applies only on some platforms or under a condition: an `ActiveIssue` with arguments after the issue URL, or a `Skip` with `SkipUnless`/`SkipWhen`. |
+
+Rules:
+
+- A method or type with several markers produces one record per marker.
+- `Skip` means a `Skip = ...` named argument on any attribute of the method: `[Fact]`, `[Theory]`, derived test attributes, and data rows such as `[InlineData(..., Skip = "...")]`.
+- For a type-level marker, `method` is the type name, which `-q`/`-u` do not accept.
+- Assembly-level markers (for example `[assembly: OuterloopTest(...)]`) are not reported.
+- Files are parsed without preprocessor symbols, the same way `-q`/`-u` read them: an attribute inside `#if SOME_SYMBOL` is not reported, one inside `#if !SOME_SYMBOL` is.
+- Records are sorted by file, then name, line and kind, using ordinal comparison. The `markers` output is the same on every OS and for CRLF or LF checkouts, so the lists from two trees can be compared directly. Error messages can include absolute paths and OS-specific text.
+- A missing, unreadable or unparseable `.cs` file is listed under `errors` (and on stderr) and makes the exit code `4`. Markers from that file are not reported; markers from other files are.
+
 ## Notes on CLI flags
 
-- `-q`/`--quarantine` and `-u`/`--unquarantine` are mutually exclusive (pick one).
+- `-q`/`--quarantine`, `-u`/`--unquarantine` and `-l`/`--list` are mutually exclusive (pick one).
+- `--json` and `--files <path>...` apply only to `-l`. `--files` cannot be combined with `-r`; relative paths are resolved against the repository root. `--files` takes every following argument, so put it last.
 - `-i`/`--url <issue-url>` is required when using `-q`.
 - `-m`/`--mode <mode>` controls which attribute to add/remove:
   - `quarantine` (default): Uses `Aspire.TestUtilities.QuarantinedTest`
   - `activeissue`: Uses `Xunit.ActiveIssueAttribute`
 - `-a`/`--attribute <Full.Name>` overrides the default attribute based on mode. The tool accepts name with or without the `Attribute` suffix. If a namespace is supplied, the tool adds a `using` directive when inserting the short attribute name.
-- `-r`/`--root <folder>` overrides the scan root (by default, `<repo-root>/tests`). Relative paths are resolved against the repository root.
+- `-r`/`--root <folder>` overrides the scan root (by default, `<repo-root>/tests`). Relative paths are resolved against the repository root, which is the nearest parent folder with a `.git` folder or file (linked worktrees have a `.git` file).
 - `-h`/`--help` prints usage information and exits.
 
 ## Notes
 
 - Methods are matched by fully-qualified name: `Namespace.Type.Method`. Nested types can use `+`, e.g. `Namespace.Outer+Inner.TestMethod`.
-- The tool scans the repo `tests/` folder and edits files in place, ignoring `bin/` and `obj/`.
+- The tool scans the repo `tests/` folder, ignoring `bin/` and `obj/`. `-q` and `-u` edit files in place.
 - Quarantine is idempotent (won't duplicate attributes); unquarantine only removes the attribute if present.
 - When using `activeissue` mode, the tool adds `using Xunit;` if needed.
 - When using `quarantine` mode (default), the tool adds `using Aspire.TestUtilities;` if needed.

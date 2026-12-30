@@ -1,0 +1,79 @@
+// Licensed to the .NET Foundation under one or more agreements.
+// The .NET Foundation licenses this file to you under the MIT license.
+
+using Aspire.Tests.Utils;
+using Xunit;
+
+namespace QuarantineTools.Tests;
+
+// These tests redirect the process-wide Console writers to capture what Program.Main prints, so they must
+// not run in parallel with each other.
+[CollectionDefinition(nameof(ListCommandLineTests), DisableParallelization = true)]
+public sealed class ListCommandLineCollection;
+
+[Collection(nameof(ListCommandLineTests))]
+public class ListCommandLineTests(ITestOutputHelper output)
+{
+    [Theory]
+    [InlineData("--list -q", "-l/--list cannot be combined with -q/--quarantine or -u/--unquarantine.")]
+    [InlineData("--list -u", "-l/--list cannot be combined with -q/--quarantine or -u/--unquarantine.")]
+    [InlineData("--list -i https://github.com/microsoft/aspire/issues/1", "-i/--url, -a/--attribute and -m/--mode are only valid with -q/--quarantine or -u/--unquarantine.")]
+    [InlineData("--list -a Some.Attribute", "-i/--url, -a/--attribute and -m/--mode are only valid with -q/--quarantine or -u/--unquarantine.")]
+    [InlineData("--list -m activeissue", "-i/--url, -a/--attribute and -m/--mode are only valid with -q/--quarantine or -u/--unquarantine.")]
+    [InlineData("--list N.C.M", "-l/--list does not take test names; it lists every marked test under the scan root or --files.")]
+    [InlineData("--list -r tests --files tests/A.cs", "-r/--root and --files cannot be combined.")]
+    [InlineData("--json", "--json and --files are only valid with -l/--list.")]
+    [InlineData("-u N.C.M --files tests/A.cs", "--json and --files are only valid with -l/--list.")]
+    public async Task InvalidListOptionCombinations_FailWithUsageError(string args, string expectedError)
+    {
+        var (exitCode, stdout, stderr) = await RunMainAsync(args.Split(' '));
+
+        Assert.Equal(1, exitCode);
+        Assert.Equal("", stdout);
+        Assert.Equal(expectedError, stderr.TrimEnd());
+    }
+
+    [Fact]
+    public async Task ListWithJson_ScansTheGivenFileAndWritesJson()
+    {
+        using var workspace = TemporaryWorkspace.Create(output);
+        var file = Path.Combine(workspace.Path, "ATests.cs");
+        File.WriteAllText(file, "namespace N; public class A { [QuarantinedTest(\"https://github.com/microsoft/aspire/issues/1\")] public void M() { } }");
+
+        var (exitCode, stdout, stderr) = await RunMainAsync(["--list", "--json", "--files", file]);
+
+        Assert.Equal(0, exitCode);
+        Assert.Equal("", stderr);
+        Assert.Contains("\"method\": \"N.A.M\"", stdout);
+    }
+
+    [Fact]
+    public void FindRepoRoot_AcceptsGitFileOfLinkedWorktree()
+    {
+        using var workspace = TemporaryWorkspace.Create(output);
+        File.WriteAllText(Path.Combine(workspace.Path, ".git"), "gitdir: /elsewhere/.git/worktrees/x");
+        var nested = Directory.CreateDirectory(Path.Combine(workspace.Path, "tests", "A"));
+
+        Assert.Equal(workspace.Path, Program.FindRepoRoot(nested.FullName));
+    }
+
+    private static async Task<(int ExitCode, string Stdout, string Stderr)> RunMainAsync(string[] args)
+    {
+        var originalOut = Console.Out;
+        var originalError = Console.Error;
+        using var stdout = new StringWriter();
+        using var stderr = new StringWriter();
+        Console.SetOut(stdout);
+        Console.SetError(stderr);
+        try
+        {
+            var exitCode = await Program.Main(args);
+            return (exitCode, stdout.ToString(), stderr.ToString());
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+            Console.SetError(originalError);
+        }
+    }
+}

@@ -34,6 +34,9 @@ using System.Text.RegularExpressions;
 //        Aspire.TestUtilities; if no method in the file uses it anymore.
 // 6. If any file contents change, write them back to disk and print a summary of updated files.
 //
+// List mode (-l) is read-only: it reports every test method or type carrying a QuarantinedTest, ActiveIssue,
+// Skip or OuterloopTest marker (see TestMarkerLister.cs).
+//
 // The tool is conservative: if a requested test is already in the desired state, it makes no change.
 // It also avoids touching files that don't contain the specified methods.
 
@@ -44,7 +47,7 @@ public class Program
 
     public static Task<int> Main(string[] args)
     {
-        var rootCommand = new RootCommand("Quarantine or unquarantine xUnit tests by adding/removing a QuarantinedTest or ActiveIssue attribute.");
+        var rootCommand = new RootCommand("Quarantine or unquarantine xUnit tests by adding/removing a QuarantinedTest or ActiveIssue attribute, or list marked tests.");
 
         var optQuarantine = new Option<bool>("--quarantine", "-q") { Description = "Quarantine the specified test(s)." };
         var optUnquarantine = new Option<bool>("--unquarantine", "-u") { Description = "Unquarantine the specified test(s)." };
@@ -53,6 +56,9 @@ public class Program
         var optAttribute = new Option<string?>("--attribute", "-a") { Description = "Fully-qualified attribute type to add/remove. If not specified, defaults based on --mode." };
         var optMode = new Option<string>("--mode", "-m") { Description = "Mode: 'quarantine' for QuarantinedTest or 'activeissue' for ActiveIssue (default: quarantine)." };
         optMode.DefaultValueFactory = _ => "quarantine";
+        var optList = new Option<bool>("--list", "-l") { Description = "List test methods and types carrying a QuarantinedTest, ActiveIssue, Skip or OuterloopTest marker." };
+        var optJson = new Option<bool>("--json") { Description = "With --list, write JSON instead of one tab-separated line per marker." };
+        var optFiles = new Option<string[]>("--files") { Description = "With --list, scan only these files instead of the tests root. Relative paths are resolved against the repository root.", AllowMultipleArgumentsPerToken = true };
 
         var argTests = new Argument<string[]>("tests") { Arity = ArgumentArity.ZeroOrMore, Description = "Fully-qualified test method name(s) like Namespace.Type.Method" };
 
@@ -62,16 +68,30 @@ public class Program
         rootCommand.Options.Add(optRoot);
         rootCommand.Options.Add(optAttribute);
         rootCommand.Options.Add(optMode);
+        rootCommand.Options.Add(optList);
+        rootCommand.Options.Add(optJson);
+        rootCommand.Options.Add(optFiles);
         rootCommand.Arguments.Add(argTests);
 
-        rootCommand.SetAction(static (parseResult, token) =>
+        rootCommand.SetAction((parseResult, token) =>
         {
             var quarantine = parseResult.GetValue<bool>("--quarantine");
             var unquarantine = parseResult.GetValue<bool>("--unquarantine");
 
+            if (parseResult.GetValue(optList))
+            {
+                return Task.FromResult(RunList(parseResult, quarantine || unquarantine, optUrl, optAttribute, optMode, optRoot, optFiles, optJson, argTests));
+            }
+
+            if (parseResult.GetResult(optJson) is { Implicit: false } || parseResult.GetResult(optFiles) is { Implicit: false })
+            {
+                Console.Error.WriteLine("--json and --files are only valid with -l/--list.");
+                return Task.FromResult(1);
+            }
+
             if (quarantine == unquarantine)
             {
-                Console.Error.WriteLine("Specify exactly one of -q/--quarantine or -u/--unquarantine.");
+                Console.Error.WriteLine("Specify exactly one of -q/--quarantine, -u/--unquarantine or -l/--list.");
                 return Task.FromResult(1);
             }
 
@@ -128,6 +148,42 @@ public class Program
         });
 
         return rootCommand.Parse(args).InvokeAsync();
+    }
+
+    private static int RunList(ParseResult parseResult, bool editModeRequested, Option<string?> optUrl, Option<string?> optAttribute, Option<string> optMode, Option<string?> optRoot, Option<string[]> optFiles, Option<bool> optJson, Argument<string[]> argTests)
+    {
+        if (editModeRequested)
+        {
+            Console.Error.WriteLine("-l/--list cannot be combined with -q/--quarantine or -u/--unquarantine.");
+            return 1;
+        }
+
+        // List mode always reports every marker kind, so options that pick the attribute to edit would be
+        // silently ignored; reject them instead. --mode has a default value, so only an explicit one counts.
+        if (parseResult.GetResult(optUrl) is { Implicit: false }
+            || parseResult.GetResult(optAttribute) is { Implicit: false }
+            || parseResult.GetResult(optMode) is { Implicit: false })
+        {
+            Console.Error.WriteLine("-i/--url, -a/--attribute and -m/--mode are only valid with -q/--quarantine or -u/--unquarantine.");
+            return 1;
+        }
+
+        if (parseResult.GetValue(argTests) is { Length: > 0 })
+        {
+            Console.Error.WriteLine("-l/--list does not take test names; it lists every marked test under the scan root or --files.");
+            return 1;
+        }
+
+        var files = parseResult.GetValue(optFiles) ?? [];
+        var scanRoot = parseResult.GetValue(optRoot);
+        if (files.Length > 0 && !string.IsNullOrWhiteSpace(scanRoot))
+        {
+            Console.Error.WriteLine("-r/--root and --files cannot be combined.");
+            return 1;
+        }
+
+        var repoRoot = FindRepoRoot(Directory.GetCurrentDirectory()) ?? Directory.GetCurrentDirectory();
+        return TestMarkerLister.Run(repoRoot, scanRoot, files, parseResult.GetValue(optJson), Console.Out, Console.Error);
     }
 
     private static async Task<int> ExecuteAsync(bool quarantine, bool unquarantine, List<string> fullMethodNames, string? issueUrl, string? scanRootOverride, string attributeFullName, CancellationToken cancellationToken)
@@ -346,7 +402,7 @@ public class Program
     /// Enumerate .cs files under root while proactively skipping common heavy/irrelevant directories.
     /// Avoids the overhead of scanning into folders like bin, obj, .git, artifacts, node_modules, etc.
     /// </summary>
-    private static IEnumerable<string> EnumerateCsFiles(string root)
+    internal static IEnumerable<string> EnumerateCsFiles(string root)
     {
         if (!Directory.Exists(root))
         {
@@ -462,7 +518,7 @@ public class Program
     /// <summary>
     /// Minimal validation that a string is an absolute http or https URL.
     /// </summary>
-    private static bool IsHttpUrl(string url)
+    internal static bool IsHttpUrl(string url)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
         {
@@ -475,12 +531,14 @@ public class Program
     /// Walks up the directory tree from <paramref name="startDir"/> to locate the repository root
     /// (identified by the presence of a .git folder). Returns null if not found.
     /// </summary>
-    private static string? FindRepoRoot(string startDir)
+    internal static string? FindRepoRoot(string startDir)
     {
         var dir = new DirectoryInfo(startDir);
         while (dir != null)
         {
-            if (Directory.Exists(Path.Combine(dir.FullName, ".git")))
+            // .git is a directory in a clone and a file in a linked worktree.
+            var gitPath = Path.Combine(dir.FullName, ".git");
+            if (Directory.Exists(gitPath) || File.Exists(gitPath))
             {
                 return dir.FullName;
             }
@@ -512,7 +570,7 @@ public class Program
     /// From a syntax node inside a method, determines the file-scoped or block-scoped namespace name
     /// and the chain of enclosing types (including nested classes/structs/records/interfaces).
     /// </summary>
-    private static (string Namespace, List<string> TypeChain) GetEnclosingNames(SyntaxNode node)
+    internal static (string Namespace, List<string> TypeChain) GetEnclosingNames(SyntaxNode node)
     {
         var typeNames = new List<string>();
         var ns = string.Empty;
@@ -571,7 +629,7 @@ public class Program
     }
 
     // Creates a predicate that matches attributes against the configured attribute full name.
-    private static void PrepareAttributeHandling(string attributeFullNameInput, out string attributeNameToInsert, out string? namespaceToEnsure, out Func<AttributeSyntax, bool> matcher)
+    internal static void PrepareAttributeHandling(string attributeFullNameInput, out string attributeNameToInsert, out string? namespaceToEnsure, out Func<AttributeSyntax, bool> matcher)
     {
         // Normalize input: allow with or without namespace and with or without "Attribute" suffix
         attributeFullNameInput = attributeFullNameInput.Trim();
