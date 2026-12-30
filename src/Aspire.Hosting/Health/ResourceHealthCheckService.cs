@@ -437,7 +437,7 @@ internal class ResourceHealthCheckService(ILogger<ResourceHealthCheckService> lo
             lock (_lock)
             {
                 // The event might have changed before delay was called. Interrupt immediately if required.
-                if (currentEvent != null && ShouldInterrupt(currentEvent, LatestEvent))
+                if (currentEvent != null && ShouldInterrupt(LatestEvent, currentEvent))
                 {
                     _logger.LogTrace("Health monitoring delay interrupted for resource '{ResourceName}'.", _resourceName);
                     return true;

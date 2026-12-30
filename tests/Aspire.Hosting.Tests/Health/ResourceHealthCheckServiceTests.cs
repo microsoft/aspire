@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Logging.Testing;
 
 namespace Aspire.Hosting.Tests.Health;
@@ -727,6 +728,48 @@ public class ResourceHealthCheckServiceTests(ITestOutputHelper testOutputHelper)
         }
 
         await app.StopAsync().TimeoutAfter(TestConstants.LongTimeoutTimeSpan);
+    }
+
+    [Theory]
+    [InlineData("Running", true)]
+    [InlineData("Starting", false)]
+    public async Task DelayAsync_EventReceivedBeforeDelayStarts_InterruptsOnlyWhenStateChanged(string newState, bool expectedInterrupted)
+    {
+        var timeProvider = new RecordingFakeTimeProvider();
+        var resource = new ParentResource("resource");
+        var checkedEvent = new ResourceEvent(resource, "resource", new CustomResourceSnapshot
+        {
+            ResourceType = "Custom",
+            Properties = [],
+            State = KnownResourceStates.Starting,
+            Version = 1
+        });
+        var newerEvent = new ResourceEvent(resource, "resource", checkedEvent.Snapshot with
+        {
+            State = newState,
+            Version = 2
+        });
+
+        var state = new ResourceHealthCheckService.ResourceMonitorState(NullLogger.Instance, checkedEvent, timeProvider, CancellationToken.None);
+
+        // The monitor loop has checked health against checkedEvent, and a newer event arrives before the delay starts.
+        state.SetLatestEvent(newerEvent);
+
+        var delay = TimeSpan.FromSeconds(30);
+        var delayTask = state.DelayAsync(checkedEvent, delay, CancellationToken.None);
+
+        if (expectedInterrupted)
+        {
+            Assert.True(delayTask.IsCompleted);
+        }
+        else
+        {
+            Assert.Equal(delay, await timeProvider.ScheduledDelays.ReadAsync().AsTask().DefaultTimeout());
+            Assert.False(delayTask.IsCompleted);
+            timeProvider.Advance(delay);
+        }
+
+        Assert.Equal(expectedInterrupted, await delayTask.DefaultTimeout());
     }
 
     private sealed class ParentResource(string name) : Resource(name)
