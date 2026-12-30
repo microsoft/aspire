@@ -310,34 +310,98 @@ public class AzureSandboxesTests(ITestOutputHelper output)
         await Verify(bicep, "bicep");
     }
 
-    [Fact]
-    public async Task ContainerLabelsLogWarningBecauseTheyAreNotMappedToSandboxLabels()
+    [Theory]
+    [InlineData("aspire-owner")]
+    [InlineData("aspire-resource")]
+    [InlineData("aspire-source")]
+    [InlineData("Aspire-Deploy")]
+    public async Task ContainerLabelsReservedForSandboxCleanupAreRejected(string key)
     {
-        var sink = new TestSink();
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
-        builder.Services.AddLogging(logging => logging.AddProvider(new TestLoggerProvider(sink)));
 
         builder.AddAzureSandboxGroup("sandboxes");
         builder.AddContainer("api", "image")
-            .WithContainerLabel("com.example.team", "payments");
-        builder.AddContainer("unlabeled", "image");
-        builder.AddContainer("suppressed", "image")
-            .WithContainerLabel("com.example.team", "payments")
-            .SuppressContainerLabel("com.example.team");
-        builder.AddContainer("runonly", "image")
+            .WithContainerLabel(key, "value");
+
+        using var app = builder.Build();
+
+        var outer = await Assert.ThrowsAsync<InvalidOperationException>(() => AzureManifestUtils.ExecuteBeforeStartHooksAsync(app, default));
+        var exception = Assert.IsType<InvalidOperationException>(outer.InnerException ?? outer);
+
+        Assert.Equal($"Container label '{key}' on resource 'api' can't be used with Azure sandboxes because Aspire uses it to manage the resource's deployments.", exception.Message);
+    }
+
+    [Fact]
+    public async Task ContainerLabelsAreAddedToTheSandboxAlongsideAspireLabels()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
+
+        var sandboxGroup = builder.AddAzureSandboxGroup("sandboxes");
+        var team = builder.AddParameter("team", "payments");
+        var api = builder.AddContainer("api", "image")
+            .WithContainerLabel("org.opencontainers.image.source", "https://example.test/repo")
+            .WithContainerLabel("com.example.team", $"team-{team}")
+            .WithContainerLabel("com.example.suppressed", "value")
+            .SuppressContainerLabel("com.example.suppressed")
             .WithContainerLabel(AddLabelInRunMode);
 
         using var app = builder.Build();
         await AzureManifestUtils.ExecuteBeforeStartHooksAsync(app, default);
+        var apiSandbox = Assert.IsType<AzureSandboxContainerResource>(
+            api.Resource.GetDeploymentTargetAnnotation(sandboxGroup.Resource)?.DeploymentTarget);
 
-        var warning = Assert.Single(sink.Writes, w => w.LogLevel == LogLevel.Warning && w.Message?.Contains("Container labels") == true);
-        Assert.Equal("Container labels on resource 'api' aren't currently mapped to Azure sandbox labels and won't be applied.", warning.Message);
+        await using var reportingStep = await new NullPublishingActivityReporter().CreateStepAsync("test");
+        var stepContext = new PipelineStepContext
+        {
+            PipelineContext = new PipelineContext(
+                app.Services.GetRequiredService<DistributedApplicationModel>(),
+                app.Services.GetRequiredService<DistributedApplicationExecutionContext>(),
+                app.Services,
+                NullLogger.Instance,
+                CancellationToken.None),
+            ReportingStep = reportingStep
+        };
+
+        Dictionary<string, string>? sentLabels = null;
+        var handler = new RecordingHandler(async request =>
+        {
+            using var document = JsonDocument.Parse(await request.Content!.ReadAsStringAsync());
+            sentLabels = document.RootElement.GetProperty("labels").Deserialize<Dictionary<string, string>>();
+            return JsonResponse("""{ "id": "sandbox-1" }""", HttpStatusCode.Created);
+        });
+        var client = new AzureDevComputeClient(new HttpClient(handler), new RecordingTokenCredential(), NullLogger.Instance);
+
+        await AzureSandboxContainerDeployment.CreateSandboxAsync(
+            stepContext,
+            client,
+            new AzureDevComputeResourceScope("sub", "rg", "sg", "westus3"),
+            apiSandbox,
+            "disk-1",
+            new Dictionary<string, string>(),
+            new AzureSandboxContainerDeployment.ContainerImageMetadata([], [], new Dictionary<string, string>(), null, new HashSet<string>()),
+            identitySettings: null,
+            new AzureDevComputeSandboxEgressPolicy(),
+            await AzureSandboxContainerDeployment.ResolveContainerLabelsAsync(stepContext, api.Resource),
+            "owner-1",
+            "deploy-1");
+
+        Assert.Equal(
+            new Dictionary<string, string>
+            {
+                ["aspire-owner"] = "owner-1",
+                ["aspire-resource"] = "api-sandbox-container",
+                ["aspire-source"] = "api",
+                ["aspire-deploy"] = "deploy-1",
+                ["org.opencontainers.image.source"] = "https://example.test/repo",
+                ["com.example.team"] = "team-payments"
+            },
+            sentLabels);
 
         static void AddLabelInRunMode(ContainerLabelCallbackContext context)
         {
             if (context.ExecutionContext.IsRunMode)
             {
-                context.Labels["com.example.team"] = "payments";
+                context.Labels["com.example.mode"] = "run";
             }
         }
     }
@@ -3003,6 +3067,7 @@ public class AzureSandboxesTests(ITestOutputHelper output)
         var endpointExpression = ReferenceExpression.Create($"{api.GetEndpoint("http")}/v1");
         var web = builder.AddContainer("web", "image")
             .WithEnvironment("API_URL", endpointExpression)
+            .WithContainerLabel("com.example.api", endpointExpression)
             .PublishAsAzureSandbox();
 
         using var app = builder.Build();
@@ -3039,6 +3104,9 @@ public class AzureSandboxesTests(ITestOutputHelper output)
         var value = await AzureSandboxContainerDeployment.ResolveValueWithEgressHostsAsync(stepContext, web.Resource, endpointExpression);
         var environment = await AzureSandboxContainerDeployment.ResolveEnvironmentVariablesAsync(stepContext, web.Resource);
 
+        var labels = await AzureSandboxContainerDeployment.ResolveContainerLabelsAsync(stepContext, web.Resource);
+
+        Assert.Equal("https://api.example.test/v1", labels["com.example.api"]);
         Assert.Equal("https://api.example.test/v1", value.Value);
         Assert.Equal(["api.example.test"], value.EgressHosts);
         Assert.Equal("https://api.example.test/v1", environment.Values["API_URL"]);
@@ -3132,6 +3200,8 @@ public class AzureSandboxesTests(ITestOutputHelper output)
         var web = builder.AddContainer("web", "image")
             .WithEnvironment("API_URL", ReferenceExpression.Create($"{api.GetEndpoint("http")}/v1"))
             .PublishAsAzureSandbox();
+        builder.AddContainer("labeled", "image")
+            .WithContainerLabel("com.example.api", $"{api.GetEndpoint("http")}/v1");
 
         using var app = builder.Build();
         await AzureManifestUtils.ExecuteBeforeStartHooksAsync(app, default);
@@ -3155,6 +3225,8 @@ public class AzureSandboxesTests(ITestOutputHelper output)
         var apiDeploy = Assert.Single(steps, step => step.Name == "deploy-api-sandbox-container");
         var webDeploy = Assert.Single(steps, step => step.Name == "deploy-web-sandbox-container");
         Assert.Contains(apiDeploy.Name, webDeploy.DependsOnSteps);
+        var labeledDeploy = Assert.Single(steps, step => step.Name == "deploy-labeled-sandbox-container");
+        Assert.Contains(apiDeploy.Name, labeledDeploy.DependsOnSteps);
     }
 
     [Fact]

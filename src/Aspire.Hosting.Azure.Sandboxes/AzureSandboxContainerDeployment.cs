@@ -31,6 +31,17 @@ internal static class AzureSandboxContainerDeployment
     private const string SandboxStateParentSection = "Azure:Sandboxes";
     internal const string SandboxStateSectionPrefix = $"{SandboxStateParentSection}:";
     private const int DiskImageReadyTimeoutSeconds = 600;
+    private const string OwnerLabelKey = "aspire-owner";
+    private const string ResourceLabelKey = "aspire-resource";
+    private const string SourceLabelKey = "aspire-source";
+    private const string DeployLabelKey = "aspire-deploy";
+    private static readonly IReadOnlySet<string> s_reservedLabelKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        OwnerLabelKey,
+        ResourceLabelKey,
+        SourceLabelKey,
+        DeployLabelKey
+    };
     private static readonly IReadOnlySet<string> s_noExcludedIds = new HashSet<string>(StringComparer.Ordinal);
     // TODO: Replace this publisher-owned key list with app-model metadata that lets resources declare
     // their required outbound hosts. https://github.com/microsoft/aspire/issues/19883
@@ -154,7 +165,14 @@ internal static class AzureSandboxContainerDeployment
         var dependencies = await resource.TargetResource.GetResourceDependenciesAsync(
             executionContext,
             ResourceDependencyDiscoveryMode.DirectOnly).ConfigureAwait(false);
-        foreach (var dependency in dependencies)
+
+        // Dependency discovery covers environment variables and arguments, but not container labels. A label can
+        // also reference another sandbox's endpoint, whose URL is only known once that sandbox is deployed.
+        var labels = await GetValidatedContainerLabelsAsync(
+            resource.TargetResource, executionContext, context.Services.GetRequiredService<ILogger<AzureSandboxContainerResource>>()).ConfigureAwait(false);
+        var labelDependencies = GetReferencedResources(labels.Values).Where(r => !ReferenceEquals(r, resource.TargetResource));
+
+        foreach (var dependency in dependencies.Union(labelDependencies))
         {
             if (dependency.GetDeploymentTargetAnnotation()?.DeploymentTarget is not AzureSandboxContainerResource producer)
             {
@@ -182,6 +200,36 @@ internal static class AzureSandboxContainerDeployment
                 }
             }
         }
+    }
+
+    private static HashSet<IResource> GetReferencedResources(IEnumerable<object> values)
+    {
+        var resources = new HashSet<IResource>();
+        var visited = new HashSet<object>();
+        var pending = new Stack<object>(values);
+        while (pending.TryPop(out var value))
+        {
+            if (!visited.Add(value))
+            {
+                continue;
+            }
+
+            if (value is IResource resource)
+            {
+                resources.Add(resource);
+            }
+
+            // Not "else": a connection string resource is a resource that references others too.
+            if (value is IValueWithReferences valueWithReferences)
+            {
+                foreach (var reference in valueWithReferences.References)
+                {
+                    pending.Push(reference);
+                }
+            }
+        }
+
+        return resources;
     }
 
     private static IEnumerable<PipelineStep> GetAzureEnvironmentDestroySteps(PipelineConfigurationContext context)
@@ -287,6 +335,8 @@ internal static class AzureSandboxContainerDeployment
 
         try
         {
+            // Resolve the labels before creating remote resources, so an invalid one doesn't leave a disk image to clean up.
+            var containerLabels = await ResolveContainerLabelsAsync(context, targetResource).ConfigureAwait(false);
             var imageReference = await ResolveContainerImageAsync(context, resource).ConfigureAwait(false);
             // Capture presence before command callbacks run because callbacks can mutate annotations.
             // The deployed command may still contain their resolved values after such mutation.
@@ -326,7 +376,7 @@ internal static class AzureSandboxContainerDeployment
             await using (createTask.ConfigureAwait(false))
             {
                 var sandbox = await CreateWithResponseLossCleanupAsync(
-                    () => CreateSandboxAsync(context, client, dataPlaneScope, resource, diskImageId, environmentVariables, imageMetadata, identitySettings, egressPolicy, ownerId, deployId),
+                    () => CreateSandboxAsync(context, client, dataPlaneScope, resource, diskImageId, environmentVariables, imageMetadata, identitySettings, egressPolicy, containerLabels, ownerId, deployId),
                     context,
                     client,
                     dataPlaneScope,
@@ -565,11 +615,55 @@ internal static class AzureSandboxContainerDeployment
     {
         return new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["aspire-owner"] = ownerId,
-            ["aspire-resource"] = resource.Name,
-            ["aspire-source"] = resource.TargetResource.Name,
-            ["aspire-deploy"] = deployId
+            [OwnerLabelKey] = ownerId,
+            [ResourceLabelKey] = resource.Name,
+            [SourceLabelKey] = resource.TargetResource.Name,
+            [DeployLabelKey] = deployId
         };
+    }
+
+    /// <summary>
+    /// Gets the container labels of <paramref name="resource"/>, unresolved, and rejects those that would replace a
+    /// label Aspire uses to find the sandboxes it owns.
+    /// </summary>
+    internal static async Task<Dictionary<string, object>> GetValidatedContainerLabelsAsync(
+        IResource resource,
+        DistributedApplicationExecutionContext executionContext,
+        ILogger logger,
+        CancellationToken cancellationToken = default)
+    {
+        var labels = await resource.GetContainerLabelsAsync(executionContext, logger, cancellationToken).ConfigureAwait(false);
+        foreach (var key in labels.Keys)
+        {
+            // Replacing one of these would make cleanup miss this deployment, or delete another one. The comparison
+            // ignores case because the service doesn't document whether its label keys are case-sensitive.
+            if (s_reservedLabelKeys.Contains(key))
+            {
+                throw new InvalidOperationException(
+                    $"Container label '{key}' on resource '{resource.Name}' can't be used with Azure sandboxes because Aspire uses it to manage the resource's deployments.");
+            }
+        }
+
+        return labels;
+    }
+
+    internal static async Task<Dictionary<string, string>> ResolveContainerLabelsAsync(PipelineStepContext context, IResource resource)
+    {
+        var labels = await GetValidatedContainerLabelsAsync(resource, context.ExecutionContext, context.Logger, context.CancellationToken).ConfigureAwait(false);
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (key, value) in labels)
+        {
+            // Labels are metadata, so unlike environment variables, a URL in one doesn't open the egress policy.
+            var resolved = await ResolveValueAsync(context, resource, value).ConfigureAwait(false);
+            if (string.IsNullOrEmpty(resolved))
+            {
+                throw new InvalidOperationException($"Container label '{key}' on resource '{resource.Name}' must have a non-empty value.");
+            }
+
+            result[key] = resolved;
+        }
+
+        return result;
     }
 
     internal static AzureDevComputeSandboxLifecyclePolicy? CreateLifecyclePolicy(AzureSandboxContainerResource resource)
@@ -729,7 +823,7 @@ internal static class AzureSandboxContainerDeployment
             $"Sandbox disk image '{diskImage.Id}' failed to become ready (terminal state: '{diskImage.Status.State}'). Service-provided error details were redacted.");
     }
 
-    private static Task<AzureDevComputeSandbox> CreateSandboxAsync(
+    internal static Task<AzureDevComputeSandbox> CreateSandboxAsync(
         PipelineStepContext context,
         IAzureDevComputeClient client,
         AzureDevComputeResourceScope scope,
@@ -739,14 +833,21 @@ internal static class AzureSandboxContainerDeployment
         ContainerImageMetadata imageMetadata,
         List<AzureDevComputeIdentitySetting>? identitySettings,
         AzureDevComputeSandboxEgressPolicy egressPolicy,
+        IReadOnlyDictionary<string, string> containerLabels,
         string ownerId,
         string deployId)
     {
+        var labels = CreateLabels(resource, ownerId, deployId);
+        foreach (var (key, value) in containerLabels)
+        {
+            labels.TryAdd(key, value);
+        }
+
         return client.CreateSandboxAsync(
             scope,
             new AzureDevComputeSandboxRequest
             {
-                Labels = CreateLabels(resource, ownerId, deployId),
+                Labels = labels,
                 Environment = environmentVariables.Count > 0 ? environmentVariables : null,
                 IdentitySettings = identitySettings,
                 SkipEgressProxy = false,
@@ -1826,8 +1927,8 @@ internal static class AzureSandboxContainerDeployment
         IReadOnlySet<string> excludedDeployIds,
         IReadOnlySet<string> excludedResourceIds)
     {
-        if (!HasLabel(labels, "aspire-owner", ownerId) ||
-            !HasLabel(labels, "aspire-resource", resourceName))
+        if (!HasLabel(labels, OwnerLabelKey, ownerId) ||
+            !HasLabel(labels, ResourceLabelKey, resourceName))
         {
             return false;
         }
@@ -1837,15 +1938,15 @@ internal static class AzureSandboxContainerDeployment
             return false;
         }
 
-        return !labels.TryGetValue("aspire-deploy", out var deployId) ||
+        return !labels.TryGetValue(DeployLabelKey, out var deployId) ||
             !excludedDeployIds.Contains(deployId);
     }
 
     internal static string CreateLabelSelector(string ownerId, string resourceName) =>
-        $"aspire-owner={ownerId},aspire-resource={resourceName}";
+        $"{OwnerLabelKey}={ownerId},{ResourceLabelKey}={resourceName}";
 
     internal static string CreateLabelSelector(string ownerId, string resourceName, string deployId) =>
-        $"{CreateLabelSelector(ownerId, resourceName)},aspire-deploy={deployId}";
+        $"{CreateLabelSelector(ownerId, resourceName)},{DeployLabelKey}={deployId}";
 
     private static bool HasDeploymentLabels(
         IReadOnlyDictionary<string, string> labels,
@@ -1853,9 +1954,9 @@ internal static class AzureSandboxContainerDeployment
         string resourceName,
         string deployId)
     {
-        return HasLabel(labels, "aspire-owner", ownerId) &&
-            HasLabel(labels, "aspire-resource", resourceName) &&
-            HasLabel(labels, "aspire-deploy", deployId);
+        return HasLabel(labels, OwnerLabelKey, ownerId) &&
+            HasLabel(labels, ResourceLabelKey, resourceName) &&
+            HasLabel(labels, DeployLabelKey, deployId);
     }
 
     private static bool HasLabel(IReadOnlyDictionary<string, string> labels, string name, string value)

@@ -92,6 +92,8 @@ When an AppHost contains multiple compute environments, assign each compute reso
 
 Images are resolved to immutable Linux/amd64 digests before import. Images hosted by the configured Azure Container Registry are imported with a dedicated user-assigned identity that has `AcrPull`; public registry images are imported without that ACR identity. Deployment state stores sandbox, disk-image, endpoint, and endpoint-security metadata, but does not persist registry credentials. Stable ownership labels are derived from the AppHost and Azure deployment scope so a later deploy or destroy can find resources after `--clear-cache`; the scope and application identity remain part of the label to prevent resource-name-only sweeping across apps.
 
+Container labels set with `WithContainerLabel` or `WithContainerLabels` are added to the sandbox's labels, so you can find sandboxes by them. They are readable by anyone who can list the sandboxes, so don't put secrets in them. The keys `aspire-owner`, `aspire-resource`, `aspire-source` and `aspire-deploy` are reserved for the ownership labels.
+
 Duration options use `TimeSpan` in C#. Generated TypeScript SDKs represent `TimeSpan` values as milliseconds, where one second is `1_000`.
 
 ## Deployment architecture
