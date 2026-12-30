@@ -219,15 +219,15 @@ public partial class MainLayoutTests : DashboardTestContext
     }
 
     [Fact]
-    public async Task OnInitialize_UnsecuredOtlp_NotDismissed_DisplayMessageBar()
+    public async Task FirstRender_UnsecuredOtlpWithFileSettings_DisplaysDismissibleMessageBar()
     {
-        SetupMainLayoutServices(useFileSettings: true);
-        Render<MainLayout>(builder =>
+        SetupMainLayoutServices(useFileSettings: true, renderMessageBarProvider: false);
+        var cut = Render<MainLayout>(builder =>
         {
             builder.Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
         });
 
-        var dismissButton = _messageBarProvider!.WaitForElement($"fluent-button[aria-label='{Aspire.Dashboard.Resources.Dialogs.NotificationEntryDismiss}']");
+        var dismissButton = cut.WaitForElement($"fluent-button[aria-label='{Aspire.Dashboard.Resources.Dialogs.NotificationEntryDismiss}']");
         await dismissButton.ClickAsync(new());
 
         var settings = Services.GetRequiredService<IDashboardSettingsRepository>();
@@ -1290,7 +1290,8 @@ public partial class MainLayoutTests : DashboardTestContext
         ISessionStorage? sessionStorage = null,
         TestDashboardClient? dashboardClient = null,
         IThemeResolver? themeResolver = null,
-        bool useFileSettings = false)
+        bool useFileSettings = false,
+        bool renderMessageBarProvider = true)
     {
         var themeManager = themeResolver is not null ? new ThemeManager(themeResolver) : null;
         FluentUISetupHelpers.AddCommonDashboardServices(
@@ -1336,10 +1337,13 @@ public partial class MainLayoutTests : DashboardTestContext
         FluentUISetupHelpers.SetupFluentDivider(this);
         FluentUISetupHelpers.SetupFluentKeyCode(this);
 
-        _messageBarProvider = Render<FluentMessageBarProvider>(builder =>
+        if (renderMessageBarProvider)
         {
-            builder.Add(p => p.Section, DashboardUIHelpers.MessageBarSection);
-        });
+            _messageBarProvider = Render<FluentMessageBarProvider>(builder =>
+            {
+                builder.Add(p => p.Section, DashboardUIHelpers.MessageBarSection);
+            });
+        }
         FluentUISetupHelpers.SetupFluentInputLabel(this);
         FluentUISetupHelpers.SetupFluentList(this);
         FluentUISetupHelpers.SetupFluentCombobox(this);

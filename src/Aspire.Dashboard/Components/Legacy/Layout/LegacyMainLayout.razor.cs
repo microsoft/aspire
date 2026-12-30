@@ -202,8 +202,6 @@ public partial class LegacyMainLayout : IGlobalKeydownListener, IAsyncDisposable
             {
                 _isNavMenuExpanded = navExpandedResult.Value;
             }
-
-            await DisplayUnsecuredEndpointsMessageAsync();
         }
         catch (JSDisconnectedException ex)
         {
@@ -233,7 +231,7 @@ public partial class LegacyMainLayout : IGlobalKeydownListener, IAsyncDisposable
             var skipMessage = (await ShouldSkipMessageAsync(Settings, BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey) ||
                 await ShouldSkipMessageAsync(Settings, BrowserStorageKeys.UnsecuredTelemetryMessageDismissedKey));
 
-            if (!skipMessage)
+            if (!_isDisposing && !skipMessage)
             {
                 await MessageService.ShowAsync(
                     new DashboardMessageBarContent
@@ -302,6 +300,9 @@ public partial class LegacyMainLayout : IGlobalKeydownListener, IAsyncDisposable
                 _layoutReference = DotNetObjectReference.Create(this);
                 _keyboardHandlers = await JS.InvokeAsync<IJSObjectReference>("window.registerGlobalKeydownListener", _shortcutManagerReference);
                 ShortcutManager.AddGlobalKeydownListener(this);
+
+                // The message bar provider is not available until the layout renders.
+                await DisplayUnsecuredEndpointsMessageAsync();
             }
 
             if (_pendingReturnFocusElementId is { } elementId && _openPageDialog is null)

@@ -40,6 +40,22 @@ public sealed class FileDashboardSettingsRepositoryTests(ITestOutputHelper outpu
     }
 
     [Fact]
+    public async Task SaveReplacesSettingsWhileAReaderHasTheOldFileOpen()
+    {
+        using var workspace = TemporaryWorkspace.Create(output);
+        var path = FileDashboardSettingsRepository.GetSettingsPath(workspace.Path, "test");
+        var repository = CreateRepository(path);
+        Assert.True(await repository.SetUnprotectedAsync("preference", "old"));
+
+        using var reader = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        Assert.True(await repository.SetUnprotectedAsync("preference", "new"));
+
+        using var oldSettings = await JsonDocument.ParseAsync(reader, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal("old", oldSettings.RootElement.GetProperty("preference").GetString());
+        Assert.Equal("new", (await CreateRepository(path).GetUnprotectedAsync<string>("preference")).Value);
+    }
+
+    [Fact]
     public async Task ConcurrentUpdatesRetainChangesToTheSameAndDifferentSettings()
     {
         using var workspace = TemporaryWorkspace.Create(output);

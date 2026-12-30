@@ -182,8 +182,9 @@ Set `Dashboard:UI:SettingsStorage` (`DASHBOARD__UI__SETTINGSSTORAGE`) to `File` 
 default. The official container image defaults to `Browser` through `DOTNET_RUNNING_IN_CONTAINER=true`. Use `Browser`
 on shared dashboards to keep preferences in each user's browser instead of sharing the server's settings file. Browser
 storage is isolated by origin. Session state and the resource graph game's high score and sound setting stay in the
-browser in both modes. Unsecured endpoint and text visualizer warning dismissals are dashboard settings, so in file
-mode a dismissal applies to anyone using that application's settings file.
+browser in both modes. In file mode, unsecured endpoint warning dismissals and text visualizer acknowledgments are
+shared across browser sessions for the same application in the same Aspire profile (`ASPIRE_HOME`). The text
+visualizer acknowledgment is a preference, not an access check.
 
 ### Standalone dashboard
 

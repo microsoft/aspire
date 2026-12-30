@@ -100,7 +100,7 @@ internal sealed class FileDashboardSettingsRepository(string path, ILogger<FileD
                 await JsonSerializer.SerializeAsync(stream, values, s_jsonContext.DictionaryStringJsonElement).ConfigureAwait(false);
             }
 
-            File.Move(temporaryPath, path, overwrite: true);
+            FileReplacement.MoveIntoPlace(temporaryPath, path, overwrite: true, destinationExists: null);
         }
         finally
         {

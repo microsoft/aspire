@@ -164,8 +164,7 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
             await Task.WhenAll(
                 ViewPreferences.EnsureLoadedAsync(),
                 RestoreSelectedRunAsync(),
-                InitializeBrowserInfoAsync(),
-                DisplayStartupMessagesAsync(GetUnsecuredEndpointsMessage()));
+                InitializeBrowserInfoAsync());
         }
         catch (JSDisconnectedException ex)
         {
@@ -177,9 +176,9 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
         }
     }
 
-    private async Task DisplayStartupMessagesAsync(string? unsecuredEndpointsMessage)
+    private async Task DisplayStartupMessagesAsync()
     {
-        if (unsecuredEndpointsMessage is null)
+        if (GetUnsecuredEndpointsMessage() is not { } unsecuredEndpointsMessage)
         {
             return;
         }
@@ -187,7 +186,8 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
         // Check UnsecuredTelemetryMessageDismissedKey for backwards compatibility.
         var storedSettings = await Settings.ReadSnapshotAsync([
             BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey, BrowserStorageKeys.UnsecuredTelemetryMessageDismissedKey]);
-        if (!IsDismissed(storedSettings, BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey) &&
+        if (!_isDisposing &&
+            !IsDismissed(storedSettings, BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey) &&
             !IsDismissed(storedSettings, BrowserStorageKeys.UnsecuredTelemetryMessageDismissedKey))
         {
             await ShowUnsecuredEndpointsMessageAsync(unsecuredEndpointsMessage);
@@ -385,9 +385,11 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
             if (firstRender)
             {
                 _hasRendered = true;
+                // File settings can load synchronously; the message bar provider must render before showing warnings.
                 await Task.WhenAll(
                     InitializeThemeAsync(),
-                    RegisterGlobalKeydownListenerAsync());
+                    RegisterGlobalKeydownListenerAsync(),
+                    DisplayStartupMessagesAsync());
             }
 
             if (_pendingReturnFocusElementId is { } elementId && _openPageDialog is null)
