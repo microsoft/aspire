@@ -3,8 +3,8 @@
 
 #pragma warning disable ASPIREPROJECTS001
 
-using Aspire.Hosting.ApplicationModel;
 using System.Globalization;
+using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.EntityFrameworkCore;
 using Aspire.Hosting.EntityFrameworkCore.Resources;
 using Aspire.Hosting.Pipelines;
@@ -37,6 +37,13 @@ public static class EFMigrationResourceBuilderExtensions
     [AspireExport]
     public static IResourceBuilder<EFMigrationResource> RunDatabaseUpdateOnStart(this IResourceBuilder<EFMigrationResource> builder)
     {
+        // Publishing also raises BeforeStartEvent. Generating migration artifacts must never
+        // trigger a database update or change the resource's startup behavior.
+        if (!builder.ApplicationBuilder.ExecutionContext.IsRunMode)
+        {
+            return builder;
+        }
+
         var migrationResource = builder.Resource;
 
         // AddEFMigrations marks migration resources as explicit-start because they otherwise only run from
