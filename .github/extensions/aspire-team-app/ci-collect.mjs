@@ -94,13 +94,14 @@ export async function collectCiSnapshot(checkout, token, {
   try {
     const localDotnet = join(root, ".dotnet", process.platform === "win32" ? "dotnet.exe" : "dotnet");
     const localInfo = await fileInfo(localDotnet);
-    await run(localInfo?.isFile() ? localDotnet : "dotnet", ["run", "--project", "tools/CiHealth", "--", "collect",
+    // Keep compilation within this invocation instead of reusing persistent build servers.
+    await run(localInfo?.isFile() ? localDotnet : "dotnet", ["run", "--disable-build-servers", "--project", "tools/CiHealth", "--", "collect",
       "--config", "tools/CiHealth/config.json", "--out-dir", out,
       "--remote", `https://github.com/${repository}.git`], { cwd: root, env, timeout });
     const snapshot = decodeSnapshot(await boundedBytes(createReadStream(file)), "github", now());
     return { ...snapshot, revision: `local-${snapshot.cutoff}` };
   } catch (error) {
-    cleanUp = error.code !== "collection_termination_failed";
+    cleanUp = error?.code !== "collection_termination_failed";
     throw error;
   } finally {
     // The collector may leave diagnostics or atomic-write scratch files on failure.

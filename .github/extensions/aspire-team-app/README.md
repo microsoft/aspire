@@ -292,8 +292,8 @@ with `collect`, using the selected GitHub account and the upstream published
 seed. The checkout's build runs locally with that account token, so only configure
 a checkout you trust. Scheduled checks do not launch the tool. If the tool or
 SDK is unavailable, the canvas explains the fallback and keeps the available
-data. Nothing is published, and temporary collector output is removed. Azure
-continues to use the published snapshot.
+data. Nothing is published. The app removes temporary collector output once
+the collector has stopped. Azure continues to use the published snapshot.
 
 ## How it works
 

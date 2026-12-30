@@ -293,7 +293,7 @@ test("configured checkout runs only the read-only collector with the selected to
   const result = await collectCiSnapshot(checkout, "selected", { sessionDirectory: resolve("."), now: () => now, run: async (command, args, options) => {
     output = args[args.indexOf("--out-dir") + 1];
     assert.equal(command, "dotnet");
-    assert.deepEqual(args, ["run", "--project", "tools/CiHealth", "--", "collect", "--config",
+    assert.deepEqual(args, ["run", "--disable-build-servers", "--project", "tools/CiHealth", "--", "collect", "--config",
       "tools/CiHealth/config.json", "--out-dir", output, "--remote", "https://github.com/microsoft/aspire.git"]);
     assert.equal(options.cwd, await realpath(checkout));
     assert.equal(options.env.GH_TOKEN, "selected");
