@@ -46,8 +46,16 @@ public sealed class PythonReactTemplateTests(ITestOutputHelper output)
         // Step 3: Verify the generated TypeScript AppHost builds successfully.
         await auto.RunCommandAsync("npm run build", counter, TimeSpan.FromMinutes(2));
 
-        // Step 4: Start and stop the project
+        // Step 4: Start the project and wait for the Python app's /health check. A failure in the
+        // FastAPI lifespan, such as OpenTelemetry setup raising on import, keeps the app unhealthy.
         await auto.AspireStartAsync(counter);
-        await auto.AspireStopAsync(counter);
+        try
+        {
+            await auto.RunCommandAsync("aspire wait app --status healthy --timeout 300", counter, TimeSpan.FromMinutes(6));
+        }
+        finally
+        {
+            await auto.AspireStopAsync(counter);
+        }
     }
 }
