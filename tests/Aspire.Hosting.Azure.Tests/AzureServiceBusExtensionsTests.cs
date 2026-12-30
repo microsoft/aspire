@@ -69,7 +69,7 @@ public class AzureServiceBusExtensionsTests(ITestOutputHelper output)
             
     }
 
-    [Fact(Skip = "Azure ServiceBus emulator is not reliable in CI - https://github.com/microsoft/aspire/issues/7066")]
+    [Fact]
     [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task VerifyWaitForOnServiceBusEmulatorBlocksDependentResources()
     {
@@ -110,7 +110,7 @@ public class AzureServiceBusExtensionsTests(ITestOutputHelper output)
         await app.StopAsync().DefaultTimeout(TestConstants.DefaultOrchestratorTestLongTimeout);
     }
 
-    [Theory(Skip = "Azure ServiceBus emulator is not reliable in CI - https://github.com/microsoft/aspire/issues/7066")]
+    [Theory]
     [InlineData(null)]
     [InlineData("other")]
     [RequiresFeature(TestFeature.ContainerRuntime)]
@@ -1132,7 +1132,7 @@ public class AzureServiceBusExtensionsTests(ITestOutputHelper output)
         Assert.Equal(expectedBicep, sbRolesManifest.BicepText);
     }
 
-    [Fact(Skip = "Azure ServiceBus emulator is not reliable in CI - https://github.com/microsoft/aspire/issues/7066")]
+    [Fact]
     [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task AzureServiceBusEmulator_WithCustomConfig()
     {
