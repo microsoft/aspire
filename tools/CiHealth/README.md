@@ -32,7 +32,9 @@ builds yet. The collector reconciles 90 UTC dates; it retains missing counted
 builds for tracked lanes within that window and labels them unverified.
 Builds whose latest start or finish is after the collection cutoff are picked
 up on the next refresh.
-Completed builds use timeline evidence for retries and failed stages/jobs.
+Completed builds use timeline evidence for retries and failed stages/jobs. If
+a stage or job advances after the cutoff before its timeline is read,
+collection fails rather than reporting that evidence at the older cutoff.
 These pipelines are not tracked as test pipelines: new evidence reports no
 recognized test results, not a passing test run. Historical evidence is reused
 when the build is unchanged. Collection has a 10-minute deadline; publication

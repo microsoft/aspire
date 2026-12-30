@@ -197,6 +197,34 @@ public class AzureCollectorTests
     }
 
     [Theory]
+    [InlineData("Job", "startTime")]
+    [InlineData("Stage", "finishTime")]
+    [InlineData("Job", "lastModified")]
+    public async Task RejectsTimelineWithRetryEvidenceNewerThanTheCutoff(string recordType, string timestampField)
+    {
+        using var client = CreateClient((path, query) =>
+        {
+            if (path.EndsWith("/timeline", StringComparison.Ordinal))
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent($$"""
+                        {"id":"d66d822f-4e22-43c2-a8a7-7bfa947a199b","records":[
+                        {"type":"{{recordType}}","id":"df43c3e2-9a27-534a-cce2-07962bb16e3e","attempt":2,"name":"compile","result":"failed",
+                        "{{timestampField}}":"2026-12-29T01:02:03.0000001Z"}]}
+                        """),
+                };
+            }
+            return query.Contains("definitions=1693", StringComparison.Ordinal) ? Page() : Page(Build(1, "main", "2026-12-29T01:00:00Z"));
+        });
+
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => AzureCollector.CollectAsync(
+            client, new(RepositoryId, null), s_cutoff, null, _ => { }, TestContext.Current.CancellationToken));
+
+        Assert.Equal("Azure build 1 has timeline evidence newer than the collection cutoff. Collect again.", error.Message);
+    }
+
+    [Theory]
     [InlineData("start", "inProgress", null)]
     [InlineData("finish", "completed", "failed")]
     public async Task PublicationRejectsPostCutoffTransitionsEvenWhenNormalizedTimeEqualsTheCutoff(

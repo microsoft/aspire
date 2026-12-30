@@ -122,7 +122,7 @@ internal static class AzureCollector
             async (item, ct) =>
             {
                 var timeline = await client.TimelineAsync(Number(item.Row, "id"), ct).ConfigureAwait(false);
-                observed[item.Identity] = ReadTimeline(timeline, item.Row, cutoffStamp);
+                observed[item.Identity] = ReadTimeline(timeline, item.Row, cutoff);
             }).ConfigureAwait(false);
         foreach (var (identity, (evidence, detail)) in observed)
         {
@@ -188,7 +188,7 @@ internal static class AzureCollector
 
     private static string? NormalizeTime(string? time) => time is null ? null : AzureSnapshot.Stamp(AzureSnapshot.ExactTime(time));
 
-    private static (JsonObject Evidence, JsonObject Detail) ReadTimeline(JsonObject timeline, JsonObject row, string observedAt)
+    private static (JsonObject Evidence, JsonObject Detail) ReadTimeline(JsonObject timeline, JsonObject row, DateTimeOffset cutoff)
     {
         var timelineId = ReadGuid(timeline, "id");
         var scopes = new HashSet<(string Kind, long Attempt, string RecordId, string TimelineId)>();
@@ -201,6 +201,13 @@ internal static class AzureCollector
             if (type is not ("Stage" or "Job"))
             {
                 continue;
+            }
+            // Retry and result evidence comes from the latest record, not a historical view of the timeline.
+            // See https://learn.microsoft.com/en-us/rest/api/azure/devops/build/timeline/get?view=azure-devops-rest-7.1#timelinerecord
+            if (IsAfterCutoff(record, "startTime", cutoff) || IsAfterCutoff(record, "finishTime", cutoff) ||
+                IsAfterCutoff(record, "lastModified", cutoff))
+            {
+                throw new InvalidDataException($"Azure build {Number(row, "id")} has timeline evidence newer than the collection cutoff. Collect again.");
             }
             var kind = type == "Stage" ? "stage" : "job";
             var current = Number(record, "attempt");
@@ -228,7 +235,7 @@ internal static class AzureCollector
             }).ToArray());
         var evidence = new JsonObject
         {
-            ["failed_test_cases"] = 0, ["kind"] = "other", ["observed_at"] = observedAt, ["parser_version"] = 3,
+            ["failed_test_cases"] = 0, ["kind"] = "other", ["observed_at"] = AzureSnapshot.Stamp(cutoff), ["parser_version"] = 3,
             ["reason"] = "no_recognized_result_files", ["result_identity"] = s_noTestResults,
             ["retry_count"] = scopes.Count == 0 ? 0 : scopes.Max(scope => scope.Attempt) - 1,
             ["retry_scopes"] = retryScopes, ["run_id"] = Number(row, "id"), ["selection_policy_version"] = 2,
