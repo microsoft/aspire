@@ -24,7 +24,7 @@ builder.AddContainer("dynamic-sync", "dynamic-sync-image")
             WORKDIR /app
             COPY . .
             RUN echo "Built at {timestamp}" > /build-info.txt
-            RUN go build -o qots .
+            RUN go build -o qots qots.go
             
             FROM mcr.microsoft.com/cbl-mariner/base/core:2.0
             COPY --from=builder /app/qots /qots
@@ -44,7 +44,7 @@ builder.AddContainer("dynamic-async", "dynamic-async-image")
             FROM {baseImage} AS builder
             WORKDIR /app
             COPY . .
-            RUN go build -o qots .
+            RUN go build -o qots qots.go
             
             FROM mcr.microsoft.com/cbl-mariner/base/core:2.0
             COPY --from=builder /app/qots /qots
