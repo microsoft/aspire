@@ -14,6 +14,7 @@ using Aspire.Dashboard.Model;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Radius.Publishing.Constructs;
 using Aspire.Hosting.Radius.ResourceMapping;
+using Aspire.Hosting.Radius.Resources;
 using Aspire.Hosting.Radius.Secrets;
 using Aspire.Hosting.Utils;
 using Azure.Provisioning;
@@ -4269,9 +4270,7 @@ internal sealed class RadiusInfrastructureBuilder
              type.GetInterface("Aspire.Hosting.Azure.IAzureKeyVaultSecretReference") is not null))
         {
             throw new DistributedApplicationException(
-                $"Radius does not support cloud-managed Azure resources. Resource '{owner.Name}' references Azure output " +
-                $"'{output.ValueExpression}'. Supply the connection information for an independently provisioned service, " +
-                "or use a supported recipe-backed resource: Redis, SQL Server, PostgreSQL, MongoDB, RabbitMQ, or Dapr state stores and pub/sub.");
+                string.Format(CultureInfo.CurrentCulture, RadiusMessageStrings.UnsupportedCloudManagedAzureReference, owner.Name, output.ValueExpression));
         }
     }
 

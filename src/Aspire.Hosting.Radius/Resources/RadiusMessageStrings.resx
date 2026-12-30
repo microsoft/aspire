@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="UnsupportedCloudManagedAzureReference" xml:space="preserve">
+    <value>Radius does not support cloud-managed Azure resources. Resource '{0}' references Azure output '{1}'. Supply the connection information for an independently provisioned service, or use a supported recipe-backed resource: Redis, SQL Server, PostgreSQL, MongoDB, RabbitMQ, or Dapr state stores and pub/sub.</value>
+    <comment>CLI error when publishing to Radius fails because a workload references a cloud-managed Azure resource. {0} is the workload resource name (for example, consumer). {1} is the Azure output or secret reference (for example, {vault.outputs.vaultUri}); keep the expression unchanged. Keep product names unchanged.</comment>
+  </data>
+</root>

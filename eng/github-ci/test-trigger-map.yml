@@ -378,7 +378,7 @@ path_rules:
       - .github/workflows/deployment-tests.yml
       - .github/workflows/run-deployment-test.sh
     targets: [job:deployment-e2e]
-    reason: SCHEDULE/DISPATCH-ONLY today; ProjectTemplates is a Layer-1 blind spot; Azure/Cli/TypeSystem/Managed production projects are in affected_project_rules
+    reason: SCHEDULE/DISPATCH-ONLY today; ProjectTemplates is a Layer-1 blind spot; runtime package dependencies are in affected_project_rules
   - paths:
       - .github/workflows/prepare-installer-artifacts.yml
     targets: [job:winget-installer, job:homebrew-installer]
@@ -854,7 +854,7 @@ affected_project_rules:
       - Aspire.Managed
     targets: [job:extension-e2e]
     reason: direct runtime and build dependencies of extension e2e
-  - projects: [Aspire.Hosting.Azure*, Aspire.Hosting.Dotnet, Aspire.Hosting.Foundry, Aspire.Cli, Aspire.TypeSystem, Aspire.Managed]
+  - projects: [Aspire.Hosting.Azure*, Aspire.Hosting.Dotnet, Aspire.Hosting.Foundry, Aspire.Hosting.Radius, Aspire.Cli, Aspire.TypeSystem, Aspire.Managed]
     targets: [job:deployment-e2e]
     reason: SCHEDULE/DISPATCH-ONLY today; deploys generated apps with packages added dynamically by tests
   - projects: [Aspire.Hosting, Aspire.Hosting.AppHost, Aspire.Hosting.Dotnet, Aspire.Hosting.PostgreSQL, Aspire.Hosting.Redis]

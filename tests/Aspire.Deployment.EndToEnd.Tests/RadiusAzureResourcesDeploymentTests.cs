@@ -98,7 +98,7 @@ public sealed class RadiusAzureResourcesDeploymentTests(ITestOutputHelper output
         // Bound the command so a regression to waiting on Azure provisioning fails the test.
         await auto.TypeAsync(
             "set +e; " +
-            "timeout 120s aspire publish --output-path ../out --non-interactive > ../publish.log 2>&1; " +
+            "ASPIRE_LOCALE_OVERRIDE=en timeout 120s aspire publish --output-path ../out --non-interactive > ../publish.log 2>&1; " +
             "echo \"$?\" > ../publish.exitcode");
         await auto.EnterAsync();
         await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromMinutes(3));

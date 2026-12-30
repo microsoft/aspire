@@ -1,9 +1,11 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
 using Aspire.Hosting.Radius.Publishing;
+using Aspire.Hosting.Radius.Resources;
 using Aspire.Hosting.Utils;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -80,9 +82,11 @@ public class BackingResourceValueResolutionTests
 
         var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => pipeline.ExecuteAsync(context));
 
-        Assert.Contains("Radius does not support cloud-managed Azure resources", exception.Message, StringComparison.Ordinal);
-        Assert.Contains($"'{output}'", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("'consumer'", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            string.Format(CultureInfo.CurrentCulture, RadiusMessageStrings.UnsupportedCloudManagedAzureReference, "consumer", output),
+            exception.Message);
+        Assert.Contains(output, exception.Message, StringComparison.Ordinal);
+        Assert.Contains("consumer", exception.Message, StringComparison.Ordinal);
         Assert.Empty(Directory.EnumerateFiles(workspace.Path, "app.bicep", SearchOption.AllDirectories));
     }
 
