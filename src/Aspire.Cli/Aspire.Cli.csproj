@@ -268,6 +268,7 @@
     <Compile Include="$(SharedDir)Otlp\OtlpSpanStatusCode.cs" Link="Otlp\OtlpSpanStatusCode.cs" />
     <Compile Include="$(SharedDir)Otlp\TelemetryLogSeverity.cs" Link="Otlp\TelemetryLogSeverity.cs" />
     <Compile Include="$(SharedDir)Otlp\Serialization\OtlpCommonJson.cs" Link="Otlp\OtlpCommonJson.cs" />
+    <Compile Include="$(SharedDir)Otlp\Serialization\ProtoJsonIntegerConverter.cs" Link="Otlp\ProtoJsonIntegerConverter.cs" />
     <Compile Include="$(SharedDir)Otlp\Serialization\OtlpResourceJson.cs" Link="Otlp\OtlpResourceJson.cs" />
     <Compile Include="$(SharedDir)Otlp\Serialization\OtlpLogsJson.cs" Link="Otlp\OtlpLogsJson.cs" />
     <Compile Include="$(SharedDir)Otlp\Serialization\OtlpTraceJson.cs" Link="Otlp\OtlpTraceJson.cs" />

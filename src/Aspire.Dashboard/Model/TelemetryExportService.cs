@@ -264,7 +264,7 @@ public sealed class TelemetryExportService
             ]),
             TraceId = string.IsNullOrEmpty(log.TraceId) ? null : log.TraceId,
             SpanId = string.IsNullOrEmpty(log.SpanId) ? null : log.SpanId,
-            Flags = log.Flags,
+            Flags = log.Flags != 0 ? log.Flags : null,
             EventName = log.EventName
         };
     }

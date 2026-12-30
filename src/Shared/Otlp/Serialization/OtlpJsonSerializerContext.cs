@@ -17,12 +17,25 @@ namespace Aspire.Otlp.Serialization;
 /// Provides AOT-compatible serialization for all shared OTLP JSON types.
 /// The CLI define is used to conditionally include project-specific types.
 /// </summary>
+/// <remarks>
+/// Number handling follows the <see href="https://protobuf.dev/programming-guides/json/">ProtoJSON format</see>.
+/// Integers use <see cref="ProtoJsonIntegerConverter{T}"/>. Doubles can be read from strings, and non-finite doubles
+/// are represented as the strings "NaN", "Infinity" and "-Infinity".
+/// </remarks>
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     WriteIndented = false,
     ReadCommentHandling = JsonCommentHandling.Skip,
-    AllowTrailingCommas = true)]
+    AllowTrailingCommas = true,
+    NumberHandling = JsonNumberHandling.AllowReadingFromString | JsonNumberHandling.AllowNamedFloatingPointLiterals,
+    Converters =
+    [
+        typeof(ProtoJsonIntegerConverter<int>),
+        typeof(ProtoJsonIntegerConverter<uint>),
+        typeof(ProtoJsonIntegerConverter<long>),
+        typeof(ProtoJsonIntegerConverter<ulong>)
+    ])]
 // Common types
 [JsonSerializable(typeof(OtlpAnyValueJson))]
 [JsonSerializable(typeof(OtlpArrayValueJson))]
@@ -83,37 +96,41 @@ namespace Aspire.Otlp.Serialization;
 #endif
 internal sealed partial class OtlpJsonSerializerContext : JsonSerializerContext
 {
+    // Initialize these in a static constructor so they run after the source-generated initializer for Default.
+    // The order of static initializers in different files of a partial class isn't defined.
+    static OtlpJsonSerializerContext()
+    {
+        DefaultOptions = CreateOptions(writeIndented: false);
+        IndentedOptions = CreateOptions(writeIndented: true);
+        DefaultContext = new(DefaultOptions);
+        IndentedContext = new(IndentedOptions);
+    }
+
     /// <summary>
     /// Gets the default serializer options for OTLP JSON serialization.
     /// </summary>
-    public static JsonSerializerOptions DefaultOptions { get; } = new JsonSerializerOptions
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-        WriteIndented = false,
-        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-        TypeInfoResolver = Default
-    };
+    public static JsonSerializerOptions DefaultOptions { get; }
 
     /// <summary>
     /// Gets the serializer options for OTLP JSON serialization with indented output.
     /// </summary>
-    public static JsonSerializerOptions IndentedOptions { get; } = new JsonSerializerOptions
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-        WriteIndented = true,
-        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-        TypeInfoResolver = Default
-    };
+    public static JsonSerializerOptions IndentedOptions { get; }
 
     /// <summary>
     /// Gets source-generated metadata bound to <see cref="DefaultOptions"/>.
     /// </summary>
-    public static OtlpJsonSerializerContext DefaultContext { get; } = new(DefaultOptions);
+    public static OtlpJsonSerializerContext DefaultContext { get; }
 
     /// <summary>
     /// Gets source-generated metadata bound to <see cref="IndentedOptions"/>.
     /// </summary>
-    public static OtlpJsonSerializerContext IndentedContext { get; } = new(IndentedOptions);
+    public static OtlpJsonSerializerContext IndentedContext { get; }
+
+    // Copy the source-generated options because converters and number handling come from the options instance.
+    // Options without them write int64 values as numbers and throw for non-finite doubles.
+    private static JsonSerializerOptions CreateOptions(bool writeIndented) => new(Default.Options)
+    {
+        WriteIndented = writeIndented,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
 }
