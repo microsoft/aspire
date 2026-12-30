@@ -196,6 +196,43 @@ public class AzureCollectorTests
         Assert.Equal(1, timelineCalls);
     }
 
+    [Theory]
+    [InlineData("start", "inProgress", null)]
+    [InlineData("finish", "completed", "failed")]
+    public async Task PublicationRejectsPostCutoffTransitionsEvenWhenNormalizedTimeEqualsTheCutoff(
+        string timestampField, string status, string? result)
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var client = CreateClient((path, query) => path.EndsWith("/timeline", StringComparison.Ordinal) ? Timeline() :
+            query.Contains("definitions=1693", StringComparison.Ordinal) ? Page() :
+            Page(Build(1, "main", "2026-12-29T01:02:03Z", status, result)));
+        var snapshot = await AzureCollector.CollectAsync(client, new(RepositoryId, null), s_cutoff, null, _ => { }, token);
+        snapshot["details"]!["azure:dnceng/internal/1602:1"]!["azure_times"]![timestampField] = "2026-12-29T01:02:03.0000001Z";
+        var scratch = Directory.CreateTempSubdirectory("azure-seed-cutoff-");
+        try
+        {
+            var file = Path.Combine(scratch.FullName, AzureSeedStore.FileName);
+            using (var output = File.Create(file))
+            {
+                SeedCodec.WriteGzip(output, snapshot);
+            }
+            using (var input = File.OpenRead(file))
+            {
+                Assert.True(JsonNode.DeepEquals(snapshot, AzureSnapshot.Read(input, s_cutoff)));
+            }
+            using var store = new AzureSeedStore(AzureSeedStore.Remote, (_, _, _) =>
+                throw new InvalidOperationException("Publication reached Git before rejecting the invalid snapshot."));
+
+            var error = await Assert.ThrowsAsync<InvalidDataException>(() => store.PublishAsync(file, "", RepositoryId, s_cutoff, token));
+
+            Assert.Equal($"Azure snapshot build {timestampField} time exceeds the collection cutoff. Collect again.", error.Message);
+        }
+        finally
+        {
+            SeedStore.DeleteScratch(scratch);
+        }
+    }
+
     [Fact]
     public async Task RepeatedContinuationFailsInsteadOfClaimingCompleteCoverage()
     {

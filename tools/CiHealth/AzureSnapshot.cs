@@ -151,6 +151,26 @@ internal static class AzureSnapshot
         return snapshot;
     }
 
+    internal static void RequireNoPostCutoffTransitions(JsonObject snapshot, DateTimeOffset cutoff)
+    {
+        var details = Object(snapshot, "details");
+        foreach (var node in Array(Object(snapshot, "state"), "records"))
+        {
+            var row = AsObject(node);
+            var detail = Object(details, Text(row, "identity"));
+            foreach (var (key, field) in new[] { ("start", "initial_started_at"), ("finish", "initial_completed_at") })
+            {
+                var afterCutoff = detail["azure_times"] is JsonObject times
+                    ? OptionalText(times, key) is { } raw && ExactTime(raw) > cutoff
+                    : row[field] is not null && Timestamp(row, field) > cutoff;
+                if (afterCutoff)
+                {
+                    throw new InvalidDataException($"Azure snapshot build {key} time exceeds the collection cutoff. Collect again.");
+                }
+            }
+        }
+    }
+
     internal static void Validate(JsonObject snapshot, DateTimeOffset now)
     {
         RequireFields(snapshot, ["schema_version", "provider", "organization", "project", "collected_at", "release_discovery", "state", "details"]);

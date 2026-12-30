@@ -46,9 +46,10 @@ and never pushes.
 The collector reads schema 2 and 3 snapshots for migration and writes schema 4,
 which records the pipeline's source repository ID and the release selected from
 its refs (or `null` when there is no numeric release).
-Publication preserves the previous commit and other files, refuses an older
-cutoff or a changed repository or release selection, and uses the captured
-branch head as a push lease. If the lease is stale, collect again rather than supplying a new
+Publication preserves the previous commit and other files; rejects builds that
+start or finish after the cutoff, an older cutoff, or a changed repository or
+release selection; and uses the captured branch head as a push lease. If the
+lease is stale, collect again rather than supplying a new
 head for an old snapshot. Before retrying an interrupted push, check whether
 the attempted commit reached the branch. Superseded releases remain available
 in earlier commits, but are no longer refreshed in the active snapshot.

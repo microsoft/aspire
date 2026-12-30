@@ -92,6 +92,7 @@ internal sealed class AzureSeedStore(string remote) : IDisposable
     {
         byte[] payload;
         JsonObject snapshot;
+        DateTimeOffset cutoff;
         using (var input = File.OpenRead(file))
         using (var bounded = SeedCodec.ReadBounded(input, SeedCodec.MaxCompressedBytes))
         {
@@ -100,6 +101,8 @@ internal sealed class AzureSeedStore(string remote) : IDisposable
             {
                 throw new InvalidDataException($"Azure publication requires a current schema-{AzureSnapshot.Version} snapshot. Collect again.");
             }
+            cutoff = SeedValidation.Timestamp(snapshot, "collected_at");
+            AzureSnapshot.RequireNoPostCutoffTransitions(snapshot, cutoff);
             payload = bounded.ToArray();
         }
         if (await LookupAsync(token).ConfigureAwait(false) != expectedHead)
@@ -107,7 +110,6 @@ internal sealed class AzureSeedStore(string remote) : IDisposable
             throw new SeedGitException("The Azure CI health branch no longer matches the captured lease. Collect again.");
         }
         var prior = await ReadAsync(expectedHead, now, token).ConfigureAwait(false);
-        var cutoff = SeedValidation.Timestamp(snapshot, "collected_at");
         if (prior is not null && SeedValidation.Number(prior, "schema_version") == AzureSnapshot.Version &&
             AzureSnapshot.ReadReleaseDiscovery(prior).RepositoryId != repositoryId)
         {
