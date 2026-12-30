@@ -26,34 +26,48 @@ internal class YarpConfigurationBuilder(IResourceBuilder<YarpResource> parent) :
     /// <inheritdoc/>
     public YarpCluster AddCluster(EndpointReference endpoint)
     {
-        var destination = new YarpCluster(endpoint);
-        _parent.Resource.Clusters.Add(destination);
+        var cluster = AddClusterCore(endpoint.Resource.Name, [endpoint], allowGeneratedId: true);
         _parent.WithReference(endpoint);
-        return destination;
+        return cluster;
     }
 
     /// <inheritdoc/>
     public YarpCluster AddCluster(IResourceBuilder<IResourceWithServiceDiscovery> resource)
     {
-        var destination = new YarpCluster(resource.Resource);
-        _parent.Resource.Clusters.Add(destination);
+        var cluster = AddClusterCore(resource.Resource.Name, [resource.Resource], allowGeneratedId: true);
         _parent.WithReference(resource);
-        return destination;
+        return cluster;
     }
 
     /// <inheritdoc/>
     public YarpCluster AddCluster(IResourceBuilder<ExternalServiceResource> externalService)
     {
-        var destination = new YarpCluster(externalService.Resource);
-        _parent.Resource.Clusters.Add(destination);
+        var cluster = AddClusterCore(externalService.Resource.Name, [externalService.Resource], allowGeneratedId: true);
         _parent.WithReference(externalService);
-        return destination;
+        return cluster;
     }
 
     /// <inheritdoc/>
     public YarpCluster AddCluster(string clusterName, object[] destinations)
     {
         ArgumentNullException.ThrowIfNull(clusterName);
+        ValidateDestinations(destinations);
+
+        return AddClusterCore(clusterName, destinations, allowGeneratedId: false);
+    }
+
+    internal YarpRoute AddRoute(string path, object destination)
+    {
+        object[] destinations = [destination];
+        ValidateDestinations(destinations);
+
+        var name = YarpConfigurationBuilderHelpers.CreateSyntheticClusterName(path, destination.ToString()!);
+        var cluster = AddClusterCore(name, destinations, allowGeneratedId: true);
+        return AddRoute(path, cluster);
+    }
+
+    private static void ValidateDestinations(object[] destinations)
+    {
         ArgumentNullException.ThrowIfNull(destinations);
 
         if (destinations.Length == 0)
@@ -71,15 +85,43 @@ internal class YarpConfigurationBuilder(IResourceBuilder<YarpResource> parent) :
                     nameof(destinations));
             }
         }
-
-        var destination = new YarpCluster(clusterName, destinations);
-        _parent.Resource.Clusters.Add(destination);
-        return destination;
     }
 
-    internal YarpRoute AddRoute(string path, object destination)
+    private YarpCluster AddClusterCore(string name, object[] targets, bool allowGeneratedId)
     {
-        var cluster = AddCluster(YarpConfigurationBuilderHelpers.CreateSyntheticClusterName(path, destination.ToString()!), [destination]);
-        return AddRoute(path, cluster);
+        var clusterId = AllocateClusterId(name, allowGeneratedId);
+        var cluster = new YarpCluster(name, targets);
+        cluster.Configure(config => config with { ClusterId = clusterId });
+        _parent.Resource.Clusters.Add(cluster);
+        return cluster;
+    }
+
+    // Cluster IDs become configuration keys (CLUSTERS__<id>), so two clusters with the same ID would
+    // silently merge their destinations. Resource-derived clusters (for example, two named endpoints on
+    // the same resource) fall back to a generated ID; explicitly named clusters fail fast instead.
+    // The set lives on the resource so that it is shared across multiple WithConfiguration calls.
+    private string AllocateClusterId(string name, bool allowGeneratedId)
+    {
+        var clusterIds = _parent.Resource.ClusterIds;
+        var clusterId = $"cluster_{name}";
+
+        if (clusterIds.Add(clusterId))
+        {
+            return clusterId;
+        }
+
+        if (!allowGeneratedId)
+        {
+            throw new InvalidOperationException($"Duplicate YARP cluster ID '{clusterId}'.");
+        }
+
+        var index = _parent.Resource.Clusters.Count;
+        do
+        {
+            clusterId = $"aspire_generated_cluster{index++}";
+        }
+        while (!clusterIds.Add(clusterId));
+
+        return clusterId;
     }
 }
