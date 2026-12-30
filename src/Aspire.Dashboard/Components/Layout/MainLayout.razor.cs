@@ -193,8 +193,15 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
 
         // Check UnsecuredTelemetryMessageDismissedKey for backwards compatibility.
         var storedSettings = await storedSettingsTask;
-        if (!IsDismissed(storedSettings, BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey) &&
-            !IsDismissed(storedSettings, BrowserStorageKeys.UnsecuredTelemetryMessageDismissedKey))
+        if (IsDismissed(storedSettings, BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey) ||
+            IsDismissed(storedSettings, BrowserStorageKeys.UnsecuredTelemetryMessageDismissedKey))
+        {
+            // Copy a dismissal made before the cookie existed so it also applies on other ports.
+            await MessageDismissedCookie.SetAsync(JS, BrowserStorageKeys.UnsecuredEndpointMessageDismissedCookie);
+            return;
+        }
+
+        if (!await MessageDismissedCookie.IsSetAsync(JS, BrowserStorageKeys.UnsecuredEndpointMessageDismissedCookie))
         {
             await ShowUnsecuredEndpointsMessageAsync(unsecuredEndpointsMessage);
         }
@@ -276,7 +283,11 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
             },
             MessageBarIntent.Warning,
             DashboardUIHelpers.MessageBarSection,
-            _ => LocalStorage.SetUnprotectedAsync(BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey, true));
+            async _ =>
+            {
+                await LocalStorage.SetUnprotectedAsync(BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey, true);
+                await MessageDismissedCookie.SetAsync(JS, BrowserStorageKeys.UnsecuredEndpointMessageDismissedCookie);
+            });
     }
 
     private bool ShouldShowUnsecuredTelemetryMessage()

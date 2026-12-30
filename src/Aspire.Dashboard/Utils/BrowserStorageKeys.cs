@@ -9,6 +9,8 @@ internal static class BrowserStorageKeys
 {
     public const string UnsecuredTelemetryMessageDismissedKey = "Aspire_Telemetry_UnsecuredMessageDismissed";
     public const string UnsecuredEndpointMessageDismissedKey = "Aspire_Security_UnsecuredEndpointMessageDismissed";
+    // Cookie name, not a local storage key. See MessageDismissedCookie for why a cookie is used.
+    public const string UnsecuredEndpointMessageDismissedCookie = "Aspire_UnsecuredEndpointMessageDismissed";
     public const string TimeFormat = "Aspire_TimeFormat";
     public const string NavMenuExpanded = "Aspire_NavMenu_Expanded";
 

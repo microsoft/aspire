@@ -375,6 +375,19 @@ window.setDashboardExperience = function (experience, targetPath) {
     window.location.replace(targetPath);
 };
 
+// Dismissed dashboard messages are recorded in a cookie in addition to localStorage. localStorage is
+// scoped to the origin (scheme + host + port), but cookies are scoped to the host and are shared across
+// ports (https://www.rfc-editor.org/rfc/rfc6265#section-8.5). The dashboard usually runs on a different
+// localhost port each time, so the cookie lets a dismissal carry over to future runs.
+window.isMessageDismissedCookieSet = function (name) {
+    return document.cookie.split(';').some(c => c.trim() === `${name}=true`);
+};
+
+window.setMessageDismissedCookie = function (name) {
+    const secure = window.location.protocol === 'https:' ? '; Secure' : '';
+    document.cookie = `${name}=true; Path=/; Max-Age=31536000; SameSite=Lax${secure}`;
+};
+
 function isActiveElementInput() {
     let currentElement = document.activeElement;
     // Hex1b can focus a non-editable <div class="hex1b-terminal" tabindex="-1">
