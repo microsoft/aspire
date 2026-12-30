@@ -36,7 +36,10 @@ jobs:
     name: Build CLI E2E Docker image
     if: ${{ github.repository == 'microsoft/aspire' }}
     runs-on: ${{ github.repository_owner == 'microsoft' && '8-core-ubuntu-latest' || 'ubuntu-latest' }}
-    timeout-minutes: 45
+    # 45 minutes covers builds with apt fallback plus artifact save/upload. The extra
+    # 15 minutes covers the 10-minute GHCR push step, so a timed-out push still leaves
+    # the artifact fallback time to run before GitHub cancels the job.
+    timeout-minutes: 60
     outputs:
       registryTag: ${{ steps.push_images.outputs.registry_tag }}
 

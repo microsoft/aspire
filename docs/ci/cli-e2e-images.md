@@ -33,9 +33,9 @@ The `distributeImages` input defaults to `true` for test workflows. The cache wa
 
 ### Permissions and retention
 
-The publish job uses the repository `GITHUB_TOKEN` with `packages: write`; consumer jobs use `packages: read`. Fork and Dependabot PRs skip publishing and do not receive registry credentials. If the Microsoft organization restricts package creation, a package administrator must allow `microsoft/aspire` Actions access to the four private packages. An unsuccessful publish emits no registry tag and the build uploads the same one-day artifacts as the fork path.
+The publish job uses the repository `GITHUB_TOKEN` with `packages: write`; consumer jobs use `packages: read`. Fork and Dependabot PRs skip publishing and GHCR login. Their consumer jobs still declare `packages: read` and receive the job's `GITHUB_TOKEN`, which is read-only for those PRs, and CLI E2E test processes that need GitHub access get it as `GH_TOKEN`; the image loader does not use it for the registry. If the Microsoft organization restricts package creation, a package administrator must allow `microsoft/aspire` Actions access to the four private packages. An unsuccessful publish emits no registry tag and the build uploads the same one-day artifacts as the fork path.
 
-The [daily cleanup workflow](../../.github/workflows/prune-cli-e2e-images.yml) removes versions older than 35 days from those four packages only if all their tags match `run-<run-id>-<run-attempt>`. This leaves time for GitHub's 30-day rerun window. The cleanup token needs package admin access, which GitHub grants to the repository that publishes a package from a workflow. Each published manifest has an attempt-specific config label, so deleting an expired version cannot also remove a more recent run's tag; the actual image layers are unchanged.
+The [daily cleanup workflow](../../.github/workflows/prune-cli-e2e-images.yml) removes versions older than 35 days from those four packages only if all their tags match `run-<run-id>-<run-attempt>`. This leaves time for GitHub's 30-day rerun window. Every trusted `tests.yml` run publishes all four packages, so none is expected to be missing: if a package cannot be listed or a version cannot be deleted, the workflow still processes the other packages and then fails so the scheduled-workflow monitor reports it. GitHub returns 404 both for a missing package and for a private package the token cannot access. The cleanup token needs package admin access, which GitHub grants to the repository that publishes a package from a workflow. Each published manifest has an attempt-specific config label, so deleting an expired version cannot also remove a more recent run's tag; the actual image layers are unchanged.
 
 ### Bounded apt mirror fallback
 
@@ -45,10 +45,12 @@ mirror, with a five-minute limit. A failed or timed-out primary attempt retries
 once with the Dockerfile's default Ubuntu apt sources. The fallback's failure
 exit code and both attempts' output are preserved; there is no third attempt.
 
-The job still has a 45-minute cap. Four primary attempts can consume at most
-20 minutes plus two minutes of cancellation grace, leaving 23 minutes for
-fallback builds, setup, saving and uploading images. This prevents a slow but
-successful apt transfer from consuming the entire job before fallback runs.
+The job has a 60-minute cap: 45 minutes for builds and artifacts plus 15 minutes
+for the GHCR push, whose step is limited to 10 minutes. Four primary attempts can
+consume at most 20 minutes plus two minutes of cancellation grace, leaving 23
+minutes for fallback builds, setup, saving and uploading images. This prevents a
+slow but successful apt transfer, or a stalled push, from consuming the entire
+job before the fallback runs.
 Observed throttled transfers took 38-41 minutes for 82-108 MB.
 
 The Node.js build supervisor signals the Docker client's process group with `TERM` so
