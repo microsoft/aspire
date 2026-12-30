@@ -347,16 +347,16 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
             await session.DetachAsync();
 
             await resizer.DblClickAsync();
-            await AssertSavedWidthAsync(315, 0.21875);
+            await AssertSavedWidthAsync(315, 0.219);
             await page.ReloadAsync();
-            await AssertSavedWidthAsync(315, 0.21875);
+            await AssertSavedWidthAsync(315, 0.219);
             Assert.Empty(await page.EvaluateAsync<string[]>("window.paneWidthWrites"));
 
             async Task AssertSavedWidthAsync(int width, double preference)
             {
                 await Assertions.Expect(resizer).ToHaveAttributeAsync("aria-disabled", "false");
                 await Assertions.Expect(resizer).ToHaveAttributeAsync("aria-valuenow", width.ToString(CultureInfo.InvariantCulture));
-                Assert.Equal(width, await page.Locator(".resource-pane").EvaluateAsync<double>("e=>e.getBoundingClientRect().width"));
+                Assert.Equal(width, await page.Locator(".resource-pane").EvaluateAsync<int>("e => Math.round(e.getBoundingClientRect().width)"));
                 await AsyncTestHelpers.AssertIsTrueRetryAsync(
                     async () => await page.EvaluateAsync<double?>(
                         "key => JSON.parse(localStorage.getItem(key))", BrowserStorageKeys.ResourcePaneWidth) == preference,
@@ -628,7 +628,7 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                     .ToHaveAttributeAsync("aria-current", "page");
                 await page.WaitForFunctionAsync("""
                     key => Math.abs(document.querySelector('.resource-pane').getBoundingClientRect().width - 315) < .5 &&
-                        JSON.parse(localStorage.getItem(key)) === 0.21875
+                        JSON.parse(localStorage.getItem(key)) === 0.219
                     """, BrowserStorageKeys.ResourcePaneWidth);
                 Assert.Equal(url, page.Url);
             }

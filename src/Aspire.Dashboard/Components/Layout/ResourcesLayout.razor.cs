@@ -852,7 +852,9 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         _animatePaneTransition = false;
         CancelPaneSelectionReveal();
         _paneWidthPreference = fraction;
-        await Settings.SetUnprotectedAsync(BrowserStorageKeys.ResourcePaneWidth, fraction);
+        // Keep small positive fractions valid when the preference is loaded again.
+        var savedFraction = Math.Max(0.001, DashboardUIHelpers.RoundPaneFractionForStorage(fraction));
+        await Settings.SetUnprotectedAsync(BrowserStorageKeys.ResourcePaneWidth, savedFraction);
         StateHasChanged();
     }
 

@@ -1129,13 +1129,16 @@ public class ResourcesLayoutTests : DashboardTestContext
     }
 
     [Theory]
-    [InlineData(420d, "21.875vw")]
-    [InlineData(1.01d, "21.875vw")]
-    [InlineData(0d, "21.875vw")]
-    [InlineData(-0.25d, "21.875vw")]
-    [InlineData(0.25d, "25vw")]
-    [InlineData(1d, "100vw")]
-    public async Task PaneWidth_UsesOnlyValidFractions(double width, string expectedWidth)
+    [InlineData(420d, "21.875vw", null)]
+    [InlineData(1.01d, "21.875vw", null)]
+    [InlineData(0d, "21.875vw", null)]
+    [InlineData(-0.25d, "21.875vw", null)]
+    [InlineData(0.25d, "25vw", 0.25d)]
+    [InlineData(1d, "100vw", 1d)]
+    [InlineData(0.234375d, "23.4375vw", 0.234d)]
+    [InlineData(0.21875d, "21.875vw", 0.219d)]
+    [InlineData(0.00025d, "0.025vw", 0.001d)]
+    public async Task PaneWidth_RoundsValidFractionsOnlyWhenSaving(double width, string expectedWidth, double? savedWidth)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
         ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
@@ -1164,9 +1167,8 @@ public class ResourcesLayoutTests : DashboardTestContext
         await cut.InvokeAsync(() => cut.Instance.SetPaneWidthFractionAsync(0.5));
         await cut.InvokeAsync(() => cut.Instance.SetPaneWidthFractionAsync(width));
 
-        var isValid = width is > 0 and <= 1;
-        Assert.Equal(isValid ? [0.5, width] : [0.5], savedWidths);
-        Assert.Equal(GetExpectedLayoutStyle(isValid ? expectedWidth : "50vw"), cut.Find(".resources-layout").GetAttribute("style"));
+        Assert.Equal(savedWidth is { } saved ? [0.5, saved] : [0.5], savedWidths);
+        Assert.Equal(GetExpectedLayoutStyle(savedWidth.HasValue ? expectedWidth : "50vw"), cut.Find(".resources-layout").GetAttribute("style"));
     }
 
     [Theory]

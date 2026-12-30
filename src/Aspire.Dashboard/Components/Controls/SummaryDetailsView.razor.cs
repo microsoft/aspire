@@ -218,7 +218,7 @@ public partial class SummaryDetailsView<T> : IGlobalKeydownListener, IDisposable
 
     private async Task SaveSizeToStorage(float panel1Fraction)
     {
-        await Settings.SetUnprotectedAsync(GetSizeStorageKey(), Math.Round(panel1Fraction, 3));
+        await Settings.SetUnprotectedAsync(GetSizeStorageKey(), DashboardUIHelpers.RoundPaneFractionForStorage(panel1Fraction));
     }
 
     private void ResetPanelSizes()
