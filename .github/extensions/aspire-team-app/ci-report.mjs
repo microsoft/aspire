@@ -73,7 +73,9 @@ export function createCiReport({ read = readSnapshot, now = Date.now, log = () =
       log("Local CiHealth collection failed: " + (error?.code || error?.name || "Error"));
       collectionMessage = error?.code === "session_checkout"
         ? "Local CiHealth collection requires a checkout outside this canvas session. Showing published data."
-        : "Local CiHealth collection failed. Showing the last available data; check the configured checkout, SDK and GitHub account.";
+        : error?.code === "collection_timeout"
+          ? "Local CiHealth collection exceeded its 15-minute deadline. Showing the last available data."
+          : "Local CiHealth collection failed. Showing the last available data; check the configured checkout, SDK and GitHub account.";
       updateReport(false);
     } finally {
       lastCollection = { audit };

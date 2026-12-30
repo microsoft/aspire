@@ -3056,6 +3056,39 @@ test("Idle Manual Health ages a report without fetching or rerendering", () => {
   assert.equal(intervals.size, 0);
 });
 
+for (const automatic of [true, false]) {
+  test(`toolbar top-up waits for a pending ${automatic ? "automatic" : "repository-page"} check and is sent once`, async () => {
+    const repository = "microsoft/aspire";
+    const posts = [];
+    let finishCheck;
+    const data = { repositories: { [repository]: { generation: {} } } };
+    const { api } = createRendererHarness({
+      setTimeout: () => 1,
+      async fetch(path, options) {
+        assert.equal(path, "api/ci-report/generate");
+        const body = JSON.parse(options.body);
+        posts.push(body);
+        if (!body.toolbarRefresh) await new Promise((resolve) => { finishCheck = resolve; });
+        return jsonResponse(data);
+      },
+    });
+    api.setState(healthDashboard([], emptyHealthCounts(), true));
+    api.setView("queue");
+    api.setPrefs({ ...rendererPrefs(), healthRefresh: "automatic" });
+    api.applyCiReport(data);
+    const check = api.generateCiReport(repository, false, automatic);
+    const manual = api.refreshCiReports();
+    const duplicate = api.refreshCiReports();
+    assert.equal(posts.length, 1);
+    finishCheck();
+    await Promise.all([check, manual, duplicate]);
+    assert.deepEqual(posts, [
+      { repository, toolbarRefresh: false, ...(automatic ? { automatic } : {}) },
+      { repository, toolbarRefresh: true },
+    ]);
+  });
+}
+
 test("Opening automatic Health refreshes a stale report and waits ten minutes after failure", async () => {
   const timers = new Map();
   let nextTimer = 0;
@@ -3076,34 +3109,6 @@ test("Opening automatic Health refreshes a stale report and waits ten minutes af
       return jsonResponse({ repositories: { [repository]: { report, generation: posts
         ? { running: false, last: { ok: false, finishedAt: new Date().toISOString() } } : {} } } });
     },
-  });
-
-  test("toolbar top-up waits for a pending automatic POST and is sent once", async () => {
-    const repository = "microsoft/aspire";
-    const posts = [];
-    let finishAutomatic;
-    const data = { repositories: { [repository]: { generation: {} } } };
-    const { api } = createRendererHarness({
-      setTimeout: () => 1,
-      async fetch(path, options) {
-        assert.equal(path, "api/ci-report/generate");
-        const body = JSON.parse(options.body);
-        posts.push(body);
-        if (body.automatic) await new Promise((resolve) => { finishAutomatic = resolve; });
-        return jsonResponse(data);
-      },
-    });
-    api.setState(healthDashboard([], emptyHealthCounts(), true));
-    api.setView("queue");
-    api.setPrefs({ ...rendererPrefs(), healthRefresh: "automatic" });
-    api.applyCiReport(data);
-    const automatic = api.refreshCiReports(true);
-    const manual = api.refreshCiReports();
-    const duplicate = api.refreshCiReports();
-    assert.equal(posts.length, 1);
-    finishAutomatic();
-    await Promise.all([automatic, manual, duplicate]);
-    assert.deepEqual(posts, [{ repository, toolbarRefresh: false, automatic: true }, { repository, toolbarRefresh: true }]);
   });
 
   test("a lane on a snapshot-only repository page expands and shows its latest timeout", () => {
@@ -3224,6 +3229,7 @@ test("Aspire orders filtered failures and repository lanes by branch group and p
   assert.match(app.innerHTML, /Last 7 runs: 57.1% passed/);
   api.openHealthPage(groupId);
   assert.deepEqual(displayed(), ["Azure main", "Azure healthy", ...failures.slice(1)]);
+  assert.match(app.innerHTML, /class="ci-dot warning" role="img" aria-label="Degraded"/);
   assert.match(app.innerHTML, /GitHub deployment tests<\/button>[\s\S]*Latest source runs[\s\S]*microsoft-aspire-codeql[\s\S]*microsoft-aspire-Release-To-NuGet/);
 });
 

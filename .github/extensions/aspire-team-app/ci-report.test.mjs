@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { setImmediate } from "node:timers/promises";
+import { setImmediate, setTimeout } from "node:timers/promises";
 import { gzipSync } from "node:zlib";
 import test from "node:test";
 import { createCiReport } from "./ci-report.mjs";
@@ -63,6 +63,81 @@ function bytes(envelope) {
   const sha256 = createHash("sha256").update(JSON.stringify(sort(envelope))).digest("hex");
   return gzipSync(JSON.stringify(sort({ ...envelope, sha256 })) + "\n");
 }
+
+const azureDiscoveryKey = "azure:dnceng/internal/1602:release/*";
+
+function azureSnapshot(version, branch = "release/18.0") {
+  const lanes = [
+    ["azdo-internal-main", "main", 1602, "microsoft-aspire", ["batchedCI", "individualCI"]],
+    ...(branch ? [[`azdo-internal-release-${branch.slice("release/".length)}`, branch, 1602, "microsoft-aspire", ["batchedCI", "individualCI"]]] : []),
+    ["azdo-source-index-main", "main", 1693, "microsoft-aspire-source-index", ["schedule"]],
+  ].map(([id, branch, definition_id, definition_name, eligible_reasons]) => ({
+    id, branch, definition_id, definition_name, eligible_reasons, provider: "azure-devops",
+    organization: "dnceng", project: "internal", event: "build", workflow: null, diagnostics: false,
+    source_id: `azure:dnceng/internal/${definition_id}`,
+  }));
+  const fullCoverage = { date_observed_at: Object.fromEntries(Array.from({ length: 90 }, (_, i) => [
+    new Date(now - (89 - i) * 86_400_000).toISOString().slice(0, 10), cutoff,
+  ])), last_full_reconciliation: dates.at(-1) };
+  const records = ["succeeded", "failed", "partiallySucceeded"].map((raw_result, i) => {
+    const lane = lanes[0];
+    const id = i + 1;
+    const conclusion = raw_result === "failed" ? "failure" : "success";
+    return { id, identity: `${lane.source_id}:${id}`, source: lane.provider, source_id: lane.source_id,
+      lane_id: lane.id, event: lane.event, workflow: lane.workflow, branch: lane.branch,
+      url: `https://dev.azure.com/dnceng/internal/_build/results?buildId=${id}`,
+      created_at: `2026-12-14T1${id}:00:00Z`, initial_started_at: `2026-12-14T1${id}:01:00Z`,
+      initial_completed_at: `2026-12-14T1${id}:03:00Z`, rerun_actor: null, counted: true,
+      initial_attempt: 1, latest_attempt: 1, initial_conclusion: conclusion, final_conclusion: conclusion,
+      final_status: "completed", raw_status: "completed", raw_reason: "individualCI", raw_result };
+  });
+  return {
+    schema_version: version, provider: "azure-devops", organization: "dnceng", project: "internal", collected_at: cutoff,
+    release_discovery: { [azureDiscoveryKey]: version === 4
+      ? { source: "azure_repos_refs", repository_id: "bb1d539e-8ba7-44a7-8da5-8f2db45af04d", branch }
+      : { start: Object.keys(fullCoverage.date_observed_at)[0], through: dates.at(-1) } },
+    state: {
+      schema_version: 6, identity: { history_retention_days: 90, lanes }, records,
+      coverage: Object.fromEntries(lanes.map((lane) => [lane.id, structuredClone(fullCoverage)])),
+      evidence: { schema_version: 3, parser_version: 3, selection_policy_version: 2, attempts: Object.fromEntries(records.map((row) => [
+        `${row.identity}:1`, { identity: row.identity, lane_id: row.lane_id, created_at: row.created_at,
+          initial_started_at: row.initial_started_at, initial_completed_at: row.initial_completed_at, initial_attempt: 1,
+          run_id: row.id, kind: "other", reason: "no_recognized_result_files", failed_test_cases: 0, observed_at: cutoff,
+          parser_version: 3, selection_policy_version: 2, retry_count: 0, retry_scopes: [] },
+      ])) },
+    },
+    details: Object.fromEntries(records.map((row) => [row.identity, {
+      build_number: String(row.id), source_version: "a".repeat(40), azure_times: {
+        queue: row.created_at, start: row.initial_started_at, finish: row.initial_completed_at,
+      },
+    }])),
+  };
+}
+
+test("Azure schema 4 reports the same scores as schema 3, including a quiet selected release", () => {
+  const decode = (version, branch) => snapshotLanes(decodeSnapshot(gzipSync(JSON.stringify(azureSnapshot(version, branch))), "azure", now));
+  const lanes = decode(4);
+  assert.deepEqual(lanes, decode(3));
+  assert.deepEqual(lanes.find((lane) => lane.id === "azdo-internal-main").current, { passed: 2, evaluated: 3, rate: 200 / 3 });
+  assert.deepEqual(lanes.find((lane) => lane.group === "Release").current, { passed: 0, evaluated: 0, rate: null });
+  assert.deepEqual(decode(4, null).map((lane) => lane.id), ["azdo-internal-main", "azdo-source-index-main"]);
+});
+
+test("Azure schema 4 rejects malformed release discovery, missing coverage and mismatched scope", () => {
+  for (const [mutate, message] of [
+    [(data) => { data.release_discovery[azureDiscoveryKey].source = "build_history"; }, /invalid Azure release discovery/],
+    [(data) => { data.release_discovery[azureDiscoveryKey].repository_id = ""; }, /invalid Azure release discovery/],
+    [(data) => { data.release_discovery[azureDiscoveryKey].branch = "release/17.0"; }, /release discovery does not match/],
+    [(data) => { data.release_discovery[azureDiscoveryKey].branch = null; }, /release discovery does not match/],
+    [(data) => { delete data.state.coverage["azdo-internal-main"].date_observed_at[dates[0]]; }, /incomplete Azure lane coverage/],
+    [(data) => { data.state.identity.lanes[0].definition_id = 12; }, /unexpected Azure lane/],
+    [(data) => { data.state.records[0].url = "https://dev.azure.com/dnceng/public/_build/results?buildId=1"; }, /outside lane scope/],
+  ]) {
+    const data = azureSnapshot(4);
+    mutate(data);
+    assert.throws(() => decodeSnapshot(gzipSync(JSON.stringify(data)), "azure", now), message);
+  }
+});
 
 test("snapshot scores first attempts, not final reruns, and distinguishes quiet days from missing coverage", () => {
   const envelope = snapshot();
@@ -183,6 +258,15 @@ test("build notes select the latest completion even if it was not rated", () => 
   assert.equal(lane.buildNotes.latest.final, "timed_out");
 });
 
+test("a waiting run appears before later completed first tries", () => {
+  const envelope = snapshot();
+  envelope.state.records[3].created_at = "2026-12-13T12:00:00Z";
+  const main = snapshotLanes(decodeSnapshot(bytes(envelope), "github", now)).find((lane) => lane.id === "github-ci-main");
+  assert.deepEqual(main.runs.map(({ url, status }) => [url.split("/").at(-1), status]), [
+    ["1", undefined], ["2", undefined], ["4", "running"], ["3", undefined],
+  ]);
+});
+
 test("collector rejects a checkout alias of the session workspace before launching", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "ci-session-test-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
@@ -219,6 +303,32 @@ test("configured checkout runs only the read-only collector with the selected to
   } });
   assert.equal(result.cutoff, now);
   await assert.rejects(stat(output), { code: "ENOENT" });
+});
+
+test("the collection deadline stops a launcher and its child before removing output", { skip: process.platform === "win32" }, async (t) => {
+  const checkout = await mkdtemp(join(tmpdir(), "ci-timeout-test-"));
+  t.after(() => rm(checkout, { recursive: true, force: true }));
+  const dotnet = join(checkout, ".dotnet");
+  await mkdir(dotnet);
+  const launcher = `#!${process.execPath}
+    const { spawn } = require("node:child_process");
+    const { writeFileSync } = require("node:fs");
+    const { join } = require("node:path");
+    const out = process.argv[process.argv.indexOf("--out-dir") + 1];
+    spawn(process.execPath, ["-e", \`
+      const { writeFileSync } = require("node:fs");
+      writeFileSync("ready", process.argv[1]);
+      setTimeout(() => writeFileSync("escaped", "alive"), 1200);
+    \`, out], { stdio: "inherit" });
+    setInterval(() => {}, 1000);
+  `;
+  await writeFile(join(dotnet, "dotnet"), launcher, { mode: 0o700 });
+  await assert.rejects(collectCiSnapshot(checkout, "selected", { sessionDirectory: resolve("."), timeout: 1000 }),
+    { code: "collection_timeout" });
+  const output = await readFile(join(checkout, "ready"), "utf8");
+  await assert.rejects(stat(output), { code: "ENOENT" });
+  await setTimeout(400);
+  await assert.rejects(stat(join(checkout, "escaped")), { code: "ENOENT" });
 });
 
 test("disabling Health during the GitHub check prevents the Azure read and top-up", async () => {
@@ -260,6 +370,33 @@ test("GitHub download uses the verified commit and skips unchanged revisions", a
     `https://raw.githubusercontent.com/microsoft/aspire/${revision}/ci-health-seed.json.gz`,
     "https://api.github.com/repos/microsoft/aspire/git/ref/heads/memory/ci-health",
   ]);
+});
+
+test("Azure downloads schema 3 at the resolved commit, skips unchanged reads and rejects foreign runs", async () => {
+  const data = azureSnapshot(3);
+  const calls = [];
+  const runAz = async (args) => {
+    const resource = args[args.indexOf("--resource") + 1];
+    const query = args.slice(args.indexOf("--query-parameters") + 1, args.indexOf("--api-version"));
+    calls.push([resource, ...query]);
+    if (resource === "refs") return { value: [
+      { name: "refs/heads/memory/ci-health-extra", objectId: "2".repeat(40) },
+      { name: "refs/heads/memory/ci-health", objectId: revision },
+    ] };
+    await writeFile(args[args.indexOf("--out-file") + 1], gzipSync(JSON.stringify(data)));
+  };
+  const published = await readSnapshot("azure", null, () => now, runAz);
+  assert.equal(published.revision, revision);
+  assert.deepEqual(snapshotLanes(published).find((lane) => lane.id === "azdo-internal-main").current,
+    { passed: 2, evaluated: 3, rate: 200 / 3 });
+  assert.equal(await readSnapshot("azure", published, () => now, runAz), published);
+  assert.deepEqual(calls, [
+    ["refs", "filter=heads/memory/ci-health"],
+    ["items", "path=/ci-health-azure.json.gz", `versionDescriptor.version=${revision}`, "versionDescriptor.versionType=commit", "download=true"],
+    ["refs", "filter=heads/memory/ci-health"],
+  ]);
+  data.state.records[0].raw_reason = "manual";
+  await assert.rejects(readSnapshot("azure", null, () => now, runAz), /invalid Azure outcome/);
 });
 
 test("automatic checks back off unavailable Azure, manual retries immediately, and failed GitHub refresh keeps the report", async () => {

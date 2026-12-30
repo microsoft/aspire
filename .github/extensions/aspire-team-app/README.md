@@ -267,8 +267,10 @@ published.
 The canvas reads the [public GitHub snapshot](#ci-health-data-branch) and the
 Azure DevOps snapshot on `memory/ci-health` in `dnceng/internal/microsoft-aspire`.
 Azure uses the existing Azure CLI login or `AZURE_DEVOPS_EXT_PAT`. Each download
-is pinned to the commit read from that branch. The app validates the v3 envelope,
-v6 state, lane coverage, run identities, and run URLs. If Azure is unavailable,
+is pinned to the commit read from that branch. The app reads Azure schema 3
+and 4 (both with schema-6 state) and validates lane coverage, run identities,
+and run URLs. Schema 4 identifies the release lane selected from Azure Repos
+refs, even when that branch has no builds. If Azure is unavailable,
 GitHub lanes remain visible and Automatic waits 30 minutes before trying Azure
 again. Toolbar Refresh retries immediately. If GitHub refresh fails, the last
 successful report remains visible with a warning.

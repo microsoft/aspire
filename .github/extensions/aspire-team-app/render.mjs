@@ -3406,7 +3406,7 @@ let healthPage = null;     // null = overview; otherwise a health repository gro
 const ciOpenLanes = new Set(); // report lane ids whose card is open under their table row
 
 const CI_TONE_RANK = { danger: 0, warning: 1, none: 2, success: 3 };
-const CI_TONE_LABEL = { danger: "red", warning: "orange", success: "green", none: "unrated" };
+const CI_TONE_LABEL = { danger: "Unhealthy", warning: "Degraded", success: "Healthy", none: "Unrated" };
 const CI_LATEST_TONE = { failing: "danger", degraded: "warning", healthy: "success" };
 const CI_LANE_GROUPS = ["Main", "Release", "Other scheduled workflows", "PR CI", "Other workflows"];
 const CI_SCHEDULED_GROUPS = new Set(["Scheduled and outerloop", "Other scheduled workflows"]);
@@ -3641,7 +3641,8 @@ function ciIdleLabel(lane) {
 }
 
 function ciDot(tone) {
-  return '<span class="ci-dot ' + esc(tone) + '" title="' + esc(CI_TONE_LABEL[tone] || "") + '"></span>';
+  const status = esc(CI_TONE_LABEL[tone] || CI_TONE_LABEL.none);
+  return '<span class="ci-dot ' + esc(tone) + '" role="img" aria-label="' + status + '" title="' + status + '"></span>';
 }
 
 function ciLegendHtml() {
@@ -4168,7 +4169,7 @@ async function generateCiReport(repository, toolbarRefresh = false, automatic = 
     scheduleCiPoll();
     const queued = queuedToolbarRepository;
     queuedToolbarRepository = null;
-    if (queued && automatic) await generateCiReport(queued, true);
+    if (queued && !toolbarRefresh) await generateCiReport(queued, true);
   }
 }
 

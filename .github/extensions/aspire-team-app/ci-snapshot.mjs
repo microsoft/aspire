@@ -10,8 +10,9 @@ export const repository = "microsoft/aspire";
 const branch = "memory/ci-health";
 const githubSource = "github:" + repository;
 const azureOrg = "https://dev.azure.com/dnceng";
+const azureReleaseKey = "azure:dnceng/internal/1602:release/*";
 const shaPattern = /^[0-9a-f]{40}$/;
-const releasePattern = /^release\/(\d{1,6})\.(\d{1,6})$/;
+const releasePattern = /^release\/(\d+)\.(\d+)$/;
 const dayMs = 86_400_000;
 const maxCompressed = 16 * 1024 * 1024;
 const maxExpanded = 64 * 1024 * 1024;
@@ -145,7 +146,7 @@ function validateRecord(row, lane, covered, cutoff, retention, pr, azure) {
 
 function validateReleaseCoverage(discovery, cutoff, retention, azure) {
   requireSnapshot(object(discovery), "invalid release discovery");
-  const keys = azure ? ["azure:dnceng/internal/1602:release/*"] : [`${githubSource}:ci.yml:push:release/*`];
+  const keys = azure ? [azureReleaseKey] : [`${githubSource}:ci.yml:push:release/*`];
   for (const [key, entry] of Object.entries(discovery)) {
     const start = timestamp(entry?.start + "T00:00:00Z");
     const end = timestamp(entry?.through + "T00:00:00Z");
@@ -155,18 +156,33 @@ function validateReleaseCoverage(discovery, cutoff, retention, azure) {
   requireSnapshot(keys.every((key) => Object.hasOwn(discovery, key)), "missing release discovery coverage");
 }
 
+function validateAzureRelease(discovery, lanes) {
+  // Schema 4 replaces the discovery date range with the source repository and
+  // the selected ref, e.g. { source: "azure_repos_refs", repository_id: "...", branch: "release/18.0" }.
+  const entry = discovery?.[azureReleaseKey];
+  requireSnapshot(object(discovery) && Object.keys(discovery).length === 1 &&
+    object(entry) && Object.keys(entry).length === 3 && entry.source === "azure_repos_refs" &&
+    typeof entry.repository_id === "string" && entry.repository_id.length > 0 &&
+    (entry.branch === null || typeof entry.branch === "string" && releasePattern.test(entry.branch)),
+  "invalid Azure release discovery");
+  const releases = [...lanes.values()].filter((lane) => lane.group === "Release");
+  requireSnapshot(entry.branch === null ? releases.length === 0 :
+    releases.length === 1 && releases[0].branch === entry.branch, "Azure release discovery does not match its lane");
+}
+
 export function decodeSnapshot(bytes, provider, now) {
   requireSnapshot(bytes.length <= maxCompressed, "compressed size limit");
   const text = gunzipSync(bytes, { maxOutputLength: maxExpanded }).toString("utf8");
   const envelope = JSON.parse(text);
   const state = envelope?.state;
-  requireSnapshot(envelope?.schema_version === 3 && state?.schema_version === 6, "expected envelope v3 and state v6");
+  const azure = provider === "azure";
+  const azureV4 = azure && envelope?.schema_version === 4;
+  requireSnapshot((envelope?.schema_version === 3 || azureV4) && state?.schema_version === 6, "unsupported envelope or state schema");
   const cutoff = timestamp(envelope.collected_at);
   requireSnapshot(cutoff <= now, "publication cutoff is in the future");
-  const azure = provider === "azure";
   const identity = state.identity;
   const retention = azure ? identity?.history_retention_days : envelope.identity?.history_retention_days;
-  requireSnapshot(Number.isInteger(retention) && retention >= 14 && retention <= 366, "invalid history retention");
+  requireSnapshot(azureV4 ? retention === 90 : Number.isInteger(retention) && retention >= 14 && retention <= 366, "invalid history retention");
   if (azure) {
     requireSnapshot(envelope.provider === "azure-devops" && envelope.organization === "dnceng" &&
       envelope.project === "internal", "unexpected Azure organization or project");
@@ -180,7 +196,7 @@ export function decodeSnapshot(bytes, provider, now) {
     "unexpected GitHub snapshot identity");
     requireSnapshot(sha256 === createHash("sha256").update(canonical(unsigned)).digest("hex"), "checksum mismatch");
   }
-  validateReleaseCoverage(azure ? envelope.release_discovery : state.release_discovery, cutoff, retention, azure);
+  if (!azureV4) validateReleaseCoverage(azure ? envelope.release_discovery : state.release_discovery, cutoff, retention, azure);
   requireSnapshot(Array.isArray(identity?.lanes) && identity.lanes.length > 0 && identity.lanes.length <= 100 &&
     object(state.coverage) && Array.isArray(state.records) && state.records.length <= 100_000 &&
     (azure || Array.isArray(state.pr_ci_records) && state.pr_ci_records.length <= 100_000), "invalid lane or record collection");
@@ -189,13 +205,19 @@ export function decodeSnapshot(bytes, provider, now) {
   for (const lane of azure ? identity.lanes : [...identity.lanes, identity.pr_ci]) {
     const metadata = validateLane(lane, azure);
     const population = `${lane.source_id}:${lane.workflow}:${lane.event}:${lane.branch}`;
-    const covered = validateCoverage(state.coverage[lane.id], cutoff, retention);
+    const coverage = state.coverage[lane.id];
+    const covered = validateCoverage(coverage, cutoff, retention);
     requireSnapshot(!lanes.has(lane.id) && !populations.has(population) && (!azure || covered.size > 0), "duplicate or unobserved lane");
+    if (azureV4) {
+      requireSnapshot(covered.size === retention && coverage.last_full_reconciliation === date(cutoff) &&
+        Object.values(coverage.date_observed_at).every((stamp) => stamp === envelope.collected_at), "incomplete Azure lane coverage");
+    }
     populations.add(population);
     lanes.set(lane.id, { ...lane, ...metadata, covered, records: [] });
   }
   const required = azure ? ["azdo-internal-main", "azdo-source-index-main"] : Object.keys(githubLanes);
   requireSnapshot(required.every((id) => lanes.has(id)) && Object.keys(state.coverage).length === lanes.size, "missing lane coverage");
+  if (azureV4) validateAzureRelease(envelope.release_discovery, lanes);
   const seen = new Set();
   const attempts = state.evidence?.attempts;
   requireSnapshot(object(attempts) && Object.keys(attempts).length <= 25_000, "invalid evidence collection");
@@ -247,10 +269,15 @@ function overviewRating(lane, counted, observedScore, today, cutoff) {
 }
 
 export function snapshotLanes({ cutoff, lanes }) {
+  const compareVersionPart = (a, b) => {
+    a = a.replace(/^0+/, "");
+    b = b.replace(/^0+/, "");
+    return a.length - b.length || (a < b ? -1 : a > b ? 1 : 0);
+  };
   const releases = lanes.filter((lane) => lane.group === "Release" && releasePattern.test(lane.branch)).sort((a, b) => {
     const [, am, an] = releasePattern.exec(a.branch);
     const [, bm, bn] = releasePattern.exec(b.branch);
-    return Number(bm) - Number(am) || Number(bn) - Number(an);
+    return compareVersionPart(bm, am) || compareVersionPart(bn, an);
   });
   const today = Date.parse(date(cutoff));
   const chartDates = daysEnding(today, 21);
@@ -309,7 +336,7 @@ export function snapshotLanes({ cutoff, lanes }) {
           hasRuns: observed.some((row) => row.at >= start && row.at <= end),
           partial: start === today, trend: trend.rate, trendCount: trend.evaluated, trendPassed: trend.passed, trendCoveredDays };
       }),
-      runs: lane.pr ? [] : [...recent.map(run), ...(running ? [run(running)] : [])],
+      runs: lane.pr ? [] : (running ? [...recent, running].sort((a, b) => a.at - b.at) : recent).map(run),
     };
   });
 }
@@ -336,7 +363,7 @@ function azArgs(resource, query) {
     "--route-parameters", "project=internal", "repositoryId=microsoft-aspire", "--query-parameters", ...query, "--api-version", "7.1"];
 }
 
-export async function readSnapshot(provider, previous, now = Date.now) {
+export async function readSnapshot(provider, previous, now = Date.now, runAz = runAzureCli) {
   let revision, bytes;
   if (provider === "github") {
     const ref = await (await github(`https://api.github.com/repos/${repository}/git/ref/heads/${branch}`)).json();
@@ -346,7 +373,7 @@ export async function readSnapshot(provider, previous, now = Date.now) {
     const response = await github(`https://raw.githubusercontent.com/${repository}/${revision}/ci-health-seed.json.gz`);
     bytes = await boundedBytes(response.body);
   } else {
-    const refs = await runAzureCli(azArgs("refs", [`filter=heads/${branch}`]));
+    const refs = await runAz(azArgs("refs", [`filter=heads/${branch}`]));
     const matches = refs.value.filter((ref) => ref.name === `refs/heads/${branch}`);
     requireSnapshot(matches.length === 1 && shaPattern.test(matches[0].objectId), "invalid Azure ref");
     revision = matches[0].objectId;
@@ -354,7 +381,7 @@ export async function readSnapshot(provider, previous, now = Date.now) {
     const dir = await mkdtemp(join(tmpdir(), "aspire-ci-snapshot-"));
     const file = join(dir, "ci-health-azure.json.gz");
     try {
-      await runAzureCli([...azArgs("items", ["path=/ci-health-azure.json.gz", `versionDescriptor.version=${revision}`,
+      await runAz([...azArgs("items", ["path=/ci-health-azure.json.gz", `versionDescriptor.version=${revision}`,
         "versionDescriptor.versionType=commit", "download=true"]), "--accept-media-type", "application/octet-stream", "--out-file", file]);
       bytes = await boundedBytes(createReadStream(file));
     } finally {
