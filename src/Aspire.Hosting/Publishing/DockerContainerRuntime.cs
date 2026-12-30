@@ -29,7 +29,12 @@ internal sealed partial class DockerContainerRuntime : ContainerRuntimeBase<Dock
 
     public override async Task<IReadOnlyList<ComposeServiceInfo>?> ComposeListServicesAsync(ComposeOperationContext context, CancellationToken cancellationToken)
     {
-        await EnsureRuntimeAvailableAsync().ConfigureAwait(false);
+        var composeServices = await base.ComposeListServicesAsync(context, cancellationToken).ConfigureAwait(false);
+        if (composeServices?.Any(service => !string.IsNullOrEmpty(service.Service) &&
+            service.Publishers?.Any(port => port.PublishedPort is > 0 and <= ushort.MaxValue) == true) == true)
+        {
+            return composeServices;
+        }
 
         // Use the engine because Compose providers can reject ps --format json or omit bindings.
         // Compose labels identify the running containers without relying on the provider's CLI or file flags.
@@ -41,7 +46,7 @@ internal sealed partial class DockerContainerRuntime : ContainerRuntimeBase<Dock
 
         if (!listed)
         {
-            return await base.ComposeListServicesAsync(context, cancellationToken).ConfigureAwait(false);
+            return composeServices;
         }
         if (containerIds.Count == 0)
         {
@@ -52,15 +57,14 @@ internal sealed partial class DockerContainerRuntime : ContainerRuntimeBase<Dock
         // https://docs.docker.com/reference/cli/docker/inspect/#list-all-port-bindings
         const string format = """{"Service":{{json (index .Config.Labels "com.docker.compose.service")}},"OneOff":{{json (index .Config.Labels "com.docker.compose.oneoff")}},"Ports":{{json .NetworkSettings.Ports}}}""";
         var inspections = new List<string>();
-        var invalidOutput = false;
         // Bound argument length for large Compose projects, including on Windows.
         foreach (var batch in containerIds.Chunk(100))
         {
-            var (inspected, output) = await QueryComposeContainersAsync(
+            // A container can disappear after ps. Inspect can still return bindings for the other IDs.
+            var (_, output) = await QueryComposeContainersAsync(
                 ["container", "inspect", "--format", format, "--", .. batch],
                 context.WorkingDirectory,
                 cancellationToken).ConfigureAwait(false);
-            invalidOutput |= !inspected || output.Count == 0;
             inspections.AddRange(output);
         }
 
@@ -75,7 +79,6 @@ internal sealed partial class DockerContainerRuntime : ContainerRuntimeBase<Dock
             }
             catch (JsonException)
             {
-                invalidOutput = true;
                 _logger.LogDebug("Docker container inspect returned an invalid port binding record.");
                 continue;
             }
@@ -114,10 +117,7 @@ internal sealed partial class DockerContainerRuntime : ContainerRuntimeBase<Dock
             results.Add(new ComposeServiceInfo { Service = serviceName, Publishers = publishers });
         }
 
-        // A container can disappear after ps. Inspect can still return bindings for the other IDs.
-        return results.Count > 0 || !invalidOutput
-            ? results
-            : await base.ComposeListServicesAsync(context, cancellationToken).ConfigureAwait(false);
+        return results.Count > 0 ? results : composeServices;
     }
 
     private async Task<(bool Success, List<string> Output)> QueryComposeContainersAsync(IReadOnlyList<string> arguments, string workingDirectory, CancellationToken cancellationToken)

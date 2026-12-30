@@ -421,6 +421,7 @@ public class DockerComposeTests(ITestOutputHelper outputHelper)
         runner.EnqueueResult();
         runner.EnqueueResult(exitCode: composeUpExitCode, error: composeUpExitCode == 125 ? ["unknown shorthand flag: 'f' in -f"] : []);
         runner.EnqueueResult();
+        runner.EnqueueResult(exitCode: 1, error: ["unknown flag: --format"]);
         runner.EnqueueResult(output: ["d41d8cd98f00"]);
         runner.EnqueueResult(output: ["""{"Service":"api","OneOff":"False","Ports":{"80/tcp":[{"HostIp":"0.0.0.0","HostPort":"51324"}]}}"""]);
 
