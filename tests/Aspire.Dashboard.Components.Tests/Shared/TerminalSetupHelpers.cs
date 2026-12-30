@@ -82,6 +82,7 @@ internal static class TerminalSetupHelpers
         context.Services.TryAddScoped<DashboardCommandExecutor>();
         context.JSInterop.SetupVoid("Microsoft.FluentUI.Blazor.Components.Select.Initialize", _ => true).SetVoidResult();
         var module = context.JSInterop.SetupModule(modulePath);
+        module.Setup<long>("getPublishedPaletteRevision").SetResult(0);
         module.Setup<int>("reconnectTerminal", _ => true).SetResult(2);
         module.SetupVoid("disposeTerminal", _ => true).SetVoidResult();
         module.SetupVoid("dismissError", _ => true).SetVoidResult();

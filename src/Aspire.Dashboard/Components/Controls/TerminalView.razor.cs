@@ -228,10 +228,21 @@ public sealed partial class TerminalView : ComponentBase, IAsyncDisposable
         return _initializationTask = InitializeTerminalCoreAsync(endpoint);
     }
 
-    private async Task InitializeTerminalCoreAsync(string endpoint)
+    private ValueTask<IJSObjectReference> ImportTerminalModuleAsync()
     {
         var moduleUri = new Uri(new Uri(NavigationManager.BaseUri), Assets["Components/Controls/TerminalView.razor.js"]);
-        _jsModule ??= await JS.InvokeAsync<IJSObjectReference>("import", moduleUri.PathAndQuery);
+        return JS.InvokeAsync<IJSObjectReference>("import", moduleUri.PathAndQuery);
+    }
+
+    private async Task InitializeTerminalCoreAsync(string endpoint)
+    {
+        _jsModule ??= await ImportTerminalModuleAsync();
+        if (_disposed)
+        {
+            return;
+        }
+
+        var paletteRevision = await _jsModule.InvokeAsync<long>("getPublishedPaletteRevision");
         if (_disposed)
         {
             return;
@@ -259,6 +270,7 @@ public sealed partial class TerminalView : ComponentBase, IAsyncDisposable
                 SizeMemoryKey = SizeMemoryKey,
                 InitialFontSize = InitialFontSize,
                 InitialPalette = palette,
+                InitialPaletteRevision = paletteRevision,
                 Label = Loc[nameof(Resources.TerminalStrings.TerminalInputLabel)],
             }, _selectionTemplateElement, _footerElement);
         _appliedReadOnly = readOnly;
@@ -401,24 +413,26 @@ public sealed partial class TerminalView : ComponentBase, IAsyncDisposable
         }
         try
         {
-            bool saved;
-            if (palette is not ("light" or "dark"))
+            if (palette is "light" or "dark")
             {
-                Logger.LogWarning("Invalid dashboard terminal palette preference. The setting was not saved.");
-                saved = false;
+                var sourceId = _terminalId;
+                await Settings.SetUnprotectedAsync(BrowserStorageKeys.TerminalPalette, palette);
+
+                // The initiating view may close during the save and release its module reference.
+                await using var module = await ImportTerminalModuleAsync();
+                await module.InvokeVoidAsync("publishPalette", palette, sourceId);
             }
             else
             {
-                await Settings.SetUnprotectedAsync(BrowserStorageKeys.TerminalPalette, palette);
-                saved = true;
-            }
+                Logger.LogWarning("Invalid dashboard terminal palette preference. The setting was not saved.");
+                await _jsModule.InvokeVoidAsync("reportInvalidPalette", _terminalId);
 
-            if (!_disposed && _terminalId != 0 &&
-                !await _jsModule.InvokeAsync<bool>("setPaletteFromHost", _terminalId, palette, saved))
-            {
                 // Fluent updates its browser selection before ValueChanged. Recreate only after failure
                 // because assigning the unchanged saved Value doesn't restore the displayed choice.
-                _paletteResetVersion++;
+                if (!_disposed)
+                {
+                    _paletteResetVersion++;
+                }
             }
         }
         catch (JSDisconnectedException)
@@ -601,6 +615,7 @@ public sealed record TerminalViewOptions
     /// <summary>The initial font size when no per-surface preference has been remembered.</summary>
     public int? InitialFontSize { get; init; }
     public string InitialPalette { get; init; } = "dark";
+    public long InitialPaletteRevision { get; init; }
     /// <summary>The accessible label for the terminal's keyboard input.</summary>
     public required string Label { get; init; }
 }

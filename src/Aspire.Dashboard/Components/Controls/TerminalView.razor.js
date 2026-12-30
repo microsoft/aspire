@@ -7,6 +7,7 @@ const terminals = new Map();
 const rememberedFontSizes = new Map();
 let nextId = 1;
 let paletteRevision = 0;
+let publishedPalette = null;
 const DEFAULT_FONT_SIZE = 13;
 // Hex1b's producer cell metrics are measured at 16px. Followers/fixed grids can scale
 // independently of the requested font; report the public layout's actual CSS-pixel size.
@@ -101,25 +102,48 @@ function scrollbarConfiguration(state) {
     }
 }
 
-function applyPalette(value) {
+export function getPublishedPaletteRevision() {
+    return publishedPalette?.revision ?? 0;
+}
+
+export function publishPalette(value, sourceId) {
+    publishedPalette = { value, revision: ++paletteRevision };
+    const source = terminals.get(sourceId);
+    if (source?.error === "palette-failed") {
+        source.error = null;
+    }
     for (const state of terminals.values()) {
         state.palette = value;
         updateAppearance(state);
     }
+    if (source) {
+        refreshToolbarState(sourceId);
+    }
 }
 
-async function refreshPalette(state) {
+async function refreshPalette() {
     // A delayed read from a storage event must not overwrite a newer save or refresh.
     const revision = ++paletteRevision;
-    try {
-        const value = await state.dotNetRef.invokeMethodAsync("GetTerminalPaletteAsync");
-        if (!state.disposed && revision === paletteRevision) {
-            applyPalette(value);
+    while (revision === paletteRevision) {
+        const reader = terminals.values().next().value;
+        if (!reader) {
+            return;
         }
-    } catch (error) {
-        if (!state.disposed) {
+        let value;
+        try {
+            value = await reader.dotNetRef.invokeMethodAsync("GetTerminalPaletteAsync");
+        } catch (error) {
+            if (reader.disposed) {
+                // A closed view can lose its .NET reference before the read starts. Try a surviving view.
+                continue;
+            }
             console.warn("Could not refresh the dashboard terminal palette.", error);
+            return;
         }
+        if (revision === paletteRevision) {
+            publishPalette(value);
+        }
+        return;
     }
 }
 
@@ -140,23 +164,14 @@ function updateAppearance(state) {
     notifyToolbar(state);
 }
 
-export function setPaletteFromHost(id, value, saved) {
+export function reportInvalidPalette(id) {
     const state = terminals.get(id);
     if (!state || state.disposed) {
-        return false;
+        return;
     }
-    if (saved) {
-        paletteRevision++;
-        applyPalette(value);
-        if (state.error === "palette-failed") {
-            state.error = null;
-        }
-    } else {
-        state.error = "palette-failed";
-    }
-    // Restore the authoritative selection after a failed save, even if the rest of the state is unchanged.
+    state.error = "palette-failed";
+    // Restore the authoritative selection after a rejected choice, even if the rest of the state is unchanged.
     refreshToolbarState(id);
-    return saved;
 }
 
 function isCurrent(state, generation) {
@@ -872,7 +887,10 @@ export function initTerminal(element, wsUrl, dotNetRef, options, selectionTempla
     const state = {
         id, element, wsUrl, dotNetRef, options, selectionTemplate, footer,
         viewElement: element.closest(".terminal-view"),
-        palette: options.initialPalette ?? "dark",
+        // Prefer a palette published while .NET was reading the initial preference, not an older cached value.
+        palette: publishedPalette && publishedPalette.revision > options.initialPaletteRevision
+            ? publishedPalette.value
+            : options.initialPalette ?? "dark",
         readOnly: !!options.readOnly,
         autoFit: !!options.autoFit,
         embedded: !!options.embedded,
@@ -930,7 +948,7 @@ export function initTerminal(element, wsUrl, dotNetRef, options, selectionTempla
     window.addEventListener("storage", event => {
         if (id === terminals.keys().next().value && event.storageArea === localStorage &&
             (event.key === TERMINAL_PALETTE_STORAGE_KEY || event.key === null)) {
-            void refreshPalette(state);
+            void refreshPalette();
         }
     }, { signal: state.listeners.signal });
     for (const media of [state.forcedColors, state.moreContrast]) {
