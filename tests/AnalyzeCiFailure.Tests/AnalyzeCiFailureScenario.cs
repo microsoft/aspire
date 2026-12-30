@@ -113,7 +113,7 @@ public abstract partial class AnalyzeCiFailureScenario(ITestOutputHelper output)
     {
         using var api = CreateGitHubClient(handler);
         var github = new AnalyzeCiFailure.AnalysisGitHubClient(api, CancellationToken.None);
-        return await new AnalyzeCiFailure.BranchHistoryReader(github, "microsoft/aspire").FindLastSuccessfulRunAsync("137649006", failedRunCreatedAt, failedRunId);
+        return await new AnalyzeCiFailure.BranchHistoryReader(github, "microsoft/aspire").FindLastSuccessfulRunAsync("137649006", failedRunCreatedAt, failedRunId, "push");
     }
 
     protected async Task<(string Candidates, string State)> RunCandidateHistoryAsync(HttpMessageHandler handler)

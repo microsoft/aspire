@@ -945,6 +945,28 @@ public sealed class SelectTestsAcceptanceTests(ITestOutputHelper outputHelper) :
         Assert.False(filter.IsExcluded("eng/github-ci/ci-skip-entirely-patterns.txt"));
     }
 
+    [Fact]
+    public void CataloguedProducerOnlyChangesReachAnalyzerTestsThroughTheCiSkipGate()
+    {
+        var mapPath = Path.Combine(RepoRoot.Path, "eng", "github-ci", "test-trigger-map.yml");
+        var map = TriggerMap.Load(mapPath);
+        // The top-level gate runs before the selector and has no keep_routed carve-outs.
+        var gate = ChangedFileFilter.Create(RepoRoot.Path, new PrefilterConfig { PatternsFile = map.Prefilter!.PatternsFile });
+        var selector = new TestSelector(mapPath, EnumerateMatrixTestProjects(), LoadProjectDirectories(), EnumerateAllTestProjects());
+        using var catalogue = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(
+            RepoRoot.Path, "tools/AnalyzeCiFailure/Workflows/scheduled-workflows.json")));
+        var producers = catalogue.RootElement.GetProperty("workflows").EnumerateArray().ToArray();
+        Assert.NotEmpty(producers);
+        Assert.All(producers, producer =>
+        {
+            var path = producer.GetProperty("path").GetString()!;
+            Assert.False(gate.IsExcluded(path), $"{path} skips CI before it can select analyzer tests.");
+            var selected = selector.Select([path], [], new SelectorOptions());
+            Assert.False(selected.SelectsAll);
+            Assert.Contains("AnalyzeCiFailure.Tests", selected.TestProjects);
+        });
+    }
+
     // A src/** file that no Layer 2 rule matches and that is not under a project directory normally hits
     // the run-all fallback. But when Layer 1 attributed it (a link-compiled src/Shared / tests/Shared
     // file), it is Layer-1-owned and must NOT force ALL -- this is why those dirs need no `ignore` entry.

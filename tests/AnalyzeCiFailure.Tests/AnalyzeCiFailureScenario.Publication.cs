@@ -177,7 +177,8 @@ public abstract partial class AnalyzeCiFailureScenario
         <!-- ci-failure-occurrences:end -->
         """;
 
-    protected async Task<CommandResult> RunTypedPublicationCommandAsync(string observedAt, string? pullRequestMode = null)
+    /// <param name="observedAt">The <c>--observed-at</c> value, or <see langword="null"/> to let publication choose its default.</param>
+    protected async Task<CommandResult> RunTypedPublicationCommandAsync(string? observedAt, string? pullRequestMode = null)
     {
         var github = CreatePublicationGitHubClient();
         await PrepareFreshPublicationCheckoutAsync();
@@ -189,7 +190,7 @@ public abstract partial class AnalyzeCiFailureScenario
             ["publish", "--working-dir", _workspace.Path,
                 "--evidence-dir", EvidenceDirectory, "--analysis-dir", Path.Combine(_workspace.Path, "ci-analysis-output"),
                 "--history-dir", Path.Combine(_workspace.Path, "memory-repo"), "--repo", "microsoft/aspire",
-                "--observed-at", observedAt],
+                .. (observedAt is null ? Array.Empty<string>() : ["--observed-at", observedAt])],
             new Dictionary<string, string>
             {
                 // Pin the mode so an ambient value on the test machine cannot change PR publication.
@@ -245,7 +246,10 @@ public abstract partial class AnalyzeCiFailureScenario
             Assert.True(changes.ExitCode == 0, changes.Output);
             if (changes.Output.Length > 0)
             {
-                var commit = await RunProcessAsync("git", ["--no-pager", "-C", checkout, "commit", "-m", "Seed publication fixture"]);
+                var commit = await RunProcessAsync(
+                    "git",
+                    ["--no-pager", "-C", checkout, "-c", "user.name=Test", "-c", "user.email=test@example.com",
+                        "commit", "-m", "Seed publication fixture"]);
                 Assert.True(commit.ExitCode == 0, commit.Output);
             }
             var push = await RunProcessAsync("git", ["--no-pager", "-C", checkout, "push", "origin", "HEAD:refs/heads/memory/ci-failure-analysis"]);

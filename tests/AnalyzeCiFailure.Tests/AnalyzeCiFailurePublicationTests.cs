@@ -32,9 +32,10 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
     }
 
     [Theory]
-    [InlineData("invalid/repository/name", "2026-10-26T12:00:00Z", "Invalid publication repository")]
-    [InlineData("microsoft/aspire", "not-a-date", "Invalid observation timestamp")]
-    public void PublisherRejectsInvalidArgumentsDuringConstruction(string repository, string observedAt, string message)
+    [InlineData("invalid/repository/name", "2026-10-26T12:00:00Z", "2026-10-26T12:00:00Z", "Invalid publication repository")]
+    [InlineData("microsoft/aspire", "not-a-date", "2026-10-26T12:00:00Z", "Invalid observation timestamp")]
+    [InlineData("microsoft/aspire", "2026-10-26T12:00:00Z", "not-a-date", "Invalid analysis timestamp")]
+    public void PublisherRejectsInvalidArgumentsDuringConstruction(string repository, string observedAt, string analyzedAt, string message)
     {
         var memoryDirectory = Path.Combine(_workspace.Path, "memory-repo");
         var github = CreateGitHubClient();
@@ -46,6 +47,7 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
                 memoryDirectory,
                 repository,
                 observedAt,
+                analyzedAt,
                 new AnalyzeCiFailure.AnalysisDiagnostics(),
                 github,
                 github));

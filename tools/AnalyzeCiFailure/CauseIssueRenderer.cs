@@ -23,14 +23,82 @@ internal static partial class CauseIssueRenderer
     internal static string OccurrenceRow(string date, string runId, string runUrl, string tableJobs, string context)
         => $"| {date} | [{runId}]({runUrl}) | {tableJobs} | {context} |";
 
+    /// <summary>
+    /// The occurrence context for a branch run: <c>main</c>, or a servicing branch such as <c>release/13.2</c>.
+    /// Branch names outside that shape render as <c>unavailable</c> so the row stays parseable.
+    /// </summary>
+    internal static string OccurrenceBranch(string? branch)
+        => branch is not null && OccurrenceBranchRegex().IsMatch(branch) ? branch : "unavailable";
+
     /// <summary>Carries a rendered cause issue body, title and labels, including an unavailable body when rendering is unsafe.</summary>
     internal sealed record IssueDraft(string? Body, string Title, string Labels);
+
+    // A cause can span a whole matrix: a scheduled deployment run once failed 63 jobs on the
+    // same expired login. Listing every name in the build context and in each occurrence row
+    // made one row about 4 KB, so body fitting kept only a dozen runs of history. The "plain"
+    // format is the stored occurrence identity and stays complete.
+    internal const int MaximumRenderedJobNames = 5;
 
     internal static string JobNames(IEnumerable<string> names, string format)
     {
         var safe = names.Select(name => DiagnosticTextSanitizer.Sanitize(name, limit: 500)).ToArray();
-        return format == "plain" ? string.Join(", ", safe) :
-            string.Join("<br>", safe.Select(name => MarkdownFormatting.CodeSpan(format == "table" ? name.Replace("|", "\\|", StringComparison.Ordinal) : name)));
+        if (format == "plain")
+        {
+            return string.Join(", ", safe);
+        }
+        var shown = safe.Length > MaximumRenderedJobNames ? safe[..(MaximumRenderedJobNames - 1)] : safe;
+        var rendered = shown.Select(name => MarkdownFormatting.CodeSpan(format == "table" ? name.Replace("|", "\\|", StringComparison.Ordinal) : name));
+        if (shown.Length < safe.Length)
+        {
+            rendered = rendered.Append($"and {safe.Length - shown.Length} more failed jobs");
+        }
+        return string.Join("<br>", rendered);
+    }
+
+    /// <summary>
+    /// Recovers the job names of a replayed occurrence for display. History stores them only as the "plain" join,
+    /// so a stored value that equals the current jobs' join uses the current names exactly; otherwise the stored
+    /// value is split with <see cref="StoredJobNames"/>, which is display-only and can split a name that holds
+    /// ", " outside parentheses.
+    /// </summary>
+    internal static string[] ReplayedJobNames(string stored, IReadOnlyList<string> current)
+        => JobNames(current, "plain") == stored ? [.. current] : StoredJobNames(DiagnosticTextSanitizer.Sanitize(stored));
+
+    /// <summary>
+    /// Splits a stored occurrence job back into names, so a replayed row collapses like a fresh one.
+    /// The stored form is the "plain" join, for example
+    ///   Deploy (Tests1), Tests / Hosting (ubuntu-latest, net10)
+    /// Job names can hold ", " inside a matrix suffix, so only separators outside parentheses split.
+    /// Unbalanced parentheses mean the split can't be trusted; the stored text then stays one name. A name with
+    /// ", " outside parentheses (for example "Build, test") still splits in two; the result is for display only.
+    /// </summary>
+    internal static string[] StoredJobNames(string plain)
+    {
+        var names = new List<string>();
+        var depth = 0;
+        var start = 0;
+        for (var i = 0; i < plain.Length; i++)
+        {
+            switch (plain[i])
+            {
+                case '(':
+                    depth++;
+                    break;
+                case ')' when --depth < 0:
+                    return [plain];
+                case ',' when depth == 0 && i + 1 < plain.Length && plain[i + 1] == ' ':
+                    names.Add(plain[start..i]);
+                    start = i + 2;
+                    break;
+            }
+        }
+
+        if (depth != 0)
+        {
+            return [plain];
+        }
+        names.Add(plain[start..]);
+        return [.. names];
     }
 
     internal static IssueDraft RenderCanonicalIssue(
@@ -41,7 +109,8 @@ internal static partial class CauseIssueRenderer
         string scope,
         string pr,
         string jobs,
-        string row)
+        string row,
+        string? workflowPath)
     {
         cause = (JsonObject)DiagnosticTextSanitizer.SanitizeCause(cause)!;
         var id = Text(cause["id"])!;
@@ -53,21 +122,30 @@ internal static partial class CauseIssueRenderer
         {
             title = id;
         }
-        if (main)
+        var branch = context?.HeadBranch is { Length: > 0 } headBranch ? DiagnosticTextSanitizer.Sanitize(headBranch, limit: 200) : "main";
+        var mainBranch = branch == "main";
+        if (main && context?.Event != "schedule")
         {
-            title = "Main branch CI failure at " + (AsString(context?.HeadSha) ?? "unknown");
+            title = (mainBranch ? "Main branch" : branch) + " CI failure at " + (AsString(context?.HeadSha) ?? "unknown");
         }
         var total = cause.ContainsKey("occurrences") ? (cause["occurrences"] as JsonArray)?.Count ?? 0 : 1;
         if (!(total > 0))
         {
             throw new ValidationException("invalid stored occurrence history");
         }
-        var buildContext = new StringBuilder();
+        var filePath = WorkflowIssueIdentity.FilePath(workflowPath);
+        var buildContext = new StringBuilder()
+            .Append("Workflow: [").Append(WorkflowIssueIdentity.DisplayName(workflowPath)).Append("](")
+            .Append(runUrl[..Math.Max(0, runUrl.IndexOf("/actions/runs/", StringComparison.Ordinal))]).Append("/actions/workflows/")
+            .Append(filePath[(filePath.LastIndexOf('/') + 1)..]).Append(") (`").Append(filePath).Append("`)\n");
+        if (scope != "pull-request")
+        {
+            buildContext.Append("Affected branch: `").Append(branch.Replace("`", "", StringComparison.Ordinal)).Append("`\n");
+        }
         if (main)
         {
-            buildContext.Append("Affected branch: `main`\n")
-                .Append("Last successful main SHA: `").Append(AsString(evidence.LastSuccess?.HeadSha) ?? "unknown").Append("`\n")
-                .Append("Failed main SHA: `").Append(AsString(context?.HeadSha) ?? "unknown").Append("`\n");
+            buildContext.Append("Last successful ").Append(branch).Append(" SHA: `").Append(AsString(evidence.LastSuccess?.HeadSha) ?? "unknown").Append("`\n")
+                .Append("Failed ").Append(branch).Append(" SHA: `").Append(AsString(context?.HeadSha) ?? "unknown").Append("`\n");
             if (evidence.CandidateState == CandidateHistoryState.Available && AsNormalizedNumber(evidence.TriggeringMerge?.Number) is not null)
             {
                 buildContext.Append("Triggering merge PR (context only, not necessarily causal): #")
@@ -88,8 +166,8 @@ internal static partial class CauseIssueRenderer
         {
             error = "No diagnostic pattern recorded.";
         }
-        error = main
-            ? "The main branch CI run failed. See the linked workflow run and trusted commit context above for diagnostics."
+        error = main && context?.Event != "schedule"
+            ? $"The {branch} branch CI run failed. See the linked workflow run and trusted commit context above for diagnostics."
             : DiagnosticTextSanitizer.Sanitize(error, limit: 500, multiline: true);
         var body = MarkdownTemplate.Render(
             "CauseIssue",
@@ -100,12 +178,16 @@ internal static partial class CauseIssueRenderer
             ("ERROR", MarkdownFormatting.Indent(error)),
             ("DESCRIPTION", MarkdownFormatting.CodeSpan(title)),
             ("OCCURRENCES", OccurrenceSection([row], total).TrimEnd('\n')));
-        var issueTitle = (main ? "[Main CI Failure] " : "[CI Failure] ") + title;
-        if (!(issueTitle.EnumerateRunes().Count() <= 256))
+        // The validator admits 238-character cause titles, and the workflow tag (up to "[Update Dependencies] ")
+        // can push a valid title past GitHub's limit. Shorten only the displayed title; the body and history keep it whole.
+        var titlePrefix = $"[{WorkflowIssueIdentity.TitleTag(workflowPath, branch)}] ";
+        var titleBudget = Math.Max(0, AnalysisPublicationQueries.MaximumIssueTitleLength - titlePrefix.EnumerateRunes().Count());
+        var issueTitle = titlePrefix + string.Concat(title.EnumerateRunes().Take(titleBudget).Select(rune => rune.ToString()));
+        if (!(issueTitle.EnumerateRunes().Count() <= AnalysisPublicationQueries.MaximumIssueTitleLength))
         {
             throw new ValidationException("IssueDraft title exceeds GitHub's 256-character limit");
         }
-        var labels = "ci-failure-cause" + (main ? ",main-ci-break" : type == "flaky-test" ? ",test-failure" : "");
+        var labels = "ci-failure-cause" + (main && mainBranch ? ",main-ci-break" : main ? "" : type == "flaky-test" ? ",test-failure" : "");
 
         return new IssueDraft(body, issueTitle, labels);
     }
@@ -382,7 +464,10 @@ internal static partial class CauseIssueRenderer
     [GeneratedRegex(@"^Showing [0-9]+ most recent of [0-9]+ occurrences\.\z")]
     private static partial Regex OccurrenceSummaryRegex();
 
-    [GeneratedRegex(@"^\| [0-9]{4}-[0-9]{2}-[0-9]{2} \| \[(?<run>[0-9]+)\]\(https://github\.com/[^\n]+\) \| .* \| (main|unavailable|#[0-9]+) \|\z")]
+    [GeneratedRegex(@"^\| [0-9]{4}-[0-9]{2}-[0-9]{2} \| \[(?<run>[0-9]+)\]\(https://github\.com/[^\n]+\) \| .* \| (main|release/[A-Za-z0-9._-]+|unavailable|#[0-9]+) \|\z")]
     private static partial Regex OccurrenceRowRegex();
+
+    [GeneratedRegex(@"^(main|release/[A-Za-z0-9._-]+)\z")]
+    private static partial Regex OccurrenceBranchRegex();
 
 }

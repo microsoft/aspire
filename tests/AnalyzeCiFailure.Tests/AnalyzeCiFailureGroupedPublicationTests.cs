@@ -18,9 +18,10 @@ public sealed partial class AnalyzeCiFailureGroupedPublicationTests(ITestOutputH
     [InlineData(false)]
     [InlineData(true)]
     [RequiresTools(["git"])]
-    public async Task GroupedPublicationReopensAndLinksClosedIssueWhenBodyProjectionIsUnsupported(bool oversized)
+    public async Task PushRecurrenceFilesNewLinkedIssueWithoutEditingClosedIssue(bool oversized)
     {
         await WriteGroupedFixtureAsync();
+        await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "persist-individual-issues"), "");
         var body = ExistingGroupedIssue.Replace(
             "Operator notes: keep this.",
             oversized
@@ -31,18 +32,86 @@ public sealed partial class AnalyzeCiFailureGroupedPublicationTests(ITestOutputH
         var result = await RunSuccessfulGroupedPublicationAsync(body: body, state: "closed");
 
         Assert.True(result.ExitCode == 0, result.Output);
-        Assert.NotNull(FindIssuePatch("state", "open"));
-        Assert.False(File.Exists(Path.Combine(_workspace.Path, "issue-body.md")));
+        var created = Assert.Single(PublicationMutations, request =>
+            request["path"]!.GetValue<string>().StartsWith("/repos/microsoft/aspire/issues", StringComparison.Ordinal));
+        Assert.Equal("POST", created["method"]!.GetValue<string>());
+        Assert.Equal("/repos/microsoft/aspire/issues", created["path"]!.GetValue<string>());
+        var createdBody = created["body"]!["body"]!.GetValue<string>();
+        Assert.Contains("Previous issue: https://github.com/microsoft/aspire/issues/77", createdBody, StringComparison.Ordinal);
+        Assert.DoesNotContain("Operator notes: keep this.", createdBody, StringComparison.Ordinal);
         var remote = await RunProcessAsync(
             "git",
             ["--no-pager", "--git-dir", "remote.git",
             "show", "refs/heads/memory/ci-failure-analysis:causes/debugger-timeout.json"]);
-        Assert.Equal("https://github.com/microsoft/aspire/issues/77", JsonNode.Parse(remote.Output)!["issue_url"]!.GetValue<string>());
-        var commits = await RunProcessAsync(
+        var episodes = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "issue.json")))!.AsArray();
+        Assert.Equal(2, episodes.Count);
+        Assert.Equal("closed", episodes[0]!["state"]!.GetValue<string>());
+        Assert.Equal(body, episodes[0]!["body"]!.GetValue<string>());
+        Assert.Equal(episodes[1]!["html_url"]!.GetValue<string>(), JsonNode.Parse(remote.Output)!["issue_url"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData("2026-10-21T01:00:00Z")]
+    [InlineData("2026-10-22T09:00:00Z")]
+    [RequiresTools(["git"])]
+    public async Task RunThatFailedBeforeTheIssueClosedIsRecordedInHistoryOnly(string closedAt)
+    {
+        // The run is observed at 2026-10-21T01:00:00Z, at or before both close times: it belongs to the
+        // closed episode (for example, it failed before the fix merged), so it is not a recurrence.
+        await WriteGroupedFixtureAsync();
+        await InitializePublicationRemoteAsync(history: null);
+        var issue = new JsonObject
+        {
+            ["number"] = 77,
+            ["state"] = "closed",
+            ["closed_at"] = closedAt,
+            ["body"] = ExistingGroupedIssue,
+            ["html_url"] = "https://github.com/microsoft/aspire/issues/77",
+            ["labels"] = new JsonArray(new JsonObject { ["name"] = "ci-failure-cause" }),
+        };
+        await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "issue.json"), new JsonArray(issue.DeepClone()).ToJsonString());
+
+        var result = await RunPublicationCommandAsync("2026-10-21T01:00:00Z");
+
+        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.DoesNotContain(PublicationMutations, request =>
+            request["path"]!.GetValue<string>().StartsWith("/repos/microsoft/aspire/issues", StringComparison.Ordinal));
+        Assert.True(JsonNode.DeepEquals(
+            new JsonArray(issue),
+            JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "issue.json")))));
+        Assert.Contains("Cause debugger-timeout occurred before issue #77 was closed; recorded in history only.", result.Output, StringComparison.Ordinal);
+        var remote = await RunProcessAsync(
             "git",
             ["--no-pager", "--git-dir", "remote.git",
-            "rev-list", "--count", "refs/heads/memory/ci-failure-analysis"]);
-        Assert.Equal("2", commits.Output.Trim());
+            "show", "refs/heads/memory/ci-failure-analysis:causes/debugger-timeout.json"]);
+        var history = JsonNode.Parse(remote.Output)!;
+        Assert.Equal("https://github.com/microsoft/aspire/issues/77", history["issue_url"]!.GetValue<string>());
+        Assert.Equal("2026-10-21T01:00:00Z", Assert.Single(history["occurrences"]!.AsArray())!["observed_at"]!.GetValue<string>());
+    }
+
+    [Fact]
+    [RequiresTools(["git"])]
+    public async Task RunThatFailedAfterTheIssueClosedFilesNewLinkedIssue()
+    {
+        await WriteGroupedFixtureAsync();
+        await InitializePublicationRemoteAsync(history: null);
+        await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "issue.json"), new JsonArray(new JsonObject
+        {
+            ["number"] = 77,
+            ["state"] = "closed",
+            ["closed_at"] = "2026-10-21T00:59:59Z",
+            ["body"] = ExistingGroupedIssue,
+            ["html_url"] = "https://github.com/microsoft/aspire/issues/77",
+            ["labels"] = new JsonArray(new JsonObject { ["name"] = "ci-failure-cause" }),
+        }).ToJsonString());
+
+        var result = await RunPublicationCommandAsync("2026-10-21T01:00:00Z");
+
+        Assert.True(result.ExitCode == 0, result.Output);
+        var created = Assert.Single(PublicationMutations, request =>
+            request["path"]!.GetValue<string>().StartsWith("/repos/microsoft/aspire/issues", StringComparison.Ordinal));
+        Assert.Equal("POST /repos/microsoft/aspire/issues", $"{created["method"]} {created["path"]}");
+        Assert.Contains("Previous issue: https://github.com/microsoft/aspire/issues/77", created["body"]!["body"]!.GetValue<string>(), StringComparison.Ordinal);
     }
 
     [Theory]
@@ -57,7 +126,7 @@ public sealed partial class AnalyzeCiFailureGroupedPublicationTests(ITestOutputH
             new JsonObject
             {
                 ["number"] = 77,
-                ["state"] = "closed",
+                ["state"] = "open",
                 ["body"] = ExistingGroupedIssue.Replace("keep this.", "new operator note.", StringComparison.Ordinal),
                 ["labels"] = new JsonArray(new JsonObject { ["name"] = "ci-failure-cause" }),
             }.ToJsonString());
@@ -73,7 +142,6 @@ public sealed partial class AnalyzeCiFailureGroupedPublicationTests(ITestOutputH
         var patches = PublicationMutations.Where(request => request["method"]!.GetValue<string>() == "PATCH" &&
             request["path"]!.GetValue<string>() == "/repos/microsoft/aspire/issues/77");
         Assert.Contains(patches, request => request["body"]!["body"]?.GetValue<string>().Contains("new operator note.", StringComparison.Ordinal) == true);
-        Assert.NotNull(FindIssuePatch("state", "open"));
     }
 
     [Theory]
@@ -128,7 +196,7 @@ public sealed partial class AnalyzeCiFailureGroupedPublicationTests(ITestOutputH
             await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "existing-main-label"), "");
         }
 
-        var result = await RunSuccessfulGroupedPublicationAsync(body: body, state: "closed");
+        var result = await RunSuccessfulGroupedPublicationAsync(body: body, state: "open");
 
         Assert.True(result.ExitCode == 0, result.Output);
         if (shape == "unsupported")
@@ -150,7 +218,7 @@ public sealed partial class AnalyzeCiFailureGroupedPublicationTests(ITestOutputH
             request =>
             request!["method"]!.GetValue<string>() == "PATCH" && request["path"]!.GetValue<string>() == "/repos/microsoft/aspire/issues/77" &&
             request["body"]!["title"] is not null)!;
-        Assert.Equal("[Main CI Failure] Main branch CI failure at failed-sha", edit["body"]!["title"]!.GetValue<string>());
+        Assert.Equal("[CI] Main branch CI failure at failed-sha", edit["body"]!["title"]!.GetValue<string>());
         Assert.All(
             requests.Where(request => request["method"]!.GetValue<string>() == "PATCH" &&
                 request["path"]!.GetValue<string>().StartsWith("/repos/microsoft/aspire/issues/", StringComparison.Ordinal)),
@@ -162,7 +230,6 @@ public sealed partial class AnalyzeCiFailureGroupedPublicationTests(ITestOutputH
         Assert.Equal(
             ["ci-failure-cause", "main-ci-break"],
             addedLabels["body"]!["labels"]!.AsArray().Select(label => label!.GetValue<string>()));
-        Assert.NotNull(FindIssuePatch("state", "open"));
         var bodyPath = Path.Combine(_workspace.Path, "issue-body.md");
         var updated = shape == "oversized" ? body : await File.ReadAllTextAsync(bodyPath);
         Assert.Contains("Operator notes: keep this.", updated, StringComparison.Ordinal);
@@ -181,6 +248,110 @@ public sealed partial class AnalyzeCiFailureGroupedPublicationTests(ITestOutputH
             Assert.False(File.Exists(bodyPath));
         }
     }
+
+    [Theory]
+    [InlineData(null, "2026-09-04T12:30:00Z")]
+    [InlineData("2026-10-21T01:00:00Z", "2026-10-21T01:00:00Z")]
+    [RequiresTools(["git"])]
+    public async Task OccurrenceIsDatedByTheRunCompletionUnlessObservedAtIsPassed(string? observedAt, string expected)
+    {
+        await WriteGroupedFixtureAsync();
+        var (bundle, proposal) = AnalyzeCiFailureFixtures.Read(_workspace.Path);
+        // Publishing a run weeks after it failed must still date the occurrence when the run failed.
+        await File.WriteAllTextAsync(Path.Combine(EvidenceDirectory, "evidence.json"), TransientJson.Write(bundle with
+        {
+            Run = bundle.Run with { CompletedAt = "2026-09-04T12:30:00Z" },
+        }));
+        await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "ci-analysis-output/proposal.json"), TransientJson.Write(proposal));
+        await InitializePublicationRemoteAsync(history: null);
+
+        var result = await RunTypedPublicationCommandAsync(observedAt);
+
+        Assert.True(result.ExitCode == 0, result.Output);
+        var history = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "memory-repo/causes/debugger-timeout.json")))!;
+        Assert.Equal(expected, Assert.Single(history["occurrences"]!.AsArray())!["observed_at"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("2026-10-21T01:00:00Z")]
+    [RequiresTools(["git"])]
+    public async Task RunSummaryRecordsWhenItWasAnalyzedNotWhenTheRunCompleted(string? observedAt)
+    {
+        await WriteGroupedFixtureAsync();
+        var (bundle, proposal) = AnalyzeCiFailureFixtures.Read(_workspace.Path);
+        await File.WriteAllTextAsync(Path.Combine(EvidenceDirectory, "evidence.json"), TransientJson.Write(bundle with
+        {
+            Run = bundle.Run with { CompletedAt = "2026-09-04T12:30:00Z" },
+        }));
+        await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "ci-analysis-output/proposal.json"), TransientJson.Write(proposal));
+        await InitializePublicationRemoteAsync(history: null);
+        var before = DateTimeOffset.UtcNow.AddSeconds(-1);
+
+        var result = await RunTypedPublicationCommandAsync(observedAt);
+
+        Assert.True(result.ExitCode == 0, result.Output);
+        var after = DateTimeOffset.UtcNow.AddSeconds(1);
+        var summary = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "memory-repo/runs/123.json")))!;
+        var analyzedAt = summary["analyzed_at"]!.GetValue<string>();
+        if (observedAt is null)
+        {
+            Assert.InRange(DateTimeOffset.Parse(analyzedAt, System.Globalization.CultureInfo.InvariantCulture), before, after);
+        }
+        else
+        {
+            Assert.Equal(observedAt, analyzedAt);
+        }
+    }
+
+    [Fact]
+    [RequiresTools(["git"])]
+    public async Task ReplayedOccurrenceCollapsesItsStoredJobsLikeAFreshRow()
+    {
+        await WriteGroupedFixtureAsync();
+        // The run was first published with six jobs; the current analysis has one. The replayed row must
+        // render the stored jobs, collapsed after the first four as a fresh row would be.
+        var storedJobs = string.Join(", ", Enumerable.Range(1, 6).Select(index => $"Deploy (Tests{index}, net10)"));
+        var history = new JsonObject
+        {
+            ["id"] = "debugger-timeout",
+            ["type"] = "flaky-test",
+            ["title"] = "Debugger timeout",
+            ["error_pattern"] = "Connection timed out",
+            ["occurrences"] = new JsonArray(new JsonObject
+            {
+                ["run_id"] = 123,
+                ["run_url"] = "https://github.com/microsoft/aspire/actions/runs/123",
+                ["observed_at"] = "2026-10-20T01:00:00Z",
+                ["job"] = storedJobs,
+                ["pr_number"] = 42,
+                ["tests"] = new JsonArray(new JsonObject
+                {
+                    ["name"] = "Tests.Method(value: 1/2)",
+                    ["job"] = "Deploy (Tests1, net10)",
+                    ["job_id"] = 123,
+                }),
+            }),
+        };
+
+        var published = await RunSuccessfulGroupedPublicationAsync(history, ExistingGroupedIssue);
+
+        Assert.True(published.ExitCode == 0, published.Output);
+        var updated = await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "issue-body.md"));
+        var row = Assert.Single(updated.Split('\n'), line => line.Contains("[123](", StringComparison.Ordinal));
+        Assert.Equal(
+            "| 2026-10-20 | [123](https://github.com/microsoft/aspire/actions/runs/123) | "
+            + "` Deploy (Tests1, net10) `<br>` Deploy (Tests2, net10) `<br>` Deploy (Tests3, net10) `<br>` Deploy (Tests4, net10) `<br>and 2 more failed jobs | #42 |",
+            row);
+    }
+
+    [Theory]
+    [InlineData("2026-12-10T04:31:07Z", "2026-12-10T04:31:07Z")]
+    [InlineData("2026-12-10T04:31:07+02:00", "2026-12-10T02:31:07Z")]
+    [InlineData("not a time", null)]
+    [InlineData(null, null)]
+    public void RunCompletionTimeIsNormalizedToTheOccurrenceFormat(string? updatedAt, string? expected)
+        => Assert.Equal(expected, CollectionProjection.OccurrenceTimestamp(updatedAt));
 
     [Fact]
     [RequiresTools(["git"])]
@@ -333,7 +504,7 @@ public sealed partial class AnalyzeCiFailureGroupedPublicationTests(ITestOutputH
 
     [Fact]
     [RequiresTools(["git"])]
-    public async Task ReplayedPublicationNeverTrimsOperatorTextInsideUnsupportedOccurrenceSection()
+    public async Task ClosedIssueWithAnUnsupportedReceiptFailsWithoutEditingOperatorText()
     {
         await WriteGroupedFixtureAsync();
         var body = ExistingGroupedIssue.Replace(
@@ -352,14 +523,11 @@ public sealed partial class AnalyzeCiFailureGroupedPublicationTests(ITestOutputH
 
         var result = await RunSuccessfulGroupedPublicationAsync(body: body, state: "closed");
 
-        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("unsupported occurrence section contents", result.Output, StringComparison.Ordinal);
         Assert.False(File.Exists(Path.Combine(_workspace.Path, "issue-body.md")));
-        Assert.NotNull(FindIssuePatch("state", "open"));
-        var remote = await RunProcessAsync(
-            "git",
-            ["--no-pager", "--git-dir", "remote.git",
-            "show", "refs/heads/memory/ci-failure-analysis:causes/debugger-timeout.json"]);
-        Assert.Equal("https://github.com/microsoft/aspire/issues/77", JsonNode.Parse(remote.Output)!["issue_url"]!.GetValue<string>());
+        Assert.DoesNotContain(PublicationMutations, request =>
+            request["path"]!.GetValue<string>().StartsWith("/repos/microsoft/aspire/issues", StringComparison.Ordinal));
         var original = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "issue.json")))!;
         Assert.Equal(body, original[0]!["body"]!.GetValue<string>());
     }
@@ -730,7 +898,7 @@ public sealed partial class AnalyzeCiFailureGroupedPublicationTests(ITestOutputH
         var create = Assert.Single(PublicationMutations);
         Assert.Equal("POST", create["method"]!.GetValue<string>());
         Assert.Equal("/repos/microsoft/aspire/issues", create["path"]!.GetValue<string>());
-        Assert.Equal("[CI Failure] Debugger timeout", create["body"]!["title"]!.GetValue<string>());
+        Assert.Equal("[CI] Debugger timeout", create["body"]!["title"]!.GetValue<string>());
         Assert.Equal(["ci-failure-cause", "test-failure"], create["body"]!["labels"]!.AsArray().Select(label => label!.GetValue<string>()));
         var storedPath = Path.Combine(storedDirectory, "debugger-timeout.json");
         var stored = JsonNode.Parse(await File.ReadAllTextAsync(storedPath))!;

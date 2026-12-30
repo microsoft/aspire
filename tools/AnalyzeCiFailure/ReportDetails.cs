@@ -111,6 +111,7 @@ internal static partial class ReportDetails
                 // Stored occurrences have the shape written by AnalysisPublisher.CreateOccurrence:
                 //   { "run_id": 123, "run_url": "https://github.com/o/r/actions/runs/123", "job": "Tests / A, Tests / B",
                 //     "observed_at": "2026-05-10T18:34:22Z", "pr_number": 0 }
+                // Scheduled rows also store "run_attempt": 2 and end their URL with /attempts/2.
                 var occurrences = Field(Read(path), "occurrences") as JsonArray ?? [];
                 var rows = new List<CauseOccurrenceRow>();
                 foreach (var occurrence in occurrences)
@@ -119,7 +120,8 @@ internal static partial class ReportDetails
                     var prNumber = Field(occurrence, "pr_number") is JsonValue ? GetValueText(Field(occurrence, "pr_number")) : "0";
                     if (Text(Field(occurrence, "observed_at")) is not { } observedAt || !TimestampRegex().IsMatch(observedAt) ||
                         !NumberRegex().IsMatch(runId) || !PullRequestNumberRegex().IsMatch(prNumber) ||
-                        Text(Field(occurrence, "run_url")) is not { } runUrl || runUrl != runPrefix + runId)
+                        Text(Field(occurrence, "run_url")) is not { } runUrl ||
+                        !MatchesOccurrenceRunUrl(runUrl, runPrefix + runId, Field(occurrence, "run_attempt")))
                     {
                         continue;
                     }
@@ -140,6 +142,11 @@ internal static partial class ReportDetails
         }
         return result.ToImmutable();
     }
+
+    private static bool MatchesOccurrenceRunUrl(string runUrl, string baseUrl, JsonNode? attempt)
+        => runUrl == baseUrl ||
+            (GitHubJson.TryReadId(attempt, out var attemptNumber) && attemptNumber <= int.MaxValue &&
+             runUrl == $"{baseUrl}/attempts/{attemptNumber.ToString(CultureInfo.InvariantCulture)}");
 
     private static string ReadJobDiagnostics(EvidencePaths paths, string jobId)
     {

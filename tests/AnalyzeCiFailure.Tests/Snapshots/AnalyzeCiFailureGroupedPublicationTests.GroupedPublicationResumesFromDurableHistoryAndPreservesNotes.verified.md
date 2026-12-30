@@ -4,6 +4,8 @@
 ## Build Information
 
 Build: https://github.com/microsoft/aspire/actions/runs/123
+Workflow: [CI](https://github.com/microsoft/aspire/actions/workflows/ci.yml) (`.github/workflows/ci.yml`)
+Affected branch: `main`
 Build error leg or test failing: ` Tests ` / ` Opaque/legacy/label `
 
 ## Error Message

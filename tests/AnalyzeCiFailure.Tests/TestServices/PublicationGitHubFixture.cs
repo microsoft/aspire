@@ -64,7 +64,8 @@ internal sealed class PublicationGitHubFixture(string workspace, bool failIssueC
                 "issues" => Json(Read("issue.json", "[]")),
                 _ when IsNumberAfter(endpoint, "issues/") => Exists("issue-lookup-failure")
                     ? Failure()
-                    : Json(Exists("issue-details.json") ? File.ReadAllText(At("issue-details.json")) : ReadArray("issue.json").FirstOrDefault()?.ToJsonString() ?? "null"),
+                    : Json(Exists("issue-details.json") ? File.ReadAllText(At("issue-details.json")) :
+                        ReadArray("issue.json").FirstOrDefault(issue => issue?["number"]?.ToJsonString() == endpoint["issues/".Length..])?.ToJsonString() ?? "null"),
                 _ => throw Unexpected(request),
             };
         }
@@ -78,6 +79,12 @@ internal sealed class PublicationGitHubFixture(string workspace, bool failIssueC
             ["token"] = request.Headers.Authorization?.Parameter,
             ["body"] = body,
         });
+        if (Exists("next-mutation-status"))
+        {
+            var status = int.Parse(Read("next-mutation-status", ""), CultureInfo.InvariantCulture);
+            Consume("next-mutation-status");
+            return Failure((HttpStatusCode)status);
+        }
         return (request.Method.Method, endpoint) switch
         {
             ("POST", "actions/runs/123/rerun-failed-jobs") => Exists("fail-rerun") ? Failure() : Response(HttpStatusCode.Created),
@@ -91,7 +98,7 @@ internal sealed class PublicationGitHubFixture(string workspace, bool failIssueC
                 => Json(new JsonArray(body!["labels"]!.AsArray().Select(label => new JsonObject { ["name"] = label?.DeepClone() }).ToArray()).ToJsonString()),
             ("POST", "issues") => WriteIssue(body!, create: true),
             ("PATCH", _) when IsNumberAfter(endpoint, "issues/") => body!["state"]?.GetValue<string>() == "open"
-                ? Json("{}") : WriteIssue(body, create: false),
+                ? Json("{}") : WriteIssue(body, create: false, endpoint["issues/".Length..]),
             _ => throw Unexpected(request),
         };
     }
@@ -132,7 +139,7 @@ internal sealed class PublicationGitHubFixture(string workspace, bool failIssueC
             ? Json($$"""{"id":99,"html_url":"{{RepositoryUrl}}/pull/42#issuecomment-99"}""") : Json("{}");
     }
 
-    private HttpResponseMessage WriteIssue(JsonObject body, bool create)
+    private HttpResponseMessage WriteIssue(JsonObject body, bool create, string? issueNumber = null)
     {
         if (Consume("fail-issue-create-once") || (Exists("fail-second-issue") && Exists("first-issue-published")))
         {
@@ -150,6 +157,30 @@ internal sealed class PublicationGitHubFixture(string workspace, bool failIssueC
         if (create && failIssueCreation)
         {
             return Failure();
+        }
+        if (Exists("persist-individual-issues"))
+        {
+            var issues = ReadArray("issue.json");
+            if (create)
+            {
+                var number = issues.Select(issue => issue!["number"]!.GetValue<int>()).DefaultIfEmpty(76).Max() + 1;
+                var url = $"{RepositoryUrl}/issues/{number}";
+                issues.Add(new JsonObject
+                {
+                    ["number"] = number, ["state"] = "open", ["html_url"] = url, ["body"] = text,
+                    ["labels"] = new JsonArray(new JsonObject { ["name"] = "ci-failure-cause" }),
+                    ["user"] = BotUser(),
+                });
+                File.WriteAllText(At("issue.json"), issues.ToJsonString());
+                return Response(HttpStatusCode.Created, new JsonObject { ["number"] = number, ["html_url"] = url });
+            }
+            var current = issues.Single(issue => issue!["number"]!.ToJsonString() == issueNumber)!;
+            if (text is not null)
+            {
+                current["body"] = text;
+            }
+            File.WriteAllText(At("issue.json"), issues.ToJsonString());
+            return Json("{}");
         }
         if (text?.Contains("<!-- ci-failure-overflow:", StringComparison.Ordinal) == true)
         {

@@ -14,6 +14,7 @@
     <InternalsVisibleTo Include="AnalyzeCiFailure.Tests" />
     <InternalsVisibleTo Include="AnalyzeCiFailure.TestHost" />
     <EmbeddedResource Include="Templates/*.md.tmpl" LogicalName="AnalyzeCiFailure.Templates.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Workflows/scheduled-workflows.json" LogicalName="AnalyzeCiFailure.Workflows.scheduled-workflows.json" />
     <Compile Include="../Aspire.TestTools/TrxDocument.cs" Link="TrxDocument.cs" />
     <Compile Include="../Aspire.TestTools/TrxReader.cs" Link="TrxReader.cs" />
     <Compile Include="../Aspire.TestTools/MochaReader.cs" Link="MochaReader.cs" />

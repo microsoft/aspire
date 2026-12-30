@@ -15,6 +15,13 @@ internal sealed partial class AspireCiWorkflowConventions : IGitHubWorkflowConve
     internal const string FinalResultsJob = "Final Results";
     internal const string CiWorkflowPath = ".github/workflows/ci.yml";
 
+    /// <summary>
+    /// Branches whose CI pushes are analyzed and published as cause issues: main and servicing branches such as
+    /// release/13.2. Pull-request runs are analyzed separately whatever their head branch.
+    /// </summary>
+    internal static bool IsTrackedPushBranch(string? branch)
+        => branch == "main" || branch is { Length: > 8 } && branch.StartsWith("release/", StringComparison.Ordinal);
+
     public string WorkflowPath => CiWorkflowPath;
 
     public bool IsAggregationJob(JsonObject job)
@@ -62,8 +69,7 @@ internal sealed partial class AspireCiWorkflowConventions : IGitHubWorkflowConve
                 name,
                 $"logs-{match.Groups["short"].Value}-{match.Groups["runner"].Value}",
                 TestArtifactFormat.Trx,
-                TestsWereSkippedAfterFailure(job, steps)
-                    ? TestEvidencePolicy.OptionalDiagnostics : TestEvidencePolicy.Required)];
+                ReusableTestEvidencePolicy(job))];
         }
 
         var interrupted = !steps.Any(step => Text(Field(step, "conclusion")) == "failure") ||
@@ -79,6 +85,19 @@ internal sealed partial class AspireCiWorkflowConventions : IGitHubWorkflowConve
             TestArtifactFormat.Mocha,
             interrupted
                 ? TestEvidencePolicy.RequiredForInterruptedExecution : TestEvidencePolicy.OptionalDiagnostics)];
+    }
+
+    /// <summary>The evidence policy for a run-tests.yml job, shared by CI and catalogued scheduled workflows.</summary>
+    internal static TestEvidencePolicy ReusableTestEvidencePolicy(JsonObject job)
+        => TestsWereSkippedAfterFailure(job, job["steps"] as JsonArray ?? [])
+            ? TestEvidencePolicy.OptionalDiagnostics : TestEvidencePolicy.Required;
+
+    internal static bool OnlyPropagatesDependencyFailure(JsonObject job)
+    {
+        var failedSteps = (job["steps"] as JsonArray ?? [])
+            .Where(step => Text(Field(step, "conclusion")) is "failure" or "cancelled" or "timed_out").ToArray();
+        return failedSteps.Length > 0 &&
+            failedSteps.All(step => Text(Field(step, "name")) is "Fail if any dependency failed" or "Check dependent jobs failed");
     }
 
     private static bool TestsWereSkippedAfterFailure(JsonObject job, JsonArray steps)

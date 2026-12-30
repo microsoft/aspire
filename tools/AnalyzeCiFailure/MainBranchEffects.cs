@@ -76,25 +76,27 @@ internal sealed class MainBranchEffects(AnalysisGitHubClient github, AnalysisDia
         {
             return null;
         }
-        if (Text(current.Json["event"]) != "push" || Text(current.Json["head_branch"]) != Branch)
+        // Main and release/* pushes share this path; staleness compares against the run's own branch.
+        var branch = Text(current.Json["head_branch"]);
+        if (Text(current.Json["event"]) != "push" || !AspireCiWorkflowConventions.IsTrackedPushBranch(branch))
         {
-            return new(new($"the run is not a push to {Branch}", Superseded: false), RecordCauses: false);
+            return new(new($"the run is not a push to {Branch} or a release branch", Superseded: false), RecordCauses: false);
         }
-        string? mainHead;
+        string? branchHead;
         try
         {
-            mainHead = Text(Field(Field(await github.GetAsync($"repos/{run.Repository}/git/ref/heads/{Branch}"), "object"), "sha"));
+            branchHead = Text(Field(Field(await github.GetAsync($"repos/{run.Repository}/git/ref/heads/{branch}"), "object"), "sha"));
         }
         catch (JsonException ex)
         {
-            throw new ValidationException($"Unable to read the {Branch} branch ref: {ex.Message}", ex);
+            throw new ValidationException($"Unable to read the {branch} branch ref: {ex.Message}", ex);
         }
-        if (mainHead is not { Length: > 0 })
+        if (branchHead is not { Length: > 0 })
         {
-            throw new ValidationException($"GitHub returned an invalid {Branch} branch ref.");
+            throw new ValidationException($"GitHub returned an invalid {branch} branch ref.");
         }
-        return string.Equals(mainHead, current.HeadSha, StringComparison.OrdinalIgnoreCase)
+        return string.Equals(branchHead, current.HeadSha, StringComparison.OrdinalIgnoreCase)
             ? null
-            : new(new($"{Branch} moved from {current.HeadSha} to {mainHead}", Superseded: false), RecordCauses: true);
+            : new(new($"{branch} moved from {current.HeadSha} to {branchHead}", Superseded: false), RecordCauses: true);
     }
 }

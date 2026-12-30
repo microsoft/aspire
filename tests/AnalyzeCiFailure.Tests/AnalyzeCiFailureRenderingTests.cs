@@ -169,6 +169,81 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
     }
 
     [Fact]
+    public void JobNamesCollapseALongMatrixButKeepTheStoredIdentityComplete()
+    {
+        var names = Enumerable.Range(1, 63).Select(i => $"Deploy (Tests{i} | a)").ToArray();
+
+        Assert.Equal(
+            "` Deploy (Tests1 | a) `<br>` Deploy (Tests2 | a) `<br>` Deploy (Tests3 | a) `<br>` Deploy (Tests4 | a) `<br>and 59 more failed jobs",
+            CauseIssueRenderer.JobNames(names, "display"));
+        Assert.Equal(
+            "` Deploy (Tests1 \\| a) `<br>` Deploy (Tests2 \\| a) `<br>` Deploy (Tests3 \\| a) `<br>` Deploy (Tests4 \\| a) `<br>and 59 more failed jobs",
+            CauseIssueRenderer.JobNames(names, "table"));
+        Assert.Equal(string.Join(", ", names), CauseIssueRenderer.JobNames(names, "plain"));
+        Assert.Equal(
+            "` Deploy (Tests1 | a) `<br>` Deploy (Tests2 | a) `<br>` Deploy (Tests3 | a) `<br>` Deploy (Tests4 | a) `<br>` Deploy (Tests5 | a) `",
+            CauseIssueRenderer.JobNames(names[..5], "display"));
+    }
+
+    [Theory]
+    [InlineData("Build", new[] { "Build" })]
+    [InlineData("Deploy (A), Tests / Hosting (ubuntu-latest, net10)", new[] { "Deploy (A)", "Tests / Hosting (ubuntu-latest, net10)" })]
+    [InlineData("Deploy (A, B", new[] { "Deploy (A, B" })]
+    [InlineData("Deploy A), B", new[] { "Deploy A), B" })]
+    public void StoredJobNamesSplitOnlyOutsideParentheses(string plain, string[] expected)
+        => Assert.Equal(expected, CauseIssueRenderer.StoredJobNames(plain));
+
+    [Fact]
+    public void ReplayedJobsUseTheCurrentNamesWhenTheyMatchTheStoredJoin()
+    {
+        // "Build, test" has ", " outside parentheses, so splitting the stored join alone would break it in two.
+        string[] current = ["Build, test (linux)", "Deploy"];
+
+        Assert.Equal(current, CauseIssueRenderer.ReplayedJobNames("Build, test (linux), Deploy", current));
+        Assert.Equal(["Build", "test (linux)"], CauseIssueRenderer.ReplayedJobNames("Build, test (linux)", ["Other"]));
+    }
+
+    [Fact]
+    public void ReplayedStoredJobsCollapseLikeFreshOnes()
+    {
+        var names = Enumerable.Range(1, 63).Select(i => $"Deploy (Tests{i}, net10)").ToArray();
+        var stored = CauseIssueRenderer.JobNames(names, "plain");
+
+        Assert.Equal(
+            CauseIssueRenderer.JobNames(names, "table"),
+            CauseIssueRenderer.JobNames(CauseIssueRenderer.StoredJobNames(stored), "table"));
+    }
+
+    [Fact]
+    public void CollapsedJobRowsSurviveTheNextOccurrenceUpdate()
+    {
+        var names = Enumerable.Range(1, 63).Select(i => $"Deploy (Tests{i})").ToArray();
+        var jobs = CauseIssueRenderer.JobNames(names, "table");
+        var cause = JsonNode.Parse(
+            """{"id":"gh-deploy","type":"infra-failure","title":"Deploy failure","error_pattern":"tenant expired","occurrences":[{},{}],"job_ids":[1]}""")!.AsObject();
+        var first = CauseIssueRenderer.OccurrenceRow("2026-12-26", "101", "https://github.com/microsoft/aspire/actions/runs/101/attempts/1", jobs, "main");
+        var body = CauseIssueRenderer.RenderCanonicalIssue(
+            cause,
+            null,
+            new PublicationEvidence(null, null, null, CandidateHistoryState.Unavailable, null),
+            "https://github.com/microsoft/aspire/actions/runs/101",
+            scope: "scheduled",
+            pr: "0",
+            jobs: CauseIssueRenderer.JobNames(names, "display"),
+            row: first,
+            workflowPath: ".github/workflows/deployment-tests.yml").Body!;
+        var second = CauseIssueRenderer.OccurrenceRow("2026-12-27", "102", "https://github.com/microsoft/aspire/actions/runs/102/attempts/1", jobs, "main");
+
+        var updated = CauseIssueRenderer.AppendOccurrence(body, second, total: 2);
+
+        Assert.True(CauseIssueRenderer.HasOccurrence(updated, "101"));
+        Assert.True(CauseIssueRenderer.HasOccurrence(updated, "102"));
+        Assert.Contains("Showing 2 most recent of 2 occurrences.", updated, StringComparison.Ordinal);
+        Assert.Equal(2, updated.Split('\n').Count(line => line.EndsWith("and 59 more failed jobs | main |", StringComparison.Ordinal)));
+        Assert.NotNull(CauseIssueRenderer.FitIssue(updated, []));
+    }
+
+    [Fact]
     public async Task MainRepositoryBreakageIssueUsesTrustedMainContext()
     {
         var causePath = Path.Combine(_workspace.Path, "main-build-break.json");
@@ -194,11 +269,12 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             scope: "main",
             pr: "0",
             jobs: "Build",
-            row: "| 2026-08-31 | [123](https://github.com/microsoft/aspire/actions/runs/123) | Build | main |");
+            row: "| 2026-08-31 | [123](https://github.com/microsoft/aspire/actions/runs/123) | Build | main |",
+            workflowPath: ".github/workflows/ci.yml");
 
         Assert.NotNull(CauseIssueRenderer.FitIssue(Assert.IsType<string>(issue.Body), []));
         Assert.Equal(
-            "[Main CI Failure] Main branch CI failure at trusted-failure",
+            "[CI] Main branch CI failure at trusted-failure",
             issue.Title);
         Assert.Equal("ci-failure-cause,main-ci-break", issue.Labels);
         Assert.Equal(
@@ -209,6 +285,7 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             ## Build Information
 
             Build: https://github.com/microsoft/aspire/actions/runs/123
+            Workflow: [CI](https://github.com/microsoft/aspire/actions/workflows/ci.yml) (`.github/workflows/ci.yml`)
             Affected branch: `main`
             Last successful main SHA: `trusted-success`
             Failed main SHA: `trusted-failure`
@@ -267,11 +344,12 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             scope: "main",
             pr: "0",
             jobs: "Build",
-            row: "| occurrence |");
+            row: "| occurrence |",
+            workflowPath: ".github/workflows/ci.yml");
 
         Assert.NotNull(CauseIssueRenderer.FitIssue(Assert.IsType<string>(issue.Body), []));
         Assert.Equal(
-            "[Main CI Failure] Main branch CI failure at trusted-failure",
+            "[CI] Main branch CI failure at trusted-failure",
             issue.Title);
         Assert.Equal(
             """
@@ -281,6 +359,7 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             ## Build Information
 
             Build: https://github.com/microsoft/aspire/actions/runs/123
+            Workflow: [CI](https://github.com/microsoft/aspire/actions/workflows/ci.yml) (`.github/workflows/ci.yml`)
             Affected branch: `main`
             Last successful main SHA: `trusted-success`
             Failed main SHA: `trusted-failure`
@@ -334,7 +413,8 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             scope: "pull-request",
             pr: "42",
             jobs: "Tests",
-            row: "| current occurrence |");
+            row: "| current occurrence |",
+            workflowPath: ".github/workflows/ci.yml");
 
         Assert.NotNull(CauseIssueRenderer.FitIssue(Assert.IsType<string>(issue.Body), []));
         Assert.Contains(
@@ -489,7 +569,8 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             scope: "pull-request",
             pr: "42",
             jobs: "Tests",
-            row: "| occurrence |");
+            row: "| occurrence |",
+            workflowPath: ".github/workflows/ci.yml");
 
         Assert.NotNull(CauseIssueRenderer.FitIssue(Assert.IsType<string>(issue.Body), []));
         Assert.Equal(
@@ -500,6 +581,7 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             ## Build Information
 
             Build: https://github.com/microsoft/aspire/actions/runs/123
+            Workflow: [CI](https://github.com/microsoft/aspire/actions/workflows/ci.yml) (`.github/workflows/ci.yml`)
             Build error leg or test failing: Tests / `` Tests.`![img](https://evil.example/image.png) ``
             Pull request: #42
 
@@ -871,7 +953,8 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             scope: "pull-request",
             pr: "42",
             jobs: "Tests",
-            row: $"| 2026-08-04 | [123](https://github.com/microsoft/aspire/actions/runs/123) | {new string('x', count: 65000)} | #42 |");
+            row: $"| 2026-08-04 | [123](https://github.com/microsoft/aspire/actions/runs/123) | {new string('x', count: 65000)} | #42 |",
+            workflowPath: ".github/workflows/ci.yml");
 
         var body = Assert.IsType<string>(issue.Body);
         Assert.Null(CauseIssueRenderer.FitIssue(body, []));
@@ -910,11 +993,12 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             scope: "main",
             pr: "0",
             jobs: "Build",
-            row: "| occurrence |");
+            row: "| occurrence |",
+            workflowPath: ".github/workflows/ci.yml");
 
         Assert.NotNull(CauseIssueRenderer.FitIssue(Assert.IsType<string>(issue.Body), []));
         Assert.Equal(
-            "[Main CI Failure] Main branch CI failure at failed",
+            "[CI] Main branch CI failure at failed",
             issue.Title);
     }
 
@@ -973,7 +1057,8 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             scope: "pull-request",
             pr: "42",
             jobs: build,
-            row: "| build occurrence |");
+            row: "| build occurrence |",
+            workflowPath: ".github/workflows/ci.yml");
         var testIssue = CauseIssueRenderer.RenderCanonicalIssue(
             testCause,
             null,
@@ -982,7 +1067,8 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             scope: "pull-request",
             pr: "42",
             jobs: test,
-            row: "| test occurrence |");
+            row: "| test occurrence |",
+            workflowPath: ".github/workflows/ci.yml");
 
         Assert.NotNull(CauseIssueRenderer.FitIssue(Assert.IsType<string>(buildIssue.Body), []));
         Assert.NotNull(CauseIssueRenderer.FitIssue(Assert.IsType<string>(testIssue.Body), []));

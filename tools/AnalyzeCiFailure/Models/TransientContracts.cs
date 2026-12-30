@@ -27,8 +27,19 @@ internal sealed record CollectedWorkflowRun
     public required string HeadSha { get; init; }
     public required RunScope Scope { get; init; }
     public required string Event { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? WorkflowPath { get; init; }
     public required string HeadBranch { get; init; }
     public required string Url { get; init; }
+
+    /// <summary>
+    /// The collected attempt's last update time (its <c>updated_at</c>, UTC <c>yyyy-MM-ddTHH:mm:ssZ</c>), used as
+    /// its completion time because the runs API has no completion timestamp; <see langword="null"/> when unknown.
+    /// Publication dates occurrences with it, so publishing an old run later records when it failed rather than
+    /// when it was published.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CompletedAt { get; init; }
 }
 
 /// <summary>Retains an established subject-PR number even when optional descriptive metadata is unavailable.</summary>

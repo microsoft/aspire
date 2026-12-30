@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Text.Json.Nodes;
 using static AnalyzeCiFailure.CiFailureJson;
 
@@ -87,7 +88,9 @@ internal static class CollectionProjection
             Repository = repository, Id = progress.RunId!.Value, Attempt = progress.RunAttempt!.Value,
             HeadSha = Text(run["head_sha"]) ?? "", Scope = progress.RunScope!.Value,
             Event = Text(run["event"]) ?? "", HeadBranch = Text(run["head_branch"]) ?? "",
+            WorkflowPath = Text(run["event"]) == "schedule" ? Text(run["path"]) : null,
             Url = Text(run["html_url"]) ?? "",
+            CompletedAt = OccurrenceTimestamp(Text(run["updated_at"])),
         },
         SubjectPr = progress.SubjectPrNumber is not { } number ? null : new CollectedSubjectPr { Number = number, Metadata = prMetadata },
         MainContext = mainContext,
@@ -101,4 +104,13 @@ internal static class CollectionProjection
         PriorCauseIdentities = prior.Where(cause => cause.ReadError is null && cause.Id is not null && cause.Type is not null)
             .Select(cause => new PriorCauseIdentity { Id = cause.Id!, Type = cause.Type!.Value }).ToImmutableArray(),
     };
+
+    /// <summary>
+    /// Normalizes a GitHub timestamp such as <c>2026-12-10T04:31:07Z</c> to the occurrence format, or returns
+    /// <see langword="null"/> for a missing or unparsable value so publication falls back to the current time.
+    /// </summary>
+    internal static string? OccurrenceTimestamp(string? value)
+        => DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsed)
+            ? parsed.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture)
+            : null;
 }
