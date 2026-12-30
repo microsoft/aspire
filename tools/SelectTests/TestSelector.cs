@@ -163,6 +163,7 @@ public sealed class TestSelector
         IReadOnlyDictionary<string, AffectedPath>? layer1Paths = null)
     {
         var map = TriggerMap.Load(_mapPath);
+        ValidateTargets(map, _allTestProjects);
         var attributedPaths = layer1AttributedPaths ?? new HashSet<string>(StringComparer.Ordinal);
 
         // name -> the reasons it was selected. The key set IS the selected set; the lists carry the
@@ -344,6 +345,79 @@ public sealed class TestSelector
 
     private static IReadOnlyDictionary<string, IReadOnlyList<Cause>> Freeze(Dictionary<string, List<Cause>> causes) =>
         causes.ToDictionary(kv => kv.Key, kv => (IReadOnlyList<Cause>)kv.Value, StringComparer.Ordinal);
+
+    private static void ValidateTargets(TriggerMap map, IReadOnlyCollection<string> allTestProjects)
+    {
+        // Validate even inactive rules: otherwise an unrelated change or an ALL selection could hide
+        // a typo until the first time that rule needs to protect a change.
+        foreach (var rule in map.PathRules)
+        {
+            Validate(rule.Targets, $"path_rules paths [{string.Join(", ", rule.Paths)}]");
+        }
+
+        foreach (var rule in map.AffectedProjectRules)
+        {
+            Validate(rule.Targets, $"affected_project_rules projects [{string.Join(", ", rule.Projects)}]");
+        }
+
+        foreach (var rule in map.DerivedTargets)
+        {
+            Validate(rule.Targets, $"derived_targets tests [{string.Join(", ", rule.Tests)}]");
+        }
+
+        foreach (var group in map.Groups)
+        {
+            Validate(group.Value, $"group '{group.Key}'");
+        }
+
+        void Validate(IEnumerable<string> targets, string rule)
+        {
+            var visitedGroups = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var target in targets)
+            {
+                ValidateTarget(target, rule, visitedGroups);
+            }
+        }
+
+        void ValidateTarget(string target, string rule, HashSet<string> visitedGroups)
+        {
+            if (target is "ALL" or "DOTNET_TESTS")
+            {
+                return;
+            }
+
+            if (map.Groups.TryGetValue(target, out var members))
+            {
+                if (visitedGroups.Add(target))
+                {
+                    foreach (var member in members)
+                    {
+                        ValidateTarget(member, rule, visitedGroups);
+                    }
+                }
+
+                return;
+            }
+
+            if (target.StartsWith("test:", StringComparison.Ordinal))
+            {
+                var project = StripTestPrefix(target);
+                if (!allTestProjects.Contains(project))
+                {
+                    throw new InvalidDataException($"Invalid target '{target}' in {rule}: test project '{project}' is not available.");
+                }
+
+                return;
+            }
+
+            if (target.StartsWith("job:", StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            throw new InvalidDataException($"Invalid target '{target}' in {rule}: unrecognized target or group.");
+        }
+    }
 
     // Builds the rendered decision path for a Layer 1 cause: the seed changed file followed by the
     // reverse-dependency project chain (directly-changed project ... affected test). The result reads

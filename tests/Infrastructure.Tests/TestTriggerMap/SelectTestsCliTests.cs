@@ -53,7 +53,7 @@ public sealed class SelectTestsCliTests
           - paths: [grp.txt]
             targets: [GROUP_ONLY_JOB]
           - paths: [prod.txt]
-            targets: ["test:Aspire.Hosting", "test:Aspire.Hosting.Tests"]
+            targets: ["test:Aspire.Cli.Tests", "test:Aspire.Hosting.Tests"]
         derived_targets:
           - tests: [test:Aspire.Cli.Tests]
             targets: [job:derived-only-job]
@@ -287,7 +287,7 @@ public sealed class SelectTestsCliTests
                 // rendering, which had no such per-file buckets. prod.txt selects both projects;
                 // trigger.txt selects only the test project.
                 Assert.Contains("`prod.txt`** *(changed)*", comment);
-                Assert.Contains("→ **2** directly: `Aspire.Hosting`, `Aspire.Hosting.Tests`", comment);
+                Assert.Contains("→ **2** directly: `Aspire.Cli.Tests`, `Aspire.Hosting.Tests`", comment);
                 Assert.Contains("`trigger.txt`** *(changed)*", comment);
                 Assert.Contains("→ **1** directly: `Aspire.Hosting.Tests`", comment);
                 Assert.DoesNotContain("more)", comment);
@@ -1399,25 +1399,26 @@ public sealed class SelectTestsCliTests
         });
     }
 
-    // P1-9. A selected name that is not a buildable test project in Aspire.slnx (e.g. a production
-    // project name pulled in by a rule) contributes NO OverrideProjectToBuild item — only real
-    // tests/<Name>/<Name>.csproj projects do. Failure mode: a non-test project name leaking into the
-    // -test build list. prod.txt selects both "Aspire.Hosting" (production, not in the slnx test set)
-    // and "Aspire.Hosting.Tests"; only the latter must become an item.
+    // An explicit non-test project is a configuration error, not a silently discarded selection.
     [Fact]
-    public void EnforceSkipsNonTestProjectNamesInOverride()
+    public void EnforceRejectsNonTestProjectNamesInTargets()
     {
+        const string map = """
+            path_rules:
+              - paths: [prod.txt]
+                targets: [test:Aspire.Hosting, test:Aspire.Hosting.Tests]
+            """;
         RunInTempRepo((repoRoot, propsPath, _) =>
         {
             var changed = WriteChangedFiles(repoRoot, "prod.txt");
 
-            Selection.Run(Options(repoRoot, propsPath, changedFilesPath: changed, skipLayer1: true, enforce: true));
-
-            var props = File.ReadAllText(propsPath);
-            var itemCount = props.Split("OverrideProjectToBuild Include=").Length - 1;
-            Assert.Equal(1, itemCount);
-            Assert.Contains("tests/Aspire.Hosting.Tests/Aspire.Hosting.Tests.csproj", props);
-        });
+            var error = Assert.Throws<InvalidDataException>(() =>
+                Selection.Run(Options(repoRoot, propsPath, changedFilesPath: changed, skipLayer1: true, enforce: true)));
+            Assert.Contains("prod.txt", error.Message);
+            Assert.Contains("test:Aspire.Hosting", error.Message);
+            Assert.False(File.Exists(propsPath));
+            Assert.Contains(error.Message, File.ReadAllText(Path.Combine(repoRoot, "summary")));
+        }, map: map);
     }
 
     // P1-10. The --skip-layer1 footgun: with Layer 1 disabled there is no graph attribution, so a
@@ -1431,6 +1432,7 @@ public sealed class SelectTestsCliTests
         const string slnx = """
             <Solution>
               <Project Path="tests/Aspire.Hosting.Tests/Aspire.Hosting.Tests.csproj" />
+              <Project Path="tests/Aspire.Cli.Tests/Aspire.Cli.Tests.csproj" />
               <Project Path="src/Aspire.Managed/Aspire.Managed.csproj" />
             </Solution>
             """;

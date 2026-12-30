@@ -65,8 +65,6 @@ public sealed class SelectTestsAcceptanceTests(ITestOutputHelper outputHelper) :
             targets: [OUTER]
           - paths: [eng/enumerate/**]
             targets: [DOTNET_TESTS]
-          - paths: [src/bogus/**]
-            targets: [BOGUS, test:RealOne]
         derived_targets:
           - tests: [test:CliTests, test:CliTestsTwo]
             targets: [job:cli-starter]
@@ -673,13 +671,70 @@ public sealed class SelectTestsAcceptanceTests(ITestOutputHelper outputHelper) :
     }
 
     [Fact]
-    public void UnknownTargetTokenIsIgnored()
+    public void UnknownTargetTokenFailsWithRuleAndTarget()
     {
-        // The rule targets [BOGUS, test:RealOne]; BOGUS is neither a group nor test:/job: -> ignored.
-        var r = Select(["src/bogus/Thing.cs"]);
+        var path = Path.Combine(NewMapDir(), "map.yml");
+        File.WriteAllText(path, """
+            path_rules:
+              - paths: [src/bogus/**]
+                targets: [BOGUS, test:RealOne]
+            """);
+        var selector = new TestSelector(path, s_matrix, [], s_matrix.ToHashSet(StringComparer.Ordinal));
 
-        Assert.Contains("RealOne", r.TestProjects);
-        Assert.DoesNotContain("BOGUS", r.TestProjects);
+        var error = Assert.Throws<InvalidDataException>(() => selector.Select(["src/bogus/Thing.cs"], [], new SelectorOptions()));
+        Assert.Contains("src/bogus/**", error.Message);
+        Assert.Contains("BOGUS", error.Message);
+    }
+
+    [Theory]
+    [InlineData("path_rules:\n  - paths: [unmatched/**]\n    targets: [test:Missing.Tests]", "unmatched/**", "test:Missing.Tests")]
+    [InlineData("affected_project_rules:\n  - projects: [NotAffected*]\n    targets: [BAD_GROUP]", "NotAffected*", "BAD_GROUP")]
+    [InlineData("derived_targets:\n  - tests: [test:T1]\n    targets: [test:Missing.Tests]", "test:T1", "test:Missing.Tests")]
+    [InlineData("groups:\n  OUTER: [INNER]\n  INNER: [OUTER, MISSING]\npath_rules:\n  - paths: [unmatched/**]\n    targets: [OUTER]", "unmatched/**", "MISSING")]
+    [InlineData("groups:\n  UNUSED: [test:Missing.Tests]", "UNUSED", "test:Missing.Tests")]
+    public void InvalidTargetsFailEvenWhenTheirRulesAreInactive(string map, string trigger, string target)
+    {
+        var path = Path.Combine(NewMapDir(), "map.yml");
+        File.WriteAllText(path, map);
+        var selector = new TestSelector(path, s_matrix, [], s_matrix.ToHashSet(StringComparer.Ordinal));
+
+        var error = Assert.Throws<InvalidDataException>(() => selector.Select([], [], new SelectorOptions(ForceAll: true)));
+        Assert.Contains(trigger, error.Message);
+        Assert.Contains(target, error.Message);
+    }
+
+    [Theory]
+    [InlineData("MISSING_GROUP")]
+    [InlineData("test:Missing.Tests")]
+    public async Task InvalidTargetsMakeCliExitNonZero(string target)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var mapPath = Path.Combine(workspace.Path, "map.yml");
+        var solutionPath = Path.Combine(workspace.Path, "Aspire.slnx");
+        var propsPath = Path.Combine(workspace.Path, "selection.props");
+        File.WriteAllText(mapPath, $"path_rules:\n  - paths: [unmatched/**]\n    targets: [{target}]\n");
+        File.WriteAllText(solutionPath, """
+            <Solution>
+              <Project Path="tests/Real.Tests/Real.Tests.csproj" />
+            </Solution>
+            """);
+
+        var result = await TestProcessRunner.RunAsync(
+            outputHelper,
+            Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet",
+            [typeof(TestSelector).Assembly.Location, "--repo-root", workspace.Path, "--map", mapPath,
+                "--slnx", solutionPath, "--skip-layer1", "--force-all", "--enforce", "--before-build-props", propsPath],
+            workspace.Path,
+            new Dictionary<string, string>
+            {
+                ["GITHUB_OUTPUT"] = Path.Combine(workspace.Path, "output"),
+                ["GITHUB_STEP_SUMMARY"] = Path.Combine(workspace.Path, "summary"),
+            });
+
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains("unmatched/**", result.StandardError);
+        Assert.Contains(target, result.StandardError);
+        Assert.False(File.Exists(propsPath));
     }
 
     [Fact]
