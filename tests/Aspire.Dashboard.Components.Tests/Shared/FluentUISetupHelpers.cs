@@ -415,6 +415,13 @@ internal static class FluentUISetupHelpers
         SetupFluentDialogProvider(context);
     }
 
+    public static void AddFileDashboardSettings(IServiceCollection services)
+    {
+        services.AddSingleton<IDashboardSettingsRepository>(services => new FileDashboardSettingsRepository(
+            FileDashboardSettingsRepository.GetSettingsPath(services.GetRequiredService<TemporaryWorkspace>().Path, "test"),
+            services.GetRequiredService<ILogger<FileDashboardSettingsRepository>>()));
+    }
+
     public static IRenderedComponent<IComponent> RenderDialogProvider(BunitContext context)
     {
         return context.Render(builder =>

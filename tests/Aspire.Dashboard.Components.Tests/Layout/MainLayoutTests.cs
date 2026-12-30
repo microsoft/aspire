@@ -221,52 +221,19 @@ public partial class MainLayoutTests : DashboardTestContext
     [Fact]
     public async Task OnInitialize_UnsecuredOtlp_NotDismissed_DisplayMessageBar()
     {
-        // Arrange
-        var testLocalStorage = new TestLocalStorage();
-        SetupMainLayoutServices(localStorage: testLocalStorage);
-
-        testLocalStorage.OnGetUnprotectedAsync = key =>
-        {
-            switch (key)
-            {
-                case BrowserStorageKeys.UnsecuredTelemetryMessageDismissedKey:
-                case BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey:
-                    return (false, false);
-                // The view preferences are read with the layout. None are stored here.
-                case BrowserStorageKeys.ResourceListDensity:
-                case BrowserStorageKeys.GroupOverview:
-                case BrowserStorageKeys.HideEmptyPanels:
-                    return (false, null);
-                default:
-                    throw new InvalidOperationException("Unexpected key.");
-            }
-        };
-
-        var dismissedSettingSetTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        testLocalStorage.OnSetUnprotectedAsync = (key, value) =>
-        {
-            switch (key)
-            {
-                case BrowserStorageKeys.UnsecuredTelemetryMessageDismissedKey:
-                case BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey:
-                    dismissedSettingSetTcs.TrySetResult((bool)value!);
-                    break;
-                default:
-                    throw new InvalidOperationException("Unexpected key.");
-            }
-        };
-
-        // Act
-        var cut = Render<MainLayout>(builder =>
+        SetupMainLayoutServices(useFileSettings: true);
+        Render<MainLayout>(builder =>
         {
             builder.Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
         });
 
-        // Assert
         var dismissButton = _messageBarProvider!.WaitForElement($"fluent-button[aria-label='{Aspire.Dashboard.Resources.Dialogs.NotificationEntryDismiss}']");
-        dismissButton.Click();
+        await dismissButton.ClickAsync(new());
 
-        Assert.True(await dismissedSettingSetTcs.Task.DefaultTimeout());
+        var settings = Services.GetRequiredService<IDashboardSettingsRepository>();
+        await AsyncTestHelpers.AssertIsTrueRetryAsync(
+            async () => (await settings.GetUnprotectedAsync<bool>(BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey)).Value,
+            "The warning dismissal was saved to the application's settings.");
     }
 
     [Theory]
@@ -1322,7 +1289,8 @@ public partial class MainLayoutTests : DashboardTestContext
         IDashboardRunStore? dashboardRunStore = null,
         ISessionStorage? sessionStorage = null,
         TestDashboardClient? dashboardClient = null,
-        IThemeResolver? themeResolver = null)
+        IThemeResolver? themeResolver = null,
+        bool useFileSettings = false)
     {
         var themeManager = themeResolver is not null ? new ThemeManager(themeResolver) : null;
         FluentUISetupHelpers.AddCommonDashboardServices(
@@ -1332,6 +1300,11 @@ public partial class MainLayoutTests : DashboardTestContext
             dashboardRunStore: dashboardRunStore,
             sessionStorage: sessionStorage,
             themeManager: themeManager);
+
+        if (useFileSettings)
+        {
+            FluentUISetupHelpers.AddFileDashboardSettings(Services);
+        }
 
         if (dialogService is not null)
         {

@@ -181,7 +181,9 @@ across ports and restarts. Different application names have separate files. Exis
 Set `Dashboard:UI:SettingsStorage` (`DASHBOARD__UI__SETTINGSSTORAGE`) to `File` or `Browser` at startup to override the
 default. The official container image defaults to `Browser` through `DOTNET_RUNNING_IN_CONTAINER=true`. Use `Browser`
 on shared dashboards to keep preferences in each user's browser instead of sharing the server's settings file. Browser
-storage is isolated by origin. Session state and security-warning acknowledgments stay in the browser in both modes.
+storage is isolated by origin. Session state and the resource graph game's high score and sound setting stay in the
+browser in both modes. Unsecured endpoint and text visualizer warning dismissals are dashboard settings, so in file
+mode a dismissal applies to anyone using that application's settings file.
 
 ### Standalone dashboard
 

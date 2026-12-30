@@ -94,9 +94,6 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
     public required IOptionsMonitor<DashboardOptions> Options { get; init; }
 
     [Inject]
-    public required ILocalStorage LocalStorage { get; init; }
-
-    [Inject]
     public required IDashboardSettingsRepository Settings { get; init; }
 
     [Inject]
@@ -188,7 +185,7 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
         }
 
         // Check UnsecuredTelemetryMessageDismissedKey for backwards compatibility.
-        var storedSettings = await LocalStorage.ReadSnapshotAsync([
+        var storedSettings = await Settings.ReadSnapshotAsync([
             BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey, BrowserStorageKeys.UnsecuredTelemetryMessageDismissedKey]);
         if (!IsDismissed(storedSettings, BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey) &&
             !IsDismissed(storedSettings, BrowserStorageKeys.UnsecuredTelemetryMessageDismissedKey))
@@ -274,7 +271,7 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
             },
             MessageBarIntent.Warning,
             DashboardUIHelpers.MessageBarSection,
-            _ => LocalStorage.SetUnprotectedAsync(BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey, true));
+            _ => Settings.SetUnprotectedAsync(BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey, true));
     }
 
     private bool ShouldShowUnsecuredTelemetryMessage()

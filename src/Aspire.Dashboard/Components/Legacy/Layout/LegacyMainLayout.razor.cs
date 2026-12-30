@@ -88,9 +88,6 @@ public partial class LegacyMainLayout : IGlobalKeydownListener, IAsyncDisposable
     public required IOptionsMonitor<DashboardOptions> Options { get; init; }
 
     [Inject]
-    public required ILocalStorage LocalStorage { get; init; }
-
-    [Inject]
     public required IDashboardSettingsRepository Settings { get; init; }
 
     [Inject]
@@ -233,8 +230,8 @@ public partial class LegacyMainLayout : IGlobalKeydownListener, IAsyncDisposable
         if (unsecuredEndpointsMessage.Length > 0)
         {
             // Check UnsecuredTelemetryMessageDismissedKey for backwards compatibility.
-            var skipMessage = (await ShouldSkipMessageAsync(LocalStorage, BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey) ||
-                await ShouldSkipMessageAsync(LocalStorage, BrowserStorageKeys.UnsecuredTelemetryMessageDismissedKey));
+            var skipMessage = (await ShouldSkipMessageAsync(Settings, BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey) ||
+                await ShouldSkipMessageAsync(Settings, BrowserStorageKeys.UnsecuredTelemetryMessageDismissedKey));
 
             if (!skipMessage)
             {
@@ -248,13 +245,13 @@ public partial class LegacyMainLayout : IGlobalKeydownListener, IAsyncDisposable
                     },
                     MessageBarIntent.Warning,
                     DashboardUIHelpers.MessageBarSection,
-                    _ => LocalStorage.SetUnprotectedAsync(BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey, true));
+                    _ => Settings.SetUnprotectedAsync(BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey, true));
             }
         }
 
-        static async Task<bool> ShouldSkipMessageAsync(ILocalStorage localStorage, string storageKey)
+        static async Task<bool> ShouldSkipMessageAsync(IDashboardSettingsRepository settings, string storageKey)
         {
-            var dismissedResult = await localStorage.GetUnprotectedAsync<bool>(storageKey);
+            var dismissedResult = await settings.GetUnprotectedAsync<bool>(storageKey);
             return dismissedResult.Success && dismissedResult.Value;
         }
     }
