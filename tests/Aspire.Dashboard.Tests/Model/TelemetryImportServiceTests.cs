@@ -503,7 +503,13 @@ public sealed class TelemetryImportServiceTests
             }
         ]);
         var source = await GetInstrumentAsync(sourceContext.Repository);
-        var json = JsonSerializer.SerializeToUtf8Bytes(TelemetryExportService.ConvertMetricsToOtlpJson([source]), OtlpJsonSerializerContext.DefaultOptions);
+        var exported = TelemetryExportService.ConvertMetricsToOtlpJson([source]);
+        var exportedPoints = Assert.Single(Assert.Single(Assert.Single(exported.ResourceMetrics!).ScopeMetrics!).Metrics!).Sum!.DataPoints!;
+        Assert.Equal([(0, 1, 10L), (0, 2, 20L), (0, 10, 20L), (15, 20, 30L), (15, 22, 30L)], exportedPoints.Select(point => (
+            GetSecond(OtlpHelpers.UnixNanoSecondsToDateTime(point.StartTimeUnixNano!.Value)),
+            GetSecond(OtlpHelpers.UnixNanoSecondsToDateTime(point.TimeUnixNano!.Value)),
+            point.AsInt!.Value)));
+        var json = JsonSerializer.SerializeToUtf8Bytes(exported, OtlpJsonSerializerContext.DefaultOptions);
 
         using var targetContext = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository();
         await CreateImportService(targetContext.Repository).ImportAsync("metrics.json", new MemoryStream(json), CancellationToken.None);

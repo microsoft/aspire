@@ -227,8 +227,8 @@ public sealed partial class SqliteTelemetryRepository
             var isDelta = instrument.AggregationTemporality == OtlpAggregationTemporality.Delta;
             // A counter's total can be the same or higher after the app restarts, so a drop isn't the only sign of one. For
             // example, 100 at 20s and then 130 at 40s is an increase of 130, not 30, if the second one counts from 25s.
-            // Telemetry exported from the dashboard starts each total at the previous one's end, so a different start isn't
-            // enough. A total that starts at its own end has an unknown start.
+            // Telemetry exported from older versions of the dashboard starts each total at the previous one's end, so a
+            // different start isn't enough. A total that starts at its own end has an unknown start.
             //
             // Known limitation: a total with an unknown start is compared with the one before it, but OpenTelemetry says that it
             // adds nothing to the rate. 100 at 10s and then 150 at 30s, which also starts at 30s, is an increase of 50.

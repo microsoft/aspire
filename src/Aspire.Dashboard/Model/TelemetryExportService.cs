@@ -503,13 +503,13 @@ public sealed class TelemetryExportService
             case OtlpInstrumentType.Gauge:
                 metric.Gauge = new OtlpGaugeJson
                 {
-                    DataPoints = ConvertNumberDataPoints(instrumentData.Dimensions)
+                    DataPoints = ConvertNumberDataPoints(instrumentData)
                 };
                 break;
             case OtlpInstrumentType.Sum:
                 metric.Sum = new OtlpSumJson
                 {
-                    DataPoints = ConvertNumberDataPoints(instrumentData.Dimensions),
+                    DataPoints = ConvertNumberDataPoints(instrumentData),
                     AggregationTemporality = (int)summary.AggregationTemporality,
                     IsMonotonic = summary.IsMonotonic
                 };
@@ -526,32 +526,57 @@ public sealed class TelemetryExportService
         return metric;
     }
 
-    private static OtlpNumberDataPointJson[] ConvertNumberDataPoints(List<DimensionScope> dimensions)
+    private static OtlpNumberDataPointJson[] ConvertNumberDataPoints(OtlpInstrumentData instrumentData)
     {
+        var isCumulative = instrumentData.Summary.AggregationTemporality == OtlpAggregationTemporality.Cumulative;
         var dataPoints = new List<OtlpNumberDataPointJson>();
 
-        foreach (var dimension in dimensions)
+        foreach (var dimension in instrumentData.Dimensions)
         {
+            MetricValueBase? previousTotal = null;
+            var aggregationStartUnixNano = 0UL;
+
             foreach (var value in dimension.Values)
             {
+                // A stored total starts at the end of the one before it, but OpenTelemetry expects a cumulative series to keep
+                // the same start until it resets. For example, totals of 100 at 10s and 120 at 20s that both count from 0s are
+                // stored as 0s-10s and 10s-20s. Exported like that, other tools could treat 120 as a reset and add all of it.
+                // See https://opentelemetry.io/docs/specs/otel/metrics/data-model/#resets-and-gaps
+                //
+                // The series resets when a counter's total drops, or when a total starts after the end of the one before it,
+                // which is how a detected restart is stored.
+                //
+                // Values are ordered by start. A total that arrived late is stored with no duration, so it comes after the total
+                // that covers its time and has the same start. It isn't compared, because it can be lower without a reset.
+                //
+                // Known limitation: the start is later than the real one after the oldest values are removed to stay within the
+                // metrics limit. This isn't addressed because the start stays the same for the values that are left, so they
+                // don't look like resets. A fix would have to store the original start.
+                if (isCumulative && (previousTotal is null || value.StartTimeUnixNano < value.EndTimeUnixNano))
+                {
+                    if (previousTotal is null ||
+                        value.StartTimeUnixNano > previousTotal.EndTimeUnixNano ||
+                        (instrumentData.Summary.IsMonotonic && previousTotal.TryCompare(value, out var comparison) && comparison > 0))
+                    {
+                        aggregationStartUnixNano = value.StartTimeUnixNano;
+                    }
+                    previousTotal = value;
+                }
+                var startTimeUnixNano = isCumulative ? aggregationStartUnixNano : value.StartTimeUnixNano;
+
                 // Exports of the same number are stored as one value. Write the first and last of them, because a counter's
                 // increase was all in the first one. For example, 10 from 0s that's first exported at 10s and last at 60s
                 // becomes 10 at 10s and 10 at 60s. Only 10 at 60s would spread the increase over the idle time.
-                //
-                // Known limitation: OpenTelemetry expects a cumulative series to keep the same start until it resets, but each
-                // exported point starts at the end of the one before it. This isn't addressed because the original start isn't
-                // stored. The dashboard's import allows for it, but other tools could treat each point as a reset.
-                // See https://opentelemetry.io/docs/specs/otel/metrics/data-model/#resets-and-gaps
                 if (value.FirstEndTimeUnixNano < value.EndTimeUnixNano)
                 {
                     // An exemplar belongs to the point whose interval it was measured in.
                     var exemplars = value.HasExemplars ? value.Exemplars.ToLookup(exemplar => exemplar.TimeUnixNano <= value.FirstEndTimeUnixNano) : null;
-                    dataPoints.Add(ConvertNumberDataPoint(dimension, value, value.StartTimeUnixNano, value.FirstEndTimeUnixNano, exemplars?[true]));
-                    dataPoints.Add(ConvertNumberDataPoint(dimension, value, value.FirstEndTimeUnixNano, value.EndTimeUnixNano, exemplars?[false]));
+                    dataPoints.Add(ConvertNumberDataPoint(dimension, value, startTimeUnixNano, value.FirstEndTimeUnixNano, exemplars?[true]));
+                    dataPoints.Add(ConvertNumberDataPoint(dimension, value, isCumulative ? startTimeUnixNano : value.FirstEndTimeUnixNano, value.EndTimeUnixNano, exemplars?[false]));
                 }
                 else
                 {
-                    dataPoints.Add(ConvertNumberDataPoint(dimension, value, value.StartTimeUnixNano, value.EndTimeUnixNano, value.HasExemplars ? value.Exemplars : null));
+                    dataPoints.Add(ConvertNumberDataPoint(dimension, value, startTimeUnixNano, value.EndTimeUnixNano, value.HasExemplars ? value.Exemplars : null));
                 }
             }
         }

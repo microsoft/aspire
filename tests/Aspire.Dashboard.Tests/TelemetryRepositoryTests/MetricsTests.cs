@@ -2811,7 +2811,7 @@ public sealed class SqliteMetricsTests : MetricsTests
 
         var exported = TelemetryExportService.ConvertMetricsToOtlpJson([instrument]);
         var points = Assert.Single(Assert.Single(Assert.Single(exported.ResourceMetrics!).ScopeMetrics!).Metrics!).Sum!.DataPoints!;
-        Assert.Equal([(5UL, 20UL), (20UL, 40UL)], points.Select(point => (point.StartTimeUnixNano!.Value, point.TimeUnixNano!.Value)));
+        Assert.Equal([(5UL, 20UL), (5UL, 40UL)], points.Select(point => (point.StartTimeUnixNano!.Value, point.TimeUnixNano!.Value)));
         Assert.Equal(expectedFirst, GetExemplarTimes(points[0]));
         Assert.Equal(expectedSecond, GetExemplarTimes(points[1]));
 
@@ -2894,7 +2894,7 @@ public sealed class SqliteMetricsTests : MetricsTests
         var exported = TelemetryExportService.ConvertMetricsToOtlpJson([cloned]);
         var exportedPoints = Assert.Single(Assert.Single(Assert.Single(exported.ResourceMetrics!).ScopeMetrics!).Metrics!).Sum!.DataPoints!;
         // The repeated value is exported as two points so that its idle time from 20 to 40 is kept.
-        Assert.Equal([(10ul, 20ul), (20ul, 40ul), (40ul, 80ul)],
+        Assert.Equal([(10ul, 20ul), (10ul, 40ul), (10ul, 80ul)],
             exportedPoints.Select(point => (point.StartTimeUnixNano!.Value, point.TimeUnixNano!.Value)));
     }
 
@@ -3590,6 +3590,36 @@ public sealed class SqliteMetricsTests : MetricsTests
             await context.Repository.AddMetricsAsync(addContext, [CreateResourceMetrics(metric)]);
             Assert.Equal(1, addContext.SuccessCount);
         }
+    }
+
+    [Theory]
+    // The total drops at 30s, and the app restarts at 50s.
+    [InlineData(true, new[] { 0, 0, 20, 20, 20, 20, 50, 50 })]
+    // A level can go down without a reset.
+    [InlineData(false, new[] { 0, 0, 0, 0, 0, 0, 0, 0 })]
+    public async Task Export_CumulativeTotals_KeepStartUntilReset(bool isMonotonic, int[] expectedStartSeconds)
+    {
+        using var context = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository();
+        // The totals at 35s, 45s and 55s arrive after later ones.
+        var totals = new[] { (0, 10, 100), (0, 20, 120), (0, 30, 50), (0, 40, 60), (0, 35, 55), (50, 60, 200), (0, 45, 70), (50, 55, 190) };
+        foreach (var (start, end, total) in totals)
+        {
+            var metric = CreateSumMetric("test", s_queryTestTime.AddSeconds(end), value: total);
+            metric.Sum.IsMonotonic = isMonotonic;
+            metric.Sum.DataPoints[0].StartTimeUnixNano = GetTime(start);
+            await context.Repository.AddMetricsAsync(new AddContext(), [CreateResourceMetrics(metric)]);
+        }
+
+        var instrument = await GetTotalsAsync(context.Repository, endSecond: 60, dataPointInterval: null);
+
+        var exported = TelemetryExportService.ConvertMetricsToOtlpJson([instrument]);
+        var points = Assert.Single(Assert.Single(Assert.Single(exported.ResourceMetrics!).ScopeMetrics!).Metrics!).Sum!.DataPoints!;
+        var expectedPoints = new[] { (10, 100L), (20, 120L), (30, 50L), (35, 55L), (40, 60L), (45, 70L), (55, 190L), (60, 200L) }
+            .Zip(expectedStartSeconds, (point, start) => (GetTime(start), GetTime(point.Item1), point.Item2));
+        Assert.Equal(expectedPoints, points.OrderBy(point => point.TimeUnixNano)
+            .Select(point => (point.StartTimeUnixNano!.Value, point.TimeUnixNano!.Value, point.AsInt!.Value)));
+
+        static ulong GetTime(int second) => DateTimeToUnixNanoseconds(s_queryTestTime.AddSeconds(second));
     }
 
     [Fact]
