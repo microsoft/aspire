@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Pipelines;
 using Aspire.Hosting.Radius.Publishing;
 using Aspire.Hosting.Utils;
 using Microsoft.Extensions.DependencyInjection;
@@ -30,16 +31,86 @@ public class BackingResourceValueResolutionTests
         return (new RadiusBicepPublishingContext(radiusEnv).GenerateBicep(model, logger), logger);
     }
 
+    [Theory]
+    [InlineData("vault", "{vault.outputs.vaultUri}")]
+    [InlineData("redis", "{vault.secrets.connectionstrings--cache}")]
+    [InlineData("condition", "{vault.outputs.vaultUri}")]
+    [InlineData("wrapped-condition", "{vault.outputs.vaultUri}")]
+    public async Task PublishWithAzureReferenceFailsBeforeWritingBicep(string scenario, string output)
+    {
+        using var fileSystem = new TestFileSystemService();
+        using var workspace = fileSystem.TempDirectory.CreateTempSubdirectory();
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputPath: workspace.Path);
+        var radius = builder.AddRadiusEnvironment("radius");
+        var vault = builder.AddAzureKeyVault("vault");
+        var consumer = builder.AddContainer("consumer", "myapp/consumer", "latest")
+            .WithComputeEnvironment(radius);
+
+        switch (scenario)
+        {
+            case "vault":
+                consumer.WithReference(vault);
+                break;
+            case "redis":
+                consumer.WithReference(builder.AddAzureManagedRedis("cache").WithAccessKeyAuthentication(vault));
+                break;
+            case "condition":
+            case "wrapped-condition":
+                IValueProvider condition = scenario == "condition"
+                    ? vault.Resource.VaultUri
+                    : ReferenceExpression.Create($"prefix-{vault.Resource.VaultUri}");
+                consumer.WithEnvironment("MODE", ReferenceExpression.CreateConditional(
+                    condition, "primary", ReferenceExpression.Create($"primary"), ReferenceExpression.Create($"secondary")));
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(scenario));
+        }
+
+        using var app = builder.Build();
+        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        cts.CancelAfter(TimeSpan.FromSeconds(10));
+        var pipeline = app.Services.GetRequiredService<IDistributedApplicationPipeline>();
+        var context = new PipelineContext(
+            app.Services.GetRequiredService<DistributedApplicationModel>(),
+            app.Services.GetRequiredService<DistributedApplicationExecutionContext>(),
+            app.Services,
+            app.Services.GetRequiredService<ILogger<BackingResourceValueResolutionTests>>(),
+            cts.Token);
+
+        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => pipeline.ExecuteAsync(context));
+
+        Assert.Contains("Radius does not support cloud-managed Azure resources", exception.Message, StringComparison.Ordinal);
+        Assert.Contains($"'{output}'", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("'consumer'", exception.Message, StringComparison.Ordinal);
+        Assert.Empty(Directory.EnumerateFiles(workspace.Path, "app.bicep", SearchOption.AllDirectories));
+    }
+
+    [Fact]
+    public void NestedConditionIgnoresAzureOutputInInactiveBranch()
+    {
+        var (bicep, _) = GenerateBicep(b =>
+        {
+            var vault = b.AddAzureKeyVault("vault");
+            var mode = b.AddParameter("mode", "primary");
+            var inner = ReferenceExpression.CreateConditional(
+                mode.Resource, "primary", ReferenceExpression.Create($"primary"), ReferenceExpression.Create($"{vault.Resource.VaultUri}"));
+            b.AddContainer("consumer", "myapp/consumer", "latest")
+                .WithEnvironment("MODE", ReferenceExpression.CreateConditional(
+                    inner, "primary", ReferenceExpression.Create($"selected"), ReferenceExpression.Create($"unselected")));
+        });
+
+        Assert.Contains("value: 'selected'", bicep, StringComparison.Ordinal);
+    }
+
     /// <summary>
-    /// A value whose provider only knows its answer after another deployment — an Azure Bicep output
-    /// is the real-world case — cannot be produced while publishing, so the variable is dropped.
+    /// An unrecognized manifest value provider that reports its value is not yet available
+    /// cannot be produced while publishing, so the variable is dropped.
     /// </summary>
     /// <remarks>
-    /// This pins the behaviour the publisher's narrow skip preserves. It is deliberately covered
-    /// with a stand-in provider rather than a real Azure resource: the condition under test is
+    /// This pins the fallback behaviour the publisher's narrow skip preserves. The condition under test is
     /// "the value declares deployment-substituted semantics (<c>IManifestExpressionProvider</c>) and
-    /// cannot produce a value now", and reproducing it through <c>Aspire.Hosting.Azure</c> would add
-    /// a package reference without testing anything more. The warning matters as much as the skip —
+    /// cannot produce a value now". The warning matters as much as the skip —
     /// before, this was logged at Debug and so never appeared in a normal publish.
     /// </remarks>
     [Fact]

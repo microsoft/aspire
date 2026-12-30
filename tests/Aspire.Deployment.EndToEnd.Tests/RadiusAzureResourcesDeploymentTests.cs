@@ -1,4 +1,4 @@
-// Licensed to the .NET Foundation under one or more agreements.
+﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Aspire.Deployment.EndToEnd.Tests.Helpers;
@@ -8,22 +8,12 @@ using Xunit;
 namespace Aspire.Deployment.EndToEnd.Tests;
 
 /// <summary>
-/// Gap-documenting tests for cloud-managed Azure resource references when publishing to Radius.
+/// Tests the diagnostic for unsupported Azure resource references when publishing to Radius.
 /// </summary>
-/// <remarks>
-/// Radius 0.60 supports portable recipe-backed resources such as <c>AddRedis</c>, but the
-/// Aspire Radius publisher does not currently translate cloud-managed Azure resources such as
-/// Key Vault, Storage, Service Bus, or Azure Managed Redis into Radius resources. Today
-/// <c>aspire publish</c> hangs in that scenario; the tracking issue
-/// (https://github.com/microsoft/aspire/issues/18802) covers making it fail fast instead. The
-/// test is marked <c>[ActiveIssue]</c> and asserts that intended fail-fast behavior, so it starts
-/// passing once the gap is closed.
-/// </remarks>
 public sealed class RadiusAzureResourcesDeploymentTests(ITestOutputHelper output)
 {
     [Fact]
-    [ActiveIssue("https://github.com/microsoft/aspire/issues/18802")]
-    public async Task PublishWithAzureKeyVaultReferenceDocumentsCurrentRadiusGap()
+    public async Task PublishWithAzureKeyVaultReferenceFailsFast()
     {
         if (!DeploymentE2ETestHelpers.IsRunningInCI)
         {
@@ -53,7 +43,7 @@ public sealed class RadiusAzureResourcesDeploymentTests(ITestOutputHelper output
         await auto.PrepareEnvironmentAsync(workspace, counter);
         await auto.InstallCurrentBuildAspireCliAsync(counter, output);
 
-        output.WriteLine("Creating an empty AppHost for the Radius/Azure resource gap check...");
+        output.WriteLine("Creating an AppHost with a Radius workload that references Azure Key Vault...");
         await auto.AspireNewAsync(projectName, counter, template: AspireTemplate.EmptyAppHost);
 
         await auto.TypeAsync($"cd {projectName}");
@@ -105,34 +95,27 @@ public sealed class RadiusAzureResourcesDeploymentTests(ITestOutputHelper output
         await auto.EnterAsync();
         await auto.WaitForSuccessPromptAsync(counter);
 
-        output.WriteLine("Publishing should fail fast once the gap is fixed: Aspire cannot translate a cloud-managed Azure resource (Key Vault) into a Radius resource. See https://github.com/microsoft/aspire/issues/18802.");
+        // Bound the command so a regression to waiting on Azure provisioning fails the test.
         await auto.TypeAsync(
             "set +e; " +
-            "rm -rf ../out ../publish.log; " +
-            // The bug in #18802 causes `aspire publish` to HANG (Radius resolves Azure Bicep outputs
-            // during container env emission). Cap it with `timeout` so an unfixed build fails the
-            // test loudly instead of hanging. Once #18802 is fixed, publish should fail fast with a
-            // non-zero exit and produce no app.bicep.
             "timeout 120s aspire publish --output-path ../out --non-interactive > ../publish.log 2>&1; " +
-            "code=$?; " +
-            "if [ \"$code\" = \"124\" ]; then cat ../publish.log; echo \"Radius publish still hangs on a cloud-managed Azure reference (see issue 18802).\"; exit 1; fi; " +
-            "if [ \"$code\" = \"0\" ]; then cat ../publish.log; echo \"Radius publish unexpectedly succeeded for a cloud-managed Azure reference; it should fail fast until Azure resource translation is supported.\"; exit 1; fi; " +
-            "if [ -f ../out/app.bicep ]; then cat ../publish.log; echo \"Radius publish produced app.bicep for a cloud-managed Azure reference; it should fail before emitting output.\"; exit 1; fi; " +
-            // Split the marker token in the source command (RADIUS_AZURE_REFERENCE_GAP''_FAILFAST
-            // evaluates to RADIUS_AZURE_REFERENCE_GAP_FAILFAST) so Hex1b cannot self-match the
-            // echoed command line before the shell actually reaches the gap assertion.
-            "echo RADIUS_AZURE_REFERENCE_GAP''_FAILFAST; " +
-            "exit 0");
+            "echo \"$?\" > ../publish.exitcode");
         await auto.EnterAsync();
-        await auto.WaitUntilAsync(
-            s => new CellPatternSearcher().Find("RADIUS_AZURE_REFERENCE_GAP_FAILFAST").Search(s).Count > 0,
-            timeout: TimeSpan.FromMinutes(3),
-            description: "Radius/Azure reference gap fail-fast marker");
-        await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromSeconds(30));
+        await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromMinutes(3));
 
         await auto.TypeAsync("exit");
         await auto.EnterAsync();
 
         await pendingRun;
+
+        var projectPath = Path.Combine(workspace.WorkspaceRoot.FullName, projectName);
+        var publishOutput = await File.ReadAllTextAsync(Path.Combine(projectPath, "publish.log"), cancellationToken);
+        output.WriteLine(publishOutput);
+        var exitCode = await File.ReadAllTextAsync(Path.Combine(projectPath, "publish.exitcode"), cancellationToken);
+        Assert.NotEqual("124", exitCode.Trim());
+        Assert.NotEqual("0", exitCode.Trim());
+        Assert.Contains("Radius does not support cloud-managed Azure resources", publishOutput, StringComparison.Ordinal);
+        var outputPath = Path.Combine(projectPath, "out");
+        Assert.Empty(Directory.Exists(outputPath) ? Directory.EnumerateFiles(outputPath, "app.bicep", SearchOption.AllDirectories) : []);
     }
 }

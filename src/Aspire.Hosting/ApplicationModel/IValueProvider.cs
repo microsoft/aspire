@@ -35,6 +35,11 @@ public class ValueProviderContext
     public NetworkIdentifier? Network { get; init; }
 
     /// <summary>
+    /// Validates a provider before a compound value starts resolving it.
+    /// </summary>
+    internal Action<IValueProvider>? ValidateValueProvider { get; init; }
+
+    /// <summary>
     /// Creates a context for resolving values on the localhost network while attributing parameter waits to a resource.
     /// </summary>
     /// <param name="executionContext">The execution context for the distributed application.</param>
@@ -72,6 +77,8 @@ public class ValueProviderContext
                 throw new InvalidOperationException($"A cycle was encountered while resolving a value from '{name}'.");
             }
         }
+
+        ValidateValueProvider?.Invoke(provider);
 
         // Clone so concurrent siblings have separate paths and derived contexts keep their state.
         var child = (ValueProviderContext)MemberwiseClone();

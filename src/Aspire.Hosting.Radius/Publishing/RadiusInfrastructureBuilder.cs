@@ -4207,12 +4207,10 @@ internal sealed class RadiusInfrastructureBuilder
                 // capture whatever literal string the framework produces.
                 if (value is IValueProvider valueProvider)
                 {
-                    var context = new ValueProviderContext { ExecutionContext = _executionContext, Caller = owner };
-
                     string? resolved;
                     try
                     {
-                        resolved = await valueProvider.GetValueAsync(context, _cancellationToken).ConfigureAwait(false);
+                        resolved = await ResolveValueProviderAsync(valueProvider, owner).ConfigureAwait(false);
                     }
                     catch (InvalidOperationException ex) when (value is IManifestExpressionProvider manifestExpressionProvider)
                     {
@@ -4220,10 +4218,7 @@ internal sealed class RadiusInfrastructureBuilder
                         // may be skipped. Reaching this default branch means the value is not a
                         // parameter, endpoint, connection string, or reference expression (all
                         // handled above), so an IManifestExpressionProvider here is a placeholder
-                        // another deployment fills in — an Azure Bicep output is the canonical case,
-                        // and it throws "...has no value..." until the deployment that produces it
-                        // has run. Radius does not run those deployments, so the value genuinely
-                        // cannot be known while publishing.
+                        // another deployment fills in and can throw until that deployment has run.
                         //
                         // The marker gates the skip; the failure alone never does. An arbitrary
                         // IValueProvider may use InvalidOperationException for a genuine invalid
@@ -4247,6 +4242,36 @@ internal sealed class RadiusInfrastructureBuilder
 
                 parts.Add(EnvPart.FromLiteral(value.ToString() ?? string.Empty));
                 return;
+        }
+    }
+
+    private ValueTask<string?> ResolveValueProviderAsync(IValueProvider provider, IResource owner)
+    {
+        RejectUnsupportedAzureValue(provider, owner);
+        return provider.GetValueAsync(new ValueProviderContext
+        {
+            ExecutionContext = _executionContext,
+            Caller = owner,
+            // Compound conditions evaluate only the selected branch. Validate at resolution time
+            // rather than inspecting the reference graph, which also exposes inactive branches.
+            ValidateValueProvider = nestedProvider => RejectUnsupportedAzureValue(nestedProvider, owner),
+        }, _cancellationToken);
+    }
+
+    private static void RejectUnsupportedAzureValue(IValueProvider provider, IResource owner)
+    {
+        // Like the resource type mapper, identify types from optional hosting packages without
+        // taking a dependency on them. These providers await Azure provisioning, which Radius
+        // publish does not run.
+        var type = provider.GetType();
+        if (provider is IManifestExpressionProvider output &&
+            (type.FullName is "Aspire.Hosting.Azure.BicepOutputReference" or "Aspire.Hosting.Azure.BicepSecretOutputReference" ||
+             type.GetInterface("Aspire.Hosting.Azure.IAzureKeyVaultSecretReference") is not null))
+        {
+            throw new DistributedApplicationException(
+                $"Radius does not support cloud-managed Azure resources. Resource '{owner.Name}' references Azure output " +
+                $"'{output.ValueExpression}'. Supply the connection information for an independently provisioned service, " +
+                "or use a supported recipe-backed resource: Redis, SQL Server, PostgreSQL, MongoDB, RabbitMQ, or Dapr state stores and pub/sub.");
         }
     }
 
@@ -4401,19 +4426,17 @@ internal sealed class RadiusInfrastructureBuilder
             {
                 // Translate only the conditions the publisher recognises as legitimately unknown
                 // while publishing; everything else is a real failure and must abort the publish.
-                var conditionContext = new ValueProviderContext { ExecutionContext = _executionContext, Caller = owner };
                 try
                 {
-                    conditionValue = await expression.Condition!.GetValueAsync(conditionContext, _cancellationToken).ConfigureAwait(false);
+                    conditionValue = await ResolveValueProviderAsync(expression.Condition!, owner).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (
                     // A parameter with no configured value. Used as a *value* the same parameter
                     // resolves to a `@secure()` param reference, so the publish can continue; as a
                     // condition there is no branch to select.
                     ex is MissingParameterValueException ||
-                    // A placeholder another deployment fills in (an Azure Bicep output is the
-                    // canonical case), which throws until that deployment has run. Radius does not
-                    // run those deployments, so the value genuinely cannot be known here.
+                    // A placeholder another deployment fills in, which throws until that
+                    // deployment has run.
                     //
                     // The classification, not the exception type, gates the skip. Testing
                     // `Condition is IManifestExpressionProvider` directly would be nearly vacuous —
@@ -4586,9 +4609,8 @@ internal sealed class RadiusInfrastructureBuilder
 
             default:
                 // A provider that positively declares manifest-expression semantics *and* is not one
-                // of the eagerly-resolved shapes above is a placeholder another deployment fills in
-                // — an Azure Bicep output is the canonical case, and it throws until that deployment
-                // has run.
+                // of the eagerly-resolved shapes above can be a placeholder another deployment
+                // fills in, throwing until that deployment has run.
                 //
                 // ContainerImageReference is the one core exception: it carries the marker but
                 // resolves eagerly, and throws a genuine InvalidOperationException
