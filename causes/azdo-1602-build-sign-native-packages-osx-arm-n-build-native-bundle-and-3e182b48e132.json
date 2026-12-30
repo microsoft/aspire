@@ -1,0 +1,16 @@
+{
+  "id": "azdo-1602-build-sign-native-packages-osx-arm-n-build-native-bundle-and-3e182b48e132",
+  "type": "infra-failure",
+  "title": "osx_arm64 / Build native bundle and CLI packages fails",
+  "error_pattern": "The error details are in the internal build log; see the failing job linked above.",
+  "description": "The `Build native bundle and CLI packages` task of the `osx_arm64` job of the internal pipeline `microsoft-aspire` failed. It failed this way in 1 build on `main`, on 2026-12-30.",
+  "occurrences": [
+    {
+      "run_id": 3173803,
+      "run_url": "https://dev.azure.com/dnceng/internal/_build/results?buildId=3173803",
+      "job": "Build+Sign native packages / osx_arm64",
+      "observed_at": "2026-12-30T12:34:13Z",
+      "pr_number": 0
+    }
+  ]
+}
