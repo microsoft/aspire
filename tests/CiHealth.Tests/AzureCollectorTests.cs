@@ -249,6 +249,23 @@ public class AzureCollectorTests
         Assert.Equal("Azure build pagination did not advance.", error.Message);
     }
 
+    [Fact]
+    public async Task RejectsPartialContentEvenWhenBuildPageLooksComplete()
+    {
+        using var client = CreateClient((_, _) =>
+        {
+            var page = Page(Build(1, "main", "2026-12-29T01:00:00Z"));
+            page.StatusCode = HttpStatusCode.PartialContent;
+            return page;
+        });
+
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => AzureCollector.CollectAsync(
+            client, new(RepositoryId, null), s_cutoff, null, _ => { }, TestContext.Current.CancellationToken));
+
+        Assert.Equal("Azure DevOps build/builds returned HTTP 206.", error.Message);
+        Assert.Equal(1, client.ApiRequests);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData(" \t ")]

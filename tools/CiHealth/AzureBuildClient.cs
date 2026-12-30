@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Globalization;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json.Nodes;
 using Aspire.TestTools;
@@ -186,7 +187,9 @@ internal sealed class AzureBuildClient : BuildHttpClient
                 Interlocked.Increment(ref _apiRequests);
             }
             var response = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
-            if (!response.IsSuccessStatusCode)
+            // Build pages require 200 OK; accepting 206 could turn partial data into complete coverage.
+            // See https://learn.microsoft.com/en-us/rest/api/azure/devops/build/builds/list?view=azure-devops-rest-7.1#responses
+            if (discovery ? !response.IsSuccessStatusCode : response.StatusCode != HttpStatusCode.OK)
             {
                 // Don't let SDK error parsing expose the provider's body or request query.
                 var status = (int)response.StatusCode;

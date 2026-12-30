@@ -14,8 +14,9 @@ internal Aspire repository.
 The official Azure DevOps .NET client discovers Build API routes at the
 organization endpoint, then fetches data from the internal project. It keeps the
 original JSON and continuation headers so validation sees all cursor values
-and preserves the exact source timestamps. The `api_requests` receipt counts
-Build data requests; `http_requests` also counts Build API route discovery.
+and preserves the exact source timestamps. Build data requests must return
+HTTP 200; partial responses cannot establish date coverage. The `api_requests`
+receipt counts Build data requests; `http_requests` also counts route discovery.
 
 ```sh
 dotnet run --project tools/CiHealth -- collect-azure --out-dir /path/to/private/new-audit
