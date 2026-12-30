@@ -114,7 +114,7 @@ public class ListCommandLineTests(ITestOutputHelper output)
 
         Assert.Equal(0, exitCode);
         Assert.Equal("", stderr);
-        Assert.Equal($$"""
+        var expectedJson = $$"""
             {
               "markers": [
                 {
@@ -132,7 +132,8 @@ public class ListCommandLineTests(ITestOutputHelper output)
               "errors": []
             }
 
-            """, stdout.ReplaceLineEndings("\n"));
+            """;
+        Assert.Equal(expectedJson.ReplaceLineEndings("\n"), stdout);
     }
 
     [Fact]
