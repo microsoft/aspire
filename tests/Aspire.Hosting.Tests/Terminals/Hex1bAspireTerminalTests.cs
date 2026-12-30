@@ -115,10 +115,149 @@ public class Hex1bAspireTerminalTests
         await using var terminal = service.CreateTerminal("Failed input", TerminalPlacement.None,
             Hex1bTerminal.CreateBuilder().WithWorkload(workload), 80, 24);
 
-        var exception = await Assert.ThrowsAsync<Hex1bAutomationException>(
+        var exception = await Assert.ThrowsAnyAsync<Exception>(
             () => terminal.SendKeyAsync(AspireTerminalKey.Enter, cts.Token)).DefaultTimeout();
 
-        Assert.Same(expected, exception.InnerException);
+        Assert.Same(expected, exception);
+    }
+
+    [Theory]
+    [InlineData("key")]
+    [InlineData("text")]
+    public async Task SendInput_CanceledSendDoesNotDisturbQueuedSend(string inputKind)
+    {
+        await using var service = TestTerminalService.Create();
+        var output = new Pipe();
+        var input = new Pipe();
+        await using var outputReader = output.Reader.AsStream();
+        await using var outputWriter = output.Writer.AsStream();
+        await using var inputReader = input.Reader.AsStream();
+        await using var inputWriter = input.Writer.AsStream();
+        using var gated = new GatedTerminalWriteStream(inputWriter);
+        await using var terminal = service.CreateTerminal("Concurrent input", TerminalPlacement.None,
+            Hex1bTerminal.CreateBuilder().WithWorkload(new StreamWorkloadAdapter(outputReader, gated)), 80, 24);
+        using var cts = new CancellationTokenSource();
+
+        // Hold Hex1b's input lock so a send that will be canceled and one that will succeed are queued together.
+        // This checks that canceling one queued send leaves the other intact. It cannot reproduce the old
+        // automator history race, which needed a step to complete while another failed; that race is ruled out
+        // structurally because input no longer goes through a shared Hex1bTerminalAutomator.
+        var blockingInput = terminal.SendKeyAsync(AspireTerminalKey.Alt(AspireTerminalKey.E));
+        Task canceled;
+        Task successful;
+        try
+        {
+            await gated.WriteStarted.DefaultTimeout();
+            canceled = inputKind == "key"
+                ? terminal.SendKeyAsync(AspireTerminalKey.Enter, cts.Token)
+                : terminal.SendTextAsync("canceled", cts.Token);
+            successful = inputKind == "key"
+                ? terminal.SendKeyAsync(AspireTerminalKey.Tab)
+                : terminal.SendTextAsync("sent");
+            Assert.False(canceled.IsCompleted);
+            Assert.False(successful.IsCompleted);
+
+            await cts.CancelAsync();
+            var exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => canceled).DefaultTimeout();
+            Assert.Equal(cts.Token, exception.CancellationToken);
+        }
+        finally
+        {
+            gated.ReleaseWrite();
+            await blockingInput.DefaultTimeout();
+        }
+
+        await successful.DefaultTimeout();
+        await input.Writer.CompleteAsync();
+        var expected = Encoding.UTF8.GetBytes("\x1b" + "e" + (inputKind == "key" ? "\t" : "sent"));
+        var bytes = new byte[expected.Length];
+        await inputReader.ReadExactlyAsync(bytes).AsTask().DefaultTimeout();
+        Assert.Equal(expected, bytes);
+        Assert.Equal(0, await inputReader.ReadAsync(bytes.AsMemory(0, 1)).AsTask().DefaultTimeout());
+        Assert.True(canceled.IsCanceled);
+    }
+
+    [Theory]
+    [InlineData("key")]
+    [InlineData("alt-letter")]
+    [InlineData("text")]
+    public async Task SendInput_ReleasesHyperlinksCapturedAfterSending(string inputKind)
+    {
+        var output = new Pipe();
+        await using var outputReader = output.Reader.AsStream();
+        await using var outputWriter = output.Writer.AsStream();
+        await using var terminal = Hex1bTerminal.CreateBuilder()
+            .WithHeadless()
+            .WithDimensions(80, 24)
+            .WithWorkload(new StreamWorkloadAdapter(outputReader, Stream.Null))
+            .Build();
+        using var runCts = new CancellationTokenSource();
+        var run = terminal.RunAsync(runCts.Token);
+        try
+        {
+            await outputWriter.WriteAsync(Encoding.UTF8.GetBytes(
+                "\x1b]8;;https://example.com/link\x1b\\link\x1b]8;;\x1b\\ ready"));
+            await WaitForScreenTextAsync(terminal, "link ready", runCts.Token).DefaultTimeout();
+            TrackedObject<HyperlinkData> hyperlink;
+            using (var snapshot = terminal.CreateSnapshot())
+            {
+                hyperlink = Assert.IsType<TrackedObject<HyperlinkData>>(snapshot.GetCell(0, 0).TrackedHyperlink);
+            }
+            var visibleReferences = hyperlink.RefCount;
+            Assert.True(visibleReferences > 0);
+
+            // Each send captures a snapshot while the hyperlink is visible, and a snapshot adds a reference to
+            // every hyperlink it captures. Disposing it must bring the count back to the cells' own references.
+            for (var i = 0; i < 3; i++)
+            {
+                await (inputKind switch
+                {
+                    "key" => TerminalAutomation.SendKeyAsync(terminal, AspireTerminalKey.Enter, CancellationToken.None),
+                    "alt-letter" => TerminalAutomation.SendKeyAsync(terminal, AspireTerminalKey.Alt(AspireTerminalKey.E), CancellationToken.None),
+                    "text" => TerminalAutomation.SendTextAsync(terminal, "x", CancellationToken.None),
+                    _ => throw new InvalidOperationException($"Unknown input kind '{inputKind}'.")
+                }).DefaultTimeout();
+            }
+
+            Assert.Equal(visibleReferences, hyperlink.RefCount);
+
+            await outputWriter.WriteAsync(Encoding.UTF8.GetBytes("\x1b[2J\x1b[3J\x1b[Hcleared"));
+            await WaitForScreenTextAsync(terminal, "cleared", runCts.Token).DefaultTimeout();
+
+            Assert.Equal(0, hyperlink.RefCount);
+        }
+        finally
+        {
+            await runCts.CancelAsync();
+            await output.Writer.CompleteAsync();
+            try
+            {
+                await run.DefaultTimeout();
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }
+    }
+
+    // Polls with snapshots that are disposed immediately. The automator's wait helpers are not used because
+    // they retain the snapshot captured when the wait completes, which would hold the hyperlink under test.
+    // The token stops the poll when the test gives up waiting, so it does not outlive the terminal.
+    private static async Task WaitForScreenTextAsync(Hex1bTerminal terminal, string text, CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            using (var snapshot = terminal.CreateSnapshot())
+            {
+                if (snapshot.ContainsText(text))
+                {
+                    return;
+                }
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(10), cancellationToken);
+        }
     }
 
     [Theory]

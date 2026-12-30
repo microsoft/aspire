@@ -124,6 +124,8 @@ var cluster = yarp.AddCluster(resource);
 var route = yarp.AddRoute("/path/{**catch-all}", cluster);
 ```
 
+For container-hosted YARP, fallback cluster IDs starting with `aspire_generated_cluster` are reserved for Aspire and aren't stable. Use a different ID for hand-authored clusters. If you need a stable ID, use `AddCluster` with a unique name and pass the returned cluster to `AddRoute` to reuse it. Registering an explicit name throws `InvalidOperationException` if its resulting ID is already in use, even if the casing differs.
+
 ### Route matching options
 
 Routes can be configured with various matching criteria:
