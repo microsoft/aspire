@@ -631,7 +631,7 @@ public class Program
     internal static void PrepareAttributeHandling(string attributeFullNameInput, out string attributeNameToInsert, out string? namespaceToEnsure, out Func<AttributeSyntax, bool> matcher)
     {
         // Normalize input: allow with or without namespace and with or without "Attribute" suffix
-        attributeFullNameInput = GetQualifiedName(SyntaxFactory.ParseName(attributeFullNameInput.Trim()));
+        attributeFullNameInput = attributeFullNameInput.Trim();
         var ns = string.Empty;
         var typeName = attributeFullNameInput;
         var lastDot = attributeFullNameInput.LastIndexOf('.');
@@ -648,6 +648,9 @@ public class Program
         // We'll insert short name (without namespace), relying on a using directive if ns provided
         attributeNameToInsert = shortNameNoSuffix;
         namespaceToEnsure = string.IsNullOrEmpty(ns) ? null : ns;
+
+        // Match identifier values, but retain the original spelling for code generation (e.g. global::@class).
+        var matchingNamespace = ns.Length == 0 ? ns : GetQualifiedName(SyntaxFactory.ParseName(ns));
 
         // Build a matcher that accepts qualified and unqualified, with or without Attribute suffix, matching configured ns/type
         matcher = attr =>
@@ -669,7 +672,7 @@ public class Program
                 return false;
             }
 
-            if (string.IsNullOrEmpty(ns))
+            if (matchingNamespace.Length == 0)
             {
                 // No namespace constraint supplied; accept any ns as long as right-most matches
                 return true;
@@ -682,8 +685,8 @@ public class Program
                 var leftNs = GetQualifiedName(qn.Left);
                 // An explicitly global request must not match a relative spelling that could be shadowed.
                 const string globalPrefix = "global::";
-                return string.Equals(leftNs, ns, StringComparison.Ordinal)
-                    || (leftNs.StartsWith(globalPrefix, StringComparison.Ordinal) && leftNs.AsSpan(globalPrefix.Length).SequenceEqual(ns));
+                return string.Equals(leftNs, matchingNamespace, StringComparison.Ordinal)
+                    || (leftNs.StartsWith(globalPrefix, StringComparison.Ordinal) && leftNs.AsSpan(globalPrefix.Length).SequenceEqual(matchingNamespace));
             }
             // Unqualified attribute in code but ns required; allow match because we will also add the using for that ns
             return attr.Name is IdentifierNameSyntax;

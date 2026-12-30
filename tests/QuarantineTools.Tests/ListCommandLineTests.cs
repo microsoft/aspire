@@ -101,6 +101,24 @@ public class ListCommandLineTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public async Task Quarantine_EscapedNamespaceIsPreservedInGeneratedUsing()
+    {
+        using var workspace = TemporaryWorkspace.Create(output);
+        var file = Path.Combine(workspace.Path, "ATests.cs");
+        File.WriteAllText(file, "namespace N; class C { void M() { } }");
+
+        var (exitCode, _, stderr) = await RunMainAsync([
+            "-q", "-a", "global::@class.MarkerAttribute", "-i", "https://github.com/microsoft/aspire/issues/1",
+            "-r", workspace.Path, "N.C.M"]);
+
+        Assert.Equal(0, exitCode);
+        Assert.Equal("", stderr);
+        var updated = File.ReadAllText(file);
+        Assert.Contains("using global::@class;", updated);
+        Assert.Contains("[Marker(\"https://github.com/microsoft/aspire/issues/1\")]", updated);
+    }
+
+    [Fact]
     public async Task ListWithJsonAndFiles_WritesJsonForTheGivenFile()
     {
         using var workspace = TemporaryWorkspace.Create(output);
