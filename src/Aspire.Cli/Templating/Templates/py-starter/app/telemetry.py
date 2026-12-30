@@ -3,6 +3,7 @@ import opentelemetry._logs as otel_logs
 import opentelemetry.exporter.otlp.proto.grpc._log_exporter as log_exporter
 import opentelemetry.exporter.otlp.proto.grpc.metric_exporter as metric_exporter
 import opentelemetry.exporter.otlp.proto.grpc.trace_exporter as trace_exporter
+import opentelemetry.instrumentation.logging.handler as otel_logging
 import opentelemetry.metrics as otel_metrics
 import opentelemetry.sdk._logs as otel_sdk_logs
 import opentelemetry.sdk._logs.export as otel_logs_export
@@ -30,5 +31,5 @@ def configure_opentelemetry():
 
     logging.basicConfig(
         level=logging.INFO,
-        handlers=[logging.StreamHandler(), otel_sdk_logs.LoggingHandler(logger_provider=otel_logs.get_logger_provider())]
+        handlers=[logging.StreamHandler(), otel_logging.LoggingHandler(logger_provider=otel_logs.get_logger_provider())]
     )
