@@ -1188,7 +1188,7 @@ public class StartupTests(ITestOutputHelper testOutputHelper)
         Assert.NotEqual(first.FrontendSingleEndPointAccessor().EndPoint.Port, second.FrontendSingleEndPointAccessor().EndPoint.Port);
 
         const string key = "test-preference";
-        Assert.True(await first.Services.GetRequiredService<IDashboardSettingsRepository>().SetUnprotectedAsync(key, "saved"));
+        await first.Services.GetRequiredService<IDashboardSettingsRepository>().SetUnprotectedAsync(key, "saved");
         Assert.Equal("saved", (await second.Services.GetRequiredService<IDashboardSettingsRepository>().GetUnprotectedAsync<string>(key)).Value);
         Assert.False((await otherApplication.Services.GetRequiredService<IDashboardSettingsRepository>().GetUnprotectedAsync<string>(key)).Success);
         Assert.False(File.Exists(FileDashboardSettingsRepository.GetSettingsPath(workspace.Path, "other")));

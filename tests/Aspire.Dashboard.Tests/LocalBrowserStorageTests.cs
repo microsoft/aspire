@@ -23,6 +23,37 @@ namespace Aspire.Dashboard.Tests;
 
 public class LocalBrowserStorageTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SettingsRepository_SetThrowsWhenBrowserCannotWrite(bool protect)
+    {
+        var browser = new InMemoryBrowserLocalStorage { FailWrites = true };
+        var repository = new BrowserDashboardSettingsRepository(browser.Storage, new LocalStorageLocks());
+
+        var error = await Assert.ThrowsAsync<DashboardSettingsWriteException>(() => protect
+            ? repository.SetAsync("preference", "value")
+            : repository.SetUnprotectedAsync("preference", "value"));
+        Assert.IsType<JSException>(error.InnerException);
+    }
+
+    [Fact]
+    public async Task SettingsRepository_UpdateThrowsOnReadFailureAndAllowsRetry()
+    {
+        const string key = "preference";
+        var browser = new InMemoryBrowserLocalStorage();
+        var repository = new BrowserDashboardSettingsRepository(browser.Storage, new LocalStorageLocks());
+        await repository.SetUnprotectedAsync(key, "old");
+        browser.FailReads = true;
+
+        await Assert.ThrowsAsync<DashboardSettingsWriteException>(() =>
+            repository.UpdateAsync<string>(key, protect: false, _ => (true, "new")));
+        browser.FailReads = false;
+        Assert.Equal("old", (await repository.GetUnprotectedAsync<string>(key)).Value);
+        await repository.UpdateAsync<string>(key, protect: false, stored => (true, stored.Value + "-updated"));
+        Assert.Equal("old-updated", (await repository.GetUnprotectedAsync<string>(key)).Value);
+    }
+
     [Fact]
     public async Task ReadSnapshot_ReadsOnceAndDecodesEachPreferenceIndependently()
     {

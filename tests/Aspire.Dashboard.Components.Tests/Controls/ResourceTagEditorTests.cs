@@ -62,7 +62,7 @@ public class ResourceTagEditorTests : DashboardTestContext
 
     public ResourceTagEditorTests()
     {
-        _tagStore = new(new BrowserDashboardSettingsRepository(_localStorage, new LocalStorageLocks(), NullLogger<BrowserDashboardSettingsRepository>.Instance),
+        _tagStore = new(new BrowserDashboardSettingsRepository(_localStorage, new LocalStorageLocks()),
             Options.Create(new DashboardOptions()), NullLogger<ResourceTagStore>.Instance);
         FluentUISetupHelpers.SetupFluentUIComponents(this);
         Services.AddLocalization();
@@ -79,28 +79,26 @@ public class ResourceTagEditorTests : DashboardTestContext
         var writes = new ConcurrentQueue<(string Key, bool Protected)>();
         _localStorage.OnSetAsync = (key, _) => writes.Enqueue((key, true));
         _localStorage.OnSetUnprotectedAsync = (key, _) => writes.Enqueue((key, false));
-        var toasts = Render<FluentToastProvider>();
         var cut = RenderEditor("api");
 
         cut.Find(".tag-add").Click();
         cut.Find(".tag-input").Input("backend");
-        await cut.Find(".tag-input").KeyDownAsync(new KeyboardEventArgs { Key = "Enter" });
+        if (readFailed)
+        {
+            await Assert.ThrowsAsync<DashboardSettingsWriteException>(AddAsync);
+        }
+        else
+        {
+            await AddAsync();
+        }
 
         Assert.Equal(readFailed ? [] : ["backend"], cut.FindAll(".tag-chip-name").Select(c => c.TextContent));
         Assert.Equal(readFailed ? [] : ["backend"], _tagStore.GetTags("api"));
         Assert.Equal(readFailed ? "backend" : string.Empty, cut.Find(".tag-input").GetAttribute("value"));
-        if (readFailed)
-        {
-            var toast = Assert.Single(toasts.FindComponents<FluentToast>()).Instance;
-            Assert.Equal(ToastIntent.Warning, toast.Intent);
-            Assert.Equal(Resources.Layout.DashboardPreferenceSaveFailed, toast.Title);
-        }
-        else
-        {
-            Assert.Empty(toasts.FindComponents<FluentToast>());
-        }
         var storageKey = BrowserStorageKeys.ResourceTagsKey(new DashboardOptions().GetApplicationNameOrDefault());
         Assert.Equal(readFailed ? [] : [(storageKey, true)], writes);
+
+        Task AddAsync() => cut.Find(".tag-input").KeyDownAsync(new KeyboardEventArgs { Key = "Enter" });
     }
 
     [Fact]

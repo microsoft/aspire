@@ -22,8 +22,8 @@ public sealed class FileDashboardSettingsRepositoryTests(ITestOutputHelper outpu
 
         Assert.False((await writer.GetAsync<string>("preference")).Success);
         Assert.False(File.Exists(path));
-        Assert.True(await writer.SetAsync("preference", "first"));
-        Assert.True(await otherApp.SetAsync("preference", "second"));
+        await writer.SetAsync("preference", "first");
+        await otherApp.SetAsync("preference", "second");
 
         var reopened = CreateRepository(path);
         Assert.Equal("first", (await reopened.GetAsync<string>("preference")).Value);
@@ -45,10 +45,10 @@ public sealed class FileDashboardSettingsRepositoryTests(ITestOutputHelper outpu
         using var workspace = TemporaryWorkspace.Create(output);
         var path = FileDashboardSettingsRepository.GetSettingsPath(workspace.Path, "test");
         var repository = CreateRepository(path);
-        Assert.True(await repository.SetUnprotectedAsync("preference", "old"));
+        await repository.SetUnprotectedAsync("preference", "old");
 
         using var reader = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-        Assert.True(await repository.SetUnprotectedAsync("preference", "new"));
+        await repository.SetUnprotectedAsync("preference", "new");
 
         using var oldSettings = await JsonDocument.ParseAsync(reader, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal("old", oldSettings.RootElement.GetProperty("preference").GetString());
@@ -62,13 +62,12 @@ public sealed class FileDashboardSettingsRepositoryTests(ITestOutputHelper outpu
         var path = FileDashboardSettingsRepository.GetSettingsPath(workspace.Path, "test");
         var repositories = Enumerable.Range(0, 12).Select(_ => CreateRepository(path)).ToArray();
 
-        var results = await Task.WhenAll(repositories.SelectMany((repository, index) => new[]
+        await Task.WhenAll(repositories.SelectMany((repository, index) => new[]
         {
             Task.Run(() => repository.UpdateAsync<List<string>>("items", protect: true, stored => (true, [.. stored.Value ?? [], $"item{index}"]))),
             Task.Run(() => repository.SetUnprotectedAsync($"key{index}", index.ToString(System.Globalization.CultureInfo.InvariantCulture)))
         }));
 
-        Assert.All(results, Assert.True);
         var keys = repositories.Select((_, index) => $"key{index}").ToArray();
         var snapshot = await CreateRepository(path).ReadSnapshotAsync(["items", .. keys]);
         Assert.Equal(repositories.Select((_, index) => $"item{index}").Order(StringComparer.Ordinal),
@@ -77,19 +76,24 @@ public sealed class FileDashboardSettingsRepositoryTests(ITestOutputHelper outpu
             keys.Select(key => snapshot.GetUnprotected<string>(key).Value));
     }
 
-    [Fact]
-    public async Task CorruptSettingsAreReportedAndNotOverwritten()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CorruptSettingsCauseWritesToThrowAndLeaveFileUnchanged(bool update)
     {
         using var workspace = TemporaryWorkspace.Create(output);
         var path = FileDashboardSettingsRepository.GetSettingsPath(workspace.Path, "test");
         var repository = CreateRepository(path);
-        Assert.True(await repository.SetUnprotectedAsync(BrowserStorageKeys.TerminalPalette, "light"));
+        await repository.SetUnprotectedAsync(BrowserStorageKeys.TerminalPalette, "light");
 
         const string brokenJson = "{\"unrelated\":";
         await File.WriteAllTextAsync(path, brokenJson, TestContext.Current.CancellationToken);
 
         Assert.True((await repository.GetUnprotectedAsync<string>(BrowserStorageKeys.TerminalPalette)).ReadFailed);
-        Assert.False(await repository.SetUnprotectedAsync(BrowserStorageKeys.TerminalPalette, "dark"));
+        var error = await Assert.ThrowsAsync<DashboardSettingsWriteException>(() => update
+            ? repository.UpdateAsync<string>(BrowserStorageKeys.TerminalPalette, protect: false, _ => (true, "dark"))
+            : repository.SetUnprotectedAsync(BrowserStorageKeys.TerminalPalette, "dark"));
+        Assert.IsAssignableFrom<JsonException>(error.InnerException);
         Assert.Equal(brokenJson, await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken));
     }
 

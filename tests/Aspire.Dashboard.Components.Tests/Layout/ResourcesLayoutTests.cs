@@ -1815,7 +1815,7 @@ public class ResourcesLayoutTests : DashboardTestContext
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task AppHost_ReorderReadFailureWarnsAndPreservesOrderAndAnnouncement(bool groupReorder)
+    public async Task AppHost_ReorderReadFailureReachesTheRenderer(bool groupReorder)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
         ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
@@ -1830,7 +1830,6 @@ public class ResourcesLayoutTests : DashboardTestContext
         var appName = Services.GetRequiredService<IOptions<DashboardOptions>>().Value.GetApplicationNameOrDefault();
         var storageKey = groupReorder ? BrowserStorageKeys.GroupOrderKey(appName) : BrowserStorageKeys.ResourceOrderKey(appName);
         Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceListUrl());
-        var toasts = Render<FluentToastProvider>();
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
         cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
         var originalOrder = GetOrder();
@@ -1845,9 +1844,7 @@ public class ResourcesLayoutTests : DashboardTestContext
 
         storage.IsReadFailed = key => key == storageKey;
         Assert.False(await ReorderAsync(after: true));
-        toasts.WaitForAssertion(() =>
-            Assert.Equal(Resources.Layout.DashboardPreferenceSaveFailed, Assert.Single(toasts.FindComponents<FluentToast>()).Instance.Title));
-        cut.Render();
+        Assert.IsType<DashboardSettingsWriteException>(await Renderer.UnhandledException.DefaultTimeout());
         Assert.Equal([source, target], GetOrder());
         Assert.Equal(announcement, GetAnnouncement());
 

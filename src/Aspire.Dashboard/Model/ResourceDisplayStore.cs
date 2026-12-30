@@ -80,26 +80,23 @@ public sealed class ResourceDisplayStore
     /// The change is shown right away and kept for this circuit if it can't be saved, so collapsing still works when
     /// the settings repository is unavailable.
     /// </remarks>
-    /// <returns><see langword="false"/> if the change couldn't be saved, otherwise <see langword="true"/>.</returns>
-    public async Task<bool> SetResourcesCollapsedAsync(IEnumerable<string> persistentKeys, bool collapsed)
+    public async Task SetResourcesCollapsedAsync(IEnumerable<string> persistentKeys, bool collapsed)
     {
         var keys = persistentKeys.ToList();
         if (keys.Count == 0)
         {
-            return true;
+            return;
         }
 
-        var result = await GetCollapsedState().ResourceNames.UpdateImmediatelyAsync(names =>
+        await GetCollapsedState().ResourceNames.UpdateImmediatelyAsync(names =>
             SetCollapsed(names, keys, collapsed, StringComparers.ResourceName) ? SettingUpdateResult.Changed : SettingUpdateResult.Unchanged).ConfigureAwait(false);
-        return result != SettingUpdateResult.NotSaved;
     }
 
     /// <summary>
     /// Collapses the children of the resource with the specified <see cref="ResourceViewModel.PersistentKey"/> if they're
     /// displayed as expanded, otherwise expands them.
     /// </summary>
-    /// <returns><see langword="false"/> if the change couldn't be saved, otherwise <see langword="true"/>.</returns>
-    public Task<bool> ToggleResourceCollapsedAsync(string persistentKey) =>
+    public Task ToggleResourceCollapsedAsync(string persistentKey) =>
         // The target state comes from what this circuit displays, not from storage, so a click always changes the view even
         // when another tab has changed the stored state. A toggle that's still saving is already displayed, so a second
         // click undoes it.
@@ -111,10 +108,9 @@ public sealed class ResourceDisplayStore
     /// <remarks>
     /// Like <see cref="SetResourcesCollapsedAsync"/>, the change is shown right away and kept for this circuit if it can't be saved.
     /// </remarks>
-    /// <returns><see langword="false"/> if the change couldn't be saved, otherwise <see langword="true"/>.</returns>
-    public async Task<bool> SetGroupCollapsedAsync(string grouping, string key, bool collapsed)
+    public Task SetGroupCollapsedAsync(string grouping, string key, bool collapsed)
     {
-        var result = await GetCollapsedState().Groups.UpdateImmediatelyAsync(groups =>
+        return GetCollapsedState().Groups.UpdateImmediatelyAsync(groups =>
         {
             if (!groups.TryGetValue(grouping, out var keys))
             {
@@ -137,15 +133,13 @@ public sealed class ResourceDisplayStore
             }
 
             return SettingUpdateResult.Changed;
-        }).ConfigureAwait(false);
-        return result != SettingUpdateResult.NotSaved;
+        });
     }
 
     /// <summary>
     /// Collapses the group with the specified key in the specified grouping if it's displayed as expanded, otherwise expands it.
     /// </summary>
-    /// <returns><see langword="false"/> if the change couldn't be saved, otherwise <see langword="true"/>.</returns>
-    public Task<bool> ToggleGroupCollapsedAsync(string grouping, string key) =>
+    public Task ToggleGroupCollapsedAsync(string grouping, string key) =>
         // Like ToggleResourceCollapsedAsync, the target state comes from what this circuit displays.
         SetGroupCollapsedAsync(grouping, key, !IsGroupCollapsed(grouping, key));
 
@@ -254,14 +248,14 @@ public sealed class ResourceDisplayStore
             return result;
         }
 
-        var saved = await _resourceOrder.UpdateAsync(moves =>
+        await _resourceOrder.UpdateAsync(moves =>
         {
             moves.Add(move);
             CompactMoves(moves);
             TrimResourceMoves(moves);
             return SettingUpdateResult.Changed;
         }).ConfigureAwait(false);
-        return GetMoveResult(saved);
+        return ResourceOrderMoveResult.Moved;
     }
 
     internal async Task<ResourceOrderMoveResult> MoveGroupAsync(string grouping, string key, string anchor, bool after, IEnumerable<string> orderedGroupKeys)
@@ -272,7 +266,7 @@ public sealed class ResourceDisplayStore
             return result;
         }
 
-        var saved = await _groupOrder.UpdateAsync(order =>
+        await _groupOrder.UpdateAsync(order =>
         {
             if (!order.TryGetValue(grouping, out var moves))
             {
@@ -284,15 +278,8 @@ public sealed class ResourceDisplayStore
             TrimGroupMoves(order);
             return SettingUpdateResult.Changed;
         }).ConfigureAwait(false);
-        return GetMoveResult(saved);
+        return ResourceOrderMoveResult.Moved;
     }
-
-    private static ResourceOrderMoveResult GetMoveResult(SettingUpdateResult result) => result switch
-    {
-        SettingUpdateResult.Changed => ResourceOrderMoveResult.Moved,
-        SettingUpdateResult.NotSaved => ResourceOrderMoveResult.NotSaved,
-        _ => throw new ArgumentOutOfRangeException(nameof(result))
-    };
 
     private static HashSet<string> GetResourceNames(IEnumerable<ResourceViewModel> resources) =>
         resources.Select(r => r.Name).ToHashSet(StringComparer.Ordinal);
@@ -461,6 +448,5 @@ internal enum ResourceOrderMoveResult
 {
     Invalid,
     Unchanged,
-    Moved,
-    NotSaved
+    Moved
 }

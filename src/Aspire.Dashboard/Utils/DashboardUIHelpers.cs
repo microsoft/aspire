@@ -50,6 +50,25 @@ internal static class DashboardUIHelpers
 
     private static readonly ConcurrentDictionary<int, TextMask> s_cachedMasking = new();
 
+    // JS interop and detached callbacks don't automatically report exceptions to the Blazor renderer.
+    public static async Task DispatchSettingsWriteErrorsAsync(Task callback, Func<Exception, Task> dispatchException)
+    {
+        try
+        {
+            await callback.ConfigureAwait(false);
+        }
+        catch (DashboardSettingsWriteException ex)
+        {
+            await dispatchException(ex).ConfigureAwait(false);
+        }
+    }
+
+    public static async Task<bool> DispatchSettingsWriteErrorsAsync(Task<bool> callback, Func<Exception, Task> dispatchException)
+    {
+        await DispatchSettingsWriteErrorsAsync((Task)callback, dispatchException).ConfigureAwait(false);
+        return callback.IsCompletedSuccessfully && await callback.ConfigureAwait(false);
+    }
+
     public static TextMask GetMaskingText(int length)
     {
         return s_cachedMasking.GetOrAdd(length, static i =>

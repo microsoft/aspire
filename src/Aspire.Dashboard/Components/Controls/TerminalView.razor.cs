@@ -409,15 +409,8 @@ public sealed partial class TerminalView : ComponentBase, IAsyncDisposable
             }
             else
             {
-                try
-                {
-                    saved = await Settings.SetUnprotectedAsync(BrowserStorageKeys.TerminalPalette, palette);
-                }
-                catch (JSException ex)
-                {
-                    Logger.LogWarning(ex, "Unable to save the dashboard terminal palette.");
-                    saved = false;
-                }
+                await Settings.SetUnprotectedAsync(BrowserStorageKeys.TerminalPalette, palette);
+                saved = true;
             }
 
             if (!_disposed && _terminalId != 0 &&

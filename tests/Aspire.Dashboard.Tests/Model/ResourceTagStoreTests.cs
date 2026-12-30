@@ -267,7 +267,7 @@ public sealed class ResourceTagStoreTests
         _browser.FailReads = true;
         var reloadedStore = CreateStore();
         await reloadedStore.EnsureLoadedAsync().DefaultTimeout();
-        Assert.Equal(SettingUpdateResult.NotSaved, await reloadedStore.AddTagAsync("worker", "core"));
+        await Assert.ThrowsAsync<DashboardSettingsWriteException>(() => reloadedStore.AddTagAsync("worker", "core"));
         Assert.Empty(reloadedStore.GetTags("worker"));
         Assert.Equal(saved, _browser.Items[s_storageKey]);
 
@@ -287,7 +287,7 @@ public sealed class ResourceTagStoreTests
         var saved = _browser.Items[s_storageKey];
 
         _browser.FailReads = true;
-        Assert.Equal(SettingUpdateResult.NotSaved, await store.AddTagAsync("api", "core"));
+        await Assert.ThrowsAsync<DashboardSettingsWriteException>(() => store.AddTagAsync("api", "core"));
         Assert.Equal(["backend"], store.GetTags("api"));
         Assert.Equal(saved, _browser.Items[s_storageKey]);
 
@@ -349,7 +349,7 @@ public sealed class ResourceTagStoreTests
         new(CreateRepository(), Options.Create(new DashboardOptions { ApplicationName = "TestApp" }), NullLogger<ResourceTagStore>.Instance);
 
     private BrowserDashboardSettingsRepository CreateRepository() =>
-        new(_browser.Storage, _locks, NullLogger<BrowserDashboardSettingsRepository>.Instance);
+        new(_browser.Storage, _locks);
 
     private async Task<ResourceTagStore> CreateLoadedStoreAsync()
     {

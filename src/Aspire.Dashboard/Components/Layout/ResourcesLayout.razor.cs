@@ -859,7 +859,10 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     /// Called by the pane resizer after the user resizes the resource list.
     /// </summary>
     [JSInvokable]
-    public async Task SetPaneWidthFractionAsync(double fraction)
+    public Task SetPaneWidthFractionAsync(double fraction) =>
+        DashboardUIHelpers.DispatchSettingsWriteErrorsAsync(SetPaneWidthCoreAsync(fraction), DispatchExceptionAsync);
+
+    private async Task SetPaneWidthCoreAsync(double fraction)
     {
         if (!IsPaneWidthFraction(fraction))
         {
@@ -1716,13 +1719,8 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         });
     }
 
-    private async Task SetNestedResourcesCollapsedAsync(List<string> parentKeys, bool collapsed)
-    {
-        if (!await DisplayStore.SetResourcesCollapsedAsync(parentKeys, collapsed))
-        {
-            await ToastService.ShowWarningToastAsync(Loc[nameof(Resources.Layout.DashboardPreferenceSaveFailed)]);
-        }
-    }
+    private Task SetNestedResourcesCollapsedAsync(List<string> parentKeys, bool collapsed) =>
+        DisplayStore.SetResourcesCollapsedAsync(parentKeys, collapsed);
 
     private async Task SetGroupingAsync(ResourcePaneGrouping grouping)
     {
@@ -1789,10 +1787,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     private async Task ToggleCollapsedGroupAsync(string paneKey)
     {
         var (grouping, key) = SplitPaneKey(paneKey);
-        if (!await DisplayStore.ToggleGroupCollapsedAsync(grouping, key))
-        {
-            await ToastService.ShowWarningToastAsync(Loc[nameof(Resources.Layout.DashboardPreferenceSaveFailed)]);
-        }
+        await DisplayStore.ToggleGroupCollapsedAsync(grouping, key);
     }
 
     private string GetGroupKey(ResourceGroup group) => $"{_grouping}:{group.Value}";
@@ -1914,7 +1909,10 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     }
 
     [JSInvokable]
-    public async Task<bool> ReorderResourceAsync(string resourceName, string targetName, bool after)
+    public Task<bool> ReorderResourceAsync(string resourceName, string targetName, bool after) =>
+        DashboardUIHelpers.DispatchSettingsWriteErrorsAsync(ReorderResourceCoreAsync(resourceName, targetName, after), DispatchExceptionAsync);
+
+    private async Task<bool> ReorderResourceCoreAsync(string resourceName, string targetName, bool after)
     {
         // Revalidate on the server: filters, grouping, or the resource tree can change during a drag.
         if (CanReorderResources &&
@@ -1925,9 +1923,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             switch (await DisplayStore.MoveResourceAsync(resource, target, after, GetOrderableResources()))
             {
                 case ResourceOrderMoveResult.Unchanged:
-                    return false;
-                case ResourceOrderMoveResult.NotSaved:
-                    await ToastService.ShowWarningToastAsync(Loc[nameof(Resources.Layout.DashboardPreferenceSaveFailed)]);
                     return false;
                 case ResourceOrderMoveResult.Moved:
                     _orderStatus = string.Format(CultureInfo.CurrentCulture,
@@ -1955,7 +1950,10 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     });
 
     [JSInvokable]
-    public async Task<bool> ReorderGroupAsync(string grouping, string groupKey, string targetKey, bool after)
+    public Task<bool> ReorderGroupAsync(string grouping, string groupKey, string targetKey, bool after) =>
+        DashboardUIHelpers.DispatchSettingsWriteErrorsAsync(ReorderGroupCoreAsync(grouping, groupKey, targetKey, after), DispatchExceptionAsync);
+
+    private async Task<bool> ReorderGroupCoreAsync(string grouping, string groupKey, string targetKey, bool after)
     {
         var groups = CanReorderGroups && string.Equals(grouping, _grouping.ToString(), StringComparison.Ordinal)
             ? GetResourceGroups() : [];
@@ -1966,9 +1964,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             switch (await DisplayStore.MoveGroupAsync(grouping, GetGroupOrderKey(group), GetGroupOrderKey(target), after, groups.Select(GetGroupOrderKey)))
             {
                 case ResourceOrderMoveResult.Unchanged:
-                    return false;
-                case ResourceOrderMoveResult.NotSaved:
-                    await ToastService.ShowWarningToastAsync(Loc[nameof(Resources.Layout.DashboardPreferenceSaveFailed)]);
                     return false;
                 case ResourceOrderMoveResult.Moved:
                     _orderStatus = string.Format(CultureInfo.CurrentCulture,
@@ -1991,10 +1986,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             return;
         }
 
-        if (!await DisplayStore.ToggleResourceCollapsedAsync(resource.PersistentKey))
-        {
-            await ToastService.ShowWarningToastAsync(Loc[nameof(Resources.Layout.DashboardPreferenceSaveFailed)]);
-        }
+        await DisplayStore.ToggleResourceCollapsedAsync(resource.PersistentKey);
     }
 
     private async Task TogglePaneCollapsedAsync()

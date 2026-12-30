@@ -43,7 +43,7 @@ public enum GroupOverview
 }
 
 /// <summary>
-/// The view preferences chosen in the settings. They're kept in the browser's local storage, and shared by the
+/// The view preferences chosen in the settings. They're persisted by the settings repository and shared by the
 /// settings panel and the views that apply them, which update as soon as a preference changes.
 /// </summary>
 public sealed class DashboardViewPreferences(IDashboardSettingsRepository settings, IOptionsMonitor<DashboardOptions> options)

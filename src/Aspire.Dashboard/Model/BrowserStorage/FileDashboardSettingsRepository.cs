@@ -38,19 +38,19 @@ internal sealed class FileDashboardSettingsRepository(string path, ILogger<FileD
         }
     }
 
-    public Task<bool> SetAsync<TValue>(string key, TValue value) =>
+    public Task SetAsync<TValue>(string key, TValue value) =>
         UpdateFileAsync(key, _ => JsonSerializer.SerializeToElement(value, GetTypeInfo<TValue>()));
 
-    public Task<bool> SetUnprotectedAsync<TValue>(string key, TValue value) => SetAsync(key, value);
+    public Task SetUnprotectedAsync<TValue>(string key, TValue value) => SetAsync(key, value);
 
-    public Task<bool> UpdateAsync<TValue>(string key, bool protect, Func<StorageResult<TValue>, (bool Save, TValue Value)> update) =>
+    public Task UpdateAsync<TValue>(string key, bool protect, Func<StorageResult<TValue>, (bool Save, TValue Value)> update) =>
         UpdateFileAsync(key, values =>
         {
             var (save, value) = update(ReadValue<TValue>(values, key, logger));
             return save ? JsonSerializer.SerializeToElement(value, GetTypeInfo<TValue>()) : null;
         });
 
-    private async Task<bool> UpdateFileAsync(string key, Func<Dictionary<string, JsonElement>, JsonElement?> update)
+    private async Task UpdateFileAsync(string key, Func<Dictionary<string, JsonElement>, JsonElement?> update)
     {
         try
         {
@@ -62,13 +62,10 @@ internal sealed class FileDashboardSettingsRepository(string path, ILogger<FileD
                 values[key] = value;
                 await WriteFileAsync(values).ConfigureAwait(false);
             }
-
-            return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TimeoutException or JsonException)
         {
-            logger.LogWarning(ex, "Unable to save dashboard setting '{Key}' to '{Path}'.", key, path);
-            return false;
+            throw new DashboardSettingsWriteException($"Unable to save dashboard setting '{key}' to '{path}'.", ex);
         }
     }
 

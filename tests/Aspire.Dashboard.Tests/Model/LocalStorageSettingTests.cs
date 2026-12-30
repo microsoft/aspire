@@ -75,7 +75,7 @@ public sealed class LocalStorageSettingTests
         var saved = browser.Items[Key];
 
         browser.FailWrites = true;
-        Assert.Equal(SettingUpdateResult.NotSaved, await AddAsync(setting, 2));
+        await Assert.ThrowsAsync<DashboardSettingsWriteException>(() => AddAsync(setting, 2));
         Assert.Equal([1], setting.Read(value => value.ToArray()));
         Assert.Equal(saved, browser.Items[Key]);
         Assert.Equal(1, changes);
@@ -159,7 +159,7 @@ public sealed class LocalStorageSettingTests
     }
 
     private static LocalStorageSetting<List<int>> CreateSetting(InMemoryBrowserLocalStorage browser, bool protect, Action onChanged) =>
-        new(new BrowserDashboardSettingsRepository(browser.Storage, new LocalStorageLocks(), NullLogger<BrowserDashboardSettingsRepository>.Instance),
+        new(new BrowserDashboardSettingsRepository(browser.Storage, new LocalStorageLocks()),
             Key, NullLogger.Instance, protect, stored => stored?.ToList() ?? [], (x, y) => x.SequenceEqual(y), onChanged);
 
     private static Task<SettingUpdateResult> AddImmediatelyAsync(LocalStorageSetting<List<int>> setting, int item) =>

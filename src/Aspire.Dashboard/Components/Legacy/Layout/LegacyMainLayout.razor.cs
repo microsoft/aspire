@@ -243,7 +243,8 @@ public partial class LegacyMainLayout : IGlobalKeydownListener, IAsyncDisposable
                     },
                     MessageBarIntent.Warning,
                     DashboardUIHelpers.MessageBarSection,
-                    _ => Settings.SetUnprotectedAsync(BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey, true));
+                    _ => DashboardUIHelpers.DispatchSettingsWriteErrorsAsync(
+                        Settings.SetUnprotectedAsync(BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey, true), DispatchExceptionAsync));
             }
         }
 

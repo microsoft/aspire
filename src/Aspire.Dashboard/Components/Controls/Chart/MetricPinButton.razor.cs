@@ -26,9 +26,6 @@ public partial class MetricPinButton : ComponentBase, IDisposable
     public required IStringLocalizer<MetricsResources> Loc { get; init; }
 
     [Inject]
-    public required IStringLocalizer<Resources.Layout> LayoutLoc { get; init; }
-
-    [Inject]
     public required ToastNotificationService ToastService { get; init; }
 
     [Parameter, EditorRequired]
@@ -72,14 +69,9 @@ public partial class MetricPinButton : ComponentBase, IDisposable
         _saving = true;
         try
         {
-            switch (await PinStore.SetPinnedAsync(InstrumentKey, ResourceNames, !_isPinned))
+            if (await PinStore.SetPinnedAsync(InstrumentKey, ResourceNames, !_isPinned) == SettingUpdateResult.LimitReached)
             {
-                case SettingUpdateResult.LimitReached:
-                    await ToastService.ShowWarningToastAsync(Loc[nameof(MetricsResources.MetricsPinLimitReached), MetricPinStore.MaxSavedPins]);
-                    break;
-                case SettingUpdateResult.NotSaved:
-                    await ToastService.ShowWarningToastAsync(LayoutLoc[nameof(Resources.Layout.DashboardPreferenceSaveFailed)]);
-                    break;
+                await ToastService.ShowWarningToastAsync(Loc[nameof(MetricsResources.MetricsPinLimitReached), MetricPinStore.MaxSavedPins]);
             }
         }
         finally

@@ -99,11 +99,11 @@ internal sealed class LocalStorageSetting<TValue> : ILocalStorageSetting where T
         // Keep this circuit's in-memory updates in the same order as its saves.
         await _saveLock.WaitAsync().ConfigureAwait(false);
         var changed = false;
-        var result = SettingUpdateResult.NotSaved;
+        var result = SettingUpdateResult.Unchanged;
         try
         {
             TValue? value = null;
-            var completed = await _settings.UpdateAsync<TValue>(Key, _protect, stored =>
+            await _settings.UpdateAsync<TValue>(Key, _protect, stored =>
             {
                 var candidate = _normalize(stored.Success ? stored.Value : null);
                 result = change(candidate);
@@ -114,11 +114,6 @@ internal sealed class LocalStorageSetting<TValue> : ILocalStorageSetting where T
 
                 return (result == SettingUpdateResult.Changed, candidate);
             }).ConfigureAwait(false);
-            if (!completed)
-            {
-                return SettingUpdateResult.NotSaved;
-            }
-
             if (value is not null && result is SettingUpdateResult.Changed or SettingUpdateResult.Unchanged or SettingUpdateResult.LimitReached)
             {
                 changed = Adopt(value, loadVersion: null);
@@ -288,6 +283,5 @@ internal enum SettingUpdateResult
 {
     Unchanged,
     Changed,
-    LimitReached,
-    NotSaved
+    LimitReached
 }

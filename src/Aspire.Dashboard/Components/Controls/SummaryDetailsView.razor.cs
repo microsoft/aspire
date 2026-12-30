@@ -246,7 +246,10 @@ public partial class SummaryDetailsView<T> : IGlobalKeydownListener, IDisposable
         AspireKeyboardShortcut.DecreasePanelSize
     };
 
-    public async Task OnPageKeyDownAsync(AspireKeyboardShortcut shortcut)
+    public Task OnPageKeyDownAsync(AspireKeyboardShortcut shortcut) =>
+        DashboardUIHelpers.DispatchSettingsWriteErrorsAsync(HandleShortcutAsync(shortcut), DispatchExceptionAsync);
+
+    private async Task HandleShortcutAsync(AspireKeyboardShortcut shortcut)
     {
         if (_splitterRef is null)
         {

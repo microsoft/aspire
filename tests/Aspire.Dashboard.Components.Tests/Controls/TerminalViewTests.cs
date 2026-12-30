@@ -167,13 +167,9 @@ public class TerminalViewTests : DashboardTestContext
         Assert.Equal(Resources.TerminalStrings.TerminalColorSchemeSaveFailed, cut.Find("[role=alert]").TextContent);
         Assert.Equal(Resources.TerminalStrings.TerminalDismissError, cut.Find(".terminal-error fluent-button").TextContent.Trim());
         browserStorage.OnSetUnprotectedAsync = (_, _) => throw new JSException("Storage disabled");
-        var failedSave = module.Setup<bool>("setPaletteFromHost", 1, "light", false);
-        failedSave.SetResult(false);
-        var originalSelect = select.Instance;
-        await cut.InvokeAsync(() => select.Instance.ValueChanged.InvokeAsync("light"));
-        var restoredSelect = cut.FindComponent<FluentSelect<string, string>>();
-        Assert.NotSame(originalSelect, restoredSelect.Instance);
-        Assert.Equal("dark", restoredSelect.Instance.Value);
+
+        await Assert.ThrowsAsync<DashboardSettingsWriteException>(() => cut.InvokeAsync(() => select.Instance.ValueChanged.InvokeAsync("light")));
+        Assert.Single(module.Invocations["setPaletteFromHost"]);
     }
 
     [Theory]
@@ -210,7 +206,7 @@ public class TerminalViewTests : DashboardTestContext
             FileDashboardSettingsRepository.GetSettingsPath(services.GetRequiredService<TemporaryWorkspace>().Path, "test"),
             NullLogger<FileDashboardSettingsRepository>.Instance));
         var repository = Services.GetRequiredService<IDashboardSettingsRepository>();
-        Assert.True(await repository.SetUnprotectedAsync(BrowserStorageKeys.TerminalPalette, "light"));
+        await repository.SetUnprotectedAsync(BrowserStorageKeys.TerminalPalette, "light");
 
         var cut = Render<TerminalView>(builder => builder.Add(p => p.ResourceName, "shell"));
 

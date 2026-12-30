@@ -5,32 +5,23 @@ using Microsoft.JSInterop;
 
 namespace Aspire.Dashboard.Model.BrowserStorage;
 
-internal sealed class BrowserDashboardSettingsRepository(ILocalStorage storage, LocalStorageLocks locks, ILogger<BrowserDashboardSettingsRepository> logger)
+internal sealed class BrowserDashboardSettingsRepository(ILocalStorage storage, LocalStorageLocks locks)
     : IDashboardSettingsRepository
 {
     public Task<StorageResult<TValue>> GetAsync<TValue>(string key) => storage.GetAsync<TValue>(key);
     public Task<StorageResult<TValue>> GetUnprotectedAsync<TValue>(string key) => storage.GetUnprotectedAsync<TValue>(key);
     public Task<ILocalStorageSnapshot> ReadSnapshotAsync(string[] keys) => storage.ReadSnapshotAsync(keys);
 
-    public async Task<bool> SetAsync<TValue>(string key, TValue value)
-    {
-        await storage.SetAsync(key, value).ConfigureAwait(false);
-        return true;
-    }
+    public Task SetAsync<TValue>(string key, TValue value) => SaveAsync(key, () => storage.SetAsync(key, value));
 
-    public async Task<bool> SetUnprotectedAsync<TValue>(string key, TValue value)
-    {
-        await storage.SetUnprotectedAsync(key, value).ConfigureAwait(false);
-        return true;
-    }
+    public Task SetUnprotectedAsync<TValue>(string key, TValue value) => SaveAsync(key, () => storage.SetUnprotectedAsync(key, value));
 
-    public async Task<bool> UpdateAsync<TValue>(string key, bool protect, Func<StorageResult<TValue>, (bool Save, TValue Value)> update)
+    public async Task UpdateAsync<TValue>(string key, bool protect, Func<StorageResult<TValue>, (bool Save, TValue Value)> update)
     {
         var saveLock = locks.GetLock(key);
         if (!await saveLock.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false))
         {
-            logger.LogWarning("Unable to save '{Key}' because the browser storage lock timed out.", key);
-            return false;
+            throw new DashboardSettingsWriteException($"Unable to save dashboard setting '{key}': the browser storage lock timed out.");
         }
 
         try
@@ -38,8 +29,7 @@ internal sealed class BrowserDashboardSettingsRepository(ILocalStorage storage, 
             var stored = await (protect ? GetAsync<TValue>(key) : GetUnprotectedAsync<TValue>(key)).ConfigureAwait(false);
             if (stored.ReadFailed)
             {
-                logger.LogWarning("Unable to save '{Key}' because browser local storage could not be read.", key);
-                return false;
+                throw new DashboardSettingsWriteException($"Unable to save dashboard setting '{key}': browser local storage could not be read.");
             }
 
             var (save, value) = update(stored);
@@ -47,17 +37,22 @@ internal sealed class BrowserDashboardSettingsRepository(ILocalStorage storage, 
             {
                 await (protect ? SetAsync(key, value) : SetUnprotectedAsync(key, value)).ConfigureAwait(false);
             }
-
-            return true;
-        }
-        catch (Exception ex) when (ex is JSDisconnectedException or JSException or OperationCanceledException)
-        {
-            logger.LogWarning(ex, "Unable to save '{Key}' to browser local storage.", key);
-            return false;
         }
         finally
         {
             saveLock.Release();
+        }
+    }
+
+    private static async Task SaveAsync(string key, Func<Task> save)
+    {
+        try
+        {
+            await save().ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is (JSException or OperationCanceledException) and not JSDisconnectedException)
+        {
+            throw new DashboardSettingsWriteException($"Unable to write dashboard setting '{key}' to browser local storage.", ex);
         }
     }
 }
