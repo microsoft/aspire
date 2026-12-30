@@ -1,0 +1,29 @@
+{
+  "id": "azure-monitor-telemetry-shutdown-flush-timing",
+  "type": "flaky-test",
+  "title": "Intermittent timeout waiting for concurrent flush callbacks in AzureMonitorTelemetryProviderTests shutdown test",
+  "error_pattern": "Assert.True() Failure\nExpected: True\nActual:   False",
+  "occurrences": [
+    {
+      "run_id": 52760698270,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/52760698270",
+      "job": "Tests / No-package tests (regular, Aspire.Dashboard.Tests, Dashboard, Dashboard, tests/Aspire.Dashboard.T... / Dashboard (windows-latest)",
+      "observed_at": "2026-12-30T14:05:59Z",
+      "pr_number": 0,
+      "tests": [
+        {
+          "name": "Aspire.Dashboard.Tests.Telemetry.AzureMonitorTelemetryProviderTests.Shutdown_WaitsForPendingFlushesBeforeDraining",
+          "job_id": 163301596142,
+          "job": "Tests / No-package tests (regular, Aspire.Dashboard.Tests, Dashboard, Dashboard, tests/Aspire.Dashboard.T... / Dashboard (windows-latest)",
+          "error": "Assert.True() Failure\nExpected: True\nActual:   False",
+          "stack_trace": "   at Aspire.Dashboard.Tests.Telemetry.AzureMonitorTelemetryProviderTests.Shutdown_WaitsForPendingFlushesBeforeDraining() in D:\\a\\aspire\\aspire\\tests\\Aspire.Dashboard.Tests\\Telemetry\\AzureMonitorTelemetryProviderTests.cs:line 142\n--- End of stack trace from previous location ---",
+          "standard_output": "",
+          "standard_error": "",
+          "result_file": "00001.trx",
+          "result_format": "trx",
+          "execution_id": "895b23eb-2e1a-4acf-ac86-64b58a367214"
+        }
+      ]
+    }
+  ]
+}
