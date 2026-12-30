@@ -1,0 +1,9 @@
+{
+  "author": "thomhurst",
+  "comment": "Faster readiness detection for slow-starting resources",
+  "mergedAt": "2026-12-30T06:09:56Z",
+  "number": 23544,
+  "runDate": "2026-12-30T18:05:00Z",
+  "status": "included",
+  "title": "Notice slow-starting resources sooner after they are ready"
+}

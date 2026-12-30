@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "Test-only change",
+  "mergedAt": "2026-12-30T13:33:19Z",
+  "number": 23644,
+  "runDate": "2026-12-30T18:05:00Z",
+  "status": "excluded",
+  "title": "Limit Azure Key Vault Secrets health check coverage to registration"
+}

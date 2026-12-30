@@ -1,0 +1,21 @@
+{
+  "area": "AppHost",
+  "areaEmoji": "🏠",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [
+    "@thomhurst"
+  ],
+  "description": "Health checks for unhealthy resources now retry at a delay scaled to how long the resource has been unhealthy, so slow-starting resources are noticed as ready sooner and WaitFor dependents start earlier.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "⏱️",
+  "firstMergedAt": "2026-12-30T06:09:56Z",
+  "lastMergedAt": "2026-12-30T06:09:56Z",
+  "name": "Faster readiness detection for slow-starting resources",
+  "owner": "JamesNK",
+  "prs": [
+    23544
+  ]
+}
