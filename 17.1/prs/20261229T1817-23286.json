@@ -1,0 +1,9 @@
+{
+  "author": "4dwaffle",
+  "comment": "Internal terminal automation workaround removal; not user-facing",
+  "mergedAt": "2026-12-29T18:17:42Z",
+  "number": 23286,
+  "runDate": "2026-12-30T00:10:00Z",
+  "status": "excluded",
+  "title": "Remove the Hex1b Alt+letter input workaround"
+}
