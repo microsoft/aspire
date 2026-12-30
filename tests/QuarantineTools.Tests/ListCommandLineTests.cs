@@ -34,6 +34,73 @@ public class ListCommandLineTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public async Task ListWithFilesButNoPaths_ReturnsUsageErrorWithoutScanning()
+    {
+        var (exitCode, stdout, stderr) = await RunMainAsync(["--list", "--json", "--files"]);
+
+        Assert.Equal(1, exitCode);
+        Assert.DoesNotContain("\"markers\"", stdout);
+        Assert.Contains("--files", stderr);
+    }
+
+    [Theory]
+    [InlineData("-m", "activeissue")]
+    [InlineData("-a", "global::Xunit.ActiveIssueAttribute")]
+    public async Task Unquarantine_RemovesGloballyQualifiedMarkerInNestedNamespace(string option, string value)
+    {
+        using var workspace = TemporaryWorkspace.Create(output);
+        var file = Path.Combine(workspace.Path, "ATests.cs");
+        File.WriteAllText(file, """
+            namespace Outer
+            {
+                namespace Inner
+                {
+                    class A
+                    {
+                        [global::Xunit.ActiveIssue("https://github.com/microsoft/aspire/issues/1")]
+                        void M() { }
+                    }
+                }
+            }
+            """);
+
+        var (exitCode, _, stderr) = await RunMainAsync(["-u", option, value, "-r", workspace.Path, "Outer.Inner.A.M"]);
+
+        Assert.Equal(0, exitCode);
+        Assert.Equal("", stderr);
+        Assert.DoesNotContain("ActiveIssue", File.ReadAllText(file));
+    }
+
+    [Fact]
+    public async Task Unquarantine_ExplicitGlobalAttributePreservesRelativeAttribute()
+    {
+        using var workspace = TemporaryWorkspace.Create(output);
+        var file = Path.Combine(workspace.Path, "ATests.cs");
+        File.WriteAllText(file, """
+            namespace N;
+            namespace Xunit
+            {
+                public class ActiveIssueAttribute(string reason) : System.Attribute;
+            }
+
+            class C
+            {
+                [global::Xunit.ActiveIssue("https://github.com/microsoft/aspire/issues/1")]
+                [Xunit.ActiveIssue("Keep this attribute")]
+                void M() { }
+            }
+            """);
+
+        var (exitCode, _, stderr) = await RunMainAsync(["-u", "-a", "global::Xunit.ActiveIssueAttribute", "-r", workspace.Path, "N.C.M"]);
+
+        Assert.Equal(0, exitCode);
+        Assert.Equal("", stderr);
+        var updated = File.ReadAllText(file);
+        Assert.Contains("[Xunit.ActiveIssue(\"Keep this attribute\")]", updated);
+        Assert.DoesNotContain("global::Xunit.ActiveIssue", updated);
+    }
+
+    [Fact]
     public async Task ListWithJsonAndFiles_WritesJsonForTheGivenFile()
     {
         using var workspace = TemporaryWorkspace.Create(output);

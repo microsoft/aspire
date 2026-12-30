@@ -567,15 +567,14 @@ public class Program
     }
 
     /// <summary>
-    /// From a syntax node inside a method, determines the file-scoped or block-scoped namespace name
-    /// and the chain of enclosing types (including nested classes/structs/records/interfaces).
+    /// Determines a syntax node's full namespace name and chain of enclosing types.
     /// </summary>
     internal static (string Namespace, List<string> TypeChain) GetEnclosingNames(SyntaxNode node)
     {
         var typeNames = new List<string>();
-        var ns = string.Empty;
+        var namespaceNames = new List<string>();
 
-        for (var current = node.Parent; current != null; current = current.Parent)
+        for (var current = node.Parent; current is not null; current = current.Parent)
         {
             switch (current)
             {
@@ -591,23 +590,23 @@ public class Program
                 case InterfaceDeclarationSyntax id:
                     typeNames.Insert(0, id.Identifier.ValueText);
                     break;
-                case NamespaceDeclarationSyntax nd:
-                    ns = nd.Name.ToString();
-                    current = null; // break out
+                case BaseNamespaceDeclarationSyntax ns:
+                    namespaceNames.Insert(0, GetQualifiedName(ns.Name));
                     break;
-                case FileScopedNamespaceDeclarationSyntax fsn:
-                    ns = fsn.Name.ToString();
-                    current = null; // break out
-                    break;
-            }
-            if (current == null)
-            {
-                break;
             }
         }
 
-        return (ns, typeNames);
+        return (string.Join('.', namespaceNames), typeNames);
     }
+
+    // Read identifier tokens so qualification is independent of trivia: global :: Xunit becomes global::Xunit.
+    private static string GetQualifiedName(NameSyntax name) => name switch
+    {
+        QualifiedNameSyntax qualified => $"{GetQualifiedName(qualified.Left)}.{GetQualifiedName(qualified.Right)}",
+        AliasQualifiedNameSyntax alias when alias.Alias.Identifier.IsKind(SyntaxKind.GlobalKeyword) => $"global::{GetQualifiedName(alias.Name)}",
+        IdentifierNameSyntax identifier => identifier.Identifier.ValueText,
+        _ => name.ToString(),
+    };
 
     /// <summary>
     /// Ordinal equality comparison for two string lists.
@@ -632,7 +631,7 @@ public class Program
     internal static void PrepareAttributeHandling(string attributeFullNameInput, out string attributeNameToInsert, out string? namespaceToEnsure, out Func<AttributeSyntax, bool> matcher)
     {
         // Normalize input: allow with or without namespace and with or without "Attribute" suffix
-        attributeFullNameInput = attributeFullNameInput.Trim();
+        attributeFullNameInput = GetQualifiedName(SyntaxFactory.ParseName(attributeFullNameInput.Trim()));
         var ns = string.Empty;
         var typeName = attributeFullNameInput;
         var lastDot = attributeFullNameInput.LastIndexOf('.');
@@ -680,11 +679,14 @@ public class Program
             // and the left part (if present) matches provided namespace exactly
             if (attr.Name is QualifiedNameSyntax qn)
             {
-                var leftNs = qn.Left.ToString();
-                return string.Equals(leftNs, ns, StringComparison.Ordinal);
+                var leftNs = GetQualifiedName(qn.Left);
+                // An explicitly global request must not match a relative spelling that could be shadowed.
+                const string globalPrefix = "global::";
+                return string.Equals(leftNs, ns, StringComparison.Ordinal)
+                    || (leftNs.StartsWith(globalPrefix, StringComparison.Ordinal) && leftNs.AsSpan(globalPrefix.Length).SequenceEqual(ns));
             }
             // Unqualified attribute in code but ns required; allow match because we will also add the using for that ns
-            return true;
+            return attr.Name is IdentifierNameSyntax;
         };
     }
 

@@ -48,9 +48,19 @@ dotnet run --project tools/QuarantineTools -- --list
 # JSON for automation
 dotnet run --project tools/QuarantineTools -- --list --json
 
-# Only some files, e.g. the files a branch changed. Existing non-.cs files are ignored; a missing path is an
-# error, so leave deleted files out with --diff-filter=d.
-dotnet run --project tools/QuarantineTools -- --list --json --files $(git diff --name-only --diff-filter=d origin/main...HEAD)
+# Scan only changed files. Keep paths with spaces intact and skip deleted files.
+(
+  set -o pipefail
+  git --no-pager diff --name-only -z --diff-filter=d origin/main...HEAD | (
+    files=()
+    while IFS= read -r -d '' file; do
+      files+=("$file")
+    done
+    if ((${#files[@]})); then
+      dotnet run --project tools/QuarantineTools -- --list --json --files "${files[@]}"
+    fi
+  )
+)
 ```
 
 Each JSON record in `markers` has:
@@ -65,7 +75,7 @@ Each JSON record in `markers` has:
 | `issue` | First http(s) URL in the attribute's reason string literal, or `null`. |
 | `attribute` | Attribute source text with Roslyn's normalized whitespace, so respacing or reflowing the attribute doesn't change it. |
 | `scope` | `method` or `type`. |
-| `conditional` | `true` when the marker applies only on some platforms or under a condition: an `ActiveIssue` with arguments after the issue URL, or a `Skip` with `SkipUnless`/`SkipWhen` or a `?:` value. |
+| `conditional` | `true` when the marker applies only on some platforms or under a condition: an `ActiveIssue` with arguments after the issue URL, or a `Skip` with `SkipUnless`/`SkipWhen` or an unresolved `?:` condition. |
 
 Rules:
 
@@ -77,7 +87,7 @@ Rules:
 - Files are parsed without preprocessor symbols, the same way `-q`/`-u` read them: an attribute inside `#if SOME_SYMBOL` is not reported, one inside `#if !SOME_SYMBOL` is.
 - Records are sorted by file, then name, line and kind, using ordinal comparison. The `markers` output is the same on every OS and for CRLF or LF checkouts, so the lists from two trees can be compared directly. Error messages can include absolute paths and OS-specific text.
 - A missing path, a directory passed to `--files`, or an unreadable or unparseable `.cs` file is listed under `errors` (and on stderr) and makes the exit code `4`. Markers from that file are not reported; markers from other files are.
-- `Skip = null` and `Skip = ""` are not skips. A `Skip` whose value is a `?:` expression is reported as conditional.
+- `Skip = null` and `Skip = default` are not skips. `Skip = ""` is a skip with no issue URL. For a `?:` value, literal `true` and `false` conditions select the corresponding branch; other conditions are reported as conditional. Symbol values are not resolved.
 
 ## Notes on CLI flags
 
@@ -94,6 +104,7 @@ Rules:
 ## Notes
 
 - Methods are matched by fully-qualified name: `Namespace.Type.Method`. Nested types can use `+`, e.g. `Namespace.Outer+Inner.TestMethod`.
+- Attribute matching is syntax-only. An unqualified attribute is matched by its short name without resolving which type it refers to, even when `--attribute` specifies a namespace.
 - The tool scans the repo `tests/` folder, ignoring `bin/` and `obj/`. `-q` and `-u` edit files in place.
 - Quarantine is idempotent (won't duplicate attributes); unquarantine only removes the attribute if present.
 - When using `activeissue` mode, the tool adds `using Xunit;` if needed.

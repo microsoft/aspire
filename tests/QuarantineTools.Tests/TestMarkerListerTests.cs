@@ -116,24 +116,44 @@ public class TestMarkerListerTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void NestedTypes_AreJoinedWithPlus_LikeQuarantineModeInput()
+    public void NestedNamespacesAndTypes_UseFullNameLikeQuarantineModeInput()
     {
         var markers = List("""
-            namespace N1.N2
+            namespace N1
             {
-                public class Outer
+                namespace N2.N3
                 {
-                    public class Inner
+                    public class Outer
                     {
-                        [QuarantinedTest("https://github.com/microsoft/aspire/issues/1")]
-                        public void M() { }
+                        public class Inner
+                        {
+                            [QuarantinedTest("https://github.com/microsoft/aspire/issues/1")]
+                            public void M() { }
+                        }
                     }
                 }
             }
             """);
 
         var marker = Assert.Single(markers);
-        Assert.Equal("N1.N2.Outer+Inner.M", marker.Method);
+        Assert.Equal("N1.N2.N3.Outer+Inner.M", marker.Method);
+    }
+
+    [Theory]
+    [InlineData("global::Aspire.TestUtilities.QuarantinedTest", "QuarantinedTest")]
+    [InlineData("global :: Xunit.ActiveIssueAttribute", "ActiveIssue")]
+    [InlineData("global::Aspire.TestUtilities.OuterloopTest", "OuterloopTest")]
+    public void GloballyQualifiedMarkers_AreListed(string attribute, string kind)
+    {
+        var marker = Assert.Single(List($$"""
+            class C
+            {
+                [{{attribute}}("https://github.com/microsoft/aspire/issues/1")]
+                void M() { }
+            }
+            """));
+
+        Assert.Equal((kind, "C.M", "https://github.com/microsoft/aspire/issues/1"), (marker.Kind, marker.Method, marker.Issue));
     }
 
     [Fact]
@@ -220,6 +240,25 @@ public class TestMarkerListerTests(ITestOutputHelper output)
         Assert.Equal("ActiveIssue(\"https://github.com/microsoft/aspire/issues/1\", typeof(PlatformDetection), nameof(PlatformDetection.IsWindows))", marker.Attribute);
         Assert.Equal((4, 7), (marker.Line, marker.EndLine));
         Assert.Equal(lfMarkers, crlfMarkers);
+    }
+
+    [Fact]
+    public void CrlfInsideMultilineReason_ProducesTheSameRecordsAsLf()
+    {
+        const string source = """
+            class C
+            {
+                [Fact(Skip = @"First line
+            second line")]
+                void M() { }
+            }
+            """;
+
+        var lfMarker = Assert.Single(List(source.ReplaceLineEndings("\n")));
+        var crlfMarker = Assert.Single(List(source.ReplaceLineEndings("\r\n")));
+
+        Assert.Equal(lfMarker, crlfMarker);
+        Assert.Equal("Fact(Skip = @\"First line\nsecond line\")", lfMarker.Attribute);
     }
 
     [Fact]
@@ -358,7 +397,7 @@ public class TestMarkerListerTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void NullOrEmptySkip_IsNotASkip_AndTernarySkipIsConditional()
+    public void NullSkipIsOmitted_EmptySkipIsListed_AndTernarySkipIsConditional()
     {
         var markers = List("""
             namespace N;
@@ -375,8 +414,39 @@ public class TestMarkerListerTests(ITestOutputHelper output)
             }
             """);
 
-        var marker = Assert.Single(markers);
-        Assert.Equal(("N.C.TernarySkip", "Skip", true, "https://github.com/microsoft/aspire/issues/1"), (marker.Method, marker.Kind, marker.Conditional, marker.Issue));
+        Assert.Equal(
+            [("N.C.EmptySkip", "Skip", false, null), ("N.C.TernarySkip", "Skip", true, "https://github.com/microsoft/aspire/issues/1")],
+            markers.Select(marker => (marker.Method, marker.Kind, marker.Conditional, marker.Issue)).ToArray());
+    }
+
+    [Theory]
+    [InlineData("default")]
+    [InlineData("default(string)")]
+    [InlineData("(null)")]
+    [InlineData("false ? \"https://github.com/microsoft/aspire/issues/1\" : null")]
+    public void SyntacticallyNullSkipReason_IsOmitted(string reason)
+    {
+        Assert.Empty(List($$"""
+            class C
+            {
+                [Fact(Skip = {{reason}})]
+                void M() { }
+            }
+            """));
+    }
+
+    [Fact]
+    public void ConstantTernarySkipReason_ReportsOnlyTheSelectedReason()
+    {
+        var marker = Assert.Single(List("""
+            class C
+            {
+                [Fact(Skip = true ? "https://github.com/microsoft/aspire/issues/1" : "https://github.com/microsoft/aspire/issues/2")]
+                void M() { }
+            }
+            """));
+
+        Assert.Equal(("https://github.com/microsoft/aspire/issues/1", false), (marker.Issue, marker.Conditional));
     }
 
     [Theory]

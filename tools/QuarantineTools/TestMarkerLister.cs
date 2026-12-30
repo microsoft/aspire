@@ -28,7 +28,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 /// <param name="Conditional">
 /// True when the marker only applies under a condition: an <c>ActiveIssue</c> with arguments after the issue URL
 /// (platforms, or a condition type and member), a <c>Skip</c> combined with <c>SkipUnless</c>/<c>SkipWhen</c>, or a
-/// <c>Skip</c> whose value is a <c>?:</c> expression.
+/// <c>Skip</c> whose value is a <c>?:</c> expression with an unresolved condition.
 /// </param>
 internal sealed record TestMarker(string Method, string File, int Line, int EndLine, string Kind, string? Issue, string Attribute, string Scope, bool Conditional);
 
@@ -42,8 +42,8 @@ internal sealed record TestMarkerListResult(IReadOnlyList<TestMarker> Markers, I
 /// </summary>
 /// <remarks>
 /// The output is deterministic so that automation can list two source trees and compare the sets:
-/// records are sorted ordinally by file, member name, line and kind; paths use <c>/</c>; attribute text has
-/// line breaks collapsed, so CRLF and LF checkouts produce identical output.
+/// records are sorted ordinally by file, member name, line and kind; paths use <c>/</c>; line endings in
+/// attribute text are normalized to LF, even inside multiline literals.
 /// </remarks>
 internal static class TestMarkerLister
 {
@@ -185,7 +185,7 @@ internal static class TestMarkerLister
                 var span = attribute.GetLocation().GetLineSpan();
                 // Roslyn's canonical spacing, so a respaced or reflowed attribute reads the same:
                 //   [ActiveIssue(\n    "https://...",\n    TestPlatforms.Windows)] -> ActiveIssue("https://...", TestPlatforms.Windows)
-                var attributeText = attribute.NormalizeWhitespace().ToString();
+                var attributeText = attribute.NormalizeWhitespace(eol: "\n").ToString().Replace("\r\n", "\n", StringComparison.Ordinal);
                 markers.Add(new TestMarker(name, displayPath, span.StartLinePosition.Line + 1, span.EndLinePosition.Line + 1, marker.Kind, marker.Issue, attributeText, scope, marker.Conditional));
             }
         }
@@ -313,28 +313,40 @@ internal static class TestMarkerLister
         // [InlineData(false, Skip = "https://...")]. With SkipUnless/SkipWhen the skip only applies when the
         // named member says so, e.g. [Fact(Skip = "Requires Windows.", SkipUnless = nameof(IsWindows))].
         var skip = arguments.FirstOrDefault(a => a.NameEquals?.Name.Identifier.ValueText == "Skip");
-        if (skip is null || IsNullOrEmptyLiteral(skip.Expression))
+        if (skip is null)
         {
-            // xUnit treats a null or empty Skip as "not skipped", e.g. [Fact(Skip = null)].
+            return null;
+        }
+
+        var skipValue = GetEffectiveSkipExpression(skip.Expression);
+        if (skipValue.Kind() is SyntaxKind.NullLiteralExpression or SyntaxKind.DefaultLiteralExpression or SyntaxKind.DefaultExpression)
+        {
+            // xUnit skips whenever the reason is non-null, including [Fact(Skip = "")].
             return null;
         }
 
         // A conditional value such as Skip = OperatingSystem.IsWindows() ? "Not on Windows" : null skips only
         // when the condition picks the non-null branch.
-        if (skip.Expression is ConditionalExpressionSyntax conditionalSkip)
+        if (skipValue is ConditionalExpressionSyntax conditionalSkip)
         {
             return (SkipKind, FindUrl(conditionalSkip.WhenTrue) ?? FindUrl(conditionalSkip.WhenFalse), true);
         }
 
         var skipConditional = arguments.Any(a => a.NameEquals?.Name.Identifier.ValueText is "SkipUnless" or "SkipWhen");
-        return (SkipKind, FindUrl(skip.Expression), skipConditional);
+        return (SkipKind, FindUrl(skipValue), skipConditional);
     }
 
-    private static bool IsNullOrEmptyLiteral(ExpressionSyntax expression) => expression switch
+    // Listing is syntax-only: fold literal branches without trying to resolve named constants.
+    private static ExpressionSyntax GetEffectiveSkipExpression(ExpressionSyntax expression) => expression switch
     {
-        LiteralExpressionSyntax l when l.IsKind(SyntaxKind.NullLiteralExpression) => true,
-        LiteralExpressionSyntax l when l.IsKind(SyntaxKind.StringLiteralExpression) => l.Token.ValueText.Length == 0,
-        _ => false,
+        ParenthesizedExpressionSyntax parenthesized => GetEffectiveSkipExpression(parenthesized.Expression),
+        ConditionalExpressionSyntax conditional => GetEffectiveSkipExpression(conditional.Condition).Kind() switch
+        {
+            SyntaxKind.TrueLiteralExpression => GetEffectiveSkipExpression(conditional.WhenTrue),
+            SyntaxKind.FalseLiteralExpression => GetEffectiveSkipExpression(conditional.WhenFalse),
+            _ => conditional,
+        },
+        _ => expression,
     };
 
     private static string? FindUrl(ExpressionSyntax? expression)
