@@ -590,6 +590,9 @@ jobs:
     uses: ./.github/workflows/build-cli-e2e-image.yml
     needs: setup_for_tests
     if: ${{ fromJson(needs.setup_for_tests.outputs.tests_matrix_requires_cli_archive).include[0] != null }}
+    permissions:
+      contents: read
+      packages: write
 
   tests_no_nugets:
     name: No-package tests
@@ -674,6 +677,10 @@ jobs:
     uses: ./.github/workflows/run-tests.yml
     needs: [setup_for_tests, build_packages, build_cli_archive_linux, build_cli_e2e_image]
     if: ${{ fromJson(needs.setup_for_tests.outputs.tests_matrix_requires_cli_archive).include[0] != null }}
+    permissions:
+      actions: read
+      contents: read
+      packages: read
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.setup_for_tests.outputs.tests_matrix_requires_cli_archive) }}
@@ -687,6 +694,7 @@ jobs:
       properties: ${{ toJson(matrix.properties) }}
       ignoreTestFailures: ${{ matrix.properties.nonBlockingTestFailures }}
       includeArtifactMetadata: true
+      cliE2ERegistryTag: ${{ needs.build_cli_e2e_image.outputs.registryTag }}
 
   polyglot_validation:
     name: Polyglot SDK Validation

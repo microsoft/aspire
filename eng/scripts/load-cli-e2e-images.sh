@@ -4,6 +4,7 @@ set -euo pipefail
 
 image_dir=""
 github_env="${GITHUB_ENV:-}"
+registry_tag="${CLI_E2E_REGISTRY_TAG:-}"
 require_dotnet="false"
 require_polyglot="false"
 require_java="false"
@@ -13,8 +14,9 @@ usage() {
   cat <<'EOF'
 Usage: load-cli-e2e-images.sh --image-dir <path> [options]
 
-Loads prebuilt Aspire CLI E2E Docker image artifacts and exports the matching
-ASPIRE_E2E_* image environment variables to GITHUB_ENV.
+Pulls prebuilt Aspire CLI E2E Docker images from GHCR when CLI_E2E_REGISTRY_TAG
+is set, otherwise loads the local artifacts. Exports ASPIRE_E2E_* variables
+to GITHUB_ENV. GHCR pulls require GHCR_TOKEN and GITHUB_ACTOR.
 
 Options:
   --image-dir <path>          Directory containing the image tarballs.
@@ -25,9 +27,9 @@ Options:
   --require-go <mode>         true, false, or auto. Defaults to false.
 
 Mode behavior:
-  true   The tarball must exist. Load it, export IMAGE and REQUIRE=true.
-  false  Do not load the tarball. Export REQUIRE=false.
-  auto   Load and require the image if the tarball exists; otherwise REQUIRE=false.
+  true   Pull or load the image, export IMAGE and REQUIRE=true.
+  false  Skip the image. Export REQUIRE=false.
+  auto   Artifact mode only. Load and require the image if the tarball exists.
 EOF
 }
 
@@ -127,10 +129,28 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-if [[ -z "$image_dir" ]]; then
-  echo "--image-dir is required." >&2
+if [[ -z "$image_dir" && -z "$registry_tag" ]]; then
+  echo "--image-dir is required in artifact mode." >&2
   usage >&2
   exit 2
+fi
+
+if [[ -n "$registry_tag" ]]; then
+  if ! [[ "$registry_tag" =~ ^run-[0-9]+-[0-9]+$ ]]; then
+    echo "::error::Invalid CLI E2E GHCR tag."
+    exit 2
+  fi
+  if [[ "$require_dotnet" == "auto" || "$require_polyglot" == "auto" || "$require_java" == "auto" || "$require_go" == "auto" ]]; then
+    echo "::error::GHCR mode requires explicit image selection (true or false)."
+    exit 2
+  fi
+  : "${GHCR_TOKEN:?GHCR_TOKEN is required in GHCR mode}"
+  : "${GITHUB_ACTOR:?GITHUB_ACTOR is required in GHCR mode}"
+  registry_config="$(mktemp -d)"
+  trap 'rm -f "$registry_config/config.json"; rmdir "$registry_config"' EXIT
+  printf '%s\n' '{"auths":{"ghcr.io":{}}}' > "$registry_config/config.json"
+  printf '%s' "$GHCR_TOKEN" | docker --config "$registry_config" login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+  unset GHCR_TOKEN
 fi
 
 if [[ -z "$github_env" ]]; then
@@ -166,12 +186,18 @@ load_image() {
     return
   fi
 
-  if [[ ! -f "$tarball_path" ]]; then
-    echo "::error::$display_name image is required but artifact was not found at $tarball_path"
-    exit 1
+  if [[ -n "$registry_tag" ]]; then
+    local remote="ghcr.io/microsoft/${image_tag%:*}:$registry_tag"
+    docker --config "$registry_config" pull "$remote"
+    docker tag "$remote" "$image_tag"
+  else
+    if [[ ! -f "$tarball_path" ]]; then
+      echo "::error::$display_name image is required but artifact was not found at $tarball_path"
+      exit 1
+    fi
+    docker load -i "$tarball_path"
   fi
 
-  docker load -i "$tarball_path"
   docker image inspect "$image_tag" > /dev/null
   write_env "$image_env_name" "$image_tag"
   write_env "$require_env_name" "true"

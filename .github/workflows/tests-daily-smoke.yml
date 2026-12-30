@@ -30,6 +30,9 @@ jobs:
     name: Build CLI E2E Docker image
     if: ${{ github.repository == 'microsoft/aspire' }}
     uses: ./.github/workflows/build-cli-e2e-image.yml
+    permissions:
+      contents: read
+      packages: write
     with:
       includePolyglotImages: false
 
@@ -39,6 +42,9 @@ jobs:
     if: ${{ github.repository == 'microsoft/aspire' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
 
     steps:
       - name: Checkout
@@ -58,13 +64,18 @@ jobs:
         run: docker info
 
       - name: Download prebuilt CLI E2E Docker image
+        if: ${{ needs.build_cli_e2e_image.outputs.registryTag == '' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: cli-e2e-dotnet-image
           path: ${{ github.workspace }}/cli-e2e-image
 
       - name: Load prebuilt CLI E2E Docker image
+        timeout-minutes: 12
         shell: bash
+        env:
+          CLI_E2E_REGISTRY_TAG: ${{ needs.build_cli_e2e_image.outputs.registryTag }}
+          GHCR_TOKEN: ${{ needs.build_cli_e2e_image.outputs.registryTag != '' && github.token || '' }}
         run: |
           set -euo pipefail
           eng/scripts/load-cli-e2e-images.sh \

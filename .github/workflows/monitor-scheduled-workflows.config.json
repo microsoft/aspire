@@ -10,6 +10,7 @@
     { "file": "deployment-cleanup.yml", "name": "Deployment Cleanup" },
     { "file": "labeler-cache-retention.yml", "name": "Labeler Cache Retention" },
     { "file": "warm-cli-e2e-image-cache.yml", "name": "Warm CLI E2E Image Cache" },
+    { "file": "prune-cli-e2e-images.yml", "name": "Prune CLI E2E Docker images", "labels": ["area-cli"] },
     { "file": "locker.yml", "name": "Lock Threads" },
     { "file": "backmerge-release.yml", "name": "Backmerge Release to Main" },
 

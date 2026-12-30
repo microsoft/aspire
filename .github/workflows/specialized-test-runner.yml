@@ -37,6 +37,10 @@ on:
         type: boolean
         default: false
 
+permissions:
+  actions: read
+  contents: read
+
 jobs:
 
   generate_tests_matrix:
@@ -166,6 +170,9 @@ jobs:
     needs: [generate_tests_matrix]
     if: ${{ github.repository == 'microsoft/aspire' && needs.generate_tests_matrix.outputs.requiresCliArchive == 'true' }}
     uses: ./.github/workflows/build-cli-e2e-image.yml
+    permissions:
+      contents: read
+      packages: write
 
   run_tests:
     name: ${{ matrix.tests.project }}
@@ -190,6 +197,7 @@ jobs:
     permissions:
       actions: read
       contents: read
+      packages: read
     with:
       testShortName: ${{ matrix.tests.project }}
       properties: ${{ toJson(matrix.tests.properties) }}
@@ -199,6 +207,7 @@ jobs:
       ignoreTestFailures: ${{ inputs.ignoreTestFailures || matrix.tests.properties.nonBlockingTestFailures }}
       allowZeroTests: ${{ inputs.allowZeroTests }}
       includeArtifactMetadata: ${{ inputs.publishAttemptLabeledTrx }}
+      cliE2ERegistryTag: ${{ needs.build_cli_e2e_image.outputs.registryTag }}
 
 
   results:
