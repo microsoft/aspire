@@ -243,9 +243,17 @@ internal class ResourceHealthCheckService(ILogger<ResourceHealthCheckService> lo
     {
         var delay = nonHealthyDuration / 3;
 
-        return delay < MinNonHealthyHealthCheckInterval ? MinNonHealthyHealthCheckInterval
-            : delay > MaxNonHealthyHealthCheckInterval ? MaxNonHealthyHealthCheckInterval
-            : delay;
+        if (delay < MinNonHealthyHealthCheckInterval)
+        {
+            return MinNonHealthyHealthCheckInterval;
+        }
+
+        if (delay > MaxNonHealthyHealthCheckInterval)
+        {
+            return MaxNonHealthyHealthCheckInterval;
+        }
+
+        return delay;
     }
 
     private static bool ContainsAnyHealthReportChange(HealthReport report, ImmutableArray<HealthReportSnapshot> latestHealthReportSnapshots)
