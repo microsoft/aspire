@@ -30,6 +30,44 @@ public class BackingResourceValueResolutionTests
         return (new RadiusBicepPublishingContext(radiusEnv).GenerateBicep(model, logger), logger);
     }
 
+    [Fact]
+    public void ContainerLabelsLogWarningBecauseRadiusDoesNotSupportThem()
+    {
+        var (_, logger) = GenerateBicep(b =>
+        {
+            b.AddContainer("api", "myapp/api", "latest")
+                .WithContainerLabel("com.example.team", "payments");
+            // Provisioned by a recipe rather than emitted as a container.
+            b.AddResource(new PostgresServerResource("pg",
+            [
+                new("username", ReferenceExpression.Create($"app")),
+                new("password", ReferenceExpression.Create($"secret")),
+            ])).WithImage("postgres", "17")
+                .WithContainerLabel("com.example.team", "payments");
+            b.AddContainer("unlabeled", "myapp/unlabeled", "latest");
+            b.AddContainer("suppressed", "myapp/suppressed", "latest")
+                .WithContainerLabel("com.example.team", "payments")
+                .SuppressContainerLabel("com.example.team");
+            b.AddContainer("runonly", "myapp/runonly", "latest")
+                .WithContainerLabel(AddLabelInRunMode);
+        });
+
+        Assert.Equal(
+            [
+                "Container labels on resource 'api' aren't supported by Radius and won't be applied.",
+                "Container labels on resource 'pg' aren't supported by Radius and won't be applied."
+            ],
+            logger.Matching(LogLevel.Warning, "Container labels").Order(StringComparer.Ordinal));
+
+        static void AddLabelInRunMode(ContainerLabelCallbackContext context)
+        {
+            if (context.ExecutionContext.IsRunMode)
+            {
+                context.Labels["com.example.team"] = "payments";
+            }
+        }
+    }
+
     /// <summary>
     /// A value whose provider only knows its answer after another deployment — an Azure Bicep output
     /// is the real-world case — cannot be produced while publishing, so the variable is dropped.

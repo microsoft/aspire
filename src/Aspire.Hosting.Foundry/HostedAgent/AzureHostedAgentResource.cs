@@ -101,7 +101,7 @@ public class AzureHostedAgentResource : Resource, IResourceWithEnvironment
     /// <summary>
     /// Convert all dynamic values into concrete values for deployment.
     /// </summary>
-    private async Task<HostedAgentConfiguration> ToHostedAgentConfigurationAsync(PipelineStepContext context)
+    internal async Task<HostedAgentConfiguration> ToHostedAgentConfigurationAsync(PipelineStepContext context)
     {
         var imageName = await ((IValueProvider)Image).GetValueAsync(context.CancellationToken).ConfigureAwait(false);
         if (string.IsNullOrEmpty(imageName))
@@ -119,6 +119,18 @@ public class AzureHostedAgentResource : Resource, IResourceWithEnvironment
             Configure(def);
         }
         EnsureProtocolVersions(def);
+
+        // Foundry hosted agents have no equivalent of runtime container labels, so tell the user
+        // instead of dropping them silently. Evaluate the labels rather than looking for annotations, so
+        // labels that are suppressed or only set in run mode don't cause a warning.
+        var labels = await Target.GetContainerLabelsAsync(context.ExecutionContext, context.Logger, context.CancellationToken).ConfigureAwait(false);
+        if (labels.Count > 0)
+        {
+            context.Logger.LogWarning(
+                "Container labels on resource '{ResourceName}' aren't supported by Microsoft Foundry hosted agents and won't be applied.",
+                Target.Name);
+        }
+
         return def;
     }
 

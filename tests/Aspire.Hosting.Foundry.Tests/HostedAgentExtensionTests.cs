@@ -12,12 +12,15 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure;
+using Aspire.Hosting.Pipelines;
 using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
 using Azure.AI.Projects;
 using Azure.AI.Projects.Agents;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 
 namespace Aspire.Hosting.Foundry.Tests;
 
@@ -575,6 +578,49 @@ public class HostedAgentExtensionTests
         var protocol = Assert.Single(configuration.ProtocolVersions);
         Assert.Equal(ProjectsAgentProtocol.Invocations, protocol.Protocol);
         Assert.Equal("1.0.0", protocol.Version);
+    }
+
+    [Fact]
+    public async Task ContainerLabelsLogWarningBecauseHostedAgentsDoNotSupportThem()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+
+        var registry = builder.AddContainerRegistry("registry", "registry.example.com");
+        var labeled = builder.AddContainer("agent", "myimage").WithContainerRegistry(registry)
+            .WithContainerLabel("com.example.team", "payments");
+        var unlabeled = builder.AddContainer("unlabeled", "myimage").WithContainerRegistry(registry);
+        var suppressed = builder.AddContainer("suppressed", "myimage").WithContainerRegistry(registry)
+            .WithContainerLabel("com.example.team", "payments")
+            .SuppressContainerLabel("com.example.team");
+        var runOnly = builder.AddContainer("runonly", "myimage").WithContainerRegistry(registry)
+            .WithContainerLabel(AddLabelInRunMode);
+
+        using var app = builder.Build();
+        var logger = new FakeLogger();
+        var pipelineContext = new PipelineContext(
+            app.Services.GetRequiredService<DistributedApplicationModel>(),
+            app.Services.GetRequiredService<DistributedApplicationExecutionContext>(),
+            app.Services,
+            logger,
+            TestContext.Current.CancellationToken);
+        await using var reportingStep = await new TestPipelineActivityReporter(TestContext.Current.TestOutputHelper!).CreateStepAsync("deploy");
+        var context = new PipelineStepContext { PipelineContext = pipelineContext, ReportingStep = reportingStep };
+
+        foreach (var target in new IResource[] { labeled.Resource, unlabeled.Resource, suppressed.Resource, runOnly.Resource })
+        {
+            await new AzureHostedAgentResource($"{target.Name}-ha", target).ToHostedAgentConfigurationAsync(context);
+        }
+
+        var warning = Assert.Single(logger.Collector.GetSnapshot(), r => r.Level == LogLevel.Warning && r.Message.Contains("Container labels"));
+        Assert.Equal("Container labels on resource 'agent' aren't supported by Microsoft Foundry hosted agents and won't be applied.", warning.Message);
+
+        static void AddLabelInRunMode(ContainerLabelCallbackContext context)
+        {
+            if (context.ExecutionContext.IsRunMode)
+            {
+                context.Labels["com.example.team"] = "payments";
+            }
+        }
     }
 
     [Fact]

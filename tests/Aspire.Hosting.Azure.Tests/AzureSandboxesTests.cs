@@ -311,6 +311,38 @@ public class AzureSandboxesTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public async Task ContainerLabelsLogWarningBecauseTheyAreNotMappedToSandboxLabels()
+    {
+        var sink = new TestSink();
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
+        builder.Services.AddLogging(logging => logging.AddProvider(new TestLoggerProvider(sink)));
+
+        builder.AddAzureSandboxGroup("sandboxes");
+        builder.AddContainer("api", "image")
+            .WithContainerLabel("com.example.team", "payments");
+        builder.AddContainer("unlabeled", "image");
+        builder.AddContainer("suppressed", "image")
+            .WithContainerLabel("com.example.team", "payments")
+            .SuppressContainerLabel("com.example.team");
+        builder.AddContainer("runonly", "image")
+            .WithContainerLabel(AddLabelInRunMode);
+
+        using var app = builder.Build();
+        await AzureManifestUtils.ExecuteBeforeStartHooksAsync(app, default);
+
+        var warning = Assert.Single(sink.Writes, w => w.LogLevel == LogLevel.Warning && w.Message?.Contains("Container labels") == true);
+        Assert.Equal("Container labels on resource 'api' aren't currently mapped to Azure sandbox labels and won't be applied.", warning.Message);
+
+        static void AddLabelInRunMode(ContainerLabelCallbackContext context)
+        {
+            if (context.ExecutionContext.IsRunMode)
+            {
+                context.Labels["com.example.team"] = "payments";
+            }
+        }
+    }
+
+    [Fact]
     public async Task SandboxGroupAggregatesWorkloadManagedIdentities()
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);

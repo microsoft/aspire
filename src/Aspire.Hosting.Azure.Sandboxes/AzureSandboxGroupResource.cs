@@ -10,6 +10,7 @@ using Aspire.Hosting.Pipelines;
 using Aspire.Hosting.Publishing;
 using Azure.Provisioning.Primitives;
 using Azure.Provisioning.Resources;
+using Microsoft.Extensions.Logging;
 
 namespace Aspire.Hosting.Azure;
 
@@ -278,9 +279,18 @@ public sealed class AzureSandboxGroupResource : AzureProvisioningResource, IAzur
                 ContainerRegistry = containerRegistry,
                 ComputeEnvironment = this
             });
-        }
 
-        await Task.CompletedTask.ConfigureAwait(false);
+            // Sandboxes have labels of their own, but container labels aren't mapped to them, so tell the user
+            // instead of dropping them silently. Evaluate the labels rather than looking for annotations, so
+            // labels that are suppressed or only set in run mode don't cause a warning.
+            var labels = await resource.GetContainerLabelsAsync(context.ExecutionContext, context.Logger, context.CancellationToken).ConfigureAwait(false);
+            if (labels.Count > 0)
+            {
+                context.Logger.LogWarning(
+                    "Container labels on resource '{ResourceName}' aren't currently mapped to Azure sandbox labels and won't be applied.",
+                    resource.Name);
+            }
+        }
     }
 
     /// <inheritdoc/>

@@ -248,6 +248,9 @@ internal sealed class RadiusInfrastructureBuilder
         // resource, producing duplicate noise on every publish.
         var (radiusResources, computeResources, resolvedTypes) = ClassifyResources();
 
+        // Includes the resources provisioned by recipes, because integrations such as Redis are containers too.
+        await WarnForContainerLabelsAsync(radiusResources.Concat(computeResources)).ConfigureAwait(false);
+
         // 1. UDT recipe pack (created first so environment can reference its ID)
         var recipePackIdentifier = "recipepack";
         var udtRecipeEntries = new Dictionary<string, RecipeEntry>(StringComparer.Ordinal);
@@ -4923,6 +4926,28 @@ internal sealed class RadiusInfrastructureBuilder
                 "Resource '{ResourceName}' uses image '{Image}' without a registry prefix. " +
                 "Ensure the image is available in the target cluster (e.g., pre-loaded via 'kind load docker-image').",
                 resourceName, image);
+        }
+    }
+
+    /// <summary>
+    /// Warns about container labels, which the <c>Radius.Compute/containers</c> schema has no property for,
+    /// instead of dropping them silently.
+    /// </summary>
+    /// <remarks>
+    /// The labels are evaluated rather than looking for annotations, so labels that are suppressed or only set in
+    /// run mode don't cause a warning.
+    /// </remarks>
+    private async Task WarnForContainerLabelsAsync(IEnumerable<IResource> resources)
+    {
+        foreach (var resource in resources)
+        {
+            var labels = await resource.GetContainerLabelsAsync(_executionContext, _logger, _cancellationToken).ConfigureAwait(false);
+            if (labels.Count > 0)
+            {
+                _logger.LogWarning(
+                    "Container labels on resource '{ResourceName}' aren't supported by Radius and won't be applied.",
+                    resource.Name);
+            }
         }
     }
 
