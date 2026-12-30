@@ -1846,7 +1846,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         storage.IsReadFailed = key => key == storageKey;
         Assert.False(await ReorderAsync(after: true));
         toasts.WaitForAssertion(() =>
-            Assert.Equal(Resources.Layout.BrowserStorageSaveFailed, Assert.Single(toasts.FindComponents<FluentToast>()).Instance.Title));
+            Assert.Equal(Resources.Layout.DashboardPreferenceSaveFailed, Assert.Single(toasts.FindComponents<FluentToast>()).Instance.Title));
         cut.Render();
         Assert.Equal([source, target], GetOrder());
         Assert.Equal(announcement, GetAnnouncement());

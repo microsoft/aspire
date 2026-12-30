@@ -93,7 +93,7 @@ public class ResourceTagEditorTests : DashboardTestContext
         {
             var toast = Assert.Single(toasts.FindComponents<FluentToast>()).Instance;
             Assert.Equal(ToastIntent.Warning, toast.Intent);
-            Assert.Equal(Resources.Layout.BrowserStorageSaveFailed, toast.Title);
+            Assert.Equal(Resources.Layout.DashboardPreferenceSaveFailed, toast.Title);
         }
         else
         {

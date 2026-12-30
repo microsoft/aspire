@@ -505,7 +505,7 @@ public sealed partial class TerminalView : ComponentBase, IAsyncDisposable
         "disconnected" => nameof(Resources.TerminalStrings.TerminalDisconnected),
         "input-failed" => nameof(Resources.TerminalStrings.TerminalInputFailed),
         "sizing-failed" => nameof(Resources.TerminalStrings.TerminalSizingFailed),
-        "palette-failed" => nameof(Resources.TerminalStrings.TerminalPaletteSaveFailed),
+        "palette-failed" => nameof(Resources.TerminalStrings.TerminalColorSchemeSaveFailed),
         _ => nameof(Resources.TerminalStrings.TerminalMountFailed)
     }];
 

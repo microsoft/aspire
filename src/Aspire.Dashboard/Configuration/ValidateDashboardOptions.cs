@@ -26,7 +26,7 @@ public sealed class ValidateDashboardOptions : IValidateOptions<DashboardOptions
 
         var errorMessages = new List<string>();
 
-        if (options.UI.SettingsStorage is { } settingsStorage && !Enum.IsDefined(settingsStorage))
+        if (options.UI.ResolvedSettingsStorage is null)
         {
             errorMessages.Add("Dashboard:UI:SettingsStorage must be File or Browser.");
         }

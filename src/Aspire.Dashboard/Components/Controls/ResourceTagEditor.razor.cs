@@ -204,7 +204,7 @@ public sealed partial class ResourceTagEditor : ComponentBase, IDisposable
                         await ToastService.ShowWarningToastAsync(Loc[nameof(Resources.Resources.ResourceTagsLimitReached), ResourceTagStore.MaxSavedTagAssignments]);
                         return;
                     case SettingUpdateResult.NotSaved:
-                        await ToastService.ShowWarningToastAsync(LayoutLoc[nameof(Resources.Layout.BrowserStorageSaveFailed)]);
+                        await ToastService.ShowWarningToastAsync(LayoutLoc[nameof(Resources.Layout.DashboardPreferenceSaveFailed)]);
                         return;
                 }
             }
@@ -232,7 +232,7 @@ public sealed partial class ResourceTagEditor : ComponentBase, IDisposable
         }
         if (await TagStore.RemoveTagAsync(ResourceName, tag) == SettingUpdateResult.NotSaved)
         {
-            await ToastService.ShowWarningToastAsync(LayoutLoc[nameof(Resources.Layout.BrowserStorageSaveFailed)]);
+            await ToastService.ShowWarningToastAsync(LayoutLoc[nameof(Resources.Layout.DashboardPreferenceSaveFailed)]);
         }
     }
 

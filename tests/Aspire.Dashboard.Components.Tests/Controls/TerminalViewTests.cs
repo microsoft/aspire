@@ -164,7 +164,7 @@ public class TerminalViewTests : DashboardTestContext
 
         await cut.InvokeAsync(() => cut.Instance.OnTerminalStateChanged(state with { Error = "palette-failed" }));
         Assert.Equal("dark", select.Instance.Value);
-        Assert.Equal(Resources.TerminalStrings.TerminalPaletteSaveFailed, cut.Find("[role=alert]").TextContent);
+        Assert.Equal(Resources.TerminalStrings.TerminalColorSchemeSaveFailed, cut.Find("[role=alert]").TextContent);
         Assert.Equal(Resources.TerminalStrings.TerminalDismissError, cut.Find(".terminal-error fluent-button").TextContent.Trim());
         browserStorage.OnSetUnprotectedAsync = (_, _) => throw new JSException("Storage disabled");
         var failedSave = module.Setup<bool>("setPaletteFromHost", 1, "light", false);
@@ -562,7 +562,7 @@ public class TerminalViewTests : DashboardTestContext
 
         await cut.InvokeAsync(() => cut.Instance.OnTerminalStateChanged(state with { Error = "palette-failed" }));
 
-        Assert.Equal(Resources.TerminalStrings.TerminalPaletteSaveFailed, cut.Find("[role=alert]").TextContent);
+        Assert.Equal(Resources.TerminalStrings.TerminalColorSchemeSaveFailed, cut.Find("[role=alert]").TextContent);
         Assert.Single(cut.FindAll(".terminal-show-banner"));
         Assert.Empty(cut.FindAll(".terminal-disconnected-banner"));
         var dismiss = cut.Find(".terminal-error fluent-button");
@@ -611,7 +611,7 @@ public class TerminalViewTests : DashboardTestContext
         {
             TerminalId = 1, Generation = 31, Disconnected = true, RetriesExhausted = true, Error = "palette-failed"
         }));
-        Assert.Equal(Resources.TerminalStrings.TerminalPaletteSaveFailed, cut.Find("[role=alert]").TextContent);
+        Assert.Equal(Resources.TerminalStrings.TerminalColorSchemeSaveFailed, cut.Find("[role=alert]").TextContent);
         Assert.Single(cut.FindAll(".terminal-reconnect"));
         await cut.Find(".terminal-error fluent-button").ClickAsync(new());
         await cut.InvokeAsync(() => cut.Instance.OnTerminalStateChanged(new TerminalToolbarState
@@ -723,7 +723,7 @@ public class TerminalViewTests : DashboardTestContext
         await cut.InvokeAsync(() => cut.Instance.OnTerminalStateChanged(state));
         await cut.InvokeAsync(() => cut.Instance.OnTerminalStateChanged(state with { Error = "palette-failed" }));
         Assert.Equal(
-            new[] { Resources.TerminalStrings.TerminalMountFailed, Resources.TerminalStrings.TerminalPaletteSaveFailed },
+            new[] { Resources.TerminalStrings.TerminalMountFailed, Resources.TerminalStrings.TerminalColorSchemeSaveFailed },
             cut.FindAll("[role=alert]").Select(e => e.TextContent));
         Assert.Empty(cut.FindAll(".terminal-show-output, .terminal-show-banner"));
         Assert.Equal(connectionError == "renderer-failed" ? 1 : 0, cut.FindAll(".terminal-close-tab").Count);

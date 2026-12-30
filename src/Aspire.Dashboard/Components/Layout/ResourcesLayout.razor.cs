@@ -1720,7 +1720,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     {
         if (!await DisplayStore.SetResourcesCollapsedAsync(parentKeys, collapsed))
         {
-            await ToastService.ShowWarningToastAsync(Loc[nameof(Resources.Layout.BrowserStorageSaveFailed)]);
+            await ToastService.ShowWarningToastAsync(Loc[nameof(Resources.Layout.DashboardPreferenceSaveFailed)]);
         }
     }
 
@@ -1791,7 +1791,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         var (grouping, key) = SplitPaneKey(paneKey);
         if (!await DisplayStore.ToggleGroupCollapsedAsync(grouping, key))
         {
-            await ToastService.ShowWarningToastAsync(Loc[nameof(Resources.Layout.BrowserStorageSaveFailed)]);
+            await ToastService.ShowWarningToastAsync(Loc[nameof(Resources.Layout.DashboardPreferenceSaveFailed)]);
         }
     }
 
@@ -1927,7 +1927,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
                 case ResourceOrderMoveResult.Unchanged:
                     return false;
                 case ResourceOrderMoveResult.NotSaved:
-                    await ToastService.ShowWarningToastAsync(Loc[nameof(Resources.Layout.BrowserStorageSaveFailed)]);
+                    await ToastService.ShowWarningToastAsync(Loc[nameof(Resources.Layout.DashboardPreferenceSaveFailed)]);
                     return false;
                 case ResourceOrderMoveResult.Moved:
                     _orderStatus = string.Format(CultureInfo.CurrentCulture,
@@ -1968,7 +1968,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
                 case ResourceOrderMoveResult.Unchanged:
                     return false;
                 case ResourceOrderMoveResult.NotSaved:
-                    await ToastService.ShowWarningToastAsync(Loc[nameof(Resources.Layout.BrowserStorageSaveFailed)]);
+                    await ToastService.ShowWarningToastAsync(Loc[nameof(Resources.Layout.DashboardPreferenceSaveFailed)]);
                     return false;
                 case ResourceOrderMoveResult.Moved:
                     _orderStatus = string.Format(CultureInfo.CurrentCulture,
@@ -1993,7 +1993,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
         if (!await DisplayStore.ToggleResourceCollapsedAsync(resource.PersistentKey))
         {
-            await ToastService.ShowWarningToastAsync(Loc[nameof(Resources.Layout.BrowserStorageSaveFailed)]);
+            await ToastService.ShowWarningToastAsync(Loc[nameof(Resources.Layout.DashboardPreferenceSaveFailed)]);
         }
     }
 

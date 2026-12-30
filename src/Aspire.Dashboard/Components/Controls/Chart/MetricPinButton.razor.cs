@@ -78,7 +78,7 @@ public partial class MetricPinButton : ComponentBase, IDisposable
                     await ToastService.ShowWarningToastAsync(Loc[nameof(MetricsResources.MetricsPinLimitReached), MetricPinStore.MaxSavedPins]);
                     break;
                 case SettingUpdateResult.NotSaved:
-                    await ToastService.ShowWarningToastAsync(LayoutLoc[nameof(Resources.Layout.BrowserStorageSaveFailed)]);
+                    await ToastService.ShowWarningToastAsync(LayoutLoc[nameof(Resources.Layout.DashboardPreferenceSaveFailed)]);
                     break;
             }
         }

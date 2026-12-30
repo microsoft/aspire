@@ -12,6 +12,11 @@
         <target state="translated">Zavřít kartu</target>
         <note>Button in the disconnected terminal banner that closes the terminal's tab.</note>
       </trans-unit>
+      <trans-unit id="TerminalColorSchemeSaveFailed">
+        <source>Unable to save the terminal palette. Try again.</source>
+        <target state="new">Unable to save the terminal palette. Try again.</target>
+        <note>Error in the terminal view when the chosen color scheme cannot be saved. Applies to both file and browser storage.</note>
+      </trans-unit>
       <trans-unit id="TerminalCopyFailed">
         <source>Could not copy to clipboard.</source>
         <target state="translated">Nepovedlo se zkopírovat do schránky.</target>
@@ -191,11 +196,6 @@
         <source>Light</source>
         <target state="translated">Světlý</target>
         <note>Option in the terminal footer's palette selector for a light terminal color scheme.</note>
-      </trans-unit>
-      <trans-unit id="TerminalPaletteSaveFailed">
-        <source>Unable to save the terminal palette. Try again.</source>
-        <target state="needs-review-translation">Nepovedlo se uložit paletu terminálu. Zkontrolujte, jestli je dostupné úložiště prohlížeče, a zkuste to znovu.</target>
-        <note>Error in the terminal view when the chosen color scheme cannot be saved.</note>
       </trans-unit>
       <trans-unit id="TerminalProgress">
         <source>Terminal progress</source>

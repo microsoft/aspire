@@ -1375,6 +1375,22 @@ public class StartupTests(ITestOutputHelper testOutputHelper)
         Assert.Equal(DashboardWebApplication.ExitCodeValidationFailure, exitCode);
     }
 
+    [Theory]
+    [InlineData("Browsr")]
+    [InlineData("1")]
+    [InlineData("File, Browser")]
+    public async Task Run_InvalidSettingsStorage_ReportsAllowedValues(string settingsStorage)
+    {
+        await using var app = IntegrationTestHelpers.CreateDashboardWebApplication(testOutputHelper,
+            additionalConfiguration: data => data["Dashboard:UI:SettingsStorage"] = settingsStorage);
+
+        const string expectedError = "Dashboard:UI:SettingsStorage must be File or Browser.";
+        Assert.Equal(expectedError, Assert.Single(app.ValidationFailures));
+        var exception = Assert.Throws<OptionsValidationException>(() => app.DashboardOptionsMonitor.CurrentValue);
+        Assert.Equal(expectedError, Assert.Single(exception.Failures));
+        Assert.Equal(DashboardWebApplication.ExitCodeValidationFailure, app.Run());
+    }
+
     [Fact]
     public void GetStartupFailureReason_CanceledStartup_ReturnsCanceled()
     {

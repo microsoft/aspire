@@ -462,7 +462,7 @@ public sealed class DashboardWebApplication : IAsyncDisposable
         builder.Services.AddScoped<BrowserTimeProvider>();
         builder.Services.AddScoped<ILocalStorage, LocalBrowserStorage>();
         builder.Services.AddScoped<ISessionStorage, SessionBrowserStorage>();
-        if (dashboardOptions.UI.SettingsStorage == DashboardSettingsStorage.Browser)
+        if (dashboardOptions.UI.ResolvedSettingsStorage == DashboardSettingsStorage.Browser)
         {
             builder.Services.AddScoped<IDashboardSettingsRepository, BrowserDashboardSettingsRepository>();
         }

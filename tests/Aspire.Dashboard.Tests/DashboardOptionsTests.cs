@@ -54,6 +54,7 @@ public sealed class DashboardOptionsTests
     [InlineData(true, null, DashboardSettingsStorage.Browser)]
     [InlineData(true, "File", DashboardSettingsStorage.File)]
     [InlineData(false, "Browser", DashboardSettingsStorage.Browser)]
+    [InlineData(false, " bRoWsEr ", DashboardSettingsStorage.Browser)]
     public void SettingsStorage_ExplicitConfigurationOverridesContainerDefault(bool container, string? configured, DashboardSettingsStorage expected)
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
@@ -66,7 +67,7 @@ public sealed class DashboardOptionsTests
         configuration.GetSection("Dashboard").Bind(options);
         new PostConfigureDashboardOptions(configuration).PostConfigure(null, options);
 
-        Assert.Equal(expected, options.UI.SettingsStorage);
+        Assert.Equal(expected, options.UI.ResolvedSettingsStorage);
     }
 
     [Fact]

@@ -77,6 +77,15 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalCloseTab", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Unable to save the terminal palette. Try again..
+        /// </summary>
+        public static string TerminalColorSchemeSaveFailed {
+            get {
+                return ResourceManager.GetString("TerminalColorSchemeSaveFailed", resourceCulture);
+            }
+        }
         
         /// <summary>
         ///   Looks up a localized string similar to Could not copy to clipboard..
@@ -399,15 +408,6 @@ namespace Aspire.Dashboard.Resources {
         public static string TerminalPaletteLight {
             get {
                 return ResourceManager.GetString("TerminalPaletteLight", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Unable to save the terminal palette. Try again..
-        /// </summary>
-        public static string TerminalPaletteSaveFailed {
-            get {
-                return ResourceManager.GetString("TerminalPaletteSaveFailed", resourceCulture);
             }
         }
         
