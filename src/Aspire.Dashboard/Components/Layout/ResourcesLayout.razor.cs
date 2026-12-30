@@ -107,6 +107,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     // Whether the resource list fills the page as a table. It does at the home URL, and only there, so the table
     // is a page with its own address rather than a state of whichever tab was showing (see IsResourceListHome).
     private bool _isPaneFullCanvas;
+    private bool _wasPaneFullCanvas;
     private bool _animatePaneTransition;
     private bool _isPaneSelectionReveal;
     private Task? _paneInteractionsRegistration;
@@ -720,6 +721,8 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
         var focusResourcePaneSearch = _focusResourcePaneSearch;
         _focusResourcePaneSearch = false;
+        var scrollExpandedPane = _isPaneFullCanvas && !_wasPaneFullCanvas;
+        _wasPaneFullCanvas = _isPaneFullCanvas;
         var pickerChanged = _isResourcePickerOpen != _wasResourcePickerOpen;
         var showResizer = ViewportInformation.IsDesktop && !_isPaneCollapsed && !_isPaneFullCanvas;
         var registrationChanged = showResizer != _isResizerRegistered || !_arePaneInteractionsRegistered;
@@ -736,7 +739,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             _revealSidebarSelection = false;
         }
         if (_isTabOverflowRegistered && !pickerChanged && !focusResourcePaneSearch && !registrationChanged &&
-            _startPaneSelectionReveal is null && _focusPaneSelectionReveal is null && !scrollSidebar)
+            _startPaneSelectionReveal is null && _focusPaneSelectionReveal is null && !scrollSidebar && !scrollExpandedPane)
         {
             return;
         }
@@ -772,7 +775,11 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             {
                 await _jsModule.InvokeVoidAsync("focusResourcePaneSearch", _layoutElement);
             }
-            if (scrollSidebar)
+            if (scrollExpandedPane)
+            {
+                await _jsModule.InvokeVoidAsync("scrollExpandedPaneToTop", _layoutElement);
+            }
+            else if (scrollSidebar)
             {
                 await _jsModule.InvokeVoidAsync("scrollSidebarToSelection", _layoutElement);
             }
@@ -3046,10 +3053,9 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     }
 
     /// <summary>
-    /// Gets the selection a Ctrl+click (Cmd+click on macOS) adds a resource to or removes it from. "Select all" is an
-    /// empty selection, and toggling a resource then starts from every resource it stands for, so the click deselects
-    /// that resource instead of selecting it alone. Likewise a telemetry source's service name stands for each of its
-    /// instances, so one instance can be deselected.
+    /// Gets the selection a Ctrl+click (Cmd+click on macOS) adds to or removes from. On home it starts empty; on a page
+    /// scoped to "All resources" it starts with every resource so the click can deselect a resource. Likewise a
+    /// telemetry source's service name stands for each of its instances, so one instance can be deselected.
     /// </summary>
     private List<string> GetToggleBaseSelection()
     {
@@ -3176,9 +3182,8 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
     private bool IsSelected(TelemetryOnlyResource resource) => _selectedItems.Any(item => item.TelemetryOnly == resource);
 
-    // An empty selection means everything is selected, so every row is shown selected. Only the look follows: the
-    // rows aren't each announced as current, "Select all" being pressed already says it.
-    private bool IsAllSelected => _selectedResourceNames.Count == 0;
+    // An empty selection scopes a page to all resources, but home is a list without a selection.
+    private bool IsAllSelected => !IsResourceListShownAsHome && _selectedResourceNames.Count == 0;
 
     private string? GetRowAriaCurrent(bool isSelected) => isSelected ? (IsMultiSelection ? "true" : "page") : null;
 

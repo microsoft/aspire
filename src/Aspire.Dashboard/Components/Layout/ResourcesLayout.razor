@@ -93,7 +93,6 @@
 
                 @if (_isLoaded)
                 {
-                    var isAllSelected = _selectedResourceNames.Count == 0;
                     var allResources = _resourceByName.Values.Where(r => !r.IsResourceHidden(_filter.ShowHiddenResources)).ToList();
                     var allResourceCount = allResources.Count(r => !r.IsParameter);
                     var allParameterCount = allResources.Count(r => r.IsParameter);
@@ -103,13 +102,12 @@
                         ? GetPaneCountText(allResourceCount, allParameterCount, allTelemetrySourceCount)
                         : GetPaneCountText(resourceCount: 0, parameterCount: 0, telemetrySourceCount: allTelemetrySourceCount);
 
-                    @* "All resources" is the first row of the list rather than a button, so clearing the selection reads as
-                       choosing an item like any other. *@
+                    @* "All resources" opens an all-resource view from home or clears the selection on the current page. *@
                     <div class="resource-overview-shortcut" hidden></div>
-                    <div class="resource-row resource-row-all @(isAllSelected ? "selected" : string.Empty)">
+                    <div class="resource-row resource-row-all @(IsAllSelected ? "selected" : string.Empty)">
                         <a class="resource-row-link"
                            href="@GetSelectionUrl([])"
-                           aria-current="@(isAllSelected ? "page" : null)"
+                           aria-current="@(IsAllSelected ? "page" : null)"
                            aria-label="@allResourcesText"
                            aria-description="@allResourcesCountText"
                            @onclick="OnAllResourcesClickAsync"

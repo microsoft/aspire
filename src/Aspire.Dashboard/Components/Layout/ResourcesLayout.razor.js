@@ -164,11 +164,16 @@ export function focusResourcePaneSearch(layoutElement) {
 }
 
 export function scrollSidebarToSelection(layout) {
-    // The sidebar can be collapsed while this call is on its way.
-    const sidebar = layout?.querySelector(":scope > .resource-pane");
+    // The sidebar can be collapsed or expanded into the table while this call is on its way.
+    const sidebar = layout?.querySelector(":scope:not(.pane-full-canvas) > .resource-pane");
     if (sidebar) {
         scrollPaneToSelection(sidebar);
     }
+}
+
+export function scrollExpandedPaneToTop(layout) {
+    layout?.querySelector(":scope.pane-full-canvas > .resource-pane .resource-pane-list")
+        ?.scrollTo({ top: 0, behavior: "instant" });
 }
 
 function scrollPaneToSelection(pane) {

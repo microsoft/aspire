@@ -5,6 +5,7 @@ using System.Threading.Channels;
 using Aspire.Dashboard.Components.Layout;
 using Aspire.Dashboard.Components.Resize;
 using Aspire.Dashboard.Components.Tests.Shared;
+using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Model.BrowserStorage;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Otlp.Storage;
@@ -139,6 +140,29 @@ public class ResourcesLayoutHomeTests : DashboardTestContext
         // A narrow layout has no room for the table, so home opens the list as its drawer.
         Assert.Equal(!isDesktop, cut.Find(".resources-layout").ClassList.Contains("drawer-open"));
         Assert.Empty(cut.Instance.SelectedResourceNames);
+    }
+
+    [Fact]
+    public async Task Home_ResetsScrollWhenTheSidebarExpandsButNotOnLaterRenders()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("api")],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo("/resources");
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        Assert.Empty(JSInterop.Invocations["scrollExpandedPaneToTop"]);
+
+        await cut.InvokeAsync(cut.Instance.OnHomeNavigationStarting);
+        Assert.Empty(JSInterop.Invocations["scrollExpandedPaneToTop"]);
+        navigation.NavigateTo("/");
+        cut.Render();
+        cut.WaitForAssertion(() => Assert.Single(JSInterop.Invocations["scrollExpandedPaneToTop"]));
+
+        cut.Render();
+        Assert.Single(JSInterop.Invocations["scrollExpandedPaneToTop"]);
     }
 
     // Resizing across the breakpoint keeps the user on "/": the table becomes the open drawer and back again.
@@ -298,6 +322,36 @@ public class ResourcesLayoutHomeTests : DashboardTestContext
         Assert.Empty(cut.Instance.SelectedResourceNames);
         Assert.False(cut.Find(".resource-content").HasAttribute("inert"));
         Assert.False(cut.Find(".resources-layout").ClassList.Contains("pane-full-canvas"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Home_ModifierClickOnGroupOpensOverviewForOnlyThatGroup(bool useCommand)
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources:
+            [
+                ModelTestHelpers.CreateResource("api", resourceType: KnownResourceTypes.Project),
+                ModelTestHelpers.CreateResource("worker", resourceType: KnownResourceTypes.Project),
+                ModelTestHelpers.CreateResource("cache", resourceType: KnownResourceTypes.Container)
+            ],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        await Services.GetRequiredService<ILocalStorage>()
+            .SetUnprotectedAsync(BrowserStorageKeys.ResourcePaneGrouping, nameof(ResourcePaneGrouping.ResourceType));
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo("/");
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+
+        await cut.Find("[data-resource-group-key='ResourceType:Project'] .resource-tag-toggle")
+            .ClickAsync(new MouseEventArgs { CtrlKey = !useCommand, MetaKey = useCommand });
+        cut.Render();
+
+        Assert.Equal("resources?resource=api&resource=worker", navigation.ToBaseRelativePath(navigation.Uri));
+        Assert.False(cut.Find(".resource-content").HasAttribute("inert"));
+        Assert.Equal(["api", "worker"], cut.FindAll(".resource-row.selected[data-resource-name]").Select(row => row.GetAttribute("data-resource-name")));
     }
 
     [Fact]
