@@ -403,7 +403,7 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Unable to save the terminal palette. Check that browser storage is available and try again..
+        ///   Looks up a localized string similar to Unable to save the terminal palette. Try again..
         /// </summary>
         public static string TerminalPaletteSaveFailed {
             get {

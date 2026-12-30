@@ -62,7 +62,8 @@ public class ResourceTagEditorTests : DashboardTestContext
 
     public ResourceTagEditorTests()
     {
-        _tagStore = new(_localStorage, new LocalStorageLocks(), Options.Create(new DashboardOptions()), NullLogger<ResourceTagStore>.Instance);
+        _tagStore = new(new BrowserDashboardSettingsRepository(_localStorage, new LocalStorageLocks(), NullLogger<BrowserDashboardSettingsRepository>.Instance),
+            Options.Create(new DashboardOptions()), NullLogger<ResourceTagStore>.Instance);
         FluentUISetupHelpers.SetupFluentUIComponents(this);
         Services.AddLocalization();
         Services.AddSingleton(_tagStore);
@@ -92,7 +93,7 @@ public class ResourceTagEditorTests : DashboardTestContext
         {
             var toast = Assert.Single(toasts.FindComponents<FluentToast>()).Instance;
             Assert.Equal(ToastIntent.Warning, toast.Intent);
-            Assert.Equal("Couldn't save the change. Check that browser storage is available and try again.", toast.Title);
+            Assert.Equal(Resources.Layout.BrowserStorageSaveFailed, toast.Title);
         }
         else
         {

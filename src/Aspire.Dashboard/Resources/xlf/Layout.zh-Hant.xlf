@@ -3,9 +3,9 @@
   <file datatype="xml" source-language="en" target-language="zh-Hant" original="../Layout.resx">
     <body>
       <trans-unit id="BrowserStorageSaveFailed">
-        <source>Couldn't save the change. Check that browser storage is available and try again.</source>
-        <target state="translated">無法儲存變更。檢查瀏覽器儲存體是否可用，然後再試一次。</target>
-        <note>Warning toast when the dashboard can't save a change such as a resource tag, resource order, collapsed group, or metric pin in browser storage.</note>
+        <source>Couldn't save the change. Try again.</source>
+        <target state="needs-review-translation">無法儲存變更。檢查瀏覽器儲存體是否可用，然後再試一次。</target>
+        <note>Warning toast when the dashboard can't save a preference such as a resource tag, resource order, collapsed group, or metric pin.</note>
       </trans-unit>
       <trans-unit id="DashboardRunMenuAccessibleLabel">
         <source>Select run: {0}</source>

@@ -49,7 +49,9 @@ public class DashboardServerFixture : IAsyncLifetime
             [DashboardConfigNames.DashboardFrontendUrlName.ConfigKey] = "http://127.0.0.1:0",
             [DashboardConfigNames.DashboardOtlpHttpUrlName.ConfigKey] = "http://127.0.0.1:0",
             [DashboardConfigNames.DashboardOtlpAuthModeName.ConfigKey] = nameof(OtlpAuthMode.Unsecured),
-            [DashboardConfigNames.DashboardFrontendAuthModeName.ConfigKey] = nameof(FrontendAuthMode.Unsecured)
+            [DashboardConfigNames.DashboardFrontendAuthModeName.ConfigKey] = nameof(FrontendAuthMode.Unsecured),
+            // Browser tests seed preferences via local storage and isolate them by browser context.
+            ["Dashboard:UI:SettingsStorage"] = nameof(DashboardSettingsStorage.Browser)
         };
     }
 

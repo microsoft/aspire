@@ -5,15 +5,19 @@ using System.Threading.Channels;
 using Aspire.Dashboard.Components.Controls;
 using Aspire.Dashboard.Components.Tests.Shared;
 using Aspire.Dashboard.Model;
+using Aspire.Dashboard.Model.BrowserStorage;
 using Aspire.Dashboard.Terminal;
 using Aspire.Dashboard.Tests.Shared;
+using Aspire.Dashboard.Utils;
 using Aspire.Tests.Shared.DashboardModel;
+using Aspire.Tests.Utils;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Localization;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Microsoft.JSInterop;
 using Xunit;
@@ -136,7 +140,7 @@ public class TerminalViewTests : DashboardTestContext
     {
         var module = TerminalSetupHelpers.SetupTerminalViewModule(this, "/Components/Controls/TerminalView.razor.js");
         module.Setup<int>("initTerminal", _ => true).SetResult(1);
-        var save = module.Setup<bool>("setPaletteFromHost", 1, "light");
+        var save = module.Setup<bool>("setPaletteFromHost", 1, "light", true);
         save.SetResult(true);
         var cut = Render<TerminalView>(builder => builder
             .Add(p => p.ResourceName, "shell")
@@ -153,6 +157,8 @@ public class TerminalViewTests : DashboardTestContext
 
         await cut.InvokeAsync(() => select.Instance.ValueChanged.InvokeAsync("light"));
         Assert.Single(save.Invocations);
+        var browserStorage = Assert.IsType<TestLocalStorage>(Services.GetRequiredService<ILocalStorage>());
+        Assert.Equal("light", (await browserStorage.GetUnprotectedAsync<string>(BrowserStorageKeys.TerminalPalette)).Value);
         await cut.InvokeAsync(() => cut.Instance.OnTerminalStateChanged(state with { Palette = "light" }));
         Assert.Equal("light", select.Instance.Value);
 
@@ -160,13 +166,61 @@ public class TerminalViewTests : DashboardTestContext
         Assert.Equal("dark", select.Instance.Value);
         Assert.Equal(Resources.TerminalStrings.TerminalPaletteSaveFailed, cut.Find("[role=alert]").TextContent);
         Assert.Equal(Resources.TerminalStrings.TerminalDismissError, cut.Find(".terminal-error fluent-button").TextContent.Trim());
-        var failedSave = module.Setup<bool>("setPaletteFromHost", 1, "light");
+        browserStorage.OnSetUnprotectedAsync = (_, _) => throw new JSException("Storage disabled");
+        var failedSave = module.Setup<bool>("setPaletteFromHost", 1, "light", false);
         failedSave.SetResult(false);
         var originalSelect = select.Instance;
         await cut.InvokeAsync(() => select.Instance.ValueChanged.InvokeAsync("light"));
         var restoredSelect = cut.FindComponent<FluentSelect<string, string>>();
         Assert.NotSame(originalSelect, restoredSelect.Instance);
         Assert.Equal("dark", restoredSelect.Instance.Value);
+    }
+
+    [Theory]
+    [InlineData("light", "light")]
+    [InlineData("dashboard", "dark")]
+    [InlineData("unknown", "dark")]
+    [InlineData(null, "dark")]
+    public async Task Initialization_LoadsBrowserPaletteThroughTheRepository(string? stored, string expected)
+    {
+        var module = TerminalSetupHelpers.SetupTerminalViewModule(this, "/Components/Controls/TerminalView.razor.js");
+        var init = module.Setup<int>("initTerminal", _ => true);
+        init.SetResult(1);
+        var browserStorage = Services.GetRequiredService<ILocalStorage>();
+        if (stored is not null)
+        {
+            await browserStorage.SetUnprotectedAsync(BrowserStorageKeys.TerminalPalette, stored);
+        }
+
+        var cut = Render<TerminalView>(builder => builder.Add(p => p.ResourceName, "shell"));
+
+        cut.WaitForAssertion(() =>
+            Assert.Equal(expected, Assert.IsType<TerminalViewOptions>(Assert.Single(init.Invocations).Arguments[3]).InitialPalette));
+    }
+
+    [Fact]
+    public async Task PaletteSelector_LoadsAndSavesTheApplicationFile()
+    {
+        var module = TerminalSetupHelpers.SetupTerminalViewModule(this, "/Components/Controls/TerminalView.razor.js");
+        var init = module.Setup<int>("initTerminal", _ => true);
+        init.SetResult(1);
+        var save = module.Setup<bool>("setPaletteFromHost", 1, "dark", true);
+        save.SetResult(true);
+        Services.AddSingleton<IDashboardSettingsRepository>(services => new FileDashboardSettingsRepository(
+            FileDashboardSettingsRepository.GetSettingsPath(services.GetRequiredService<TemporaryWorkspace>().Path, "test"),
+            NullLogger<FileDashboardSettingsRepository>.Instance));
+        var repository = Services.GetRequiredService<IDashboardSettingsRepository>();
+        Assert.True(await repository.SetUnprotectedAsync(BrowserStorageKeys.TerminalPalette, "light"));
+
+        var cut = Render<TerminalView>(builder => builder.Add(p => p.ResourceName, "shell"));
+
+        cut.WaitForAssertion(() =>
+            Assert.Equal("light", Assert.IsType<TerminalViewOptions>(Assert.Single(init.Invocations).Arguments[3]).InitialPalette));
+        var select = cut.FindComponent<FluentSelect<string, string>>();
+        await cut.InvokeAsync(() => select.Instance.ValueChanged.InvokeAsync("dark"));
+
+        Assert.Single(save.Invocations);
+        Assert.Equal("dark", (await repository.GetUnprotectedAsync<string>(BrowserStorageKeys.TerminalPalette)).Value);
     }
 
     [Fact]

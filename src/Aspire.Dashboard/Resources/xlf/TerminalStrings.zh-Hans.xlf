@@ -193,9 +193,9 @@
         <note>Option in the terminal footer's palette selector for a light terminal color scheme.</note>
       </trans-unit>
       <trans-unit id="TerminalPaletteSaveFailed">
-        <source>Unable to save the terminal palette. Check that browser storage is available and try again.</source>
-        <target state="translated">无法保存终端调色板。请检查浏览器存储是否可用，然后重试。</target>
-        <note>Error in the terminal view when the chosen color scheme cannot be saved to browser storage.</note>
+        <source>Unable to save the terminal palette. Try again.</source>
+        <target state="needs-review-translation">无法保存终端调色板。请检查浏览器存储是否可用，然后重试。</target>
+        <note>Error in the terminal view when the chosen color scheme cannot be saved.</note>
       </trans-unit>
       <trans-unit id="TerminalProgress">
         <source>Terminal progress</source>

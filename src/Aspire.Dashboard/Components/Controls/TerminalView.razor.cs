@@ -132,6 +132,12 @@ public sealed partial class TerminalView : ComponentBase, IAsyncDisposable
     [Inject]
     public required TerminalViewSessionRegistry ViewSessions { get; init; }
 
+    [Inject]
+    public required IDashboardSettingsRepository Settings { get; init; }
+
+    [Inject]
+    public required ILogger<TerminalView> Logger { get; init; }
+
     protected override void OnParametersSet()
     {
         // Update the authoritative input gate immediately, including while initialization
@@ -231,6 +237,12 @@ public sealed partial class TerminalView : ComponentBase, IAsyncDisposable
             return;
         }
 
+        var palette = await GetTerminalPaletteAsync();
+        if (_disposed)
+        {
+            return;
+        }
+
         // Internal chrome/error updates need the callback even when the host has no subscriber.
         _selfRef ??= DotNetObjectReference.Create(this);
         _connectedGeneration = -1;
@@ -246,6 +258,7 @@ public sealed partial class TerminalView : ComponentBase, IAsyncDisposable
                 Embedded = Embedded,
                 SizeMemoryKey = SizeMemoryKey,
                 InitialFontSize = InitialFontSize,
+                InitialPalette = palette,
                 Label = Loc[nameof(Resources.TerminalStrings.TerminalInputLabel)],
             }, _selectionTemplateElement, _footerElement);
         _appliedReadOnly = readOnly;
@@ -368,6 +381,18 @@ public sealed partial class TerminalView : ComponentBase, IAsyncDisposable
     /// <summary>Fits the terminal grid to its container without changing the selected font size.</summary>
     public Task FitToContainerAsync() => InvokeTerminalAsync("fitToContainer");
 
+    [JSInvokable]
+    public async Task<string> GetTerminalPaletteAsync()
+    {
+        var stored = await Settings.GetUnprotectedAsync<string>(BrowserStorageKeys.TerminalPalette);
+        if (stored.Success && stored.Value is not ("light" or "dark" or "dashboard"))
+        {
+            Logger.LogWarning("Invalid dashboard terminal palette preference. Using Dark.");
+        }
+
+        return stored.Value == "light" ? "light" : "dark";
+    }
+
     private async Task SetPaletteAsync(string? palette)
     {
         if (palette is null || _disposed || _jsModule is null || _terminalId == 0)
@@ -376,7 +401,27 @@ public sealed partial class TerminalView : ComponentBase, IAsyncDisposable
         }
         try
         {
-            if (!await _jsModule.InvokeAsync<bool>("setPaletteFromHost", _terminalId, palette))
+            bool saved;
+            if (palette is not ("light" or "dark"))
+            {
+                Logger.LogWarning("Invalid dashboard terminal palette preference. The setting was not saved.");
+                saved = false;
+            }
+            else
+            {
+                try
+                {
+                    saved = await Settings.SetUnprotectedAsync(BrowserStorageKeys.TerminalPalette, palette);
+                }
+                catch (JSException ex)
+                {
+                    Logger.LogWarning(ex, "Unable to save the dashboard terminal palette.");
+                    saved = false;
+                }
+            }
+
+            if (!_disposed && _terminalId != 0 &&
+                !await _jsModule.InvokeAsync<bool>("setPaletteFromHost", _terminalId, palette, saved))
             {
                 // Fluent updates its browser selection before ValueChanged. Recreate only after failure
                 // because assigning the unchanged saved Value doesn't restore the displayed choice.
@@ -562,6 +607,7 @@ public sealed record TerminalViewOptions
     public string? SizeMemoryKey { get; init; }
     /// <summary>The initial font size when no per-surface preference has been remembered.</summary>
     public int? InitialFontSize { get; init; }
+    public string InitialPalette { get; init; } = "dark";
     /// <summary>The accessible label for the terminal's keyboard input.</summary>
     public required string Label { get; init; }
 }

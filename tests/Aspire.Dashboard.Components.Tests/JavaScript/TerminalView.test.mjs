@@ -388,8 +388,7 @@ for (const [name, ranges, text, visible] of [
 for (const [theme, background] of [["light", "#d5d0df"], ["dark", "#312e3c"]]) {
     test(`terminal mounts with the Aspire ${theme} palette and unchanged neutral and selection colors`, async () => {
         document.documentElement.dataset.theme = theme;
-        terminal.setTerminalPalette(theme);
-        const { view } = mount();
+        const { view } = mount({ options: { initialPalette: theme } });
         const attempt = attempts[0];
         assert.equal(attempt.options.colorMode, theme);
         for (const [palette, defaults] of [
@@ -436,11 +435,8 @@ test("chromatic ANSI text meets contrast targets on both Aspire backgrounds", ()
 
 for (const [preference, pageTheme] of [["dark", "light"], ["light", "dark"]]) {
     test(`saved ${preference} palette overrides ${pageTheme} Dashboard on mount and theme changes`, async () => {
-        terminal.setTerminalPalette(preference);
-        assert.equal(localStorage.getItem("Aspire.TerminalPalette"), JSON.stringify(preference));
-        assert.equal(terminal.getTerminalPalette(), preference);
         document.documentElement.dataset.theme = pageTheme;
-        mount();
+        mount({ options: { initialPalette: preference } });
         const attempt = attempts[0];
         assert.equal(attempt.options.colorMode, preference);
         attempt.resolve();
@@ -462,7 +458,7 @@ test("palette override updates every view including pending and hidden mounts wi
     const client = attempts[0].client;
     const focus = client.focusCalls;
     const selection = client.selection;
-    terminal.setTerminalPalette("light");
+    terminal.setPaletteFromHost(first.id, "light", true);
     attempts[1].resolve();
     await settle();
     assert.equal(client.colorMode, "light");
@@ -473,7 +469,7 @@ test("palette override updates every view including pending and hidden mounts wi
     assert.equal(client.selectionClears, 0);
     assert.deepEqual(client.sizingCalls, []);
     assert.equal(attempts.length, 2);
-    terminal.setTerminalPalette("dark");
+    terminal.setPaletteFromHost(first.id, "dark", true);
     assert.equal(client.colorMode, "dark");
     terminal.reconnectTerminal(first.id, "wss://dashboard/api/terminal?resource=app-instance-1");
     assert.equal(attempts[2].options.colorMode, "dark");
@@ -481,7 +477,15 @@ test("palette override updates every view including pending and hidden mounts wi
 });
 
 test("cross-window storage changes and cleared preferences update palettes and stop after disposal", async () => {
-    const { id } = mount();
+    let storedPalette = "light";
+    let reads = 0;
+    const first = mount({ dotNetRef: { invokeMethodAsync(name) {
+        if (name === "GetTerminalPaletteAsync") {
+            reads++;
+            return storedPalette;
+        }
+    } } });
+    const second = mount({ visible: false });
     attempts[0].resolve();
     await settle();
     const client = attempts[0].client;
@@ -490,62 +494,43 @@ test("cross-window storage changes and cleared preferences update palettes and s
         Object.assign(event, { key, storageArea });
         window.dispatchEvent(event);
     };
-    localStorage.setItem("Aspire.TerminalPalette", '"light"');
+    localStorage.setItem("Aspire.TerminalPalette", '"dark"');
     changed("another-setting");
     changed("Aspire.TerminalPalette", {});
     assert.equal(client.colorMode, "dark");
+    assert.equal(reads, 0);
     changed("Aspire.TerminalPalette");
+    await settle();
     assert.equal(client.colorMode, "light");
-    localStorage.clear();
+    assert.equal(terminal.getToolbarState(second.id).palette, "light");
+    assert.equal(reads, 1);
+    storedPalette = "dark";
     changed(null);
+    await settle();
     assert.equal(client.colorMode, "dark");
-    terminal.disposeTerminal(id);
+    terminal.disposeTerminal(first.id);
+    terminal.disposeTerminal(second.id);
     const calls = [...client.colorModeCalls];
-    localStorage.setItem("Aspire.TerminalPalette", '"light"');
     changed("Aspire.TerminalPalette");
-    terminal.setTerminalPalette("dark");
+    await settle();
+    assert.equal(reads, 2);
     assert.deepEqual(client.colorModeCalls, calls);
 });
 
-for (const stored of [null, '"dashboard"']) {
-    test(`missing or former theme-following preference (${stored}) uses Dark independently of site theme`, async () => {
-        if (stored !== null) {
-            localStorage.setItem("Aspire.TerminalPalette", stored);
+test("a delayed cross-window refresh does not overwrite a newer save", async () => {
+    let finishRead;
+    const { id } = mount({ visible: false, dotNetRef: { invokeMethodAsync(name) {
+        if (name === "GetTerminalPaletteAsync") {
+            return new Promise(resolve => { finishRead = resolve; });
         }
-        document.documentElement.dataset.theme = "light";
-        const { id } = mount();
-        attempts[0].resolve();
-        await settle();
-        assert.equal(terminal.getToolbarState(id).palette, "dark");
-        assert.equal(attempts[0].client.colorMode, "dark");
-        for (const theme of ["dark", "light"]) {
-            document.documentElement.dataset.theme = theme;
-            themeObservers[0].callback();
-            assert.equal(attempts[0].client.colorMode, "dark");
-        }
-        assert.equal(console.warn.mock.calls.length, 0);
-    });
-}
-
-test("unavailable or corrupt palette storage logs a warning and uses Dark", () => {
-    for (const value of ["invalid-json", '"unknown"', "null", "1"]) {
-        localStorage.setItem("Aspire.TerminalPalette", value);
-        assert.equal(terminal.getTerminalPalette(), "dark");
-    }
-    mock.method(localStorage, "getItem", () => { throw new Error("Storage disabled"); });
-    assert.equal(terminal.getTerminalPalette(), "dark");
-    assert.equal(console.warn.mock.calls.length, 5);
-});
-
-test("failed or invalid palette writes do not change the mounted palette", async () => {
-    mount();
-    attempts[0].resolve();
+    } } });
+    const event = new Event("storage");
+    Object.assign(event, { key: "Aspire.TerminalPalette", storageArea: localStorage });
+    window.dispatchEvent(event);
+    terminal.setPaletteFromHost(id, "light", true);
+    finishRead("dark");
     await settle();
-    assert.throws(() => terminal.setTerminalPalette("invalid"), TypeError);
-    assert.throws(() => terminal.setTerminalPalette("dashboard"), TypeError);
-    mock.method(localStorage, "setItem", () => { throw new Error("Storage disabled"); });
-    assert.throws(() => terminal.setTerminalPalette("light"), /Storage disabled/);
-    assert.equal(attempts[0].client.colorMode, "dark");
+    assert.equal(terminal.getToolbarState(id).palette, "light");
 });
 
 test("footer labels the asynchronously generated palette combobox and disconnects its observer", () => {
@@ -565,28 +550,44 @@ test("footer labels the asynchronously generated palette combobox and disconnect
 test("footer palette changes update toolbar selections even for read-only and disconnected views", async () => {
     const first = mount({ readOnly: true });
     const second = mount({ visible: false });
-    terminal.setPaletteFromHost(first.id, "light");
+    terminal.setPaletteFromHost(first.id, "light", true);
     assert.equal(terminal.getToolbarState(first.id).palette, "light");
     assert.equal(terminal.getToolbarState(second.id).palette, "light");
     assert.equal(attempts.length, 1);
     assert.deepEqual(attempts[0].client.sizingCalls, []);
-    assert.equal(localStorage.getItem("Aspire.TerminalPalette"), '"light"');
 });
 
 test("footer palette save failure preserves selection, surfaces a dismissible error and allows retry", () => {
     const { id } = mount();
-    const setter = mock.method(localStorage, "setItem", () => { throw new Error("Storage disabled"); });
-    terminal.setPaletteFromHost(id, "light");
+    terminal.setPaletteFromHost(id, "light", false);
     assert.equal(terminal.getToolbarState(id).palette, "dark");
     assert.equal(terminal.getToolbarState(id).error, "palette-failed");
     terminal.dismissError(id);
     assert.equal(terminal.getToolbarState(id).error, null);
-    terminal.setPaletteFromHost(id, "light");
-    setter.mock.restore();
-    terminal.setPaletteFromHost(id, "light");
+    terminal.setPaletteFromHost(id, "light", false);
+    terminal.setPaletteFromHost(id, "light", true);
     assert.equal(terminal.getToolbarState(id).palette, "light");
     assert.equal(terminal.getToolbarState(id).error, null);
     assert.equal(attempts.length, 1);
+});
+
+test("terminal palettes apply only after the dashboard saves without touching browser storage", () => {
+    localStorage.setItem("Aspire.TerminalPalette", '"dark"');
+    const first = mount({ options: { initialPalette: "light" } });
+    const second = mount({ visible: false, options: { initialPalette: "light" } });
+    assert.equal(terminal.getToolbarState(first.id).palette, "light");
+
+    assert.equal(terminal.setPaletteFromHost(first.id, "dark", false), false);
+    assert.equal(terminal.getToolbarState(first.id).error, "palette-failed");
+    assert.equal(terminal.getToolbarState(first.id).palette, "light");
+    assert.equal(terminal.getToolbarState(second.id).palette, "light");
+
+    localStorage.setItem("Aspire.TerminalPalette", '"light"');
+    assert.equal(terminal.setPaletteFromHost(first.id, "dark", true), true);
+    assert.equal(terminal.getToolbarState(first.id).error, null);
+    assert.equal(terminal.getToolbarState(first.id).palette, "dark");
+    assert.equal(terminal.getToolbarState(second.id).palette, "dark");
+    assert.equal(localStorage.getItem("Aspire.TerminalPalette"), '"light"');
 });
 
 test("palette, theme and contrast changes replace the complete overlay without reconnecting", async () => {
@@ -602,7 +603,7 @@ test("palette, theme and contrast changes replace the complete overlay without r
     // Include a theme change before the asynchronous mount has returned its handle.
     document.documentElement.dataset.theme = "light";
     themeObservers[0].callback();
-    terminal.setTerminalPalette("light");
+    terminal.setPaletteFromHost(id, "light", true);
     attempt.resolve();
     await settle();
     assert.notEqual(attempt.client.scrollbar.render, initial.render);
@@ -633,7 +634,7 @@ test("palette, theme and contrast changes replace the complete overlay without r
         return painted;
     }
     for (const [theme, palette] of [["dark", attempt.options.darkModePalette], ["light", attempt.options.lightModePalette]]) {
-        terminal.setTerminalPalette(theme);
+        terminal.setPaletteFromHost(id, theme, true);
         document.documentElement.dataset.theme = theme;
         themeObservers[0].callback();
         assert.equal(attempt.client.colorMode, theme);
@@ -674,9 +675,9 @@ test("palette, theme and contrast changes replace the complete overlay without r
 });
 
 test("a hidden terminal mounts with the latest selected palette when revealed", () => {
-    const { element, view } = mount({ visible: false });
+    const { element, id, view } = mount({ visible: false });
     document.documentElement.dataset.theme = "light";
-    terminal.setTerminalPalette("light");
+    terminal.setPaletteFromHost(id, "light", true);
     themeObservers[0].callback();
     assert.equal(attempts.length, 0);
     assert.equal(view.style["--terminal-background"], "#d5d0df");
@@ -1471,8 +1472,7 @@ for (const failure of ["sizing", "palette"]) {
             attempt.client.requestPrimary = () => { throw new Error("Resize failed"); };
             terminal.fitToContainer(id);
         } else {
-            mock.method(localStorage, "setItem", () => { throw new Error("Storage disabled"); });
-            terminal.setPaletteFromHost(id, "light");
+            terminal.setPaletteFromHost(id, "light", false);
         }
         const before = terminal.getToolbarState(id);
         assert.equal(before.error, `${failure}-failed`);
@@ -2291,7 +2291,7 @@ test("transport retries retain the last screen until a replacement frame arrives
     assert.equal(terminal.getTerminalSnapshot(element).screenText, "Final output with graphics");
     assert.equal(terminal.getToolbarState(id).disconnected, true);
     assert.equal(terminal.getToolbarState(id).sizeKey, "100x30");
-    terminal.setTerminalPalette("light");
+    terminal.setPaletteFromHost(id, "light", true);
     assert.equal(original.client.colorMode, "light");
     retry();
     const replacement = attempts[2];
@@ -2357,8 +2357,7 @@ test("failed automatic retries preserve palette errors until dismissal", async (
     await settle();
     original.close(1006);
     retry();
-    mock.method(localStorage, "setItem", () => { throw new Error("Storage disabled"); });
-    terminal.setPaletteFromHost(id, "light");
+    terminal.setPaletteFromHost(id, "light", false);
     attempts[1].reject();
     await settle();
     assert.equal(terminal.getToolbarState(id).error, "palette-failed");
@@ -2379,8 +2378,7 @@ test("palette failures and dismissal preserve retry exhaustion until an explicit
         attempts.at(-1).reject();
         await settle();
     }
-    mock.method(localStorage, "setItem", () => { throw new Error("Storage disabled"); });
-    terminal.setPaletteFromHost(id, "light");
+    terminal.setPaletteFromHost(id, "light", false);
     assert.equal(terminal.getToolbarState(id).error, "palette-failed");
     assert.equal(terminal.getToolbarState(id).retriesExhausted, true);
     terminal.dismissError(id);
@@ -2548,8 +2546,7 @@ for (const failure of ["mount", "retained", "completed"]) {
         }
         const connectionError = failure === "completed" ? "renderer-failed" : "mount-failed";
         assert.equal(terminal.getToolbarState(id).connectionError, connectionError);
-        mock.method(localStorage, "setItem", () => { throw new Error("Storage disabled"); });
-        terminal.setPaletteFromHost(id, "light");
+        terminal.setPaletteFromHost(id, "light", false);
         assert.equal(terminal.getToolbarState(id).error, "palette-failed");
         assert.equal(terminal.getToolbarState(id).connectionError, connectionError);
         terminal.dismissError(id);

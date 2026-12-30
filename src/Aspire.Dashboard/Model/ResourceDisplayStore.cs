@@ -8,7 +8,7 @@ using Microsoft.Extensions.Options;
 namespace Aspire.Dashboard.Model;
 
 /// <summary>
-/// Stores how the user arranges resources per application in protected browser local storage: explicit resource and
+/// Stores how the user arranges resources per application: explicit resource and
 /// group moves, and which resources and groups are collapsed.
 /// </summary>
 /// <remarks>
@@ -20,8 +20,7 @@ public sealed class ResourceDisplayStore
     // Bound the saved history so typical protected values fit within the dashboard's Blazor receive limit.
     private const int MaxSavedMoves = 50;
 
-    private readonly ILocalStorage _localStorage;
-    private readonly LocalStorageLocks _locks;
+    private readonly IDashboardSettingsRepository _settings;
     private readonly IDashboardClient _dashboardClient;
     private readonly ILogger<ResourceDisplayStore> _logger;
     private readonly LocalStorageSetting<List<RelativeOrderMove>> _resourceOrder;
@@ -29,17 +28,16 @@ public sealed class ResourceDisplayStore
     private readonly Lock _collapsedStateLock = new();
     private CollapsedState? _collapsedState;
 
-    public ResourceDisplayStore(ILocalStorage localStorage, LocalStorageLocks locks, IDashboardClient dashboardClient, IOptions<DashboardOptions> options, ILogger<ResourceDisplayStore> logger)
+    public ResourceDisplayStore(IDashboardSettingsRepository settings, IDashboardClient dashboardClient, IOptions<DashboardOptions> options, ILogger<ResourceDisplayStore> logger)
     {
-        _localStorage = localStorage;
-        _locks = locks;
+        _settings = settings;
         _dashboardClient = dashboardClient;
         _logger = logger;
 
         var applicationName = options.Value.GetApplicationNameOrDefault();
-        _resourceOrder = new(localStorage, locks, BrowserStorageKeys.ResourceOrderKey(applicationName), logger, protect: true,
+        _resourceOrder = new(settings, BrowserStorageKeys.ResourceOrderKey(applicationName), logger, protect: true,
             NormalizeResourceOrder, (x, y) => x.SequenceEqual(y), OnChanged);
-        _groupOrder = new(localStorage, locks, BrowserStorageKeys.GroupOrderKey(applicationName), logger, protect: true,
+        _groupOrder = new(settings, BrowserStorageKeys.GroupOrderKey(applicationName), logger, protect: true,
             NormalizeGroupOrder, (x, y) => x.Count == y.Count && x.All(pair => y.TryGetValue(pair.Key, out var moves) && pair.Value.SequenceEqual(moves)),
             OnChanged);
     }
@@ -47,7 +45,7 @@ public sealed class ResourceDisplayStore
     public event Action? Changed;
 
     /// <summary>
-    /// Loads the stored order and collapsed state with one browser call. Collapsed state is scoped to the resource
+    /// Loads the stored order and collapsed state as a batch. Collapsed state is scoped to the resource
     /// service's application name, so when the client is enabled this waits until it's connected.
     /// </summary>
     public async Task EnsureLoadedAsync()
@@ -58,7 +56,7 @@ public sealed class ResourceDisplayStore
         }
 
         var collapsedState = GetCollapsedState();
-        await ILocalStorageSetting.EnsureAllLoadedAsync(_localStorage,
+        await ILocalStorageSetting.EnsureAllLoadedAsync(_settings,
             [_resourceOrder, _groupOrder, collapsedState.ResourceNames, collapsedState.Groups]).ConfigureAwait(false);
     }
 
@@ -80,9 +78,9 @@ public sealed class ResourceDisplayStore
     /// </summary>
     /// <remarks>
     /// The change is shown right away and kept for this circuit if it can't be saved, so collapsing still works when
-    /// browser storage is unavailable.
+    /// the settings repository is unavailable.
     /// </remarks>
-    /// <returns><see langword="false"/> if the change couldn't be saved to browser storage, otherwise <see langword="true"/>.</returns>
+    /// <returns><see langword="false"/> if the change couldn't be saved, otherwise <see langword="true"/>.</returns>
     public async Task<bool> SetResourcesCollapsedAsync(IEnumerable<string> persistentKeys, bool collapsed)
     {
         var keys = persistentKeys.ToList();
@@ -100,7 +98,7 @@ public sealed class ResourceDisplayStore
     /// Collapses the children of the resource with the specified <see cref="ResourceViewModel.PersistentKey"/> if they're
     /// displayed as expanded, otherwise expands them.
     /// </summary>
-    /// <returns><see langword="false"/> if the change couldn't be saved to browser storage, otherwise <see langword="true"/>.</returns>
+    /// <returns><see langword="false"/> if the change couldn't be saved, otherwise <see langword="true"/>.</returns>
     public Task<bool> ToggleResourceCollapsedAsync(string persistentKey) =>
         // The target state comes from what this circuit displays, not from storage, so a click always changes the view even
         // when another tab has changed the stored state. A toggle that's still saving is already displayed, so a second
@@ -113,7 +111,7 @@ public sealed class ResourceDisplayStore
     /// <remarks>
     /// Like <see cref="SetResourcesCollapsedAsync"/>, the change is shown right away and kept for this circuit if it can't be saved.
     /// </remarks>
-    /// <returns><see langword="false"/> if the change couldn't be saved to browser storage, otherwise <see langword="true"/>.</returns>
+    /// <returns><see langword="false"/> if the change couldn't be saved, otherwise <see langword="true"/>.</returns>
     public async Task<bool> SetGroupCollapsedAsync(string grouping, string key, bool collapsed)
     {
         var result = await GetCollapsedState().Groups.UpdateImmediatelyAsync(groups =>
@@ -146,7 +144,7 @@ public sealed class ResourceDisplayStore
     /// <summary>
     /// Collapses the group with the specified key in the specified grouping if it's displayed as expanded, otherwise expands it.
     /// </summary>
-    /// <returns><see langword="false"/> if the change couldn't be saved to browser storage, otherwise <see langword="true"/>.</returns>
+    /// <returns><see langword="false"/> if the change couldn't be saved, otherwise <see langword="true"/>.</returns>
     public Task<bool> ToggleGroupCollapsedAsync(string grouping, string key) =>
         // Like ToggleResourceCollapsedAsync, the target state comes from what this circuit displays.
         SetGroupCollapsedAsync(grouping, key, !IsGroupCollapsed(grouping, key));
@@ -184,11 +182,11 @@ public sealed class ResourceDisplayStore
             {
                 _collapsedState = new CollapsedState(
                     applicationName,
-                    new(_localStorage, _locks, BrowserStorageKeys.CollapsedResourceNamesKey(applicationName), _logger, protect: true,
+                    new(_settings, BrowserStorageKeys.CollapsedResourceNamesKey(applicationName), _logger, protect: true,
                         stored => NormalizeCollapsedKeys(stored, StringComparers.ResourceName),
                         (x, y) => CollapsedKeysEqual(x, y, StringComparers.ResourceName),
                         OnChanged),
-                    new(_localStorage, _locks, BrowserStorageKeys.CollapsedResourceGroupsKey(applicationName), _logger, protect: true,
+                    new(_settings, BrowserStorageKeys.CollapsedResourceGroupsKey(applicationName), _logger, protect: true,
                         NormalizeCollapsedGroups,
                         (x, y) => x.Count == y.Count && x.All(pair => y.TryGetValue(pair.Key, out var keys) && CollapsedKeysEqual(pair.Value, keys, StringComparer.OrdinalIgnoreCase)),
                         OnChanged));

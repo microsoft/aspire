@@ -159,7 +159,8 @@ public sealed class LocalStorageSettingTests
     }
 
     private static LocalStorageSetting<List<int>> CreateSetting(InMemoryBrowserLocalStorage browser, bool protect, Action onChanged) =>
-        new(browser.Storage, new LocalStorageLocks(), Key, NullLogger.Instance, protect, stored => stored?.ToList() ?? [], (x, y) => x.SequenceEqual(y), onChanged);
+        new(new BrowserDashboardSettingsRepository(browser.Storage, new LocalStorageLocks(), NullLogger<BrowserDashboardSettingsRepository>.Instance),
+            Key, NullLogger.Instance, protect, stored => stored?.ToList() ?? [], (x, y) => x.SequenceEqual(y), onChanged);
 
     private static Task<SettingUpdateResult> AddImmediatelyAsync(LocalStorageSetting<List<int>> setting, int item) =>
         setting.UpdateImmediatelyAsync(value =>

@@ -91,6 +91,9 @@ public partial class LegacyMainLayout : IGlobalKeydownListener, IAsyncDisposable
     public required ILocalStorage LocalStorage { get; init; }
 
     [Inject]
+    public required IDashboardSettingsRepository Settings { get; init; }
+
+    [Inject]
     public required ISessionStorage SessionStorage { get; init; }
 
     [Inject]
@@ -190,14 +193,14 @@ public partial class LegacyMainLayout : IGlobalKeydownListener, IAsyncDisposable
             TimeProvider.SetBrowserTimeFormat(result.Is24HourTime ? TimeFormat.TwentyFourHour : TimeFormat.TwelveHour);
             TelemetryContextProvider.SetBrowserUserAgent(result.UserAgent);
 
-            var timeFormatResult = await LocalStorage.GetAsync<TimeFormat>(BrowserStorageKeys.TimeFormat);
+            var timeFormatResult = await Settings.GetAsync<TimeFormat>(BrowserStorageKeys.TimeFormat);
             if (timeFormatResult.Success)
             {
                 TimeProvider.SetConfiguredTimeFormat(timeFormatResult.Value);
             }
 
             // Restore the persisted desktop nav rail layout (collapsed to icons vs. expanded with labels).
-            var navExpandedResult = await LocalStorage.GetUnprotectedAsync<bool>(BrowserStorageKeys.NavMenuExpanded);
+            var navExpandedResult = await Settings.GetUnprotectedAsync<bool>(BrowserStorageKeys.NavMenuExpanded);
             if (navExpandedResult.Success)
             {
                 _isNavMenuExpanded = navExpandedResult.Value;
@@ -587,7 +590,7 @@ public partial class LegacyMainLayout : IGlobalKeydownListener, IAsyncDisposable
     private async Task ToggleNavMenuExpandedAsync()
     {
         _isNavMenuExpanded = !_isNavMenuExpanded;
-        await LocalStorage.SetUnprotectedAsync(BrowserStorageKeys.NavMenuExpanded, _isNavMenuExpanded);
+        await Settings.SetUnprotectedAsync(BrowserStorageKeys.NavMenuExpanded, _isNavMenuExpanded);
     }
 
     public async ValueTask DisposeAsync()

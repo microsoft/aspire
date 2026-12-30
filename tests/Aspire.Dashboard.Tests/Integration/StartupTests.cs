@@ -9,6 +9,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aspire.Dashboard.Configuration;
 using Aspire.Dashboard.Model;
+using Aspire.Dashboard.Model.BrowserStorage;
 using Aspire.Dashboard.Otlp.Http;
 using Aspire.Dashboard.Otlp.Storage;
 using Aspire.Dashboard.Telemetry;
@@ -1171,6 +1172,43 @@ public class StartupTests(ITestOutputHelper testOutputHelper)
 
         Assert.False(manager.IsInitialized);
         Assert.Throws<ObjectDisposedException>(manager.Initialize);
+    }
+
+    [Fact]
+    public async Task SettingsRepository_TwoDashboardPortsSharePreferencesForTheSameApplication()
+    {
+        using var workspace = TemporaryWorkspace.Create(testOutputHelper);
+        await using var first = CreateDashboard("test");
+        await using var second = CreateDashboard("test");
+        await using var otherApplication = CreateDashboard("other");
+        await using var container = CreateDashboard("test", isContainer: true);
+
+        await first.StartAsync();
+        await second.StartAsync();
+        Assert.NotEqual(first.FrontendSingleEndPointAccessor().EndPoint.Port, second.FrontendSingleEndPointAccessor().EndPoint.Port);
+
+        const string key = "test-preference";
+        Assert.True(await first.Services.GetRequiredService<IDashboardSettingsRepository>().SetUnprotectedAsync(key, "saved"));
+        Assert.Equal("saved", (await second.Services.GetRequiredService<IDashboardSettingsRepository>().GetUnprotectedAsync<string>(key)).Value);
+        Assert.False((await otherApplication.Services.GetRequiredService<IDashboardSettingsRepository>().GetUnprotectedAsync<string>(key)).Success);
+        Assert.False(File.Exists(FileDashboardSettingsRepository.GetSettingsPath(workspace.Path, "other")));
+
+        using var scope = container.Services.CreateScope();
+        Assert.IsType<BrowserDashboardSettingsRepository>(scope.ServiceProvider.GetRequiredService<IDashboardSettingsRepository>());
+
+        DashboardWebApplication CreateDashboard(string applicationName, bool isContainer = false) => new(preConfigureBuilder: builder =>
+        {
+            RemoveEnvironmentVariableSources(builder);
+            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                [KnownConfigNames.AspireHome] = workspace.Path,
+                [KnownConfigNames.DotnetRunningInContainer] = isContainer ? "true" : "false",
+                [KnownConfigNames.DashboardTelemetryOptOut] = "true",
+                [DashboardConfigNames.DashboardApplicationName.ConfigKey] = applicationName,
+                [DashboardConfigNames.DashboardFrontendUrlName.ConfigKey] = "http://127.0.0.1:0",
+                [DashboardConfigNames.DashboardFrontendAuthModeName.ConfigKey] = nameof(FrontendAuthMode.Unsecured),
+            });
+        });
     }
 
     [Fact]

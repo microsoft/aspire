@@ -242,6 +242,7 @@ internal static class FluentUISetupHelpers
         context.Services.AddScoped<NavigationDialogService>();
         context.Services.AddScoped<IDialogService>(services => services.GetRequiredService<NavigationDialogService>());
         context.Services.AddSingleton<ILocalStorage>(localStorage ?? new TestLocalStorage());
+        context.Services.AddScoped<IDashboardSettingsRepository, BrowserDashboardSettingsRepository>();
         context.Services.AddSingleton<ISessionStorage>(sessionStorage ?? new TestSessionStorage());
         context.Services.AddSingleton<IDashboardRunStore>(services =>
         {

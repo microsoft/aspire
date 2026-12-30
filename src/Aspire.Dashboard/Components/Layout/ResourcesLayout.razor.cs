@@ -159,7 +159,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     public required NavigationManager NavigationManager { get; init; }
 
     [Inject]
-    public required ILocalStorage LocalStorage { get; init; }
+    public required IDashboardSettingsRepository Settings { get; init; }
 
     [Inject]
     public required ISessionStorage SessionStorage { get; init; }
@@ -388,7 +388,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             ? Task.WhenAll(TagStore.EnsureLoadedAsync(), DisplayStore.EnsureLoadedAsync())
             : DisplayStore.EnsureLoadedAsync();
 
-        var panePreferences = await LocalStorage.ReadSnapshotAsync([
+        var panePreferences = await Settings.ReadSnapshotAsync([
             BrowserStorageKeys.ResourcePaneCollapsed,
             BrowserStorageKeys.ResourcePaneWidth,
             BrowserStorageKeys.ResourcePaneMode,
@@ -433,7 +433,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         }
         else if (_grouping == ResourcePaneGrouping.Tags)
         {
-            await LocalStorage.SetUnprotectedAsync(BrowserStorageKeys.ResourcePaneGrouping, _grouping.ToString());
+            await Settings.SetUnprotectedAsync(BrowserStorageKeys.ResourcePaneGrouping, _grouping.ToString());
         }
         await viewPreferencesTask;
         // A comma-separated list of the kinds of items the pane lists, such as "Resources,Parameters,TelemetrySources".
@@ -870,7 +870,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         _animatePaneTransition = false;
         CancelPaneSelectionReveal();
         _paneWidthPreference = fraction;
-        await LocalStorage.SetUnprotectedAsync(BrowserStorageKeys.ResourcePaneWidth, fraction);
+        await Settings.SetUnprotectedAsync(BrowserStorageKeys.ResourcePaneWidth, fraction);
         StateHasChanged();
     }
 
@@ -1171,7 +1171,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         }
         try
         {
-            await LocalStorage.SetUnprotectedAsync(BrowserStorageKeys.ResourcePaneMode, modeValue);
+            await Settings.SetUnprotectedAsync(BrowserStorageKeys.ResourcePaneMode, modeValue);
             _persistedPaneMode = modeValue;
         }
         catch (JSDisconnectedException)
@@ -1730,7 +1730,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         StateHasChanged();
         try
         {
-            await LocalStorage.SetUnprotectedAsync(BrowserStorageKeys.ResourcePaneGrouping, grouping.ToString());
+            await Settings.SetUnprotectedAsync(BrowserStorageKeys.ResourcePaneGrouping, grouping.ToString());
         }
         catch (JSDisconnectedException ex)
         {
@@ -2006,7 +2006,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         _isPaneCollapsed = _isPaneFullCanvas || !_isPaneCollapsed;
         _isPaneFullCanvas = false;
         ClearPaneActivity();
-        await LocalStorage.SetUnprotectedAsync(BrowserStorageKeys.ResourcePaneCollapsed, _isPaneCollapsed);
+        await Settings.SetUnprotectedAsync(BrowserStorageKeys.ResourcePaneCollapsed, _isPaneCollapsed);
     }
 
     private void OpenDrawer() => _isDrawerOpen = true;
@@ -2694,7 +2694,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         _showTelemetryOnlyResources = shown;
         // Remembered in the browser, as the toggle this option replaced was. The value lists the kinds shown, and
         // telemetry sources is the only one that can still be hidden (see where it's read).
-        await LocalStorage.SetUnprotectedAsync(BrowserStorageKeys.ResourcePaneKinds, shown ? TelemetrySourcesKind : string.Empty);
+        await Settings.SetUnprotectedAsync(BrowserStorageKeys.ResourcePaneKinds, shown ? TelemetrySourcesKind : string.Empty);
 
         // "All resources" covers telemetry sources only while they're listed, so pages showing all resources refresh.
         ResourcesChanged?.Invoke();

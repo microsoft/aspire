@@ -495,7 +495,7 @@ public sealed class ResourceDisplayStoreTests
 
     private async Task<ResourceDisplayStore> CreateLoadedStoreAsync(string clientApplicationName = "ClientApp")
     {
-        var store = new ResourceDisplayStore(_browser.Storage, _locks,
+        var store = new ResourceDisplayStore(new BrowserDashboardSettingsRepository(_browser.Storage, _locks, NullLogger<BrowserDashboardSettingsRepository>.Instance),
             new TestDashboardClient(isEnabled: true, applicationName: clientApplicationName),
             Options.Create(new DashboardOptions { ApplicationName = "TestApp" }), NullLogger<ResourceDisplayStore>.Instance);
         await store.EnsureLoadedAsync().DefaultTimeout();

@@ -215,7 +215,8 @@ public sealed class MetricPinStoreTests
     }
 
     private MetricPinStore CreateStore() =>
-        new(_browser.Storage, _locks, Options.Create(new DashboardOptions { ApplicationName = "TestApp" }), NullLogger<MetricPinStore>.Instance);
+        new(new BrowserDashboardSettingsRepository(_browser.Storage, _locks, NullLogger<BrowserDashboardSettingsRepository>.Instance),
+            Options.Create(new DashboardOptions { ApplicationName = "TestApp" }), NullLogger<MetricPinStore>.Instance);
 
     private async Task<MetricPinStore> CreateLoadedStoreAsync()
     {

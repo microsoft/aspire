@@ -19,10 +19,9 @@ namespace Aspire.Dashboard.Model;
 /// share them and they stay valid when replicas get new instance names.
 /// </para>
 /// <para>
-/// Pins describe the application rather than a single run, so they're kept in protected browser local storage under a key
-/// scoped to the application name. The store is scoped to a circuit. Reads are synchronous and return nothing until
+/// Pins describe the application rather than a single run. The store is scoped to a circuit. Reads are synchronous and return nothing until
 /// <see cref="EnsureLoadedAsync"/> has read the stored pins, which raises <see cref="Changed"/>. Changes are merged
-/// with pins saved by other tabs of the same browser rather than replacing them.
+/// with pins already saved by other instances rather than replacing them.
 /// </para>
 /// </remarks>
 public sealed class MetricPinStore
@@ -32,10 +31,10 @@ public sealed class MetricPinStore
     private readonly LocalStorageSetting<List<MetricPin>> _setting;
     private readonly ILogger<MetricPinStore> _logger;
 
-    public MetricPinStore(ILocalStorage localStorage, LocalStorageLocks locks, IOptions<DashboardOptions> options, ILogger<MetricPinStore> logger)
+    public MetricPinStore(IDashboardSettingsRepository settings, IOptions<DashboardOptions> options, ILogger<MetricPinStore> logger)
     {
         _logger = logger;
-        _setting = new(localStorage, locks, BrowserStorageKeys.MetricPinsKey(options.Value.GetApplicationNameOrDefault()), logger, protect: true,
+        _setting = new(settings, BrowserStorageKeys.MetricPinsKey(options.Value.GetApplicationNameOrDefault()), logger, protect: true,
             NormalizePins, (x, y) => x.SequenceEqual(y), () => Changed?.Invoke());
     }
 

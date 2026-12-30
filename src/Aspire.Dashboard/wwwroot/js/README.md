@@ -136,10 +136,11 @@ paths and custom URI schemes are not enabled.
 The **Terminal palette** dropdown to the right of the footer's dimensions selector
 selects **Dark** or **Light** independently of the site. **Dark** is the default,
 including for the former **Follow Dashboard** preference. Site theme changes do
-not change the selected terminal palette. This non-sensitive
-preference is stored in browser local storage and applies to all terminal surfaces,
-including detached windows. Changes update existing clients without reconnecting;
-other windows observe storage events. The terminal frame and overlay track follow
+not change the selected terminal palette. The dashboard stores this preference in
+the application settings file in file mode, or in browser local storage in browser
+mode. Changes update existing terminals in the same window without reconnecting.
+Other windows load the saved palette when opened or reloaded; in browser mode,
+storage events prompt them to reload it through the settings repository. The terminal frame and overlay track follow
 the selected palette, while toolbars, dock tabs, headers and popups retain the site
 theme. The dropdown also remains available on surfaces without a dimensions
 selector and in read-only views because palette changes do not affect the workload.

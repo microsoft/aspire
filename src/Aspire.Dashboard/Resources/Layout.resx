@@ -586,8 +586,8 @@
     <comment>Warning toast after a resource row can't be reordered. Users can reorder only siblings in an unfiltered, ungrouped resource list.</comment>
   </data>
   <data name="BrowserStorageSaveFailed" xml:space="preserve">
-    <value>Couldn't save the change. Check that browser storage is available and try again.</value>
-    <comment>Warning toast when the dashboard can't save a change such as a resource tag, resource order, collapsed group, or metric pin in browser storage.</comment>
+    <value>Couldn't save the change. Try again.</value>
+    <comment>Warning toast when the dashboard can't save a preference such as a resource tag, resource order, collapsed group, or metric pin.</comment>
   </data>
   <data name="ResourcePaneMovedBefore" xml:space="preserve">
     <value>{0} moved before {1}.</value>

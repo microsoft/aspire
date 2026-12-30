@@ -49,6 +49,26 @@ public sealed class DashboardOptionsTests
         Assert.Equal(DashboardPersistenceMode.None, GetValidOptions().Data.PersistenceMode);
     }
 
+    [Theory]
+    [InlineData(false, null, DashboardSettingsStorage.File)]
+    [InlineData(true, null, DashboardSettingsStorage.Browser)]
+    [InlineData(true, "File", DashboardSettingsStorage.File)]
+    [InlineData(false, "Browser", DashboardSettingsStorage.Browser)]
+    public void SettingsStorage_ExplicitConfigurationOverridesContainerDefault(bool container, string? configured, DashboardSettingsStorage expected)
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            [KnownConfigNames.DotnetRunningInContainer] = container ? "true" : "false",
+            ["Dashboard:UI:SettingsStorage"] = configured
+        }).Build();
+        var options = GetValidOptions();
+
+        configuration.GetSection("Dashboard").Bind(options);
+        new PostConfigureDashboardOptions(configuration).PostConfigure(null, options);
+
+        Assert.Equal(expected, options.UI.SettingsStorage);
+    }
+
     [Fact]
     public void PostConfigure_MapsDashboardRunStorageEnvironmentAliases()
     {

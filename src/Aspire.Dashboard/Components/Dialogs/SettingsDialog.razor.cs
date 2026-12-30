@@ -50,7 +50,7 @@ public partial class SettingsDialog : IDisposable
     public required BrowserTimeProvider TimeProvider { get; init; }
 
     [Inject]
-    public required ILocalStorage LocalStorage { get; init; }
+    public required IDashboardSettingsRepository Settings { get; init; }
 
     [Inject]
     public required DashboardViewPreferences ViewPreferences { get; init; }
@@ -183,7 +183,7 @@ public partial class SettingsDialog : IDisposable
     {
         _timeFormat = timeFormat;
         TimeProvider.SetConfiguredTimeFormat(_timeFormat);
-        await LocalStorage.SetAsync(BrowserStorageKeys.TimeFormat, _timeFormat);
+        await Settings.SetAsync(BrowserStorageKeys.TimeFormat, _timeFormat);
 
         // Reload the page to ensure all components pick up the new format
         var uri = new Uri(NavigationManager.Uri)

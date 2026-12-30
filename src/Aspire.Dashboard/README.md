@@ -172,6 +172,17 @@ the Fluent option's pointer-selection behavior.
 
 The AppHost automatically configures the dashboard, but you can override values if needed. The recommended way to configure the dashboard from the Aspire AppHost is by adding environment variables to the _launchSettings.json_ file. The `:` delimiter must be replaced with double underscore (`__`) in environment variable names. For example, `Dashboard:TelemetryLimits:MaxLogCount` is `DASHBOARD__TELEMETRYLIMITS__MAXLOGCOUNT` as an environment variable.
 
+### Dashboard preferences
+
+The local dashboard saves preferences as plain JSON in `$ASPIRE_HOME/dashboard/settings/<appname-hash>/settings.json`.
+If `ASPIRE_HOME` is unset, it uses `~/.aspire`. Dashboard instances with the same application name share preferences
+across ports and restarts. Different application names have separate files. Existing browser preferences aren't migrated.
+
+Set `Dashboard:UI:SettingsStorage` (`DASHBOARD__UI__SETTINGSSTORAGE`) to `File` or `Browser` at startup to override the
+default. The official container image defaults to `Browser` through `DOTNET_RUNNING_IN_CONTAINER=true`. Use `Browser`
+on shared dashboards to keep preferences in each user's browser instead of sharing the server's settings file. Browser
+storage is isolated by origin. Session state and security-warning acknowledgments stay in the browser in both modes.
+
 ### Standalone dashboard
 
 Services that send OpenTelemetry data but aren't part of the AppHost model are telemetry sources. With an AppHost,

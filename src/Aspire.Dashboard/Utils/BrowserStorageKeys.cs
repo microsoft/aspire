@@ -20,6 +20,7 @@ internal static class BrowserStorageKeys
     public const string TerminalsPageState = "Aspire_PageState_Terminals";
     public const string ResourcesPageState = "Resources_PageState";
     public const string ConsoleLogConsoleSettings = "Aspire_ConsoleLog_ConsoleSettings";
+    public const string TerminalPalette = "Aspire.TerminalPalette";
     public const string ConsoleLogFilters = "Aspire_ConsoleLog_Filters";
     public const string TextVisualizerDialogSettings = "Aspire_TextVisualizerDialog_TextVisualizerDialogSettings";
     public const string ResourcesShowResourceTypes = "Aspire_Resources_ShowResourceTypes";
