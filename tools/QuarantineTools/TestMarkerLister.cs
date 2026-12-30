@@ -26,14 +26,15 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 /// <param name="Scope"><c>method</c> or <c>type</c>.</param>
 /// <param name="Conditional">
 /// True when the marker only applies under a condition: an <c>ActiveIssue</c> with arguments after the issue URL
-/// (platforms, or a condition type and member) or a <c>Skip</c> combined with <c>SkipUnless</c>/<c>SkipWhen</c>.
+/// (platforms, or a condition type and member), a <c>Skip</c> combined with <c>SkipUnless</c>/<c>SkipWhen</c>, or a
+/// <c>Skip</c> whose value is a <c>?:</c> expression.
 /// </param>
-public sealed record TestMarker(string Method, string File, int Line, string Kind, string? Issue, string Attribute, string Scope, bool Conditional);
+internal sealed record TestMarker(string Method, string File, int Line, string Kind, string? Issue, string Attribute, string Scope, bool Conditional);
 
 /// <summary>A file that could not be read or parsed. Markers from such a file are not reported.</summary>
-public sealed record TestMarkerError(string File, string Message);
+internal sealed record TestMarkerError(string File, string Message);
 
-public sealed record TestMarkerListResult(IReadOnlyList<TestMarker> Markers, IReadOnlyList<TestMarkerError> Errors);
+internal sealed record TestMarkerListResult(IReadOnlyList<TestMarker> Markers, IReadOnlyList<TestMarkerError> Errors);
 
 /// <summary>
 /// Lists test methods and types that carry a quarantine, disable, skip or outerloop marker.
@@ -43,7 +44,7 @@ public sealed record TestMarkerListResult(IReadOnlyList<TestMarker> Markers, IRe
 /// records are sorted ordinally by file, member name, line and kind; paths use <c>/</c>; attribute text has
 /// line breaks collapsed, so CRLF and LF checkouts produce identical output.
 /// </remarks>
-public static class TestMarkerLister
+internal static class TestMarkerLister
 {
     public const string QuarantinedTestKind = "QuarantinedTest";
     public const string ActiveIssueKind = "ActiveIssue";
@@ -121,25 +122,19 @@ public static class TestMarkerLister
     }
 
     /// <summary>
-    /// Scans the given files. Non-.cs files are ignored so that a list of changed files can be passed as is;
-    /// missing, unreadable and unparseable .cs files are reported as errors.
+    /// Scans the given files. Existing non-.cs files are ignored so that a list of changed files can be passed
+    /// as is. Missing paths (of any extension), directories, and unreadable or unparseable .cs files are reported
+    /// as errors, so a mistyped path or a test name passed by mistake fails instead of listing nothing.
     /// </summary>
     public static TestMarkerListResult Scan(string repoRoot, IEnumerable<string> files)
     {
         var perFile = files
-            .Where(f => f.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
             .Distinct(StringComparer.Ordinal)
             .AsParallel()
-            .Select(f => ScanFile(f, ToDisplayPath(repoRoot, f)))
+            .Select(f => ScanPath(f, ToDisplayPath(repoRoot, f)))
             .ToList();
 
-        var markers = perFile
-            .SelectMany(r => r.Markers)
-            .OrderBy(m => m.File, StringComparer.Ordinal)
-            .ThenBy(m => m.Method, StringComparer.Ordinal)
-            .ThenBy(m => m.Line)
-            .ThenBy(m => m.Kind, StringComparer.Ordinal)
-            .ToList();
+        var markers = Sort(perFile.SelectMany(r => r.Markers));
 
         var errors = perFile
             .Where(r => r.Error is not null)
@@ -252,8 +247,34 @@ public static class TestMarkerLister
         writer.Write('\n');
     }
 
-    private static (IReadOnlyList<TestMarker> Markers, TestMarkerError? Error) ScanFile(string path, string displayPath)
+    /// <summary>
+    /// Sorts ordinally by file, member name, line and kind. Line and kind break ties between overloads that share a
+    /// name and between several markers on one attribute line, so the order never depends on scan order.
+    /// </summary>
+    internal static List<TestMarker> Sort(IEnumerable<TestMarker> markers) => markers
+        .OrderBy(m => m.File, StringComparer.Ordinal)
+        .ThenBy(m => m.Method, StringComparer.Ordinal)
+        .ThenBy(m => m.Line)
+        .ThenBy(m => m.Kind, StringComparer.Ordinal)
+        .ToList();
+
+    private static (IReadOnlyList<TestMarker> Markers, TestMarkerError? Error) ScanPath(string path, string displayPath)
     {
+        if (Directory.Exists(path))
+        {
+            return ([], new TestMarkerError(displayPath, "Path is a directory; --files takes files. Use -r/--root to scan a folder."));
+        }
+
+        if (!File.Exists(path))
+        {
+            return ([], new TestMarkerError(displayPath, "File not found."));
+        }
+
+        if (!path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+        {
+            return ([], null);
+        }
+
         string text;
         try
         {
@@ -290,14 +311,29 @@ public static class TestMarkerLister
         // [InlineData(false, Skip = "https://...")]. With SkipUnless/SkipWhen the skip only applies when the
         // named member says so, e.g. [Fact(Skip = "Requires Windows.", SkipUnless = nameof(IsWindows))].
         var skip = arguments.FirstOrDefault(a => a.NameEquals?.Name.Identifier.ValueText == "Skip");
-        if (skip is null)
+        if (skip is null || IsNullOrEmptyLiteral(skip.Expression))
         {
+            // xUnit treats a null or empty Skip as "not skipped", e.g. [Fact(Skip = null)].
             return null;
+        }
+
+        // A conditional value such as Skip = OperatingSystem.IsWindows() ? "Not on Windows" : null skips only
+        // when the condition picks the non-null branch.
+        if (skip.Expression is ConditionalExpressionSyntax conditionalSkip)
+        {
+            return (SkipKind, FindUrl(conditionalSkip.WhenTrue) ?? FindUrl(conditionalSkip.WhenFalse), true);
         }
 
         var skipConditional = arguments.Any(a => a.NameEquals?.Name.Identifier.ValueText is "SkipUnless" or "SkipWhen");
         return (SkipKind, FindUrl(skip.Expression), skipConditional);
     }
+
+    private static bool IsNullOrEmptyLiteral(ExpressionSyntax expression) => expression switch
+    {
+        LiteralExpressionSyntax l when l.IsKind(SyntaxKind.NullLiteralExpression) => true,
+        LiteralExpressionSyntax l when l.IsKind(SyntaxKind.StringLiteralExpression) => l.Token.ValueText.Length == 0,
+        _ => false,
+    };
 
     private static string? FindUrl(ExpressionSyntax? expression)
     {

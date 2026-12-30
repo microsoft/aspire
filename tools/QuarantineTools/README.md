@@ -48,8 +48,9 @@ dotnet run --project tools/QuarantineTools -- --list
 # JSON for automation
 dotnet run --project tools/QuarantineTools -- --list --json
 
-# Only some files, e.g. the files changed by a pull request (non-.cs paths are ignored)
-dotnet run --project tools/QuarantineTools -- --list --json --files tests/A.Tests/FooTests.cs tests/B.Tests/BarTests.cs
+# Only some files, e.g. the files a branch changed. Existing non-.cs files are ignored; a missing path is an
+# error, so leave deleted files out with --diff-filter=d.
+dotnet run --project tools/QuarantineTools -- --list --json --files $(git diff --name-only --diff-filter=d origin/main...HEAD)
 ```
 
 Each JSON record in `markers` has:
@@ -63,22 +64,24 @@ Each JSON record in `markers` has:
 | `issue` | First http(s) URL in the attribute's reason string literal, or `null`. |
 | `attribute` | Attribute source text, with line breaks collapsed to a space. |
 | `scope` | `method` or `type`. |
-| `conditional` | `true` when the marker applies only on some platforms or under a condition: an `ActiveIssue` with arguments after the issue URL, or a `Skip` with `SkipUnless`/`SkipWhen`. |
+| `conditional` | `true` when the marker applies only on some platforms or under a condition: an `ActiveIssue` with arguments after the issue URL, or a `Skip` with `SkipUnless`/`SkipWhen` or a `?:` value. |
 
 Rules:
 
 - A method or type with several markers produces one record per marker.
 - `Skip` means a `Skip = ...` named argument on any attribute of the method: `[Fact]`, `[Theory]`, derived test attributes, and data rows such as `[InlineData(..., Skip = "...")]`.
 - For a type-level marker, `method` is the type name, which `-q`/`-u` do not accept.
+- Names use the type that declares the method. A marker on a method of an abstract or generic base class (for example `ConformanceTests<TService, TOptions>` or a `*Base` class) is reported under the base type's name, not the name of each derived test class that appears in test results.
 - Assembly-level markers (for example `[assembly: OuterloopTest(...)]`) are not reported.
 - Files are parsed without preprocessor symbols, the same way `-q`/`-u` read them: an attribute inside `#if SOME_SYMBOL` is not reported, one inside `#if !SOME_SYMBOL` is.
 - Records are sorted by file, then name, line and kind, using ordinal comparison. The `markers` output is the same on every OS and for CRLF or LF checkouts, so the lists from two trees can be compared directly. Error messages can include absolute paths and OS-specific text.
-- A missing, unreadable or unparseable `.cs` file is listed under `errors` (and on stderr) and makes the exit code `4`. Markers from that file are not reported; markers from other files are.
+- A missing path, a directory passed to `--files`, or an unreadable or unparseable `.cs` file is listed under `errors` (and on stderr) and makes the exit code `4`. Markers from that file are not reported; markers from other files are.
+- `Skip = null` and `Skip = ""` are not skips. A `Skip` whose value is a `?:` expression is reported as conditional.
 
 ## Notes on CLI flags
 
 - `-q`/`--quarantine`, `-u`/`--unquarantine` and `-l`/`--list` are mutually exclusive (pick one).
-- `--json` and `--files <path>...` apply only to `-l`. `--files` cannot be combined with `-r`; relative paths are resolved against the repository root. `--files` takes every following argument, so put it last.
+- `--json` and `--files <path>...` apply only to `-l`. `--files` cannot be combined with `-r`; relative paths are resolved against the repository root. `--files` takes every following argument up to the next option, so a test name typed after it is treated as a path and reported as not found.
 - `-i`/`--url <issue-url>` is required when using `-q`.
 - `-m`/`--mode <mode>` controls which attribute to add/remove:
   - `quarantine` (default): Uses `Aspire.TestUtilities.QuarantinedTest`

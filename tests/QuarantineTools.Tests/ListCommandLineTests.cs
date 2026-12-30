@@ -34,17 +34,37 @@ public class ListCommandLineTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public async Task ListWithJson_ScansTheGivenFileAndWritesJson()
+    public async Task ListWithJsonAndFiles_WritesJsonForTheGivenFile()
     {
         using var workspace = TemporaryWorkspace.Create(output);
         var file = Path.Combine(workspace.Path, "ATests.cs");
         File.WriteAllText(file, "namespace N; public class A { [QuarantinedTest(\"https://github.com/microsoft/aspire/issues/1\")] public void M() { } }");
 
         var (exitCode, stdout, stderr) = await RunMainAsync(["--list", "--json", "--files", file]);
+        // Main resolves the repository root from the working directory, so the file is reported relative to it.
+        var repoRoot = Program.FindRepoRoot(Directory.GetCurrentDirectory()) ?? Directory.GetCurrentDirectory();
+        var expectedFile = Path.GetRelativePath(repoRoot, file).Replace('\\', '/');
 
         Assert.Equal(0, exitCode);
         Assert.Equal("", stderr);
-        Assert.Contains("\"method\": \"N.A.M\"", stdout);
+        Assert.Equal($$"""
+            {
+              "markers": [
+                {
+                  "method": "N.A.M",
+                  "file": "{{expectedFile}}",
+                  "line": 1,
+                  "kind": "QuarantinedTest",
+                  "issue": "https://github.com/microsoft/aspire/issues/1",
+                  "attribute": "QuarantinedTest(\"https://github.com/microsoft/aspire/issues/1\")",
+                  "scope": "method",
+                  "conditional": false
+                }
+              ],
+              "errors": []
+            }
+
+            """, stdout.ReplaceLineEndings("\n"));
     }
 
     [Fact]

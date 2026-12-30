@@ -250,7 +250,7 @@ public class TestMarkerListerTests(ITestOutputHelper output)
 
         Assert.Equal(TestMarkerLister.FileErrorExitCode, exitCode);
         Assert.Equal("", stdout);
-        Assert.StartsWith("[error] tests/Missing.cs: Failed to read file:", stderr);
+        Assert.Equal("[error] tests/Missing.cs: File not found.", stderr.TrimEnd());
     }
 
     [Fact]
@@ -287,6 +287,99 @@ public class TestMarkerListerTests(ITestOutputHelper output)
         Assert.Equal(
             [("tests/a.cs", "N.C.M"), ("tests/b.cs", "N.B.A"), ("tests/b.cs", "N.B.Z")],
             result.Markers.Select(m => (m.File, m.Method)).ToArray());
+    }
+
+    [Fact]
+    public void FilesList_DirectoryOrNonFileArgument_IsReportedAsError()
+    {
+        using var workspace = TemporaryWorkspace.Create(output);
+        Directory.CreateDirectory(Path.Combine(workspace.Path, "tests", "A"));
+
+        // "N.C.M" stands for a test name typed after --files, which takes every following argument as a path.
+        var (exitCode, stdout, stderr) = RunList(workspace, json: false, files: ["tests/A", "N.C.M"]);
+
+        Assert.Equal(TestMarkerLister.FileErrorExitCode, exitCode);
+        Assert.Equal("", stdout);
+        Assert.Equal(
+            "[error] N.C.M: File not found.\n[error] tests/A: Path is a directory; --files takes files. Use -r/--root to scan a folder.",
+            stderr.ReplaceLineEndings("\n").TrimEnd());
+    }
+
+    [Fact]
+    public void FilesList_SameFileGivenTwice_IsListedOnce()
+    {
+        using var workspace = TemporaryWorkspace.Create(output);
+        WriteFile(workspace, "tests/A.cs", "namespace N; public class A { [QuarantinedTest(\"https://x/1\")] public void M() { } }");
+
+        var (exitCode, stdout, _) = RunList(workspace, json: false, files: ["tests/A.cs", "./tests/A.cs", Path.Combine(workspace.Path, "tests", "A.cs")]);
+
+        Assert.Equal(0, exitCode);
+        Assert.Equal(["N.A.M"], MethodNames(stdout));
+    }
+
+    [Fact]
+    public void MissingScanRoot_ExitsWithCode2()
+    {
+        using var workspace = TemporaryWorkspace.Create(output);
+        using var stdout = new StringWriter();
+        using var stderr = new StringWriter();
+
+        var exitCode = TestMarkerLister.Run(workspace.Path, scanRootOverride: "does-not-exist", [], json: false, stdout, stderr);
+
+        Assert.Equal(2, exitCode);
+        Assert.Equal($"Tests folder not found at: {Path.Combine(workspace.Path, "does-not-exist")}", stderr.ToString().TrimEnd());
+    }
+
+    [Fact]
+    public void NullOrEmptySkip_IsNotASkip_AndTernarySkipIsConditional()
+    {
+        var markers = List("""
+            namespace N;
+            public class C
+            {
+                [Fact(Skip = null)]
+                public void NullSkip() { }
+
+                [Fact(Skip = "")]
+                public void EmptySkip() { }
+
+                [Fact(Skip = OperatingSystem.IsWindows() ? "https://github.com/microsoft/aspire/issues/1" : null)]
+                public void TernarySkip() { }
+            }
+            """);
+
+        var marker = Assert.Single(markers);
+        Assert.Equal(("N.C.TernarySkip", "Skip", true, "https://github.com/microsoft/aspire/issues/1"), (marker.Method, marker.Kind, marker.Conditional, marker.Issue));
+    }
+
+    [Theory]
+    [InlineData("See https://github.com/microsoft/aspire/issues/1.", "https://github.com/microsoft/aspire/issues/1")]
+    [InlineData("Flaky (https://github.com/microsoft/aspire/issues/2), retry", "https://github.com/microsoft/aspire/issues/2")]
+    [InlineData("Tracked in https://github.com/microsoft/aspire/issues/3; see also", "https://github.com/microsoft/aspire/issues/3")]
+    [InlineData("No issue yet", null)]
+    public void Issue_IsFirstUrlInReason_WithoutWrappingOrTrailingPunctuation(string reason, string? expectedIssue)
+    {
+        var markers = List($$"""
+            namespace N;
+            public class C
+            {
+                [Fact(Skip = "{{reason}}")]
+                public void M() { }
+            }
+            """);
+
+        Assert.Equal(expectedIssue, Assert.Single(markers).Issue);
+    }
+
+    [Fact]
+    public void Sort_BreaksTiesByLineThenKind()
+    {
+        static TestMarker Marker(int line, string kind) => new("N.C.M", "tests/C.cs", line, kind, null, kind, "method", false);
+        TestMarker[] unsorted = [Marker(9, "QuarantinedTest"), Marker(5, "Skip"), Marker(5, "ActiveIssue")];
+
+        var sorted = TestMarkerLister.Sort(unsorted);
+
+        Assert.Equal([(5, "ActiveIssue"), (5, "Skip"), (9, "QuarantinedTest")], sorted.Select(m => (m.Line, m.Kind)).ToArray());
     }
 
     private static IReadOnlyList<TestMarker> List(string source)
