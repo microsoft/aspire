@@ -684,15 +684,21 @@ public sealed class SelectTestsAcceptanceTests(ITestOutputHelper outputHelper) :
         var error = Assert.Throws<InvalidDataException>(() => selector.Select(["src/bogus/Thing.cs"], [], new SelectorOptions()));
         Assert.Contains("src/bogus/**", error.Message);
         Assert.Contains("BOGUS", error.Message);
+        Assert.Equal("Invalid target 'BOGUS' in path_rules paths [src/bogus/**]: unrecognized target or group.", error.Message);
     }
 
     [Theory]
-    [InlineData("path_rules:\n  - paths: [unmatched/**]\n    targets: [test:Missing.Tests]", "unmatched/**", "test:Missing.Tests")]
-    [InlineData("affected_project_rules:\n  - projects: [NotAffected*]\n    targets: [BAD_GROUP]", "NotAffected*", "BAD_GROUP")]
-    [InlineData("derived_targets:\n  - tests: [test:T1]\n    targets: [test:Missing.Tests]", "test:T1", "test:Missing.Tests")]
-    [InlineData("groups:\n  OUTER: [INNER]\n  INNER: [OUTER, MISSING]\npath_rules:\n  - paths: [unmatched/**]\n    targets: [OUTER]", "unmatched/**", "MISSING")]
-    [InlineData("groups:\n  UNUSED: [test:Missing.Tests]", "UNUSED", "test:Missing.Tests")]
-    public void InvalidTargetsFailEvenWhenTheirRulesAreInactive(string map, string trigger, string target)
+    [InlineData("path_rules:\n  - paths: [unmatched/**]\n    targets: [test:Missing.Tests]", "unmatched/**", "test:Missing.Tests",
+        "Invalid target 'test:Missing.Tests' in path_rules paths [unmatched/**]: test project 'Missing.Tests' is not available.")]
+    [InlineData("affected_project_rules:\n  - projects: [NotAffected*]\n    targets: [BAD_GROUP]", "NotAffected*", "BAD_GROUP",
+        "Invalid target 'BAD_GROUP' in affected_project_rules projects [NotAffected*]: unrecognized target or group.")]
+    [InlineData("derived_targets:\n  - tests: [test:T1]\n    targets: [test:Missing.Tests]", "test:T1", "test:Missing.Tests",
+        "Invalid target 'test:Missing.Tests' in derived_targets tests [test:T1]: test project 'Missing.Tests' is not available.")]
+    [InlineData("groups:\n  OUTER: [INNER]\n  INNER: [OUTER, MISSING]\npath_rules:\n  - paths: [unmatched/**]\n    targets: [OUTER]", "unmatched/**", "MISSING",
+        "Invalid target 'MISSING' in path_rules paths [unmatched/**]: unrecognized target or group.")]
+    [InlineData("groups:\n  UNUSED: [test:Missing.Tests]", "UNUSED", "test:Missing.Tests",
+        "Invalid target 'test:Missing.Tests' in group 'UNUSED': test project 'Missing.Tests' is not available.")]
+    public void InvalidTargetsFailEvenWhenTheirRulesAreInactive(string map, string trigger, string target, string expectedMessage)
     {
         var path = Path.Combine(NewMapDir(), "map.yml");
         File.WriteAllText(path, map);
@@ -701,6 +707,7 @@ public sealed class SelectTestsAcceptanceTests(ITestOutputHelper outputHelper) :
         var error = Assert.Throws<InvalidDataException>(() => selector.Select([], [], new SelectorOptions(ForceAll: true)));
         Assert.Contains(trigger, error.Message);
         Assert.Contains(target, error.Message);
+        Assert.Equal(expectedMessage, error.Message);
     }
 
     [Theory]
