@@ -91,7 +91,8 @@ internal static class Program
         }
         Console.WriteLine(JsonSerializer.Serialize(new
         {
-            expected_head = expected, cutoff = AzureSnapshot.Stamp(cutoff), release, api_requests = client.Requests,
+            expected_head = expected, cutoff = AzureSnapshot.Stamp(cutoff), release,
+            http_requests = client.Requests, api_requests = client.ApiRequests,
             delivery_runs = snapshot["state"]!["records"]!.AsArray().Count, gzip_bytes = new FileInfo(path).Length,
             seconds = Math.Round(progress.Elapsed.TotalSeconds, 1),
         }));
@@ -121,7 +122,7 @@ internal static class Program
     {
         progress.Stage = "authenticate-azure";
         var credentials = await AzureBuildClient.GetCredentialsAsync(token).ConfigureAwait(false);
-        return new AzureBuildClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }, credentials);
+        return new AzureBuildClient(credentials);
     }
 
     private static void RequireOutsideGitHubActions()
@@ -306,7 +307,7 @@ internal static class Program
             {
                 operation, stage = progress.Stage, exit_code = 1, message,
                 http_requests = progress.Quota?.Requests ?? progress.Azure?.Requests ?? 0,
-                api_requests = progress.Quota?.ApiRequests ?? progress.Azure?.Requests ?? 0,
+                api_requests = progress.Quota?.ApiRequests ?? progress.Azure?.ApiRequests ?? 0,
                 seconds = Math.Round(progress.Elapsed.TotalSeconds, 1),
             });
             Console.Error.WriteLine(receipt);

@@ -44,6 +44,12 @@ internal static class AzureCollector
                 {
                     continue;
                 }
+                // The listing is queue-time bounded, but returns the latest build state.
+                // Defer later transitions rather than attributing them to this observation.
+                if (IsAfterCutoff(build, "startTime", cutoff) || IsAfterCutoff(build, "finishTime", cutoff))
+                {
+                    continue;
+                }
                 var (row, detail) = Normalize(build, lane);
                 var identity = Text(row, "identity");
                 rows.Add(identity, row);
@@ -131,6 +137,9 @@ internal static class AzureCollector
         AzureSnapshot.Validate(snapshot, cutoff);
         return snapshot;
     }
+
+    private static bool IsAfterCutoff(JsonObject build, string field, DateTimeOffset cutoff) =>
+        OptionalText(build, field) is { } value && AzureSnapshot.ExactTime(value) > cutoff;
 
     private static (JsonObject Row, JsonObject Detail) Normalize(JsonObject build, JsonObject lane)
     {

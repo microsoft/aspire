@@ -15,7 +15,7 @@ The official Azure DevOps .NET client discovers Build API routes at the
 organization endpoint, then fetches data from the internal project. It keeps the
 original JSON and continuation headers so validation sees all cursor values
 and preserves the exact source timestamps. The `api_requests` receipt counts
-Build data requests, not route discovery.
+Build data requests; `http_requests` also counts Build API route discovery.
 
 ```sh
 dotnet run --project tools/CiHealth -- collect-azure --out-dir /path/to/private/new-audit
@@ -29,6 +29,8 @@ Collection tracks official CI (1602) on `main` and the single highest numeric
 indexing (1693) on `main`. A higher branch takes precedence even if it has no
 builds yet. The collector reconciles 90 UTC dates; it retains missing counted
 builds for tracked lanes within that window and labels them unverified.
+Builds whose latest start or finish is after the collection cutoff are picked
+up on the next refresh.
 Completed builds use timeline evidence for retries and failed stages/jobs.
 These pipelines are not tracked as test pipelines: new evidence reports no
 recognized test results, not a passing test run. Historical evidence is reused

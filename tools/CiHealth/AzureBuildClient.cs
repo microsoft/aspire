@@ -21,15 +21,29 @@ internal sealed class AzureBuildClient : BuildHttpClient
     private static readonly Guid s_definitions = new("dbeaf647-6167-421a-bda9-c9327b25e2e6");
     private static readonly Guid s_builds = new("0cd358e1-9217-4d94-8269-1c1ee6f93dcf");
     private static readonly Guid s_timeline = new("8baac422-4c6e-4de5-8532-db96d92acffa");
-    private int _requests;
-    public int Requests => _requests;
+    private readonly ScopedBuildTransport _transport;
+    public int Requests => _transport.Requests;
+    public int ApiRequests => _transport.ApiRequests;
+
+    internal AzureBuildClient(AuthenticationHeaderValue credentials)
+        : this(CreateHttpTransport(), credentials)
+    {
+    }
 
     internal AzureBuildClient(HttpMessageHandler transport, AuthenticationHeaderValue credentials)
-        : base(s_organization, new ScopedBuildTransport(transport, credentials), disposeHandler: true)
+        : this(new ScopedBuildTransport(transport, credentials))
     {
+    }
+
+    private AzureBuildClient(ScopedBuildTransport transport)
+        : base(s_organization, transport, disposeHandler: true)
+    {
+        _transport = transport;
         Client.Timeout = TimeSpan.FromSeconds(60);
         Client.MaxResponseContentBufferSize = 16 * 1024 * 1024;
     }
+
+    internal static HttpClientHandler CreateHttpTransport() => new() { AllowAutoRedirect = false, UseCookies = false };
 
     internal static async Task<AuthenticationHeaderValue> GetCredentialsAsync(CancellationToken token)
     {
@@ -133,7 +147,6 @@ internal sealed class AzureBuildClient : BuildHttpClient
             using var request = CreateRequestMessage(HttpMethod.Get, location, routeValues, s_version, queryParameters: query);
             Require(string.Equals(request.RequestUri?.AbsolutePath, ProjectApiPath + expectedPath, StringComparison.OrdinalIgnoreCase),
                 "Azure DevOps SDK request is outside the configured Build API.");
-            Interlocked.Increment(ref _requests);
             return await SendAsync(request, cancellationToken: token).ConfigureAwait(false);
         }
         catch (Exception error) when (error is VssServiceException or Newtonsoft.Json.JsonException)
@@ -151,6 +164,10 @@ internal sealed class AzureBuildClient : BuildHttpClient
     private sealed class ScopedBuildTransport(HttpMessageHandler inner, AuthenticationHeaderValue credentials) : DelegatingHandler(inner)
     {
         private const string DiscoveryPath = "/" + AzureSnapshot.Organization + "/_apis/";
+        private int _requests;
+        private int _apiRequests;
+        public int Requests => Volatile.Read(ref _requests);
+        public int ApiRequests => Volatile.Read(ref _apiRequests);
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -163,6 +180,11 @@ internal sealed class AzureBuildClient : BuildHttpClient
                 (request.Method == HttpMethod.Get && path.StartsWith(ProjectApiPath + "build/", StringComparison.Ordinal))),
                 "Azure DevOps SDK request is outside the configured Build API.");
             request.Headers.Authorization = credentials;
+            Interlocked.Increment(ref _requests);
+            if (!discovery)
+            {
+                Interlocked.Increment(ref _apiRequests);
+            }
             var response = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {

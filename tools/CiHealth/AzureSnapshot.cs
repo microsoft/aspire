@@ -144,6 +144,10 @@ internal static class AzureSnapshot
     {
         var snapshot = SeedCodec.ReadGzip(stream, out _);
         Validate(snapshot, now);
+        if (Number(snapshot, "schema_version") == 3)
+        {
+            NormalizeLegacyBuildTimes(snapshot);
+        }
         return snapshot;
     }
 
@@ -249,8 +253,34 @@ internal static class AzureSnapshot
             foreach (var (key, field) in new[] { ("queue", "created_at"), ("start", "initial_started_at"), ("finish", "initial_completed_at") })
             {
                 var raw = OptionalText(times, key);
-                Require((raw is null ? null : Stamp(ExactTime(raw))) == OptionalText(row, field),
+                var expected = raw is null ? null : Stamp(ExactTime(raw));
+                var actual = OptionalText(row, field);
+                Require(expected == actual || (version == 3 && expected is not null && actual is not null &&
+                    ExactTime(expected) == Timestamp(row, field)),
                     "Azure exact timestamps disagree with the build record.");
+            }
+        }
+    }
+
+    private static void NormalizeLegacyBuildTimes(JsonObject snapshot)
+    {
+        var state = Object(snapshot, "state");
+        var attempts = Object(Object(state, "evidence"), "attempts");
+        foreach (var node in Array(state, "records"))
+        {
+            var row = AsObject(node);
+            var evidence = attempts[$"{Text(row, "identity")}:1"] as JsonObject;
+            foreach (var field in new[] { "created_at", "initial_started_at", "initial_completed_at" })
+            {
+                if (row[field] is not null)
+                {
+                    var canonical = Stamp(Timestamp(row, field));
+                    row[field] = canonical;
+                    if (evidence is not null)
+                    {
+                        evidence[field] = canonical;
+                    }
+                }
             }
         }
     }

@@ -27,6 +27,7 @@ public class AzureCollectorTests
         var start = AzureSnapshot.Start(s_cutoff);
         using var client = CreateClient((_, query) =>
         {
+            Assert.Contains("queryOrder=queueTimeAscending", query[1..].Split('&'));
             Assert.Contains($"minTime={start.AddTicks(-1):O}", Uri.UnescapeDataString(query));
             Assert.Contains($"maxTime={s_cutoff.AddTicks(1):O}", Uri.UnescapeDataString(query));
             return Page(Build(1, "main", "2026-09-30T23:59:59.9999999Z"),
@@ -106,6 +107,12 @@ public class AzureCollectorTests
                     pair.Value!.AsObject().Remove("azure_times");
                 }
             }
+            else
+            {
+                const string legacyTimestamp = "2026-12-29T01:02:02.123450+00:00";
+                Records(prior)[0]!["created_at"] = legacyTimestamp;
+                prior["state"]!["evidence"]!["attempts"]!["azure:dnceng/internal/1602:10:1"]!["created_at"] = legacyTimestamp;
+            }
         }
         using var compressed = new MemoryStream();
         SeedCodec.WriteGzip(compressed, prior);
@@ -119,6 +126,7 @@ public class AzureCollectorTests
         Assert.Equal("other", firstEvidence["kind"]!.GetValue<string>());
         Assert.Equal("no_recognized_result_files", firstEvidence["reason"]!.GetValue<string>());
         Assert.Equal(1, firstEvidence["retry_count"]!.GetValue<long>());
+        Assert.Equal("2026-12-29T01:02:02.123450Z", firstEvidence["created_at"]!.GetValue<string>());
 
         var later = s_cutoff.AddSeconds(1);
         var actual = await AzureCollector.CollectAsync(client, new(RepositoryId, release), later, prior, _ => { }, token);
@@ -149,6 +157,43 @@ public class AzureCollectorTests
         {
             Assert.Equal(initialStamp, detail["azure_times"]!["queue"]!.GetValue<string>());
         }
+    }
+
+    [Fact]
+    public async Task DefersBuildTransitionsAfterTheCutoffUntilTheNextRefresh()
+    {
+        var token = TestContext.Current.CancellationToken;
+        const string postCutoff = "2026-12-29T01:02:03.0000001Z";
+        var timelineCalls = 0;
+        using var client = CreateClient((path, query) =>
+        {
+            if (path.EndsWith("/timeline", StringComparison.Ordinal))
+            {
+                Interlocked.Increment(ref timelineCalls);
+                return Timeline();
+            }
+            if (query.Contains("definitions=1693", StringComparison.Ordinal))
+            {
+                return Page();
+            }
+            var completed = Build(1, "main", "2026-12-29T01:02:00Z");
+            completed["finishTime"] = postCutoff;
+            var started = Build(2, "main", "2026-12-29T01:02:00Z", status: "inProgress", result: null);
+            started["startTime"] = postCutoff;
+            return Page(completed, started);
+        });
+
+        var snapshot = await AzureCollector.CollectAsync(client, new(RepositoryId, null), s_cutoff, null, _ => { }, token);
+
+        Assert.Empty(Records(snapshot));
+        Assert.Equal(0, timelineCalls);
+
+        var refreshed = await AzureCollector.CollectAsync(client, new(RepositoryId, null), s_cutoff.AddSeconds(1), snapshot, _ => { }, token);
+
+        Assert.Collection(Records(refreshed),
+            row => Assert.Equal("completed", row!["final_status"]!.GetValue<string>()),
+            row => Assert.Equal("in_progress", row!["final_status"]!.GetValue<string>()));
+        Assert.Equal(1, timelineCalls);
     }
 
     [Fact]
@@ -183,7 +228,25 @@ public class AzureCollectorTests
         var error = await Assert.ThrowsAsync<InvalidDataException>(() => AzureCollector.CollectAsync(
             client, new(RepositoryId, null), s_cutoff, null, _ => { }, TestContext.Current.CancellationToken));
         Assert.Equal("Invalid Azure continuation header.", error.Message);
-        Assert.Equal(1, client.Requests);
+        Assert.Equal(1, client.ApiRequests);
+    }
+
+    [Fact]
+    public async Task RejectsTimelineWithContinuationInsteadOfRecordingPartialEvidence()
+    {
+        using var client = CreateClient((path, _) =>
+        {
+            Assert.Equal("/dnceng/internal/_apis/build/builds/1/timeline", path);
+            var timeline = Timeline();
+            timeline.Headers.Add("x-ms-continuationtoken", "next");
+            return timeline;
+        });
+
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => client.TimelineAsync(1, TestContext.Current.CancellationToken));
+
+        Assert.Equal("Azure returned an incomplete build timeline.", error.Message);
+        Assert.Equal(2, client.Requests);
+        Assert.Equal(1, client.ApiRequests);
     }
 
     [Fact]
@@ -195,7 +258,8 @@ public class AzureCollectorTests
         var error = await Assert.ThrowsAsync<InvalidDataException>(() => client.RepositoryIdAsync(TestContext.Current.CancellationToken));
 
         Assert.Equal("Azure DevOps Build API discovery or version negotiation failed.", error.Message);
-        Assert.Equal(0, client.Requests);
+        Assert.Equal(1, client.Requests);
+        Assert.Equal(0, client.ApiRequests);
     }
 
     [Fact]
@@ -213,7 +277,8 @@ public class AzureCollectorTests
         var error = await Assert.ThrowsAsync<InvalidDataException>(() => client.RepositoryIdAsync(TestContext.Current.CancellationToken));
 
         Assert.Equal("Azure DevOps Build API discovery did not return build/definitions/1602.", error.Message);
-        Assert.Equal(0, client.Requests);
+        Assert.Equal(1, client.Requests);
+        Assert.Equal(0, client.ApiRequests);
     }
 
     [Fact]
@@ -231,6 +296,8 @@ public class AzureCollectorTests
         var error = await Assert.ThrowsAsync<InvalidDataException>(() => client.RepositoryIdAsync(TestContext.Current.CancellationToken));
 
         Assert.Equal("Azure DevOps SDK request is outside the configured Build API.", error.Message);
+        Assert.Equal(1, client.Requests);
+        Assert.Equal(0, client.ApiRequests);
     }
 
     [Theory]
@@ -260,7 +327,15 @@ public class AzureCollectorTests
             s_cutoff, TestContext.Current.CancellationToken));
 
         Assert.Equal(message, error.Message);
-        Assert.Equal(invalid == "count" ? 1 : 2, client.Requests);
+        Assert.Equal(invalid == "count" ? 1 : 2, client.ApiRequests);
+    }
+
+    [Fact]
+    public void ProductionTransportDoesNotFollowRedirects()
+    {
+        using var transport = AzureBuildClient.CreateHttpTransport();
+
+        Assert.False(transport.AllowAutoRedirect);
     }
 
     [Fact]
@@ -275,7 +350,8 @@ public class AzureCollectorTests
         var error = await Assert.ThrowsAsync<InvalidDataException>(() => client.RepositoryIdAsync(TestContext.Current.CancellationToken));
 
         Assert.Equal("Azure DevOps build/definitions/1602 returned HTTP 302.", error.Message);
-        Assert.Equal(1, client.Requests);
+        Assert.Equal(2, client.Requests);
+        Assert.Equal(1, client.ApiRequests);
     }
 
     [Theory]
