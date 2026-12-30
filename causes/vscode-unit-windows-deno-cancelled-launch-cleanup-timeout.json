@@ -1,0 +1,15 @@
+{
+  "id": "vscode-unit-windows-deno-cancelled-launch-cleanup-timeout",
+  "type": "main-repository-breakage",
+  "title": "VS Code extension Windows unit tests: Deno AppHost cancelled-during-launch test fails confirming process cleanup",
+  "error_pattern": "Timed out while confirming Deno AppHost process cleanup.",
+  "occurrences": [
+    {
+      "run_id": 52742499525,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/52742499525",
+      "job": "Tests / Run VS Code extension unit tests (Windows) / Run VS Code extension unit tests (Windows)",
+      "observed_at": "2026-12-30T12:17:36Z",
+      "pr_number": 0
+    }
+  ]
+}
