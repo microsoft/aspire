@@ -62,7 +62,7 @@ Each JSON record in `markers` has:
 | `line` | 1-based line of the attribute. |
 | `kind` | `QuarantinedTest`, `ActiveIssue`, `Skip` or `OuterloopTest`. |
 | `issue` | First http(s) URL in the attribute's reason string literal, or `null`. |
-| `attribute` | Attribute source text, with line breaks collapsed to a space. |
+| `attribute` | Attribute source text with Roslyn's normalized whitespace, so respacing or reflowing the attribute doesn't change it. |
 | `scope` | `method` or `type`. |
 | `conditional` | `true` when the marker applies only on some platforms or under a condition: an `ActiveIssue` with arguments after the issue URL, or a `Skip` with `SkipUnless`/`SkipWhen` or a `?:` value. |
 

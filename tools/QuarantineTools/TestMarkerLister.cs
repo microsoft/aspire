@@ -64,8 +64,6 @@ internal static class TestMarkerLister
     // The URL ends at whitespace or a quote/bracket character that commonly wraps it.
     private static readonly Regex s_urlRegex = new(@"https?://[^\s""'<>()\[\]]+", RegexOptions.CultureInvariant);
 
-    private static readonly Regex s_lineBreakRegex = new(@"\s*\r?\n\s*", RegexOptions.CultureInvariant);
-
     private static readonly (string Kind, Func<AttributeSyntax, bool> Matches)[] s_markerMatchers =
     [
         (QuarantinedTestKind, CreateMatcher("Aspire.TestUtilities.QuarantinedTest")),
@@ -184,7 +182,9 @@ internal static class TestMarkerLister
                 }
 
                 var line = attribute.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
-                var attributeText = s_lineBreakRegex.Replace(attribute.ToString(), " ");
+                // Roslyn's canonical spacing, so a respaced or reflowed attribute reads the same:
+                //   [ActiveIssue(\n    "https://...",\n    TestPlatforms.Windows)] -> ActiveIssue("https://...", TestPlatforms.Windows)
+                var attributeText = attribute.NormalizeWhitespace().ToString();
                 markers.Add(new TestMarker(name, displayPath, line, marker.Kind, marker.Issue, attributeText, scope, marker.Conditional));
             }
         }

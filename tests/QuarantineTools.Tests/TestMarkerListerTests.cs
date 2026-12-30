@@ -217,8 +217,34 @@ public class TestMarkerListerTests(ITestOutputHelper output)
         var crlfMarkers = List(crlf);
 
         var marker = Assert.Single(lfMarkers);
-        Assert.Equal("ActiveIssue( \"https://github.com/microsoft/aspire/issues/1\", typeof(PlatformDetection), nameof(PlatformDetection.IsWindows))", marker.Attribute);
+        Assert.Equal("ActiveIssue(\"https://github.com/microsoft/aspire/issues/1\", typeof(PlatformDetection), nameof(PlatformDetection.IsWindows))", marker.Attribute);
         Assert.Equal(lfMarkers, crlfMarkers);
+    }
+
+    [Fact]
+    public void RespacedAttribute_HasTheSameAttributeText()
+    {
+        const string compact = """
+            namespace N;
+            public class C
+            {
+                [QuarantinedTest("https://github.com/microsoft/aspire/issues/1")]
+                public void M() { }
+            }
+            """;
+        const string respaced = """
+            namespace N;
+            public class C
+            {
+                [ QuarantinedTest (
+                    "https://github.com/microsoft/aspire/issues/1" ) ]
+                public void M() { }
+            }
+            """;
+
+        var marker = Assert.Single(List(compact));
+        Assert.Equal("QuarantinedTest(\"https://github.com/microsoft/aspire/issues/1\")", marker.Attribute);
+        Assert.Equal(marker.Attribute, Assert.Single(List(respaced)).Attribute);
     }
 
     [Fact]
