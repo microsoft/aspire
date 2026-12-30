@@ -461,18 +461,26 @@ test("explicit top-up joins an in-flight automatic check once", async () => {
 test("published snapshot refreshes continue while an explicit collector is stalled", async () => {
   let time = now;
   let finishCollection;
+  let collections = 0;
   const state = createCiReport({ now: () => time, read: async (provider) => ({
     revision: `${provider}-${time}`, cutoff: time, lanes: [],
   }) });
   const active = () => state.load().repositories[repository];
-  assert.equal(state.start({ automatic: false, collect: () => new Promise((resolve) => { finishCollection = resolve; }) }), true);
+  const collect = () => new Promise((resolve) => { collections++; finishCollection = resolve; });
+  assert.equal(state.start({ automatic: false, collect }), true);
   await setImmediate();
   assert.match(active().report.audit, new RegExp(`^github-${now}:azure-${now}$`));
   assert.equal(active().generation.collecting, true);
+  const collectionAudit = active().generation.audit;
   time += 30 * 60_000;
-  assert.equal(state.start({ automatic: true }), true);
+  assert.equal(state.start({ automatic: false, collect }), true);
+  const checkAudit = active().generation.audit;
+  assert.notEqual(checkAudit, collectionAudit);
+  assert.equal(active().generation.collectionAudit, collectionAudit);
   await setImmediate();
   assert.match(active().report.audit, new RegExp(`^github-${time}:azure-${time}$`));
+  assert.equal(active().generation.last.audit, checkAudit);
+  assert.equal(collections, 1);
   finishCollection({ revision: "older-local", cutoff: now + 1000, lanes: [] });
   await setImmediate();
   assert.match(active().report.audit, new RegExp(`^github-${time}:azure-${time}$`));

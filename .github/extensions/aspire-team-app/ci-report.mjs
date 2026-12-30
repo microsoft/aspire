@@ -19,11 +19,12 @@ export function createCiReport({ read = readSnapshot, now = Date.now, log = () =
   let last = null;
 
   function load() {
-    const active = collecting ?? checking;
+    const active = checking ?? collecting;
     return {
       config: { repositories: ciHealthRepositories },
       repositories: { [repository]: { report, generation: {
         running: Boolean(active), checking: Boolean(checking), collecting: Boolean(collecting || checking?.topUp),
+        collectionAudit: collecting?.audit ?? (checking?.topUp ? checking.audit : undefined),
         audit: active?.audit, startedAt: active?.startedAt, last, lastCollection,
       } } },
     };
@@ -85,7 +86,7 @@ export function createCiReport({ read = readSnapshot, now = Date.now, log = () =
 
   function start({ automatic, allowed = async () => true, collect }) {
     const time = now();
-    if (collect && collecting) return false;
+    if (collecting) collect = undefined;
     if (checking) {
       // A toolbar refresh can join an automatic check without losing its requested collection.
       if (automatic || !collect || checking.topUp) return false;

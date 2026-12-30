@@ -241,8 +241,9 @@ without refetching provider data.
 The Health overview lists only red lanes, grouped in repository-tab order. Select
 an Aspire lane to open its repository page and expand its chart. Aspire lists
 Main, Release, then other workflows, with Azure DevOps before GitHub in each
-group. Extra watched Azure pipelines without rolling history come last. Other
-repositories show the latest source status rather than rolling history.
+group. Below the rolling lanes, **Latest source runs** keeps the live source
+cards and their diagnostic actions available. Other repositories show the
+latest source status rather than rolling history.
 
 Aspire's Overview rates push lanes over the last seven UTC dates, and scheduled
 lanes (including Azure source indexing) over up to seven observed first tries.
@@ -287,7 +288,7 @@ outside the canvas session's workspace, with its pinned .NET SDK installed.
 Restart the extension host to pick up the
 setting. The toolbar **Refresh** button gives that checkout's `tools/CiHealth`
 up to 15 minutes, including build and restore. Published snapshots remain
-available and refresh independently. The tool runs
+available and can be refreshed again without starting a second collector. The tool runs
 with `collect`, using the selected GitHub account and the upstream published
 seed. The checkout's build runs locally with that account token, so only configure
 a checkout you trust. Scheduled checks do not launch the tool. If the tool or

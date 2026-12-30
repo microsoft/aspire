@@ -3587,7 +3587,7 @@ function groupCi(group) {
     return !lanes.some((lane) => lane.id === id);
   });
   const critical = [...lanes.filter((lane) => lane.critical), ...uncovered.map(uncoveredCiLane)];
-  return { full, repository, report, lanes, critical, uncovered, tone: worstTone(critical) };
+  return { full, repository, report, lanes, critical, tone: worstTone(critical) };
 }
 
 function ciTime(iso) {
@@ -4011,7 +4011,8 @@ function healthRepoPage(group, ci) {
   const alerts = '<div class="ci-alerts" id="ci-alerts">' + ciAlertsHtml(ci.repository) + "</div>";
   // Before the first report there are no lane tables, so the Generate button leads the page.
   const top = ci.full ? alerts + (ci.report ? ciLaneTable(ci.lanes, ci.report) : footer) : "";
-  const latestItems = ci.uncovered || group.items;
+  // Latest source cards keep diagnostics and actions available alongside rolling history.
+  const latestItems = group.items;
   const orderedLatest = ci.repository === "microsoft/aspire"
     ? [...latestItems].sort(compareCiLaneProviders) : latestItems;
   const latestRuns = latestItems.length
@@ -4107,14 +4108,15 @@ function receiveCiReport(data, explicit) {
     applyCiReport(data);
     return;
   }
-  for (const [repository, audit] of explicitCiGenerations) {
+  for (const [audit, repository] of explicitCiGenerations) {
     const generation = data.repositories?.[repository]?.generation;
-    if (generation?.lastCollection?.audit === audit ||
-        (generation?.last?.audit === audit && !generation.collecting)) {
-      explicitCiGenerations.delete(repository);
+    const collectionFinished = generation?.lastCollection?.audit === audit;
+    const checked = generation?.last?.audit === audit;
+    if (collectionFinished || checked) {
       explicit = true;
-    } else if (generation?.last?.audit === audit) {
-      explicit = true;
+    }
+    if (collectionFinished || generation?.audit !== audit && generation?.collectionAudit !== audit) {
+      explicitCiGenerations.delete(audit);
     }
   }
   if (!explicit && ciReport && !autoApplyEnabled() && ciAudits(ciReport) !== ciAudits(data)) {
@@ -4158,7 +4160,7 @@ async function generateCiReport(repository, toolbarRefresh = false, automatic = 
     ciGenerationAcknowledgment++;
     const generation = data.repositories?.[repository]?.generation;
     if (!automatic && generation?.running && generation.audit) {
-      explicitCiGenerations.set(repository, generation.audit);
+      explicitCiGenerations.set(generation.audit, repository);
     }
     receiveCiReport(data, !automatic);
   } catch (e) {
@@ -4178,12 +4180,12 @@ async function generateCiReport(repository, toolbarRefresh = false, automatic = 
 async function refreshCiReports(automatic = false) {
   if (!ciReportVisible() || (automatic && prefs?.healthRefresh !== "automatic")) return;
   if (!automatic && pendingCiReport) applyCiReport(pendingCiReport);
-  if (!ciReport) await loadCiReport();
+  if (!ciReport || !automatic && !Object.keys(ciReport.repositories || {}).length) await loadCiReport();
   let started = false;
   for (const [repository, data] of Object.entries((pendingCiReport || ciReport)?.repositories || {})) {
     if (automatic && (repository !== "microsoft/aspire" || prefs?.healthRefresh !== "automatic")) continue;
     const gen = data.generation || {};
-    if (automatic ? (gen.checking ?? gen.running) : gen.collecting) continue;
+    if (automatic && (gen.checking ?? gen.running)) continue;
     const finished = gen.last && (gen.last.ok || automatic) ? gen.last.finishedAt
       : gen.last ? null : data.report?.renderedAt;
     if (automatic && finished && Date.now() - new Date(finished).getTime() < CI_REFRESH_MIN_AGE_MS) continue;

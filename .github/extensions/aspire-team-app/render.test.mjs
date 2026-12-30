@@ -2693,6 +2693,26 @@ test("watched snapshot lanes survive a missing live GitHub Health item, but not 
   assert.doesNotMatch(app.innerHTML, /GitHub CI — main/);
 });
 
+test("repository pages keep the latest GitHub source actions alongside its rolling lane", () => {
+  const { app, api } = createRendererHarness({ setTimeout: () => 1 });
+  const repository = "microsoft/aspire";
+  const groupId = "repository:github.com/" + repository;
+  const id = "github:github.com/" + repository;
+  api.setState(healthDashboard([{ id, repository, groupId, groupName: repository, provider: "github",
+    branch: "main", state: "healthy", canOpenRepoSession: true }], { ...emptyHealthCounts(), total: 1 }, true));
+  api.applyCiReport({
+    config: { repositories: { [repository]: { collection: "full" } } },
+    repositories: { [repository]: { report: { repository, lanes: [{
+      id: "github-ci-main", label: "GitHub CI — main", critical: true, group: "Main", tone: "success",
+    }] } } },
+  });
+  api.openHealthPage(groupId);
+  assert.match(app.innerHTML, /data-ci-lane="github-ci-main"/);
+  for (const kind of ["diagnose-health", "fix-health"]) {
+    assert.ok(app.innerHTML.includes(`data-kind="${kind}" data-source-id="${id}"`));
+  }
+});
+
 function rendererPrefs() {
   return {
     mode: "health",
@@ -2961,6 +2981,29 @@ test("Health toolbar retries a recent credential failure or GitHub-only report i
   assert.equal(posts, 3);
 });
 
+test("manual toolbar discovers a newly watched report and checks snapshots during collection", async () => {
+  const repository = "microsoft/aspire";
+  const calls = [];
+  const data = { repositories: { [repository]: { generation: { running: true, checking: false, collecting: true } } } };
+  const { api } = createRendererHarness({
+    setTimeout: () => 1,
+    async fetch(path, options) {
+      if (path === "api/state") return new Promise(() => {});
+      calls.push([path, options?.body && JSON.parse(options.body)]);
+      return jsonResponse(data);
+    },
+  });
+  api.setState(healthDashboard([], emptyHealthCounts(), true));
+  api.setView("queue");
+  api.setPrefs({ ...rendererPrefs(), healthRefresh: "manual" });
+  api.applyCiReport({ repositories: {} });
+  await api.refreshCiReports();
+  assert.deepEqual(calls, [
+    ["api/ci-report", undefined],
+    ["api/ci-report/generate", { repository, toolbarRefresh: true }],
+  ]);
+});
+
 test("Reopening Health rereads a cached report without starting generation", async () => {
   const calls = [];
   const timers = [];
@@ -3023,6 +3066,36 @@ test("Manual Health applies its acknowledged generation after a delayed pre-refr
   assert.doesNotMatch(app.innerHTML, /Updating…/);
   assert.match(app.innerHTML, /id="apply-update-btn"[^>]*hidden/);
   assert.equal(gets, 2);
+});
+
+test("manual snapshot and collection results both apply while Auto is paused", async () => {
+  const repository = "microsoft/aspire";
+  const data = (revision, generation) => ({ repositories: {
+    [repository]: { report: { audit: revision, cutoff: "2026-12-14T12:00:00Z", repository, lanes: [] }, generation },
+  } });
+  const responses = [
+    data("old", { running: true, audit: "local", collectionAudit: "local" }),
+    data("old", { running: true, audit: "check", collectionAudit: "local" }),
+    data("published", { running: true, audit: "local", collectionAudit: "local", last: { ok: true, audit: "check" } }),
+    data("collected", { running: false, last: { ok: true, audit: "check" }, lastCollection: { audit: "local" } }),
+  ];
+  const { app, api } = createRendererHarness({
+    setTimeout: () => 1,
+    async fetch(path) {
+      if (path === "api/state") return new Promise(() => {});
+      return jsonResponse(responses.shift());
+    },
+  });
+  api.setState(healthDashboard([], emptyHealthCounts(), true));
+  api.setPrefs({ ...rendererPrefs(), healthRefresh: "manual", autoApplyUpdates: false });
+  api.applyCiReport(data("old", { running: false }));
+  await api.generateCiReport(repository, true);
+  await api.generateCiReport(repository, true);
+  await api.loadCiReport();
+  assert.match(app.innerHTML, /id="apply-update-btn"[^>]*hidden/);
+  await api.loadCiReport();
+  assert.match(app.innerHTML, /id="apply-update-btn"[^>]*hidden/);
+  assert.deepEqual(responses, []);
 });
 
 test("Idle Manual Health ages a report without fetching or rerendering", () => {
@@ -3353,9 +3426,9 @@ test("Health overview lists only broken lanes in one table in repo and detail-la
   assert.match(page, /data-ci-lane="github-ci-main"[^>]*aria-expanded="false">GitHub CI \u2014 main<\/button><\/div><\/td>/);
   assert.match(page, /PR CI \u2014 first try<\/button><span class="ci-critical">not critical<\/span><\/div><small>Target 70%; rated green from 52\.5%, orange from 35% \u00b7 7 days: 230\/279 green after reruns<\/small>/);
   assert.doesNotMatch(page, /<iframe/);
-  assert.doesNotMatch(page, /<h3>Latest source runs<\/h3>|Latest source status/);
   // Lane tables lead the page; routine report details and the Generate button come last.
-  const order = ["<caption>Main</caption>", "<h3>Rolling CI report</h3>", 'id="ci-generate-btn"'].map((text) => page.indexOf(text));
+  const order = ["<caption>Main</caption>", "<h3>Latest source runs</h3>", "<h3>Rolling CI report</h3>",
+    'id="ci-generate-btn"'].map((text) => page.indexOf(text));
   assert.deepEqual(order, [...order].sort((a, b) => a - b));
   assert.ok(order.every((index) => index >= 0));
   assert.match(page, /<div class="ci-alerts" id="ci-alerts"><\/div>/);
