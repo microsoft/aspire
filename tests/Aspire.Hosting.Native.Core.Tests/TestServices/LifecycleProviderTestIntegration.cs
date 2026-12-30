@@ -115,11 +115,14 @@ internal sealed class LifecycleProviderTestResource(DeclaredResource declaration
     private int _disposeCount;
     public int DisposeCount => Volatile.Read(ref _disposeCount);
     public TaskCompletionSource Disposed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    public override ValueTask DisposeAsync()
+    public Func<Task>? OnDispose { get; set; }
+    public override async ValueTask DisposeAsync()
     {
         Interlocked.Increment(ref _disposeCount);
+        if (OnDispose is { } dispose)
+        {
+            await dispose();
+        }
         Disposed.TrySetResult();
-
-        return ValueTask.CompletedTask;
     }
 }

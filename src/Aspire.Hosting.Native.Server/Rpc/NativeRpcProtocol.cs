@@ -15,6 +15,8 @@ internal readonly record struct NativeRpcResponseEnvelope(string Id, JsonElement
 /// <summary>Parses JSON-RPC envelopes and bounded trace context independently of dispatch.</summary>
 internal static class NativeRpcProtocol
 {
+    internal const string ReleaseIntegrationResourceMethod = "releaseIntegrationResource";
+
     public static NativeRpcResponseEnvelope ParseResponse(JsonElement response)
     {
         // A reply has exactly one of result/error, with a string outbound ID:

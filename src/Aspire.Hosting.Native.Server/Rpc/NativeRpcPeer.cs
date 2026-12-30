@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Concurrent;
+using System.IO.Pipes;
 using System.Net.Sockets;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -18,10 +19,15 @@ internal sealed class NativeRpcPeerFactory(NativeServerOptions options, ILogger 
 /// <summary>Multiplexes bounded requests and responses over one caller-owned duplex stream.</summary>
 internal sealed class NativeRpcPeer(Stream stream, NativeServerOptions options, ILogger logger) : INativeRpcPeer
 {
+    // HRESULT_FROM_WIN32(ERROR_BROKEN_PIPE / ERROR_NO_DATA), reported by Windows pipe writes.
+    private const int BrokenPipeHResult = unchecked((int)0x8007006D);
+    private const int PipeClosingHResult = unchecked((int)0x800700E8);
+
     private readonly CancellationTokenSource _closed = new();
     private readonly SemaphoreSlim _writes = new(1);
     private readonly SemaphoreSlim _outbound = new(options.MaximumConcurrentRequests);
-    private readonly ConcurrentDictionary<string, PendingRequest> _pending = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, TaskCompletionSource<JsonNode?>> _pending = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, PendingRelease> _pendingReleases = new(StringComparer.Ordinal);
     private readonly Lock _outcomeGate = new();
     private long _nextId;
     private int _running;
@@ -32,13 +38,66 @@ internal sealed class NativeRpcPeer(Stream stream, NativeServerOptions options, 
     public async Task<JsonNode?> RequestAsync(string method, JsonArray arguments, CancellationToken cancellationToken)
     {
         var id = $"native:{Interlocked.Increment(ref _nextId)}";
+        var release = method == NativeRpcProtocol.ReleaseIntegrationResourceMethod;
         if (!_outbound.Wait(0, cancellationToken))
         {
+            if (release)
+            {
+                lock (_outcomeGate)
+                {
+                    if (_closeCause == StopCause.Disconnected)
+                    {
+                        throw new OperationCanceledException(_closed.Token);
+                    }
+                    if (_closeCause is StopCause.ProtocolFailure or StopCause.WriteFailure)
+                    {
+                        throw RpcFault.ProviderFailed("The peer cannot complete the release request.");
+                    }
+                }
+            }
             throw RpcFault.RpcBusy("The peer request limit was reached.");
         }
-        var pending = new PendingRequest(options.TimeProvider.GetTimestamp());
+        try
+        {
+            return release
+                ? await RequestReleaseAsync(id, arguments, cancellationToken).ConfigureAwait(false)
+                : await RequestCoreAsync(id, method, arguments, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _outbound.Release();
+        }
+    }
+
+    private async Task<JsonNode?> RequestCoreAsync(string id, string method, JsonArray arguments, CancellationToken cancellationToken)
+    {
+        var completion = new TaskCompletionSource<JsonNode?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _pending.TryAdd(id, completion);
+        try
+        {
+            using var deadline = new CancellationTokenSource(options.ProviderInvocationTimeout, options.TimeProvider);
+            using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _closed.Token, deadline.Token);
+            var payload = CreateRequestPayload(id, method, arguments);
+            try
+            {
+                await WriteAsync(payload, null, lifetime.Token).ConfigureAwait(false);
+                return await completion.Task.WaitAsync(lifetime.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (deadline.IsCancellationRequested && !cancellationToken.IsCancellationRequested && !_closed.IsCancellationRequested)
+            {
+                throw RpcFault.ProviderTimeout("The provider invocation deadline was reached.");
+            }
+        }
+        finally
+        {
+            _pending.TryRemove(id, out _);
+        }
+    }
+
+    private async Task<JsonNode?> RequestReleaseAsync(string id, JsonArray arguments, CancellationToken cancellationToken)
+    {
+        var pending = new PendingRelease(id, options.TimeProvider.GetTimestamp());
         var completion = pending.Completion;
-        _pending.TryAdd(id, pending);
         try
         {
             using var lifetime = new CancellationTokenSource();
@@ -48,34 +107,28 @@ internal sealed class NativeRpcPeer(Stream stream, NativeServerOptions options, 
             using var peerStopped = _closed.Token.Register(() => Stop(StopCause.Disconnected));
             await using var deadline = options.TimeProvider.CreateTimer(_ => Stop(StopCause.TimedOut), null,
                 options.ProviderInvocationTimeout, Timeout.InfiniteTimeSpan).ConfigureAwait(false);
-            var payload = JsonSerializer.SerializeToUtf8Bytes(new JsonObject
-            {
-                ["jsonrpc"] = "2.0",
-                ["id"] = id,
-                ["method"] = method,
-                ["params"] = arguments.DeepClone()
-            }, NativeRpcMessageJsonContext.Default.JsonNode);
-            if (payload.Length > options.MaximumRequestBytes)
-            {
-                throw RpcFault.RequestTooLarge("The request exceeds the size limit.");
-            }
+            var payload = CreateRequestPayload(id, NativeRpcProtocol.ReleaseIntegrationResourceMethod, arguments);
+            RequestOutcome? writeFailure = null;
             try
             {
                 // The deadline covers both a blocked write and the provider reply.
-                await WriteAsync(payload, lifetime.Token).ConfigureAwait(false);
+                await WriteAsync(payload, pending, lifetime.Token).ConfigureAwait(false);
             }
             catch (Exception error) when (error is OperationCanceledException or IOException or SocketException or ObjectDisposedException)
             {
                 lock (_outcomeGate)
                 {
-                    if (!completion.Task.IsCompleted)
+                    // A reply may arrive during the payload write, but cannot
+                    // turn a failed frame write into a successful release.
+                    if (!completion.Task.IsCompleted ||
+                        pending.ReleaseAcknowledged && (!pending.PayloadWritten || pending.LocalWriteFailed))
                     {
                         var cause = GetStopCause(pending.StartedAt, StopCause.None);
                         if (cause == StopCause.None)
                         {
                             throw;
                         }
-                        completion.TrySetResult(new(Cause: cause));
+                        writeFailure = new(Cause: cause);
                     }
                 }
             }
@@ -93,12 +146,13 @@ internal sealed class NativeRpcPeer(Stream stream, NativeServerOptions options, 
                 }
             }
 
-            var outcome = await completion.Task.ConfigureAwait(false);
+            var outcome = writeFailure ?? await completion.Task.ConfigureAwait(false);
             return outcome.Cause switch
             {
                 StopCause.CallerCanceled => throw new OperationCanceledException(cancellationToken),
-                StopCause.Disconnected => throw new OperationCanceledException(_closed.Token),
                 StopCause.ProtocolFailure => throw RpcFault.ProviderFailed("The peer sent an invalid RPC message."),
+                StopCause.WriteFailure => throw RpcFault.ProviderFailed("The peer could not write the release request."),
+                StopCause.Disconnected => throw new OperationCanceledException(_closed.Token),
                 StopCause.TimedOut => throw RpcFault.ProviderTimeout("The provider invocation deadline was reached."),
                 _ => outcome.Fault is { } fault ? throw fault : outcome.Result
             };
@@ -121,9 +175,25 @@ internal sealed class NativeRpcPeer(Stream stream, NativeServerOptions options, 
         }
         finally
         {
-            _pending.TryRemove(id, out _);
-            _outbound.Release();
+            _pendingReleases.TryRemove(id, out _);
         }
+    }
+
+    private byte[] CreateRequestPayload(string id, string method, JsonArray arguments)
+    {
+        var payload = JsonSerializer.SerializeToUtf8Bytes(new JsonObject
+        {
+            ["jsonrpc"] = "2.0",
+            ["id"] = id,
+            ["method"] = method,
+            ["params"] = arguments.DeepClone()
+        }, NativeRpcMessageJsonContext.Default.JsonNode);
+        if (payload.Length > options.MaximumRequestBytes)
+        {
+            throw RpcFault.RequestTooLarge("The request exceeds the size limit.");
+        }
+
+        return payload;
     }
 
     public async Task RunAsync(Func<JsonElement, Task<byte[]?>> dispatch, CancellationToken cancellationToken)
@@ -204,7 +274,7 @@ internal sealed class NativeRpcPeer(Stream stream, NativeServerOptions options, 
                 {
                     return;
                 }
-                await WriteAsync(response, lifetime.Token).ConfigureAwait(false);
+                await WriteAsync(response, null, lifetime.Token).ConfigureAwait(false);
             }
             catch (Exception exception) when (exception is IOException or SocketException or OperationCanceledException or ObjectDisposedException)
             {
@@ -231,26 +301,55 @@ internal sealed class NativeRpcPeer(Stream stream, NativeServerOptions options, 
 
     private void AcceptResponse(NativeRpcResponseEnvelope envelope)
     {
-        // Late replies after local cancellation are ignored, never treated as calls.
-        if (!_pending.TryRemove(envelope.Id, out var pending))
+        if (_pending.TryRemove(envelope.Id, out var ordinary))
         {
+            RequestOutcome ordinaryOutcome;
+            try
+            {
+                ordinaryOutcome = DecodeResponse(envelope);
+            }
+            catch (InvalidDataException)
+            {
+                ordinary.TrySetCanceled();
+                throw;
+            }
+            if (ordinaryOutcome.Fault is { } fault)
+            {
+                ordinary.TrySetException(fault);
+                // The initiating caller may have stopped waiting during the write.
+                _ = ordinary.Task.Exception;
+            }
+            else
+            {
+                ordinary.TrySetResult(ordinaryOutcome.Result);
+            }
             return;
         }
-        RequestOutcome outcome;
+
+        lock (_outcomeGate)
+        {
+            if (!_pendingReleases.TryGetValue(envelope.Id, out var pending) || pending.Completion.Task.IsCompleted)
+            {
+                return;
+            }
+            var outcome = DecodeResponse(envelope);
+            var cause = GetStopCause(pending.StartedAt, StopCause.None);
+            pending.ReleaseAcknowledged = cause == StopCause.None &&
+                outcome.Result is JsonValue value && value.TryGetValue<bool>(out var released) && released;
+            pending.Completion.TrySetResult(cause == StopCause.None ? outcome : new(Cause: cause));
+        }
+    }
+
+    private static RequestOutcome DecodeResponse(NativeRpcResponseEnvelope envelope)
+    {
         if (envelope.Error is { } error)
         {
             NativeRpcProtocol.ValidateResponseError(error);
-            outcome = new(Fault: RpcFault.ProviderFailed("The provider rejected the invocation."));
+
+            return new(Fault: RpcFault.ProviderFailed("The provider rejected the invocation."));
         }
-        else
-        {
-            outcome = new(Result: NativeRpcProtocol.ToNode(envelope.Result));
-        }
-        lock (_outcomeGate)
-        {
-            var cause = GetStopCause(pending.StartedAt, StopCause.None);
-            pending.Completion.TrySetResult(cause == StopCause.None ? outcome : new(Cause: cause));
-        }
+
+        return new(Result: NativeRpcProtocol.ToNode(envelope.Result));
     }
 
     private StopCause GetStopCause(long startedAt, StopCause cause)
@@ -266,24 +365,104 @@ internal sealed class NativeRpcPeer(Stream stream, NativeServerOptions options, 
         return _closeCause == StopCause.None ? cause : _closeCause;
     }
 
-    public Task SendAsync(byte[] payload, CancellationToken cancellationToken) => WriteAsync(payload, cancellationToken);
+    public Task SendAsync(byte[] payload, CancellationToken cancellationToken) => WriteAsync(payload, null, cancellationToken);
 
-    private async Task WriteAsync(byte[] payload, CancellationToken cancellationToken)
+    private async Task WriteAsync(byte[] payload, PendingRelease? pending, CancellationToken cancellationToken)
     {
         await _writes.WaitAsync(cancellationToken).ConfigureAwait(false);
+        var notifyClosed = false;
         try
         {
-            await NativeRpcFraming.WriteAsync(stream, payload, cancellationToken).ConfigureAwait(false);
+            if (pending is null)
+            {
+                lock (_outcomeGate)
+                {
+                    if (_closeCause != StopCause.None)
+                    {
+                        throw new OperationCanceledException(_closed.Token);
+                    }
+                }
+                await NativeRpcFraming.WriteAsync(stream, payload, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                lock (_outcomeGate)
+                {
+                    if (pending.Completion.Task.IsCompleted)
+                    {
+                        return;
+                    }
+                    var cause = GetStopCause(pending.StartedAt, StopCause.None);
+                    if (cause != StopCause.None)
+                    {
+                        pending.Completion.TrySetResult(new(Cause: cause));
+                        return;
+                    }
+                }
+                await NativeRpcFraming.WriteFrameAsync(stream, payload, () => _pendingReleases.TryAdd(pending.Id, pending),
+                    cancellationToken).ConfigureAwait(false);
+                pending.PayloadWritten = true;
+                await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch (Exception error) when (pending is not null && error is IOException or SocketException or ObjectDisposedException)
+        {
+            // Record the loss before a deadline or the next writer can observe
+            // a still-open peer. Notify callbacks outside the write slot.
+            pending.LocalWriteFailed = !IsTransportLoss(error);
+            RecordClose(pending.LocalWriteFailed ? StopCause.WriteFailure : StopCause.Disconnected);
+            notifyClosed = true;
+            throw;
+        }
+        catch (OperationCanceledException) when (pending is { PayloadWritten: false })
+        {
+            // A canceled frame may already have written a header or partial payload.
+            RecordClose(StopCause.WriteFailure);
+            notifyClosed = true;
+            throw;
         }
         finally
         {
             _writes.Release();
+            if (notifyClosed)
+            {
+                NotifyClosed();
+            }
         }
     }
 
     public void Dispose() => Close(StopCause.Disconnected);
 
     private void Close(StopCause cause)
+    {
+        RecordClose(cause);
+        NotifyClosed();
+    }
+
+    // NetworkStream can wrap the socket error in IOException.
+    private bool IsTransportLoss(Exception error) =>
+        error is ObjectDisposedException or EndOfStreamException ||
+        error is IOException { HResult: BrokenPipeHResult or PipeClosingHResult } ||
+        error is IOException && stream is PipeStream { IsConnected: false } ||
+        (error is IOException ? error.InnerException : error) is SocketException
+        {
+            SocketErrorCode: SocketError.ConnectionReset or SocketError.ConnectionAborted or
+                SocketError.NetworkReset or SocketError.NotConnected or SocketError.Shutdown
+        };
+
+    private void NotifyClosed()
+    {
+        _closed.Cancel();
+        foreach (var (id, completion) in _pending)
+        {
+            if (_pending.TryRemove(id, out _))
+            {
+                completion.TrySetCanceled(_closed.Token);
+            }
+        }
+    }
+
+    private void RecordClose(StopCause cause)
     {
         lock (_outcomeGate)
         {
@@ -294,14 +473,17 @@ internal sealed class NativeRpcPeer(Stream stream, NativeServerOptions options, 
             _closedAt = options.TimeProvider.GetTimestamp();
             _closeCause = cause;
         }
-        _closed.Cancel();
     }
 
     private readonly record struct RequestOutcome(JsonNode? Result = null, RpcFault? Fault = null, StopCause Cause = StopCause.None);
 
-    private sealed class PendingRequest(long startedAt)
+    private sealed class PendingRelease(string id, long startedAt)
     {
+        public string Id { get; } = id;
         public long StartedAt { get; } = startedAt;
+        public bool PayloadWritten { get; set; }
+        public bool LocalWriteFailed { get; set; }
+        public bool ReleaseAcknowledged { get; set; }
         public TaskCompletionSource<RequestOutcome> Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
@@ -311,6 +493,7 @@ internal sealed class NativeRpcPeer(Stream stream, NativeServerOptions options, 
         CallerCanceled,
         Disconnected,
         ProtocolFailure,
+        WriteFailure,
         TimedOut
     }
 }
