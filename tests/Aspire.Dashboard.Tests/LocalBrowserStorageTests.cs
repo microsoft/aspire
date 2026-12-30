@@ -31,7 +31,7 @@ public class LocalBrowserStorageTests
         var browser = new InMemoryBrowserLocalStorage { FailWrites = true };
         var repository = new BrowserDashboardSettingsRepository(browser.Storage, new LocalStorageLocks());
 
-        var error = await Assert.ThrowsAsync<DashboardSettingsWriteException>(() => protect
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => protect
             ? repository.SetAsync("preference", "value")
             : repository.SetUnprotectedAsync("preference", "value"));
         Assert.IsType<JSException>(error.InnerException);
@@ -46,7 +46,7 @@ public class LocalBrowserStorageTests
         await repository.SetUnprotectedAsync(key, "old");
         browser.FailReads = true;
 
-        await Assert.ThrowsAsync<DashboardSettingsWriteException>(() =>
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
             repository.UpdateAsync<string>(key, protect: false, _ => (true, "new")));
         browser.FailReads = false;
         Assert.Equal("old", (await repository.GetUnprotectedAsync<string>(key)).Value);

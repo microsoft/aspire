@@ -282,7 +282,7 @@ function mount({ visible = true, dotNetRef, options = {} } = {}) {
             assert.equal(name, "OnTerminalStateChanged");
             snapshots.push(value);
         } },
-        { label: "Localized terminal input", initialPaletteRevision: terminal.getPublishedPaletteRevision(), ...options, viewId },
+        { label: "Localized terminal input", ...options, viewId },
         template, footer);
     ids.push(id);
     return { id, element, view, controls, footer, footerControls, viewId };
@@ -544,18 +544,6 @@ test("a palette save updates surviving terminals after the initiating view close
     assert.equal(terminal.getToolbarState(second.id).palette, "light");
 });
 
-test("a new terminal uses a publication newer than its initial palette read", () => {
-    const first = mount({ visible: false });
-    const initialPaletteRevision = terminal.getPublishedPaletteRevision();
-
-    terminal.publishPalette("light", first.id);
-    const stale = mount({ visible: false, options: { initialPalette: "dark", initialPaletteRevision } });
-    const fresh = mount({ visible: false, options: { initialPalette: "dark" } });
-
-    assert.equal(terminal.getToolbarState(stale.id).palette, "light");
-    assert.equal(terminal.getToolbarState(fresh.id).palette, "dark");
-});
-
 for (const rejected of [false, true]) {
     test(`a browser palette refresh reaches surviving terminals when the closed reader ${rejected ? "rejects" : "completes"}`, async () => {
         let finishRead;
@@ -610,29 +598,12 @@ test("footer palette changes update toolbar selections even for read-only and di
     assert.deepEqual(attempts[0].client.sizingCalls, []);
 });
 
-test("a rejected footer palette choice preserves selection and surfaces a dismissible error", () => {
-    const { id } = mount();
-    terminal.reportInvalidPalette(id);
-    assert.equal(terminal.getToolbarState(id).palette, "dark");
-    assert.equal(terminal.getToolbarState(id).error, "palette-failed");
-    terminal.dismissError(id);
-    assert.equal(terminal.getToolbarState(id).error, null);
-    terminal.reportInvalidPalette(id);
-    terminal.publishPalette("light", id);
-    assert.equal(terminal.getToolbarState(id).palette, "light");
-    assert.equal(terminal.getToolbarState(id).error, null);
-    assert.equal(attempts.length, 1);
-});
-
 test("terminal palettes apply only after the dashboard saves without touching browser storage", () => {
     localStorage.setItem("Aspire.TerminalPalette", '"dark"');
     const first = mount({ options: { initialPalette: "light" } });
     const second = mount({ visible: false, options: { initialPalette: "light" } });
     assert.equal(terminal.getToolbarState(first.id).palette, "light");
 
-    terminal.reportInvalidPalette(first.id);
-    assert.equal(terminal.getToolbarState(first.id).error, "palette-failed");
-    assert.equal(terminal.getToolbarState(first.id).palette, "light");
     assert.equal(terminal.getToolbarState(second.id).palette, "light");
 
     localStorage.setItem("Aspire.TerminalPalette", '"light"');
@@ -1515,37 +1486,31 @@ test("connected terminal status errors are console-only without replacing the cl
     assert.equal(timers.size, 0);
 });
 
-for (const failure of ["sizing", "palette"]) {
-    test(`input status and error callbacks preserve an existing ${failure} error in either order`, async () => {
-        const { id } = mount();
-        attempts[0].resolve();
+test("input status and error callbacks preserve an existing sizing error in either order", async () => {
+    const { id } = mount();
+    attempts[0].resolve();
+    await settle();
+    const attempt = attempts[0];
+    attempt.client.requestPrimary = () => { throw new Error("Resize failed"); };
+    terminal.fitToContainer(id);
+    const before = terminal.getToolbarState(id);
+    assert.equal(before.error, "sizing-failed");
+    const error = new DOMException("Read permission denied.", "NotAllowedError");
+    for (const statusFirst of [true, false]) {
+        const callbacks = [
+            () => attempt.options.onStatus(`Input action failed: ${error.message}`, "error"),
+            () => attempt.options.onInputError(error),
+        ];
+        for (const callback of statusFirst ? callbacks : callbacks.toReversed()) {
+            callback();
+        }
         await settle();
-        const attempt = attempts[0];
-        if (failure === "sizing") {
-            attempt.client.requestPrimary = () => { throw new Error("Resize failed"); };
-            terminal.fitToContainer(id);
-        } else {
-            terminal.reportInvalidPalette(id);
-        }
-        const before = terminal.getToolbarState(id);
-        assert.equal(before.error, `${failure}-failed`);
-        const error = new DOMException("Read permission denied.", "NotAllowedError");
-        for (const statusFirst of [true, false]) {
-            const callbacks = [
-                () => attempt.options.onStatus(`Input action failed: ${error.message}`, "error"),
-                () => attempt.options.onInputError(error),
-            ];
-            for (const callback of statusFirst ? callbacks : callbacks.toReversed()) {
-                callback();
-            }
-            await settle();
-            assert.deepEqual(terminal.getToolbarState(id), before);
-        }
-        assert.equal(attempt.client.disposed, false);
-        assert.equal(attempts.length, 1);
-        assert.equal(timers.size, 0);
-    });
-}
+        assert.deepEqual(terminal.getToolbarState(id), before);
+    }
+    assert.equal(attempt.client.disposed, false);
+    assert.equal(attempts.length, 1);
+    assert.equal(timers.size, 0);
+});
 
 test("disconnected terminal status errors remain visible and schedule reconnect", async () => {
     const { id } = mount();
@@ -2402,26 +2367,7 @@ test("exhausted retries keep the final screen until the view is disposed", async
     assert.equal(attempts[0].client.disposed, true);
 });
 
-test("failed automatic retries preserve palette errors until dismissal", async () => {
-    const { id, element } = mount();
-    const original = attempts[0];
-    original.client.screenText = "Retained output";
-    original.resolve();
-    await settle();
-    original.close(1006);
-    retry();
-    terminal.reportInvalidPalette(id);
-    attempts[1].reject();
-    await settle();
-    assert.equal(terminal.getToolbarState(id).error, "palette-failed");
-    assert.equal(terminal.getTerminalSnapshot(element).screenText, "Retained output");
-    assert.equal(original.client.disposed, false);
-    terminal.dismissError(id);
-    assert.equal(terminal.getToolbarState(id).error, null);
-    assert.equal(timers.size, 1);
-});
-
-test("palette failures and dismissal preserve retry exhaustion until an explicit reconnect", async () => {
+test("a palette update preserves retry exhaustion until an explicit reconnect", async () => {
     const { id } = mount({ options: { readOnly: true } });
     attempts[0].resolve();
     await settle();
@@ -2431,10 +2377,8 @@ test("palette failures and dismissal preserve retry exhaustion until an explicit
         attempts.at(-1).reject();
         await settle();
     }
-    terminal.reportInvalidPalette(id);
-    assert.equal(terminal.getToolbarState(id).error, "palette-failed");
-    assert.equal(terminal.getToolbarState(id).retriesExhausted, true);
-    terminal.dismissError(id);
+    terminal.publishPalette("light", id);
+    assert.equal(terminal.getToolbarState(id).palette, "light");
     assert.equal(terminal.getToolbarState(id).error, "disconnected");
     assert.equal(terminal.getToolbarState(id).retriesExhausted, true);
     assert.equal(timers.size, 0);
@@ -2584,7 +2528,7 @@ for (const pendingReplacement of [false, true]) {
 }
 
 for (const failure of ["mount", "retained", "completed"]) {
-    test(`palette failure and dismissal preserve ${failure} projection failure`, async () => {
+    test(`a palette update preserves ${failure} projection failure`, async () => {
         const { id, element } = mount();
         const original = attempts[0];
         if (failure !== "mount") {
@@ -2599,10 +2543,8 @@ for (const failure of ["mount", "retained", "completed"]) {
         }
         const connectionError = failure === "completed" ? "renderer-failed" : "mount-failed";
         assert.equal(terminal.getToolbarState(id).connectionError, connectionError);
-        terminal.reportInvalidPalette(id);
-        assert.equal(terminal.getToolbarState(id).error, "palette-failed");
-        assert.equal(terminal.getToolbarState(id).connectionError, connectionError);
-        terminal.dismissError(id);
+        terminal.publishPalette("light", id);
+        assert.equal(terminal.getToolbarState(id).palette, "light");
         assert.equal(terminal.getToolbarState(id).error, connectionError);
         assert.equal(terminal.getToolbarState(id).connectionError, connectionError);
         assert.equal(terminal.getTerminalSnapshot(element).screenText, "");

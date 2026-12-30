@@ -283,7 +283,7 @@ public sealed class ResourceDisplayStoreTests
         _browser.FailReads = true;
         var reloaded = await CreateLoadedStoreAsync();
         var cache = CreateResource("cache");
-        await Assert.ThrowsAsync<DashboardSettingsWriteException>(() => reloaded.MoveResourceAsync(cache, api, after: false, [api, cache, worker]));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => reloaded.MoveResourceAsync(cache, api, after: false, [api, cache, worker]));
 
         Assert.Equal(["api", "cache", "worker"], GetNames(reloaded, api, cache, worker));
         Assert.Equal(saved, _browser.Items[s_resourceKey]);
@@ -380,12 +380,12 @@ public sealed class ResourceDisplayStoreTests
         store.Changed += () => changedCount++;
         _browser.FailWrites = true;
 
-        await Assert.ThrowsAsync<DashboardSettingsWriteException>(() => store.SetResourcesCollapsedAsync(["api_0"], collapsed: true));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.SetResourcesCollapsedAsync(["api_0"], collapsed: true));
         Assert.True(store.IsResourceCollapsed("api_0"));
         // The unsaved collapse never reached storage, so expanding it again matches the stored state.
         await store.ToggleResourceCollapsedAsync("api_0");
         Assert.False(store.IsResourceCollapsed("api_0"));
-        await Assert.ThrowsAsync<DashboardSettingsWriteException>(() => store.ToggleGroupCollapsedAsync("Tags", "web"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.ToggleGroupCollapsedAsync("Tags", "web"));
         Assert.True(store.IsGroupCollapsed("Tags", "web"));
 
         Assert.Equal(3, changedCount);

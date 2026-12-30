@@ -90,7 +90,7 @@ public sealed class FileDashboardSettingsRepositoryTests(ITestOutputHelper outpu
         await File.WriteAllTextAsync(path, brokenJson, TestContext.Current.CancellationToken);
 
         Assert.True((await repository.GetUnprotectedAsync<string>(BrowserStorageKeys.TerminalPalette)).ReadFailed);
-        var error = await Assert.ThrowsAsync<DashboardSettingsWriteException>(() => update
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => update
             ? repository.UpdateAsync<string>(BrowserStorageKeys.TerminalPalette, protect: false, _ => (true, "dark"))
             : repository.SetUnprotectedAsync(BrowserStorageKeys.TerminalPalette, "dark"));
         Assert.IsAssignableFrom<JsonException>(error.InnerException);

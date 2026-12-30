@@ -1889,7 +1889,7 @@ public class ResourcesLayoutTests : DashboardTestContext
 
         storage.IsReadFailed = key => key == storageKey;
         Assert.False(await ReorderAsync(after: true));
-        Assert.IsType<DashboardSettingsWriteException>(await Renderer.UnhandledException.DefaultTimeout());
+        Assert.IsType<InvalidOperationException>(await Renderer.UnhandledException.DefaultTimeout());
         Assert.Equal([source, target], GetOrder());
         Assert.Equal(announcement, GetAnnouncement());
 

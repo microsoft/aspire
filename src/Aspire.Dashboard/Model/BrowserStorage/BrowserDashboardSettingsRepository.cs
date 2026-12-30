@@ -21,7 +21,7 @@ internal sealed class BrowserDashboardSettingsRepository(ILocalStorage storage, 
         var saveLock = locks.GetLock(key);
         if (!await saveLock.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false))
         {
-            throw new DashboardSettingsWriteException($"Unable to save dashboard setting '{key}': the browser storage lock timed out.");
+            throw new TimeoutException($"Unable to save dashboard setting '{key}': the browser storage lock timed out.");
         }
 
         try
@@ -29,7 +29,7 @@ internal sealed class BrowserDashboardSettingsRepository(ILocalStorage storage, 
             var stored = await (protect ? GetAsync<TValue>(key) : GetUnprotectedAsync<TValue>(key)).ConfigureAwait(false);
             if (stored.ReadFailed)
             {
-                throw new DashboardSettingsWriteException($"Unable to save dashboard setting '{key}': browser local storage could not be read.");
+                throw new InvalidOperationException($"Unable to save dashboard setting '{key}': browser local storage could not be read.");
             }
 
             var (save, value) = update(stored);
@@ -52,7 +52,7 @@ internal sealed class BrowserDashboardSettingsRepository(ILocalStorage storage, 
         }
         catch (JSException ex)
         {
-            throw new DashboardSettingsWriteException($"Unable to write dashboard setting '{key}' to browser local storage.", ex);
+            throw new InvalidOperationException($"Unable to write dashboard setting '{key}' to browser local storage.", ex);
         }
     }
 }

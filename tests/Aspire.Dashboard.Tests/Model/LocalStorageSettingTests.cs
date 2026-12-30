@@ -75,7 +75,7 @@ public sealed class LocalStorageSettingTests
         var saved = browser.Items[Key];
 
         browser.FailWrites = true;
-        await Assert.ThrowsAsync<DashboardSettingsWriteException>(() => AddAsync(setting, 2));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => AddAsync(setting, 2));
         Assert.Equal([1], setting.Read(value => value.ToArray()));
         Assert.Equal(saved, browser.Items[Key]);
         Assert.Equal(1, changes);

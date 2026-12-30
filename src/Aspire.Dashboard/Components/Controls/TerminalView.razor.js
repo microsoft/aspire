@@ -7,7 +7,6 @@ const terminals = new Map();
 const rememberedFontSizes = new Map();
 let nextId = 1;
 let paletteRevision = 0;
-let publishedPalette = null;
 const DEFAULT_FONT_SIZE = 13;
 // Hex1b's producer cell metrics are measured at 16px. Followers/fixed grids can scale
 // independently of the requested font; report the public layout's actual CSS-pixel size.
@@ -102,23 +101,13 @@ function scrollbarConfiguration(state) {
     }
 }
 
-export function getPublishedPaletteRevision() {
-    return publishedPalette?.revision ?? 0;
-}
-
 export function publishPalette(value, sourceId) {
-    publishedPalette = { value, revision: ++paletteRevision };
-    const source = terminals.get(sourceId);
-    if (source?.error === "palette-failed") {
-        source.error = null;
-    }
+    paletteRevision++;
     for (const state of terminals.values()) {
         state.palette = value;
         updateAppearance(state);
     }
-    if (source) {
-        refreshToolbarState(sourceId);
-    }
+    refreshToolbarState(sourceId);
 }
 
 async function refreshPalette() {
@@ -162,16 +151,6 @@ function updateAppearance(state) {
     state.client?.setScrollbar(state.scrollbar);
     state.retainedClient?.client.setScrollbar(state.scrollbar);
     notifyToolbar(state);
-}
-
-export function reportInvalidPalette(id) {
-    const state = terminals.get(id);
-    if (!state || state.disposed) {
-        return;
-    }
-    state.error = "palette-failed";
-    // Restore the authoritative selection after a rejected choice, even if the rest of the state is unchanged.
-    refreshToolbarState(id);
 }
 
 function isCurrent(state, generation) {
@@ -887,10 +866,9 @@ export function initTerminal(element, wsUrl, dotNetRef, options, selectionTempla
     const state = {
         id, element, wsUrl, dotNetRef, options, selectionTemplate, footer,
         viewElement: element.closest(".terminal-view"),
-        // Prefer a palette published while .NET was reading the initial preference, not an older cached value.
-        palette: publishedPalette && publishedPalette.revision > options.initialPaletteRevision
-            ? publishedPalette.value
-            : options.initialPalette ?? "dark",
+        // A concurrent save can make the initial read stale. Keep it until the next palette update
+        // rather than synchronizing the read with mounting.
+        palette: options.initialPalette ?? "dark",
         readOnly: !!options.readOnly,
         autoFit: !!options.autoFit,
         embedded: !!options.embedded,
@@ -1091,10 +1069,10 @@ export function setAutoFit(id, autoFit) {
 
 export function dismissError(id) {
     const state = terminals.get(id);
-    if (!state || !["input-failed", "sizing-failed", "palette-failed"].includes(state.error)) {
+    if (!state || !["input-failed", "sizing-failed"].includes(state.error)) {
         return;
     }
-    // Clipboard/input, sizing and palette failures are local actions, not transport failures.
+    // Clipboard/input and sizing failures are local actions, not transport failures.
     state.error = null;
     requestFocus(state);
     applyPendingFocus(state);

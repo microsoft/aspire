@@ -65,7 +65,7 @@ internal sealed class FileDashboardSettingsRepository(string path, ILogger<FileD
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TimeoutException or JsonException)
         {
-            throw new DashboardSettingsWriteException($"Unable to save dashboard setting '{key}' to '{path}'.", ex);
+            throw new InvalidOperationException($"Unable to save dashboard setting '{key}' to '{path}'.", ex);
         }
     }
 

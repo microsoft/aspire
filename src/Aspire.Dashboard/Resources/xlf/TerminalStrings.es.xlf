@@ -12,11 +12,6 @@
         <target state="translated">Cerrar pestaña</target>
         <note>Button in the disconnected terminal banner that closes the terminal's tab.</note>
       </trans-unit>
-      <trans-unit id="TerminalColorSchemeSaveFailed">
-        <source>Unable to save the terminal palette. Try again.</source>
-        <target state="new">Unable to save the terminal palette. Try again.</target>
-        <note>Error in the terminal view when the chosen color scheme cannot be saved. Applies to both file and browser storage.</note>
-      </trans-unit>
       <trans-unit id="TerminalCopyFailed">
         <source>Could not copy to clipboard.</source>
         <target state="translated">No se pudo copiar en el Portapapeles.</target>

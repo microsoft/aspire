@@ -16,6 +16,8 @@ namespace Aspire.Dashboard.Components.Controls;
 /// </summary>
 public sealed partial class TerminalView : ComponentBase, IAsyncDisposable
 {
+    private const string DefaultPalette = "dark";
+
     private ElementReference _terminalElement;
     private ElementReference _selectionTemplateElement;
     private ElementReference _footerElement;
@@ -242,12 +244,6 @@ public sealed partial class TerminalView : ComponentBase, IAsyncDisposable
             return;
         }
 
-        var paletteRevision = await _jsModule.InvokeAsync<long>("getPublishedPaletteRevision");
-        if (_disposed)
-        {
-            return;
-        }
-
         var palette = await GetTerminalPaletteAsync();
         if (_disposed)
         {
@@ -270,7 +266,6 @@ public sealed partial class TerminalView : ComponentBase, IAsyncDisposable
                 SizeMemoryKey = SizeMemoryKey,
                 InitialFontSize = InitialFontSize,
                 InitialPalette = palette,
-                InitialPaletteRevision = paletteRevision,
                 Label = Loc[nameof(Resources.TerminalStrings.TerminalInputLabel)],
             }, _selectionTemplateElement, _footerElement);
         _appliedReadOnly = readOnly;
@@ -402,7 +397,7 @@ public sealed partial class TerminalView : ComponentBase, IAsyncDisposable
             Logger.LogWarning("Invalid dashboard terminal palette preference. Using Dark.");
         }
 
-        return stored.Value == "light" ? "light" : "dark";
+        return stored.Value == "light" ? "light" : DefaultPalette;
     }
 
     private async Task SetPaletteAsync(string? palette)
@@ -411,28 +406,28 @@ public sealed partial class TerminalView : ComponentBase, IAsyncDisposable
         {
             return;
         }
+
+        var resetSelection = palette is not ("light" or "dark");
+        if (resetSelection)
+        {
+            Logger.LogWarning("Invalid dashboard terminal palette preference. Using Dark.");
+            palette = DefaultPalette;
+        }
+
         try
         {
-            if (palette is "light" or "dark")
-            {
-                var sourceId = _terminalId;
-                await Settings.SetUnprotectedAsync(BrowserStorageKeys.TerminalPalette, palette);
+            var sourceId = _terminalId;
+            await Settings.SetUnprotectedAsync(BrowserStorageKeys.TerminalPalette, palette);
 
-                // The initiating view may close during the save and release its module reference.
-                await using var module = await ImportTerminalModuleAsync();
-                await module.InvokeVoidAsync("publishPalette", palette, sourceId);
-            }
-            else
-            {
-                Logger.LogWarning("Invalid dashboard terminal palette preference. The setting was not saved.");
-                await _jsModule.InvokeVoidAsync("reportInvalidPalette", _terminalId);
+            // The initiating view may close during the save and release its module reference.
+            await using var module = await ImportTerminalModuleAsync();
+            await module.InvokeVoidAsync("publishPalette", palette, sourceId);
 
-                // Fluent updates its browser selection before ValueChanged. Recreate only after failure
-                // because assigning the unchanged saved Value doesn't restore the displayed choice.
-                if (!_disposed)
-                {
-                    _paletteResetVersion++;
-                }
+            if (resetSelection && !_disposed)
+            {
+                // Fluent updates its selection before ValueChanged. Recreate the selector in case
+                // the fallback is already the current value and assigning it wouldn't reset the UI.
+                _paletteResetVersion++;
             }
         }
         catch (JSDisconnectedException)
@@ -512,7 +507,6 @@ public sealed partial class TerminalView : ComponentBase, IAsyncDisposable
         "disconnected" => nameof(Resources.TerminalStrings.TerminalDisconnected),
         "input-failed" => nameof(Resources.TerminalStrings.TerminalInputFailed),
         "sizing-failed" => nameof(Resources.TerminalStrings.TerminalSizingFailed),
-        "palette-failed" => nameof(Resources.TerminalStrings.TerminalColorSchemeSaveFailed),
         _ => nameof(Resources.TerminalStrings.TerminalMountFailed)
     }];
 
@@ -615,7 +609,6 @@ public sealed record TerminalViewOptions
     /// <summary>The initial font size when no per-surface preference has been remembered.</summary>
     public int? InitialFontSize { get; init; }
     public string InitialPalette { get; init; } = "dark";
-    public long InitialPaletteRevision { get; init; }
     /// <summary>The accessible label for the terminal's keyboard input.</summary>
     public required string Label { get; init; }
 }

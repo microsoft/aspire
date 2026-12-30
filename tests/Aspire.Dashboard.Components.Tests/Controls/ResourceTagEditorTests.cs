@@ -85,7 +85,7 @@ public class ResourceTagEditorTests : DashboardTestContext
         cut.Find(".tag-input").Input("backend");
         if (readFailed)
         {
-            await Assert.ThrowsAsync<DashboardSettingsWriteException>(AddAsync);
+            await Assert.ThrowsAsync<InvalidOperationException>(AddAsync);
         }
         else
         {
