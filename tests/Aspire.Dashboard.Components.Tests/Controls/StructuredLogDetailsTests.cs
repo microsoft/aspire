@@ -2,13 +2,18 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Aspire.Dashboard.Components.Controls;
+using Aspire.Dashboard.Components.Controls.PropertyValues;
 using Aspire.Dashboard.Components.Tests.Shared;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Otlp.Model;
+using Aspire.Dashboard.Tests.Shared;
 using Aspire.Dashboard.Utils;
+using Aspire.Tests.Shared.DashboardModel;
 using Aspire.Tests.Shared.Telemetry;
 using Bunit;
 using Google.Protobuf.Collections;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.FluentUI.AspNetCore.Components;
 using OpenTelemetry.Proto.Common.V1;
@@ -19,6 +24,38 @@ namespace Aspire.Dashboard.Components.Tests.Controls;
 [UseCulture("en-US")]
 public class StructuredLogDetailsTests : DashboardTestContext
 {
+    [Theory]
+    [InlineData(false, "/resources/app")]
+    [InlineData(true, "/resources/app-instance")]
+    public async Task ResourceLink_UsesInstanceNameOnlyForReplicas(bool hasReplica, string expectedPath)
+    {
+        StructuredLogsSetupHelpers.SetupStructuredLogsDetails(this);
+        var resources = new List<ResourceViewModel> { ModelTestHelpers.CreateResource("app-instance", displayName: "app") };
+        if (hasReplica)
+        {
+            resources.Add(ModelTestHelpers.CreateResource("app-other", displayName: "app"));
+        }
+        Services.AddSingleton<IDashboardClient>(new TestDashboardClient(isEnabled: true, initialResources: resources));
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo("/structuredlogs");
+
+        var context = new OtlpContext { Logger = NullLogger.Instance, Options = new() };
+        var resource = new OtlpResource("app", "instance", uninstrumentedPeer: false, context);
+        var model = new StructureLogsDetailsViewModel
+        {
+            LogEntry = TelemetryTestHelpers.CreateOtlpLogEntry(
+                record: TelemetryTestHelpers.CreateLogRecord(message: "Test log"),
+                resourceView: resource.GetView([]),
+                scope: TelemetryTestHelpers.CreateOtlpScope(context),
+                context: context)
+        };
+        var cut = Render<StructuredLogDetails>(parameters => parameters.Add(p => p.ViewModel, model));
+
+        await cut.FindComponent<ResourceNameButtonValue>().Find("fluent-button").ClickAsync(new());
+
+        Assert.Equal(expectedPath, new Uri(navigation.Uri).PathAndQuery);
+    }
+
     [Theory]
     [InlineData("commandText", "mssql", "Microsoft.EntityFrameworkCore.Database.Command", DashboardUIHelpers.SqlFormat, DashboardUIHelpers.SqlFormat)]
     [InlineData("db.query.text", "postgresql", "Npgsql.Command", DashboardUIHelpers.SqlFormat, DashboardUIHelpers.SqlFormat)]

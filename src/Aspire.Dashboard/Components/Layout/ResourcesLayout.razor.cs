@@ -1496,7 +1496,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
     private IEnumerable<TelemetryOnlyResource> GetVisibleTelemetryResources() =>
         OverviewStatusFilter is not null ? [] : _telemetryOnlyResources.Where(r =>
-            (!DashboardClient.IsEnabled || ShowTelemetryOnlyResources || IsSelected(r.Name)) &&
+            (!DashboardClient.IsEnabled || ShowTelemetryOnlyResources || IsSelected(r)) &&
             r.DisplayName.Contains(_filter.TextFilter, StringComparisons.UserTextSearch));
 
     private IEnumerable<ResourceViewModel> GetOrderableResources() =>
@@ -3055,7 +3055,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     {
         if (!IsAllSelected)
         {
-            return _selectedItems.Select(item => item.Name).ToList();
+            return _selectedItems.Select(GetSelectionRowName).Distinct(StringComparers.ResourceName).ToList();
         }
 
         // "Select all" covers telemetry sources only while the pane lists them, as its telemetry scope does (see
@@ -3121,7 +3121,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         // last selected resource, without knowing which of its rows was meant.
         var anchor = _selectionAnchor is not null && IsSelected(_selectionAnchor.ResourceName)
             ? _selectionAnchor
-            : _selectedResourceNames is [.., var last] ? new(last, SectionKey: null) : null;
+            : _selectedResourceNames is [.., var last] ? new(GetSelectionAnchorName(last), SectionKey: null) : null;
 
         // A resource with several tags has a row in each of their groups. A collapsed section's header stands for its rows.
         var rows = GetPaneSections()
@@ -3162,7 +3162,19 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             ? telemetry.Rows.Select(row => row.Name).ToList()
             : section.Resources.Select(GetResourceName).ToList();
 
-    private bool IsSelected(string resourceName) => _selectedItems.Any(item => string.Equals(item.Name, resourceName, StringComparisons.ResourceName));
+    private string GetSelectionRowName(SelectedResourceItem item) =>
+        item.Resource is { } resource ? GetResourceName(resource) : item.Name;
+
+    private string GetSelectionAnchorName(string selectionName) =>
+        _selectedItems.Find(item => item.Resource is not null && StringComparers.ResourceName.Equals(item.Name, selectionName)) is { } item
+            ? GetSelectionRowName(item)
+            : selectionName;
+
+    private bool IsSelected(string resourceName) => _selectedItems.Any(item => StringComparers.ResourceName.Equals(GetSelectionRowName(item), resourceName));
+
+    private bool IsSelected(ResourceViewModel resource) => _selectedItems.Any(item => StringComparers.ResourceName.Equals(item.Resource?.Name, resource.Name));
+
+    private bool IsSelected(TelemetryOnlyResource resource) => _selectedItems.Any(item => item.TelemetryOnly == resource);
 
     // An empty selection means everything is selected, so every row is shown selected. Only the look follows: the
     // rows aren't each announced as current, "Select all" being pressed already says it.
