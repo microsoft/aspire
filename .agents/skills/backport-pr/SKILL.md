@@ -16,7 +16,7 @@ Your goal is to streamline the Aspire release-branch backport workflow:
 When Aspire snaps a release branch (e.g., `release/13.3`), bug fixes that meet the bar are backported. The convention is:
 
 - A user comments `/backport to release/13.3` on the **source PR** (against `main`).
-- A GitHub Actions workflow (`.github/workflows/backport.yml`) cherry-picks the PR onto the target branch, opens a new PR with title `[release/13.3] <source title>`, head branch `backport/pr-<N>-to-release/13.3`, and a body shaped like:
+- A GitHub Actions workflow (`.github/workflows/backport.yml`) cherry-picks the PR's merge commit onto the target branch, opens a new PR with title `[release/13.3] <source title>`, head branch `backport/pr-<N>-to-release/13.3`, and a body shaped like:
 
   ```text
   Backport of #<N> to release/13.3
@@ -35,7 +35,7 @@ When Aspire snaps a release branch (e.g., `release/13.3`), bug fixes that meet t
 - Shiproom requires the four headed sections (**Customer Impact**, **Testing**, **Risk**, **Regression?**) to be filled in before the backport can be approved/merged.
 - The target branch's `eng/Versions.props` must identify the next unshipped servicing release. After stable `X.Y.Z` is published, increment `PatchVersion` to `Z+1` in a dedicated PR before accepting more backports. Otherwise `X.Y.Z-pr.*` builds sort below stable `X.Y.Z` and can fail update-related CI.
 
-The bot will backport whatever is on the source PR's head at workflow run time — it uses `gh pr diff --patch <N>`, which works on open or merged PRs. If the PR is unmerged, posting `/backport` triggers the workflow immediately against the current head. Any commits added afterwards will **not** be auto-included; you'd need to re-trigger the comment after they land (or after merge).
+The bot only backports PRs **merged into `main` or a `release/*` branch**: it cherry-picks the PR's merge commit, so the backport contains exactly what landed on the base branch. On an unmerged PR, the bot replies that the PR must be merged first and does nothing else. The bot also refuses backports that change files under `.github/workflows/`; those must be backported manually.
 
 ## Example requests
 
@@ -74,11 +74,10 @@ gh pr view <source-pr> --repo microsoft/aspire --json number,title,state,mergedA
 
 Check:
 
-- `state` (`OPEN`/`CLOSED`/`MERGED`) and `mergedAt` (non-null when merged): if not yet merged, **warn the user**:
-  > The source PR isn't merged yet. The bot will run as soon as the comment is posted and will backport whatever is on the PR head at that moment. Any new commits added to the source PR afterwards will not be auto-included in the backport — you'd need to re-trigger the `/backport` comment after they land (or after the PR is merged).
-
-  Then ask whether to continue, abort, or wait until merged.
-- `baseRefName` should be `main` (or another long-lived dev branch). Confirm with the user if it isn't.
+- `state` (`OPEN`/`CLOSED`/`MERGED`) and `mergedAt` (non-null when merged): if not yet merged, **stop** and tell the user:
+  > The source PR isn't merged yet. The backport bot only backports merged PRs, so comment `/backport to <target-branch>` after it merges.
+- `baseRefName` must be `main` or a `release/*` branch; the bot refuses PRs merged into any other branch.
+- `files`: if any path is under `.github/workflows/`, tell the user the bot will refuse this backport and it must be done manually.
 - Confirm the target branch exists. URL-encode the slash in the branch name when calling `gh api`:
 
   ```powershell
@@ -118,8 +117,8 @@ Decide based on what you found:
 
 - **An OPEN backport PR exists** for this `(source PR, target branch)` pair → surface its number/URL and **skip to step 5**.
 - **A CLOSED or MERGED backport PR exists** → tell the user. Ask whether to (a) fill the template on that existing PR anyway, (b) reopen it, or (c) trigger a fresh attempt by posting `/backport` again. Don't silently re-trigger.
-- **No backport PR, but a recent `/backport` comment exists with no failure response from the bot** → skip the comment posting, jump to step 4 (poll). Treat the existing comment as in-progress.
-- **A previous `/backport` comment failed** (e.g., a `backporting … failed` comment from the bot) → ask the user whether to retry by posting a new `/backport` comment. Posting twice is allowed when the previous attempt failed; it isn't allowed when one is currently in-progress or already succeeded.
+- **No backport PR, but a recent `/backport` comment exists with no failure or refusal response from the bot** (check its replies with the step 4 secondary-signal query) → skip the comment posting, jump to step 4 (poll). Treat the existing comment as in-progress.
+- **A previous `/backport` comment failed** (e.g., a `backporting … failed` or `… can be backported` refusal comment from the bot) → ask the user whether to retry by posting a new `/backport` comment. Posting twice is allowed when the previous attempt failed; it isn't allowed when one is currently in-progress or already succeeded.
 - **No prior trigger at all** → ask the user with `ask_user` to confirm posting the trigger comment. Show them the exact comment text that will be posted.
 
 ### 3. Post the `/backport to <target>` comment
@@ -150,12 +149,12 @@ If a PR is found, polling is done. Move to step 5.
 
 ```powershell
 gh pr view <source-pr> --repo microsoft/aspire --json comments `
-  --jq ".comments[-10:][] | select(.body | (contains(\"backporting\") or contains(\"Started backporting\") or contains(\"failed\"))) | {author: .author.login, body: .body, createdAt: .createdAt}"
+  --jq ".comments[-10:][] | select(.body | (contains(\"backporting\") or contains(\"can be backported\") or contains(\"failed\"))) | {author: .author.login, body: .body, createdAt: .createdAt}"
 ```
 
-Bot author logins are typically `github-actions[bot]` or a GitHub App identity for `aspire-bot`. Match on **comment body content** (`Started backporting`, `backporting … failed`, `an error occurred while backporting`) rather than relying on author name alone — author identities can vary across runs.
+Bot author logins are typically `github-actions[bot]` or a GitHub App identity for `aspire-bot`. Match on **comment body content** (`Started backporting`, `backporting … failed`, `… can be backported`, `an error occurred while backporting`) rather than relying on author name alone — author identities can vary across runs.
 
-A failure case to handle: if a comment matching `backporting … failed, the patch most likely resulted in conflicts. Please backport manually!` or `an error occurred while backporting` appears, **stop polling**, surface the message + workflow link to the user, and ask whether they want to:
+A failure case to handle: if a comment matching `backporting … failed, the change most likely resulted in conflicts. Please backport manually!`, `backporting … is not supported because it changes workflow files`, `Only merged pull requests can be backported`, `Only pull requests merged into … can be backported`, or `an error occurred while backporting` appears, **stop polling**, surface the message + workflow link to the user, and ask whether they want to:
 
 - Manually resolve conflicts in a local checkout and provide the URL of the resulting backport PR so the skill can still fill the template, or
 - Retry by posting `/backport` again (only useful if the underlying cause was transient — typically conflicts won't auto-resolve on retry).
@@ -244,7 +243,7 @@ Tell the user:
 - **Multiple targets.** If the user asks to backport to several branches at once, treat each target as an independent run of this skill (one comment per target, one PR to fill per target).
 - **Permissions.** The bot enforces that the commenter has `write` or `admin` access to the repo. If the user lacks permissions, the bot will fail; surface that clearly.
 - **Locked source PRs.** The bot auto-unlocks. No special action needed.
-- **Conflicts.** If the bot reports a `git am` conflict, do not attempt to resolve it for the user — the conflict resolution belongs in a real local checkout. Hand control back with the workflow link.
+- **Conflicts.** If the bot reports a `git cherry-pick` conflict, do not attempt to resolve it for the user — the conflict resolution belongs in a real local checkout. Hand control back with the workflow link.
 - **PR already exists.** If a force-pushed branch already exists, the bot updates it without opening a new PR. In that case the existing PR is the one to fill in.
 - **Don't fabricate field values.** If the source PR/issue/diff doesn't justify a confident answer (especially for **Regression?** and **Risk**), draft "Unknown — please confirm" and ask the user, rather than guessing.
 - **Privacy.** When summarizing customer impact, pull from the public PR/issue text only. Do not invent customer names or scenarios that aren't in the source material.
@@ -255,10 +254,10 @@ Tell the user:
 |-------|--------|
 | `gh: command not found` | Tell the user to install `gh` from https://cli.github.com/. |
 | `gh auth` not logged in | Tell the user to run `gh auth login`. |
-| Source PR not merged | Warn per step 1 and ask whether to continue, abort, or wait. |
+| Source PR not merged | Stop per step 1; the bot only backports merged PRs. |
 | Target branch missing | Surface the error and ask the user to confirm the branch name (typo? not snapped yet?). |
 | `/backport` comment already posted, no PR yet | Skip posting; go straight to polling. |
-| Bot reports `git am` conflict | Stop polling; show the workflow link; ask whether to fill template against a manually-created backport PR. |
+| Bot reports a `git cherry-pick` conflict or refuses workflow-file changes | Stop polling; show the workflow link; ask whether to fill template against a manually-created backport PR. |
 | Polling timeout | Offer to keep waiting, point at the workflow run page, or accept a manually-supplied backport PR URL. |
 | Backport PR body has unexpected shape | Append the four sections rather than overwriting. |
 

@@ -4,6 +4,10 @@
 # a custom token. Once https://github.com/dotnet/arcade/issues/16585 is resolved, this
 # workflow should be reverted back to calling the arcade reusable workflow.
 #
+# Like arcade, only merged pull requests can be backported. The merge commit is then cherry-picked
+# onto the target branch, so the backport contains exactly what landed on the base branch. The
+# backport logic lives in backport.js so it can be unit tested.
+#
 # Original: dotnet/arcade/.github/workflows/backport-base.yml@66269f6a88f6062f2cccf6eb84660a8a6f5cc5ec
 
 name: Backport PR to branch
@@ -116,22 +120,6 @@ jobs:
             repo: context.repo.repo,
           });
 
-    - name: Post backport started comment to pull request
-      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-      env:
-        TARGET_BRANCH: ${{ steps.target-branch-extractor.outputs.result }}
-      with:
-        script: |
-          const target_branch = process.env.TARGET_BRANCH;
-          const workflow_run_url = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
-          const backport_start_body = `Started backporting to \`${target_branch}\` ([link to workflow run](${workflow_run_url}))`;
-          await github.rest.issues.createComment({
-            issue_number: context.issue.number,
-            owner: context.repo.owner,
-            repo: context.repo.repo,
-            body: backport_start_body
-          });
-
     # Generate the App token only after verifying the commenter has write access,
     # to avoid minting a privileged token for unauthorized users.
     - name: Generate GitHub App Token
@@ -140,11 +128,11 @@ jobs:
       with:
         client-id: ${{ secrets.ASPIRE_BOT_APP_ID }}
         private-key: ${{ secrets.ASPIRE_BOT_PRIVATE_KEY }}
-        # contents pushes the backport branch; workflows permits backported workflow-file changes;
-        # pull-requests reads and creates pull requests and posts status comments on the source PR.
+        # contents pushes the backport branch; pull-requests reads and creates pull requests and
+        # posts status comments on the source PR. Workflow-file write is intentionally not granted,
+        # so backports that change .github/workflows must be done manually.
         permission-contents: write
         permission-pull-requests: write
-        permission-workflows: write
 
     - name: Checkout repo
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -152,11 +140,57 @@ jobs:
         fetch-depth: 0
         token: ${{ steps.app-token.outputs.token }}
 
+    # Resolve the merge commit once so later steps backport the same commit that landed on the base branch.
+    - name: Verify pull request is merged
+      id: backport-source
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      with:
+        script: |
+          const { getBackportCommit } = require(`${process.env.GITHUB_WORKSPACE}/.github/workflows/backport.js`);
+          const comment_user = context.payload.comment.user.login;
+          const { data: pullRequest } = await github.rest.pulls.get({
+            owner: context.repo.owner,
+            repo: context.repo.repo,
+            pull_number: context.issue.number
+          });
+
+          const result = getBackportCommit(pullRequest);
+          if (result.error) {
+            await github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: `@${comment_user} ${result.error}`
+            });
+            core.setFailed(result.error);
+            return;
+          }
+
+          console.log(`Backporting merge commit ${result.mergeCommitSha}.`);
+          core.setOutput('merge-commit-sha', result.mergeCommitSha);
+
+    - name: Post backport started comment to pull request
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      env:
+        TARGET_BRANCH: ${{ steps.target-branch-extractor.outputs.result }}
+        MERGE_COMMIT_SHA: ${{ steps.backport-source.outputs.merge-commit-sha }}
+      with:
+        script: |
+          const target_branch = process.env.TARGET_BRANCH;
+          const workflow_run_url = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+          const backport_start_body = `Started backporting ${process.env.MERGE_COMMIT_SHA} to \`${target_branch}\` ([link to workflow run](${workflow_run_url}))`;
+          await github.rest.issues.createComment({
+            issue_number: context.issue.number,
+            owner: context.repo.owner,
+            repo: context.repo.repo,
+            body: backport_start_body
+          });
+
     - name: Run backport
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
       env:
-        GH_TOKEN: ${{ steps.app-token.outputs.token }}
         TARGET_BRANCH: ${{ steps.target-branch-extractor.outputs.result }}
+        MERGE_COMMIT_SHA: ${{ steps.backport-source.outputs.merge-commit-sha }}
         BACKPORT_PR_TITLE_TEMPLATE: '[%target_branch%] %source_pr_title%'
         BACKPORT_PR_DESCRIPTION_TEMPLATE: |
           Backport of #%source_pr_number% to %target_branch%
@@ -173,7 +207,10 @@ jobs:
       with:
         github-token: ${{ steps.app-token.outputs.token }}
         script: |
+          // Load the helpers before switching to the target branch, which may not contain them.
+          const { applyBackport } = require(`${process.env.GITHUB_WORKSPACE}/.github/workflows/backport.js`);
           const target_branch = process.env.TARGET_BRANCH;
+          const merge_commit_sha = process.env.MERGE_COMMIT_SHA;
           const repo_owner = context.payload.repository.owner.login;
           const repo_name = context.payload.repository.name;
           const pr_number = context.payload.issue.number;
@@ -221,31 +258,21 @@ jobs:
               should_open_pull_request = false;
             } catch { }
 
-            // download and apply patch
-            const patch_file = 'changes.patch';
-            await exec.exec(`bash -c "gh pr diff --patch ${pr_number} > ${patch_file}"`);
+            // cherry-pick the merge commit of the source pull request
+            const backport = await applyBackport(exec, merge_commit_sha);
+            if (!backport.success) {
+              let failure_message;
+              let details;
+              if (backport.reason === 'workflow-files') {
+                failure_message = `backporting to \`${target_branch}\` is not supported because it changes workflow files. Please backport manually!`;
+                details = wrap_in_details_block('Changed workflow files', wrap_in_code_block('text', backport.output));
+              } else {
+                failure_message = `backporting to \`${target_branch}\` failed, the change most likely resulted in conflicts. Please backport manually!`;
+                details = wrap_in_details_block('git cherry-pick output', `${wrap_in_code_block('console', backport.output)}\n[Link to workflow output](${workflow_run_url})`);
+              }
 
-            const base_switches = '--3way --empty=keep --ignore-whitespace --keep-non-patch';
-            const git_am_command = `git am ${base_switches} ${patch_file}`;
-            let git_am_output = `$ ${git_am_command}\n\n`;
-            let git_am_failed = false;
-            try {
-              await exec.exec(git_am_command, [], {
-                listeners: {
-                  stdout: function stdout(data) { git_am_output += data; },
-                  stderr: function stderr(data) { git_am_output += data; }
-                }
-              });
-            } catch (error) {
-              git_am_output += error;
-              git_am_failed = true;
-            }
-
-            if (git_am_failed) {
-              const details = `${wrap_in_code_block('console', git_am_output)}\n[Link to workflow output](${workflow_run_url})`;
-              const git_am_failed_body = `@${comment_user} backporting to \`${target_branch}\` failed, the patch most likely resulted in conflicts. Please backport manually!\n${wrap_in_details_block('git am output', details)}`;
-              postComment(git_am_failed_body);
-              core.setFailed("git am failed, most likely due to a merge conflict.");
+              await postComment(`@${comment_user} ${failure_message}\n${details}`);
+              core.setFailed(failure_message);
               return;
             }
 
