@@ -118,7 +118,7 @@ public class DcpConnectionLifetimeTests(ITestOutputHelper outputHelper)
         {
             CreateExecutionWithFileNameCallback = (fileName, arguments, environment, directory, options) =>
             {
-                var execution = factory.Create(fileName, [.. arguments, "-v=debug"], environment, directory, options with
+                var execution = factory.Create(fileName, arguments, environment, directory, options with
                 {
                     StandardOutputCallback = options.StandardOutputCallback + dcpOutput.AppendOutput,
                     StandardErrorCallback = options.StandardErrorCallback + dcpOutput.AppendError
@@ -157,7 +157,7 @@ public class DcpConnectionLifetimeTests(ITestOutputHelper outputHelper)
                 }
 
                 var recentOutput = dcpOutput.GetLines().TakeLast(20).ToArray();
-                outputHelper.WriteLine(recentOutput.Length == 0 ? "DCP emitted no stdout or stderr lines." : "Recent DCP output:");
+                outputHelper.WriteLine(recentOutput.Length == 0 ? "No DCP stdout or stderr lines were captured." : "Recent DCP output:");
                 foreach (var (stream, line) in recentOutput)
                 {
                     outputHelper.WriteLine($"{stream}: {line}");
