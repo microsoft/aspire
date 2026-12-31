@@ -360,6 +360,43 @@ public abstract class MetricsTests : TelemetryRepositoryTestBase
         }
     }
 
+    [Theory]
+    [InlineData(OtlpInstrumentType.Gauge, false, 7d)]
+    [InlineData(OtlpInstrumentType.Sum, false, 7d)]
+    [InlineData(OtlpInstrumentType.Sum, true, null)]
+    public async Task BuildSparkline_FirstReadingInUnfinishedInterval_UsesCurrentLevel(OtlpInstrumentType type, bool isDelta, double? expectedValue)
+    {
+        using var repositoryContext = await CreateRepositoryAsync();
+        var repository = repositoryContext.Repository;
+
+        // The start time is optional. Without it, the reading doesn't cover any time before it.
+        var point = new NumberDataPoint { AsInt = 7, TimeUnixNano = DateTimeToUnixNanoseconds(s_testTime.AddSeconds(41)) };
+        var metric = type == OtlpInstrumentType.Gauge
+            ? new Metric { Name = "test", Gauge = new Gauge { DataPoints = { point } } }
+            : new Metric
+            {
+                Name = "test",
+                Sum = new Sum
+                {
+                    IsMonotonic = true,
+                    AggregationTemporality = isDelta ? AggregationTemporality.Delta : AggregationTemporality.Cumulative,
+                    DataPoints = { point }
+                }
+            };
+        await repository.AsWriter().AddMetricsAsync(new AddContext(), [new ResourceMetrics
+        {
+            Resource = CreateResource(),
+            ScopeMetrics = { new ScopeMetrics { Scope = CreateScope(name: "test-meter"), Metrics = { metric } } }
+        }]);
+
+        // The last finished interval ends at 40s.
+        var sparkline = (await CreateChartBuilderAsync(repository, pointCount: 30, latestSeconds: 41)).BuildSparkline();
+
+        Assert.Equal(expectedValue, sparkline?.LatestValue);
+        // The unfinished interval isn't plotted.
+        Assert.All(sparkline?.Values ?? [], Assert.Null);
+    }
+
     /// <summary>
     /// Gets the filter readings for a graph from 10s to 40s. Like the chart, it also reads data from before the range.
     /// A series is treated as stopped when it's overdue by one of the range's points, which with one point is never.

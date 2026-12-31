@@ -210,7 +210,9 @@ internal sealed class MetricChartBuilder
 
         // The unfinished interval shows as a misleading drop at the end of a sparkline.
         var values = data.GetSummaryTrace().Values[..^1];
-        var latestValue = values.LastOrDefault(value => value is not null);
+        // The first reading can be too recent to be in a finished interval, but it's still the current level. Histograms and
+        // delta counters don't have a level, so they have no value until an interval with data finishes.
+        var latestValue = values.LastOrDefault(value => value is not null) ?? (isHistogram || IsDelta ? null : FindLatestLevel());
         if (latestValue is null)
         {
             return null;
