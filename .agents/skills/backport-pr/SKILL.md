@@ -77,7 +77,7 @@ Check:
 - `state` (`OPEN`/`CLOSED`/`MERGED`) and `mergedAt` (non-null when merged): if not yet merged, **stop** and tell the user:
   > The source PR isn't merged yet. The backport bot only backports merged PRs, so comment `/backport to <target-branch>` after it merges.
 - `baseRefName` must be `main` or a `release/*` branch; the bot refuses PRs merged into any other branch.
-- `files`: if any path is under `.github/workflows/`, tell the user the bot will refuse this backport and it must be done manually.
+- `files`: if any path is under `.github/workflows/`, warn the user that the bot refuses backports that change workflow files on the target branch, so this one may need to be done manually. The bot still accepts it when the target branch already contains those workflow changes.
 - Confirm the target branch exists. URL-encode the slash in the branch name when calling `gh api`:
 
   ```powershell
@@ -110,7 +110,7 @@ gh pr list --repo microsoft/aspire --state all `
 
 # Look for an existing /backport comment for this exact target (literal, not regex)
 gh pr view <source-pr> --repo microsoft/aspire --json comments `
-  --jq ".comments[] | select(.body | contains(\"/backport to <target-branch>\")) | {author: .author.login, body: .body, createdAt: .createdAt}"
+  --jq '.comments[] | select(.body | contains("/backport to <target-branch>")) | {author: .author.login, body: .body, createdAt: .createdAt}'
 ```
 
 Decide based on what you found:
@@ -129,7 +129,7 @@ Only after confirmation:
 gh pr comment <source-pr> --repo microsoft/aspire --body "/backport to <target-branch>"
 ```
 
-Confirm to the user that the comment was posted and that the bot run will start shortly.
+Confirm to the user that the comment was posted and that the bot run will start shortly. Record the `createdAt` of the `/backport` comment being tracked (the one just posted, or the existing in-progress one from step 2); step 4 only considers bot comments posted after it.
 
 ### 4. Wait for the bot to open the backport PR
 
@@ -149,8 +149,10 @@ If a PR is found, polling is done. Move to step 5.
 
 ```powershell
 gh pr view <source-pr> --repo microsoft/aspire --json comments `
-  --jq ".comments[-10:][] | select(.body | (contains(\"backporting\") or contains(\"can be backported\") or contains(\"failed\"))) | {author: .author.login, body: .body, createdAt: .createdAt}"
+  --jq '.comments[] | select(.createdAt > "<trigger-created-at>") | select(.body | (contains("backporting") or contains("can be backported") or contains("failed"))) | {author: .author.login, body: .body, createdAt: .createdAt}'
 ```
+
+Replace `<trigger-created-at>` with the timestamp recorded in step 3, so that replies to earlier `/backport` attempts (for example, a refusal from before the PR merged) aren't mistaken for the result of this one. When several targets were requested, only treat a comment as this run's result if it mentions `<target-branch>` or is a refusal that applies to every target (`Only merged pull requests …`, `Only pull requests merged into …`).
 
 Bot author logins are typically `github-actions[bot]` or a GitHub App identity for `aspire-bot`. Match on **comment body content** (`Started backporting`, `backporting … failed`, `… can be backported`, `an error occurred while backporting`) rather than relying on author name alone — author identities can vary across runs.
 

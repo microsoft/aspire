@@ -67,7 +67,7 @@ async function applyBackport(exec, mergeCommitSha) {
         return { success: false, reason: 'conflict', output: `${output}${error}` };
     }
 
-    // The App token cannot write workflow files, so pushing such a backport would fail.
+    // Changes to workflow files are backported manually so they get a dedicated review on the target branch.
     const { stdout: changedFiles } = await exec.getExecOutput('git', ['diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD']);
     const workflowFiles = changedFiles.split('\n').filter(file => file.startsWith(WORKFLOW_FILES_PREFIX));
     if (workflowFiles.length > 0) {

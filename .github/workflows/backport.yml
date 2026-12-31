@@ -91,6 +91,7 @@ jobs:
           return target_branch[1];
 
     - name: Verify user has write access
+      id: verify-access
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
       with:
         script: |
@@ -129,10 +130,13 @@ jobs:
         client-id: ${{ secrets.ASPIRE_BOT_APP_ID }}
         private-key: ${{ secrets.ASPIRE_BOT_PRIVATE_KEY }}
         # contents pushes the backport branch; pull-requests reads and creates pull requests and
-        # posts status comments on the source PR. Workflow-file write is intentionally not granted,
-        # so backports that change .github/workflows must be done manually.
+        # posts status comments on the source PR.
         permission-contents: write
         permission-pull-requests: write
+        # GitHub can reject pushes of a release-based branch without workflows permission when the
+        # release branch's workflow files differ from main, even if the pushed commit changes none.
+        # Backports that change workflow files are still refused by backport.js.
+        permission-workflows: ${{ startsWith(steps.target-branch-extractor.outputs.result, 'release/') && 'write' || '' }}
 
     - name: Checkout repo
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -162,6 +166,7 @@ jobs:
               repo: context.repo.repo,
               body: `@${comment_user} ${result.error}`
             });
+            core.setOutput('commented', 'true');
             core.setFailed(result.error);
             return;
           }
@@ -187,6 +192,7 @@ jobs:
           });
 
     - name: Run backport
+      id: run-backport
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
       env:
         TARGET_BRANCH: ${{ steps.target-branch-extractor.outputs.result }}
@@ -322,8 +328,32 @@ jobs:
             const body = `@${comment_user} an error occurred while backporting to \`${target_branch}\`. See the [workflow output](${workflow_run_url}) for details.`;
             const comment_url = await postComment(body);
             console.log(`Posted comment: ${comment_url}`);
+            core.setOutput('commented', 'true');
             core.setFailed(error);
           }
+
+    # Report failures that no earlier step reported, such as App token creation or checkout,
+    # so the requester always gets a link to the workflow run. Uses the default token because
+    # the App token may be the thing that failed.
+    - name: Post failure comment to pull request
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      if: >-
+        failure() &&
+        steps.verify-access.outcome == 'success' &&
+        steps.backport-source.outputs.commented != 'true' &&
+        steps.run-backport.outputs.commented != 'true'
+      env:
+        TARGET_BRANCH: ${{ steps.target-branch-extractor.outputs.result }}
+      with:
+        script: |
+          const comment_user = context.payload.comment.user.login;
+          const workflow_run_url = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+          await github.rest.issues.createComment({
+            issue_number: context.issue.number,
+            owner: context.repo.owner,
+            repo: context.repo.repo,
+            body: `@${comment_user} an error occurred while backporting to \`${process.env.TARGET_BRANCH}\`. See the [workflow output](${workflow_run_url}) for details.`
+          });
 
     - name: Re-lock PR comments
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
