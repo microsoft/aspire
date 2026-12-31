@@ -206,6 +206,9 @@ internal static class CliE2EAutomatorHelpers
                     counter,
                     TimeSpan.FromSeconds(300));
                 await auto.SourceAspireBundleEnvironmentAsync(counter);
+                // The PR installer keeps its bin directory separate from the shared CLI on PATH.
+                var prBin = $"$HOME/.aspire/dogfood/pr-{prNumber.ToString(CultureInfo.InvariantCulture)}/bin";
+                await auto.RunCommandAsync($"test -x \"{prBin}/aspire\" && export PATH=\"{prBin}:$PATH\"", counter);
                 break;
 
             case CliInstallMode.LocalArchive:
