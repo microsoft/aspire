@@ -1875,7 +1875,12 @@ public class GuestAppHostProjectTests : IDisposable
         {
             CreateAsyncCallback = (_, _) => Task.FromResult<IAppHostServerProject>(serverProject)
         };
+        var interaction = new TestInteractionService
+        {
+            ConfirmCallback = (_, _) => true
+        };
         var project = CreateGuestAppHostProject(
+            interactionService: interaction,
             appHostServerProjectFactory: factory,
             serverSessionFactory: new FakeAppHostServerSessionFactory());
 
@@ -1934,7 +1939,13 @@ public class GuestAppHostProjectTests : IDisposable
         {
             CreateAsyncCallback = (_, _) => Task.FromResult<IAppHostServerProject>(serverProject)
         };
-        var project = CreateGuestAppHostProject(appHostServerProjectFactory: factory);
+        var interaction = new TestInteractionService
+        {
+            ConfirmCallback = (_, _) => true
+        };
+        var project = CreateGuestAppHostProject(
+            interactionService: interaction,
+            appHostServerProjectFactory: factory);
         var context = new UpdatePackagesContext
         {
             HasExplicitChannel = false,
