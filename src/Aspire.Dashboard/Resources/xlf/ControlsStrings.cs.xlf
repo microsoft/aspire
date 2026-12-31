@@ -89,12 +89,12 @@
       </trans-unit>
       <trans-unit id="ChartContainerGraphAccessibleLabel">
         <source>Graph. For an accessible view, select Table</source>
-        <target state="needs-review-translation">Graf. Pokud chcete použít přístupné zobrazení, přejděte prosím na kartu Tabulka.</target>
+        <target state="new">Graph. For an accessible view, select Table</target>
         <note>Screen-reader label for a graph region (a Metrics chart or the resource graph in the legacy Resources view). "Table" names the option that shows the data as rows.</note>
       </trans-unit>
       <trans-unit id="ChartContainerGraphTab">
         <source>Graph</source>
-        <target state="needs-review-translation">Graf</target>
+        <target state="translated">Graf</target>
         <note>Option in the metric view switch that displays a plotted time series instead of the data table. "Graph" is a noun.</note>
       </trans-unit>
       <trans-unit id="ChartContainerHistogramGraphIncompatibleBounds">
@@ -169,7 +169,7 @@
       </trans-unit>
       <trans-unit id="ChartContainerTableTab">
         <source>Table</source>
-        <target state="needs-review-translation">Tabulka</target>
+        <target state="translated">Tabulka</target>
         <note>Option in the metric view switch that displays the measurements as rows rather than a graph. "Table" is a noun.</note>
       </trans-unit>
       <trans-unit id="ChartContainerUnableToDisplay">
@@ -534,7 +534,7 @@
       </trans-unit>
       <trans-unit id="PlotlyChartCount">
         <source>Count</source>
-        <target state="needs-review-translation">Počet</target>
+        <target state="translated">Počet</target>
         <note>Plot y-axis label and histogram graph mode button. A noun meaning the number of observations, not the action of counting.</note>
       </trans-unit>
       <trans-unit id="PlotlyChartExemplar">
@@ -554,7 +554,7 @@
       </trans-unit>
       <trans-unit id="PlotlyChartTime">
         <source>Time</source>
-        <target state="needs-review-translation">Čas</target>
+        <target state="translated">Čas</target>
         <note>Label in the Metrics chart tooltip table for the row showing the time of the measurement.</note>
       </trans-unit>
       <trans-unit id="PlotlyChartTrace">
