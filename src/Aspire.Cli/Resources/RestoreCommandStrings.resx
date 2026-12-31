@@ -119,15 +119,18 @@
   </resheader>
   <data name="Description" xml:space="preserve">
     <value>Restore dependencies and generate SDK code for an AppHost</value>
+    <comment>Description of `aspire restore` in CLI help. This command prepares dependencies and the generated SDK for an AppHost.</comment>
   </data>
   <data name="UnrecognizedAppHostType" xml:space="preserve">
     <value>Unrecognized AppHost type.</value>
+    <comment>Error from `aspire restore` when the selected AppHost's project type cannot be identified or handled.</comment>
   </data>
   <data name="RestoringSdkCode" xml:space="preserve">
     <value>Restoring SDK code...</value>
+    <comment>CLI progress message while `aspire restore` generates or refreshes the AppHost SDK.</comment>
   </data>
   <data name="RestoreSucceeded" xml:space="preserve">
     <value>SDK code restored successfully for {0}.</value>
-    <comment>{0} is the AppHost project file name.</comment>
+    <comment>Success message after `aspire restore` refreshes the SDK. {0} is the AppHost project or configuration file name, for example `apphost.mts` or `aspire.config.json`.</comment>
   </data>
 </root>

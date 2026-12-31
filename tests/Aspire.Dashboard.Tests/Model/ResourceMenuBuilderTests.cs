@@ -36,6 +36,7 @@ public sealed class ResourceMenuBuilderTests : IDisposable
         _dialogService = new DashboardDialogService(
             new TestDialogService(),
             new TestStringLocalizer<Dialogs>(),
+            new DashboardFluentLocalizer(new TestStringLocalizer<FluentComponents>()),
             dimensionManager);
     }
 
@@ -186,8 +187,7 @@ public sealed class ResourceMenuBuilderTests : IDisposable
         // Assert
         Assert.Collection(menuItems,
             e => Assert.Equal("Localized:ActionViewDetailsText", e.Text),
-            e => Assert.Equal("Localized:ResourceActionConsoleLogsText", e.Text),
-            e => Assert.Equal("Localized:ViewJson", e.Text));
+            e => Assert.Equal("Localized:ResourceActionConsoleLogsText", e.Text));
     }
 
     [Fact]
@@ -239,7 +239,6 @@ public sealed class ResourceMenuBuilderTests : IDisposable
         Assert.Collection(menuItems,
             e => Assert.Equal("Localized:ActionViewDetailsText", e.Text),
             e => Assert.Equal("Localized:ResourceActionConsoleLogsText", e.Text),
-            e => Assert.Equal("Localized:ViewJson", e.Text),
             e => Assert.True(e.IsDivider),
             e => Assert.Equal("Localized:ResourceActionTracesText", e.Text));
     }
@@ -276,7 +275,6 @@ public sealed class ResourceMenuBuilderTests : IDisposable
             expectedItems.Add("Localized:TerminalTitle");
         }
         expectedItems.Add("Localized:ResourceActionConsoleLogsText");
-        expectedItems.Add("Localized:ViewJson");
         Assert.Equal(expectedItems, menuItems.Select(item => item.Text));
     }
 
@@ -327,7 +325,6 @@ public sealed class ResourceMenuBuilderTests : IDisposable
         Assert.Collection(menuItems,
             e => Assert.Equal("Localized:ActionViewDetailsText", e.Text),
             e => Assert.Equal("Localized:ResourceActionConsoleLogsText", e.Text),
-            e => Assert.Equal("Localized:ViewJson", e.Text),
             e => Assert.True(e.IsDivider),
             e => Assert.Equal("Localized:ResourceActionStructuredLogsText", e.Text),
             e => Assert.Equal("Localized:ResourceActionTracesText", e.Text),
@@ -365,7 +362,6 @@ public sealed class ResourceMenuBuilderTests : IDisposable
         Assert.Collection(menuItems,
             e => Assert.Equal("Localized:ActionViewDetailsText", e.Text),
             e => Assert.Equal("Localized:ResourceActionConsoleLogsText", e.Text),
-            e => Assert.Equal("Localized:ViewJson", e.Text),
             e => Assert.Equal("Localized:ExportEnv", e.Text));
     }
 
@@ -399,8 +395,7 @@ public sealed class ResourceMenuBuilderTests : IDisposable
         // Assert - ExportEnv should NOT be in the menu
         Assert.Collection(menuItems,
             e => Assert.Equal("Localized:ActionViewDetailsText", e.Text),
-            e => Assert.Equal("Localized:ResourceActionConsoleLogsText", e.Text),
-            e => Assert.Equal("Localized:ViewJson", e.Text));
+            e => Assert.Equal("Localized:ResourceActionConsoleLogsText", e.Text));
     }
 
     [Fact]
@@ -445,8 +440,6 @@ public sealed class ResourceMenuBuilderTests : IDisposable
             showUrls: false);
 
         Assert.Collection(menuItems,
-            e => Assert.Equal("Localized:ViewJson", e.Text),
-            e => Assert.True(e.IsDivider),
             e => Assert.Equal("Start", e.Text),
             e => Assert.Equal("Stop", e.Text));
     }
@@ -485,8 +478,6 @@ public sealed class ResourceMenuBuilderTests : IDisposable
             showUrls: false);
 
         Assert.Collection(menuItems,
-            e => Assert.Equal("Localized:ViewJson", e.Text),
-            e => Assert.True(e.IsDivider),
             e =>
             {
                 Assert.Equal("Start", e.Text);
@@ -528,8 +519,6 @@ public sealed class ResourceMenuBuilderTests : IDisposable
             showUrls: false);
 
         Assert.Collection(menuItems,
-            e => Assert.Equal("Localized:ViewJson", e.Text),
-            e => Assert.True(e.IsDivider),
             e =>
             {
                 Assert.Equal("Test Command", e.Text);
@@ -571,13 +560,82 @@ public sealed class ResourceMenuBuilderTests : IDisposable
             showUrls: false);
 
         Assert.Collection(menuItems,
-            e => Assert.Equal("Localized:ViewJson", e.Text),
-            e => Assert.True(e.IsDivider),
             e =>
             {
                 Assert.Equal("Test Command", e.Text);
                 Assert.Null(e.Icon);
             });
+    }
+
+    [Fact]
+    public void AddViewJsonMenuItem_AfterCommandsAndUrls_IsLastAfterDivider()
+    {
+        var command = new CommandViewModel(
+            CommandViewModel.StartCommand,
+            CommandViewModelState.Enabled,
+            "Start",
+            "Start the resource.",
+            confirmationMessage: "",
+            argumentInputs: [],
+            isHighlighted: true,
+            iconName: string.Empty,
+            iconVariant: IconVariant.Regular);
+        var resource = ModelTestHelpers.CreateResource(
+            commands: [command],
+            urls: [new UrlViewModel("http", new Uri("http://localhost:8080"), isInternal: false, isInactive: false, UrlDisplayPropertiesViewModel.Empty)]);
+        using var repositoryContext = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository();
+        var resourceMenuBuilder = CreateResourceMenuBuilder(repositoryContext.Repository);
+        var resourceByName = new Dictionary<string, ResourceViewModel>(StringComparer.OrdinalIgnoreCase) { [resource.Name] = resource };
+
+        var menuItems = new List<MenuButtonItem>();
+        resourceMenuBuilder.AddMenuItems(
+            menuItems,
+            resource,
+            resourceByName,
+            EventCallback.Empty,
+            EventCallback<CommandViewModel>.Empty,
+            (_, _) => false,
+            showViewDetails: true,
+            showTerminalItem: true,
+            showConsoleLogsItem: true,
+            showUrls: true);
+        resourceMenuBuilder.AddViewJsonMenuItem(menuItems, resource, resourceByName);
+
+        Assert.Collection(menuItems,
+            e => Assert.Equal("Localized:ActionViewDetailsText", e.Text),
+            e => Assert.Equal("Localized:ResourceActionConsoleLogsText", e.Text),
+            e => Assert.True(e.IsDivider),
+            e => Assert.Equal("Start", e.Text),
+            e => Assert.True(e.IsDivider),
+            e => Assert.Equal("http://localhost:8080", e.Text),
+            e => Assert.True(e.IsDivider),
+            e =>
+            {
+                Assert.Equal("Localized:ViewJson", e.Text);
+                Assert.NotNull(e.Icon);
+                Assert.NotNull(e.OnClick);
+            });
+    }
+
+    [Fact]
+    public void AddViewJsonMenuItem_EmptyOrDividerTerminatedMenu_DoesNotAddDivider()
+    {
+        var resource = ModelTestHelpers.CreateResource();
+        using var repositoryContext = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository();
+        var resourceMenuBuilder = CreateResourceMenuBuilder(repositoryContext.Repository);
+        var resourceByName = new Dictionary<string, ResourceViewModel>(StringComparer.OrdinalIgnoreCase) { [resource.Name] = resource };
+
+        var emptyMenu = new List<MenuButtonItem>();
+        resourceMenuBuilder.AddViewJsonMenuItem(emptyMenu, resource, resourceByName);
+        var dividerTerminatedMenu = new List<MenuButtonItem> { new() { Text = "Existing" }, new() { IsDivider = true } };
+        resourceMenuBuilder.AddViewJsonMenuItem(dividerTerminatedMenu, resource, resourceByName);
+
+        Assert.Collection(emptyMenu,
+            e => Assert.Equal("Localized:ViewJson", e.Text));
+        Assert.Collection(dividerTerminatedMenu,
+            e => Assert.Equal("Existing", e.Text),
+            e => Assert.True(e.IsDivider),
+            e => Assert.Equal("Localized:ViewJson", e.Text));
     }
 
     private sealed class TestNavigationManager : NavigationManager

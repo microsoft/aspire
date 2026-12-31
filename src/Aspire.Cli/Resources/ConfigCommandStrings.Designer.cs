@@ -457,7 +457,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Use &apos;aspire config set features.&lt;name&gt; true|false&apos; to enable or disable a feature..
+        ///   Looks up a localized string similar to Use &apos;{0}&apos; to enable or disable a feature..
         /// </summary>
         internal static string SetFeatureHint {
             get {

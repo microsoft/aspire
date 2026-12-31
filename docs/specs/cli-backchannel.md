@@ -146,6 +146,8 @@ internal static class AuxiliaryBackchannelCapabilities
     public const string ResourceSnapshotVersions_V1 = "resource-snapshot-versions.v1";
     public const string ResourceInventory_V1 = "resource-inventory.v1";
     public const string StopResourceCleanup_V1 = "stop-resource-cleanup.v1";
+    public const string ConsoleLogSnapshots_V1 = "console-log-snapshots.v1";
+    public const string OrderedConsoleLogs_V1 = "ordered-console-logs.v1";
 }
 ```
 
@@ -160,6 +162,35 @@ internal static class AuxiliaryBackchannelCapabilities
 ### Console Log Request Compatibility
 
 `GetConsoleLogsRequest.ResourceName` was required when the v2 console log methods shipped. In v3 it is optional: a `null` resource name requests logs for all resources. V2 callers that need all-resource logs should continue to use the legacy `GetResourceLogsAsync` method rather than sending a null `ResourceName` to v2 console log methods.
+
+### Console Log Snapshot Compatibility
+
+When the AppHost advertises `console-log-snapshots.v1`, `GetConsoleLogBatchesAsync` honors `GetConsoleLogsRequest.Snapshot`:
+
+```csharp
+internal sealed class ConsoleLogSnapshotOptions
+{
+    public required ConsoleLogSnapshotDirection Direction { get; init; }  // "Head" or "Tail"
+    public required int Limit { get; init; }
+    public Dictionary<string, string>? ResourceLabels { get; init; }      // Replica id -> label shown by the client
+}
+```
+
+It returns the first or last `Limit` matching lines of every requested resource and replica, merged in log order. `Snapshot` can't be combined with `Follow`, and other RPCs ignore it. It is an explicit option because released CLIs already send `Tail` and filter the result again with their own resource names: without `Snapshot`, `Tail` is only an optimization that the client must apply again. The AppHost keeps the last lines read when the request covers a single replica and has no `Search`, and otherwise returns every matching line.
+
+Lines are ordered by their timestamp. An untimestamped line takes the timestamp of the previous line from the same replica, and ties are broken by replica name and then by position in the replica. Lines a replica writes before its first timestamped line come first, in the order they were read. An invalid timestamp prefix is kept as message text and the line is treated as untimestamped.
+
+`Search` is split into fragments with the same rules as the CLI's `--search`, and a line matches when every fragment is found in its content or label. The label is the replica's entry in `ResourceLabels`, or the replica id when the map doesn't have it. Without a map, it is the requested `ResourceName`, or the replica id in an all-resource snapshot. The AppHost must match the labels the client shows, because a client can't recover lines that the limit left out. `aspire logs` sends the labels of the resource inventory it read before the request, because replicas can start or stop in between; the MCP `list_console_logs` tool sends none because it shows the requested name on every line. For the same reason, the AppHost leaves hidden resources out of an all-resource snapshot when `IncludeHidden = false`, and the client doesn't check visibility again.
+
+The last batch of a snapshot, and no other batch, sets `ResourceLogBatch.TotalMatchCount` to the number of matching lines, including those the limit left out. When nothing matches, the AppHost sends one empty batch with a count of `0`. A client must only treat the lines as selected when it receives the count: without it, the request was served by an RPC that ignores `Snapshot`.
+
+Without the capability or the count, the client reads the whole history, without `Search` or `Tail`, and makes the same selection itself. Those options can't be used there: older AppHosts match `Search` as one substring, filtering removes the timestamped line that an untimestamped match continues, and `Tail` keeps the last lines read, which can be older than the dropped ones because in-memory lines are read before the DCP history.
+
+### Ordered Console Log Compatibility
+
+An AppHost that advertises `ordered-console-logs.v1` returns the lines of a non-follow request in the order they were logged across all resources. The client must select from that order and ignore timestamps in the lines. The native AppHost server advertises it: it sends only the text the application wrote, so a timestamp at the start of a line is the application's own.
+
+The native server in 17.0 sends ordered lines without advertising the capability. The CLI recognizes it by its capability list, the only released one that has `resource-snapshot-versions.v1` without `terminals.v1`.
 
 ### Resource Snapshot Version Compatibility
 

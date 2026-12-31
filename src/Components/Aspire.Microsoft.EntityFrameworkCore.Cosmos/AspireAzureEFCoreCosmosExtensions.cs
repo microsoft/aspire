@@ -215,7 +215,11 @@ public static class AspireAzureEFCoreCosmosExtensions
             throw new InvalidOperationException($"Conflicting values for 'RequestTimeout' were found in {nameof(EntityFrameworkCoreCosmosSettings)} and set in DbContextOptions<{typeof(TContext).Name}>.");
         }
 
-        extension?.WithRequestTimeout(settings.RequestTimeout);
+        if (extension is not null)
+        {
+            // WithRequestTimeout returns a modified copy.
+            ((IDbContextOptionsBuilderInfrastructure)builder).AddOrUpdateExtension(extension.WithRequestTimeout(settings.RequestTimeout));
+        }
 #pragma warning restore EF1001 // Internal EF Core API usage.
     }
 

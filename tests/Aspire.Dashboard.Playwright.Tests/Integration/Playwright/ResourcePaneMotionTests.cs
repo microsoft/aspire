@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
+using Aspire.Dashboard.Components.Layout;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Tests.Integration.Playwright.Infrastructure;
 using Aspire.Dashboard.Utils;
@@ -26,8 +28,9 @@ public sealed class ResourcePaneMotionTests(ResourcePaneResponsiveTests.Metadata
         {
             await page.SetViewportSizeAsync(1440, 900);
             await page.EmulateMediaAsync(new() { ReducedMotion = reducedMotion ? ReducedMotion.Reduce : ReducedMotion.NoPreference });
-            await page.AddInitScriptAsync($"localStorage.setItem('{BrowserStorageKeys.ResourcePaneWidth}', '{width}')");
-            await page.GotoAsync("/resources/cache?pane=tags");
+            await page.AddInitScriptAsync($"localStorage.setItem('{BrowserStorageKeys.ResourcePaneWidth}', JSON.stringify({width} / innerWidth))");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources/cache");
             var separator = page.GetByRole(AriaRole.Separator, new() { Name = Resources.Layout.ResourcePaneResize });
             await Assertions.Expect(separator).ToHaveAttributeAsync("aria-disabled", "false");
             await Assertions.Expect(separator).ToHaveAttributeAsync("aria-valuenow", width.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -135,7 +138,8 @@ public sealed class ResourcePaneMotionTests(ResourcePaneResponsiveTests.Metadata
         {
             await page.SetViewportSizeAsync(width, 1000);
             await page.EmulateMediaAsync(new() { ReducedMotion = reducedMotion ? ReducedMotion.Reduce : ReducedMotion.NoPreference });
-            await page.GotoAsync("/resources/cache?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources/cache");
             var pane = page.Locator(".resource-pane");
             if (width <= 768)
             {
@@ -148,7 +152,7 @@ public sealed class ResourcePaneMotionTests(ResourcePaneResponsiveTests.Metadata
                 var separator = page.GetByRole(AriaRole.Separator, new() { Name = Resources.Layout.ResourcePaneResize });
                 await Assertions.Expect(separator).ToHaveAttributeAsync("tabindex", "0");
                 await separator.PressAsync("Home");
-                await Assertions.Expect(separator).ToHaveAttributeAsync("aria-valuenow", "300");
+                await Assertions.Expect(separator).ToHaveAttributeAsync("aria-valuenow", ResourcesLayout.MinimumPaneWidthPx.ToString(CultureInfo.InvariantCulture));
             }
             await ResourcePaneNavigation.ToggleResourceListAsync(page);
             await page.WaitForFunctionAsync("""
@@ -208,8 +212,8 @@ public sealed class ResourcePaneMotionTests(ResourcePaneResponsiveTests.Metadata
             await Assertions.Expect(page.Locator(".resource-content")).Not.ToHaveAttributeAsync("inert", "");
             var layoutBox = await page.Locator(".resources-layout").BoundingBoxAsync();
             Assert.NotNull(layoutBox);
-            // Home shrank the pane to its minimum width, 300px.
-            var expectedDetailsWidth = layoutBox.Width - (width > 768 ? 300 : 0);
+            // Home shrank the pane to its minimum width.
+            var expectedDetailsWidth = layoutBox.Width - (width > 768 ? ResourcesLayout.MinimumPaneWidthPx : 0);
             Assert.NotEmpty(frames);
             Assert.All(await page.EvaluateAsync<string[]>("() => window.selectionRevealTitles"),
                 title => Assert.Equal("api", title));
@@ -232,7 +236,7 @@ public sealed class ResourcePaneMotionTests(ResourcePaneResponsiveTests.Metadata
             });
             if (width > 768)
             {
-                var intermediate = frames.Where(frame => frame[0] > 300.1 && frame[0] < layoutBox.Width - .1).ToList();
+                var intermediate = frames.Where(frame => frame[0] > ResourcesLayout.MinimumPaneWidthPx + .1 && frame[0] < layoutBox.Width - .1).ToList();
                 Assert.Equal(!reducedMotion, intermediate.Count > 0);
                 Assert.All(intermediate, frame =>
                 {
@@ -260,7 +264,8 @@ public sealed class ResourcePaneMotionTests(ResourcePaneResponsiveTests.Metadata
         await RunTestAsync(async page =>
         {
             await page.SetViewportSizeAsync(2000, 1000);
-            await page.GotoAsync("/resources/cache?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources/cache");
             var pane = page.Locator(".resource-pane");
             await ResourcePaneNavigation.ToggleResourceListAsync(page);
             await page.WaitForFunctionAsync("() => document.querySelector('.resource-pane').getBoundingClientRect().width === 2000");
@@ -404,13 +409,16 @@ public sealed class ResourcePaneMotionTests(ResourcePaneResponsiveTests.Metadata
         {
             await page.SetViewportSizeAsync(2000, 1000);
             await page.EmulateMediaAsync(new() { ReducedMotion = reducedMotion ? ReducedMotion.Reduce : ReducedMotion.NoPreference });
-            await page.GotoAsync("/resources?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources");
             var pane = page.Locator(".resource-pane");
             var parameter = pane.Locator("[data-resource-name='service-key']");
             await Assertions.Expect(parameter).ToBeVisibleAsync();
             var separator = page.GetByRole(AriaRole.Separator, new() { Name = Resources.Layout.ResourcePaneResize });
+            await Assertions.Expect(separator).ToHaveAttributeAsync("aria-disabled", "false");
             await separator.PressAsync("End");
-            var expectedWidth = await separator.EvaluateAsync<double>("e => Number(e.getAttribute('aria-valuenow'))");
+            const int expectedWidth = 560;
+            await Assertions.Expect(separator).ToHaveAttributeAsync("aria-valuenow", "560");
             var toggle = ResourcePaneNavigation.TableToggle(page);
             await ToggleAsync();
             await Assertions.Expect(page.Locator(".pane-full-canvas")).ToBeVisibleAsync();
@@ -478,7 +486,8 @@ public sealed class ResourcePaneMotionTests(ResourcePaneResponsiveTests.Metadata
         {
             await page.SetViewportSizeAsync(width, height);
             await page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Dark, ReducedMotion = reducedMotion ? ReducedMotion.Reduce : ReducedMotion.NoPreference });
-            await page.GotoAsync("/resources?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources");
             await Assertions.Expect(page.Locator(".resource-header-actions").GetByRole(AriaRole.Button).First).ToBeVisibleAsync();
             if (width <= 768)
             {

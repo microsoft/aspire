@@ -29,10 +29,15 @@ internal sealed class GitRepository(CliExecutionContext executionContext, IEnvir
             using var activity = profilingTelemetry.StartGitCommand("rev-parse", startInfo.FileName, startInfo.ArgumentList, executionContext.WorkingDirectory);
             var result = await RunGitAsync(startInfo, activity, cancellationToken).ConfigureAwait(false);
 
-            if (result.ExitStatus.ExitCode != 0)
+            if (result.ExitCode != 0)
             {
-                activity.SetError($"git rev-parse exited with code {result.ExitStatus.ExitCode}.");
-                logger.LogDebug("Git command returned non-zero exit code {ExitCode}: {Error}", result.ExitStatus.ExitCode, result.StandardError.Trim());
+                activity.SetError($"git rev-parse exited with code {result.ExitCode}.");
+                logger.LogDebug("Git command returned non-zero exit code {ExitCode}: {Error}", result.ExitCode, result.StandardError?.Trim());
+                return null;
+            }
+
+            if (result.StandardOutput is null)
+            {
                 return null;
             }
 
@@ -86,10 +91,15 @@ internal sealed class GitRepository(CliExecutionContext executionContext, IEnvir
             using var activity = profilingTelemetry.StartGitCommand("ls-files", startInfo.FileName, startInfo.ArgumentList, searchRoot);
             var result = await RunGitAsync(startInfo, activity, cancellationToken).ConfigureAwait(false);
 
-            if (result.ExitStatus.ExitCode != 0)
+            if (result.ExitCode != 0)
             {
-                activity.SetError($"git ls-files exited with code {result.ExitStatus.ExitCode}.");
-                logger.LogDebug("git ls-files returned non-zero exit code {ExitCode} from {SearchRoot}: {Error}", result.ExitStatus.ExitCode, searchRoot.FullName, result.StandardError.Trim());
+                activity.SetError($"git ls-files exited with code {result.ExitCode}.");
+                logger.LogDebug("git ls-files returned non-zero exit code {ExitCode} from {SearchRoot}: {Error}", result.ExitCode, searchRoot.FullName, result.StandardError?.Trim());
+                return null;
+            }
+
+            if (result.StandardOutput is null)
+            {
                 return null;
             }
 
@@ -134,21 +144,88 @@ internal sealed class GitRepository(CliExecutionContext executionContext, IEnvir
             CreateNoWindow = true
         };
 
-    private async Task<ProcessTextOutput> RunGitAsync(ProcessStartInfo startInfo, ProfilingTelemetry.ActivityScope activity, CancellationToken cancellationToken)
+    private async Task<(int ExitCode, string? StandardOutput, string? StandardError)> RunGitAsync(
+        ProcessStartInfo startInfo, ProfilingTelemetry.ActivityScope activity, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
         // Git can block on Windows if it inherits the MCP stdin pipe while the server is reading it.
         // https://github.com/microsoft/aspire/issues/21877
         using var standardInput = File.OpenNullHandle();
         startInfo.StandardInputHandle = standardInput;
 
-        // RunAndCaptureTextAsync drains stdout and stderr concurrently, and kills git when
-        // cancellationToken fires so Ctrl+C doesn't leave `git ls-files` walking a large repo.
-        var result = await Process.RunAndCaptureTextAsync(startInfo, cancellationToken).ConfigureAwait(false);
-        logger.LogDebug("Git stdout: {Output}", result.StandardOutput.TrimEndLine());
-        logger.LogDebug("Git stderr: {Output}", result.StandardError.TrimEndLine());
-        activity.SetProcessId(result.ProcessId);
-        activity.SetProcessExitCode(result.ExitStatus.ExitCode);
-        activity.SetGitOutputLengths(result.StandardOutput.Length, result.StandardError.Length);
-        return result;
+        // Let git finish scanning the repository. Only bound the drain after exit, when
+        // an inherited pipe can stay open even though git will never write again.
+        var result = await ProcessCaptureRunner.RunAsync(
+            startInfo,
+            Timeout.InfiniteTimeSpan,
+            (process, token) =>
+            {
+                activity.SetProcessId(process.Id);
+                return CaptureOutputAsync(process, token);
+            },
+            static () => (StandardOutput: (string?)null, StandardError: (string?)null),
+            logger,
+            cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var (standardOutput, standardError) = result.Capture;
+        if (standardOutput is not null)
+        {
+            logger.LogDebug("Git stdout: {Output}", standardOutput.TrimEndLine());
+        }
+        else if (result.ExitCode == 0)
+        {
+            const string message = "Git exited successfully but its stdout was incomplete.";
+            logger.LogDebug(message);
+            activity.SetError(message);
+        }
+
+        if (standardError is not null)
+        {
+            logger.LogDebug("Git stderr: {Output}", standardError.TrimEndLine());
+        }
+
+        activity.SetProcessExitCode(result.ExitCode);
+        activity.SetGitOutputLengths(standardOutput?.Length, standardError?.Length);
+        return (result.ExitCode, standardOutput, standardError);
+    }
+
+    private async Task<(string? StandardOutput, string? StandardError)> CaptureOutputAsync(Process process, CancellationToken cancellationToken)
+    {
+        var stdout = ReadToEndAsync(process.StandardOutput, "stdout", cancellationToken);
+        var stderr = ReadToEndAsync(process.StandardError, "stderr", cancellationToken);
+        try
+        {
+            await Task.WhenAll(stdout, stderr).WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Once the drain expires, use only streams that actually reached EOF. A
+            // valid NUL-terminated prefix on stdout still isn't a complete file list.
+        }
+
+        return (stdout.IsCompletedSuccessfully ? stdout.Result : null, stderr.IsCompletedSuccessfully ? stderr.Result : null);
+    }
+
+    private async Task<string?> ReadToEndAsync(StreamReader reader, string streamName, CancellationToken cancellationToken)
+    {
+        try
+        {
+            // Keep the reader owned by its read task: closing a synchronous Windows
+            // pipe while a read is pending can block the command again.
+            using (reader)
+            using (var buffer = new MemoryStream())
+            {
+                // Decode the raw bytes so an initial U+FEFF in a path is not stripped.
+                await reader.BaseStream.CopyToAsync(buffer, cancellationToken).ConfigureAwait(false);
+                return reader.CurrentEncoding.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
+            }
+        }
+        catch (IOException ex)
+        {
+            logger.LogDebug(ex, "Could not read Git {Stream}.", streamName);
+            return null;
+        }
     }
 }

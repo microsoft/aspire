@@ -112,6 +112,8 @@ public class DebugSupportExtensionsTests(ITestOutputHelper outputHelper)
             builder.AppHostAssembly?.GetCustomAttribute<AssemblyConfigurationAttribute>()?.Configuration,
             launchConfiguration.BuildConfiguration);
         Assert.False(launchConfiguration.SuppressBuild);
+        // Classic project output is built with the AppHost, so it inherited the AppHost environment.
+        Assert.Null(launchConfiguration.BuildEnvironmentSuppress);
     }
 
     [Fact]

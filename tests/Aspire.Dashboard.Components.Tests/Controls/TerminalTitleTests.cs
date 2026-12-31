@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using Aspire.Dashboard.Components.Controls;
 using Aspire.Dashboard.Components.Tests.Shared;
 using Bunit;
@@ -19,6 +20,30 @@ public class TerminalTitleTests : DashboardTestContext
         FluentUISetupHelpers.SetupFluentButton(this);
         TerminalSetupHelpers.SetupTerminalTitle(this);
     }
+
+    [Theory]
+    [MemberData(nameof(DashboardLocalizationTestHelpers.DashboardCultures), MemberType = typeof(DashboardLocalizationTestHelpers))]
+    public Task CopyControls_RenderLocalizedLabels(string cultureName) =>
+        DashboardLocalizationTestHelpers.WithCultureAsync(cultureName, () =>
+        {
+            var cut = Render<TerminalTitle>(builder => builder.Add(p => p.State, new TerminalToolbarState
+            {
+                Title = "shell",
+                WorkingDirectory = "/work/app"
+            }));
+
+            var title = cut.Find(".terminal-title-button");
+            var directory = cut.Find(".terminal-directory");
+            Assert.Equal(string.Format(CultureInfo.CurrentCulture, Resources.TerminalStrings.TerminalCopyTitle, "shell"), title.GetAttribute("aria-label"));
+            Assert.Equal(string.Format(CultureInfo.CurrentCulture, Resources.TerminalStrings.TerminalCopyWorkingDirectory, "/work/app"), directory.GetAttribute("aria-label"));
+            foreach (var button in new[] { title, directory })
+            {
+                Assert.Equal(Resources.ControlsStrings.GridValueCopyToClipboard, button.GetAttribute("data-precopy"));
+                Assert.Equal(Resources.ControlsStrings.GridValueCopied, button.GetAttribute("data-postcopy"));
+                Assert.Equal(Resources.TerminalStrings.TerminalCopyFailed, button.GetAttribute("data-copyfailed"));
+            }
+            return Task.CompletedTask;
+        });
 
     [Fact]
     public void Metadata_IsRenderedAsTextAndClearsToFallback()

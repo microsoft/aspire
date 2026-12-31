@@ -75,6 +75,26 @@ function createGoRunApplicationProcessResolver(
 suite('Go process discovery', () => {
     teardown(() => sinon.restore());
 
+    test('attaches to the unique Go application in a cyclic Windows listing after independent verification', async () => {
+        const processes = [
+            process(10, 22, 'C:\\Go\\bin\\go.exe', 'go run ./cmd/api'),
+            process(22, 33, 'C:\\Aspire\\dcp.exe'),
+            process(33, 10, 'C:\\Aspire\\dcp.exe'),
+            process(42, 10, 'C:\\Temp\\go-build123\\b001\\exe\\api.exe'),
+        ];
+        const resolver = createGoRunApplicationProcessResolver({
+            canTrustListedProcessIdentity: true,
+            listProcesses: async () => processes,
+            getProcess: async pid => processes.find(row => row.pid === pid),
+            verifyProcessBirthOrder: async lineage => {
+                assert.deepStrictEqual(lineage.map(row => row.pid), [42, 10]);
+                return true;
+            },
+        }, new TestClock(), { timeoutMs: 20, retryDelayMs: 10 });
+
+        assert.strictEqual(await resolver.resolveApplicationPid(10), 42);
+    });
+
     test('parses POSIX process topology without retaining incomplete rows', () => {
         assert.deepStrictEqual(parsePosixProcessList([
             '  10     1',
@@ -140,7 +160,7 @@ suite('Go process discovery', () => {
                     '-NoProfile',
                     '-NonInteractive',
                     '-Command',
-                    '$OutputEncoding = [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,ExecutablePath,CommandLine | ConvertTo-Json -Compress',
+                    "$OutputEncoding = [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,ExecutablePath,CommandLine,@{Name='CreationTimeUtc';Expression={if ($_.CreationDate) { $_.CreationDate.ToUniversalTime().ToString('o') }}} | ConvertTo-Json -Compress",
                 ],
             },
         ]);

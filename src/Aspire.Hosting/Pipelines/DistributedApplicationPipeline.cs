@@ -79,36 +79,48 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
                 {
                     context.Logger.LogInformation("Deployment state will be loaded from: {StateFilePath}", stateFilePath);
                 }
-                else if (options.Value.ClearCache &&
-                    deploymentStateManager.StateFilePath is string existingStateFilePath &&
-                    (File.Exists(existingStateFilePath) ||
-                     File.Exists(FileDeploymentStateManager.GetMigrationStatePath(existingStateFilePath))))
+                else if (options.Value.ClearCache)
                 {
-                    var interactionService = context.Services.GetRequiredService<IInteractionService>();
-                    if (interactionService.IsAvailable)
+                    var hasPersistedState = deploymentStateManager switch
                     {
-                        var result = await interactionService.PromptNotificationAsync(
-                            "Clear Deployment State",
-                            $"The deployment state for the '{hostEnvironment.EnvironmentName}' environment will be cleared. Do you want to continue?",
-                            new NotificationInteractionOptions
+                        FileDeploymentStateManager fileDeploymentStateManager =>
+                            await fileDeploymentStateManager.HasPersistedStateAsync(context.CancellationToken).ConfigureAwait(false),
+                        _ => deploymentStateManager.StateFilePath is string path && File.Exists(path)
+                    };
+                    if (hasPersistedState)
+                    {
+                        if (!options.Value.SkipConfirmation)
                         {
-                            Intent = MessageIntent.Confirmation,
-                            ShowSecondaryButton = true,
-                            ShowDismiss = false,
-                            PrimaryButtonText = "Yes",
-                            SecondaryButtonText = "No"
-                        },
-                        context.CancellationToken).ConfigureAwait(false);
+                            var interactionService = context.Services.GetRequiredService<IInteractionService>();
+                            if (!interactionService.IsAvailable)
+                            {
+                                throw new InvalidOperationException(
+                                    $"Cannot clear deployment state for environment '{hostEnvironment.EnvironmentName}' without confirmation in non-interactive mode. Use --yes to confirm clearing deployment state.");
+                            }
 
-                        if (result.Canceled || !result.Data)
-                        {
-                            context.Logger.LogInformation("User declined to clear deployment state. Canceling pipeline execution.");
-                            throw new OperationCanceledException("Pipeline execution canceled by user.");
+                            var result = await interactionService.PromptNotificationAsync(
+                                "Clear Deployment State",
+                                $"The deployment state for the '{hostEnvironment.EnvironmentName}' environment will be cleared. Do you want to continue?",
+                                new NotificationInteractionOptions
+                            {
+                                Intent = MessageIntent.Confirmation,
+                                ShowSecondaryButton = true,
+                                ShowDismiss = false,
+                                PrimaryButtonText = "Yes",
+                                SecondaryButtonText = "No"
+                            },
+                            context.CancellationToken).ConfigureAwait(false);
+
+                            if (result.Canceled || !result.Data)
+                            {
+                                context.Logger.LogInformation("User declined to clear deployment state. Canceling pipeline execution.");
+                                throw new OperationCanceledException("Pipeline execution canceled by user.");
+                            }
                         }
-                    }
 
-                    context.Logger.LogInformation("Clearing deployment state due to --clear-cache flag.");
-                    await deploymentStateManager.ClearAllStateAsync(context.CancellationToken).ConfigureAwait(false);
+                        context.Logger.LogInformation("Clearing deployment state due to --clear-cache flag.");
+                        await deploymentStateManager.ClearAllStateAsync(context.CancellationToken).ConfigureAwait(false);
+                    }
                 }
 
                 var computeResources = context.Model.Resources

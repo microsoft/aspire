@@ -23,6 +23,37 @@ namespace Aspire.Dashboard.Tests;
 
 public class LocalBrowserStorageTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SettingsRepository_SetThrowsWhenBrowserCannotWrite(bool protect)
+    {
+        var browser = new InMemoryBrowserLocalStorage { FailWrites = true };
+        var repository = new BrowserDashboardSettingsRepository(browser.Storage, new LocalStorageLocks());
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => protect
+            ? repository.SetAsync("preference", "value")
+            : repository.SetUnprotectedAsync("preference", "value"));
+        Assert.IsType<JSException>(error.InnerException);
+    }
+
+    [Fact]
+    public async Task SettingsRepository_UpdateThrowsOnReadFailureAndAllowsRetry()
+    {
+        const string key = "preference";
+        var browser = new InMemoryBrowserLocalStorage();
+        var repository = new BrowserDashboardSettingsRepository(browser.Storage, new LocalStorageLocks());
+        await repository.SetUnprotectedAsync(key, "old");
+        browser.FailReads = true;
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            repository.UpdateAsync<string>(key, protect: false, _ => (true, "new")));
+        browser.FailReads = false;
+        Assert.Equal("old", (await repository.GetUnprotectedAsync<string>(key)).Value);
+        await repository.UpdateAsync<string>(key, protect: false, stored => (true, stored.Value + "-updated"));
+        Assert.Equal("old-updated", (await repository.GetUnprotectedAsync<string>(key)).Value);
+    }
+
     [Fact]
     public async Task ReadSnapshot_ReadsOnceAndDecodesEachPreferenceIndependently()
     {
@@ -39,7 +70,7 @@ public class LocalBrowserStorageTests
             BrowserStorageKeys.ResourcePaneCollapsed,
             BrowserStorageKeys.ResourcePaneGrouping,
             BrowserStorageKeys.ResourcePaneKinds,
-            BrowserStorageKeys.ResourcePaneMode
+            "Missing"
         ]);
         browser.Items.Clear();
 
@@ -49,7 +80,7 @@ public class LocalBrowserStorageTests
         Assert.True(snapshot.GetUnprotected<bool>(BrowserStorageKeys.ResourcePaneCollapsed).Value);
         Assert.True(snapshot.GetUnprotected<string>(BrowserStorageKeys.ResourcePaneGrouping).InvalidValue);
         Assert.Equal(["Project", "Container"], snapshot.GetUnprotected<List<string>>(BrowserStorageKeys.ResourcePaneKinds).Value);
-        var missing = snapshot.GetUnprotected<string>(BrowserStorageKeys.ResourcePaneMode);
+        var missing = snapshot.GetUnprotected<string>("Missing");
         Assert.False(missing.Success);
         Assert.False(missing.ReadFailed);
         Assert.False(missing.InvalidValue);
@@ -88,7 +119,7 @@ public class LocalBrowserStorageTests
         var width = snapshot.GetUnprotected<int>(BrowserStorageKeys.ResourcePaneWidth);
         Assert.False(width.Success);
         Assert.True(width.ReadFailed);
-        Assert.Throws<ArgumentException>("key", () => snapshot.GetUnprotected<int>(BrowserStorageKeys.ResourcePaneMode));
+        Assert.Throws<ArgumentException>("key", () => snapshot.GetUnprotected<int>("Unrequested"));
     }
 
     [Fact]

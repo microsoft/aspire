@@ -1164,7 +1164,21 @@ public static class ResourceExtensions
 
     internal static string GetOtelServiceInstanceId(this IResource resource, DcpInstance instance)
     {
-        return resource.GetLifetimeType() == Lifetime.Persistent ? instance.Name : instance.Suffix;
+        // The dashboard derives the runtime name as "{OTEL_SERVICE_NAME}-{service.instance.id}", where
+        // OTEL_SERVICE_NAME is the resource name. DCP names instances "{resource.Name}-{instance.Suffix}",
+        // so only the suffix can be exported as the instance id. Exporting the full name for persistent
+        // resources produced "{name}-{name}-{suffix}", which never matched the DCP name.
+        if (!resource.HasPersistentLifetime())
+        {
+            return instance.Suffix;
+        }
+
+        // The dashboard joins the service name and instance ID to find the DCP resource.
+        // Keep any configured name suffix so different persistent workloads have distinct IDs.
+        var prefix = $"{resource.Name}-";
+        return instance.Name.Length > prefix.Length && instance.Name.StartsWith(prefix, StringComparison.Ordinal)
+            ? instance.Name[prefix.Length..]
+            : instance.Name;
     }
 
     /// <summary>

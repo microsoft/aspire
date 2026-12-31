@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Text;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Otlp.Storage;
 using Aspire.Dashboard.Tests.Integration.Playwright.Infrastructure;
@@ -88,6 +89,79 @@ public sealed class TracesLayoutTests : PlaywrightTestsBase<DashboardServerFixtu
                 value => Assert.Equal(1000, value),
                 value => Assert.Equal(2000, value));
             Assert.True(attributesAreValid);
+        });
+    }
+
+    [Fact]
+    [OuterloopTest("Resource-intensive Playwright browser test")]
+    public async Task TraceDetailHeader_IsAccessibleAndResponsive()
+    {
+        var repository = DashboardServerFixture.DashboardApp.Services.GetRequiredService<ITelemetryRepositoryWriter>();
+        const string traceId = "trace-detail-header";
+        const string spanName = "GET /orders/{id}";
+        const string resourceName = "trace-detail-header-resource";
+        var traceTitle = $"{resourceName}: {spanName}";
+        var startTime = DateTime.UtcNow.AddSeconds(-2);
+        var span = CreateSpan(traceId, "header-span", startTime, startTime.AddSeconds(1));
+        span.Name = spanName;
+        await repository.AddTracesAsync(new AddContext(),
+        [
+            new ResourceSpans
+            {
+                Resource = CreateResource(name: resourceName),
+                ScopeSpans =
+                {
+                    new ScopeSpans
+                    {
+                        Scope = CreateScope(),
+                        Spans = { span }
+                    }
+                }
+            }
+        ]);
+        var traceUrl = Convert.ToHexString(Encoding.UTF8.GetBytes(traceId)).ToLowerInvariant();
+
+        await RunTestAsync(async page =>
+        {
+            foreach (var (width, height) in new[] { (1440, 900), (1024, 768), (834, 1112), (390, 844) })
+            {
+                await page.SetViewportSizeAsync(width, height);
+                await page.GotoAsync($"/traces/detail/{traceUrl}");
+
+                var breadcrumb = page.Locator("nav.trace-breadcrumb");
+                var traceLink = breadcrumb.Locator("a");
+                var currentPage = breadcrumb.Locator("h1[aria-current='page']");
+                await Assertions.Expect(breadcrumb).ToBeVisibleAsync();
+                await Assertions.Expect(page.Locator(".trace-breadcrumb-title")).ToHaveTextAsync(traceTitle);
+                Assert.False(string.IsNullOrWhiteSpace(await breadcrumb.GetAttributeAsync("aria-label")));
+                Assert.Equal("/traces", await traceLink.GetAttributeAsync("href"));
+                await Assertions.Expect(currentPage).ToBeVisibleAsync();
+
+                var horizontalBounds = await breadcrumb.EvaluateAsync<double[]>(
+                    "element => [element.getBoundingClientRect().left, element.getBoundingClientRect().right]");
+                Assert.True(horizontalBounds[0] >= 0);
+                Assert.True(horizontalBounds[1] <= width);
+
+                if (width == 1440)
+                {
+                    var filterBottom = await page.Locator(".trace-header-filters")
+                        .EvaluateAsync<double>("element => element.getBoundingClientRect().bottom");
+                    var detailsTop = await page.Locator(".trace-header-details")
+                        .EvaluateAsync<double>("element => element.getBoundingClientRect().top");
+                    Assert.True(detailsTop > filterBottom, "Trace metrics should appear below the filter row.");
+
+                    await traceLink.FocusAsync();
+                    await page.Keyboard.PressAsync("Shift+Tab");
+                    await page.Keyboard.PressAsync("Tab");
+                    Assert.True(await traceLink.EvaluateAsync<bool>("element => element.matches(':focus-visible')"));
+                    Assert.Equal("2px", await traceLink.EvaluateAsync<string>("element => getComputedStyle(element).outlineWidth"));
+                }
+            }
+
+            await page.Locator("nav.trace-breadcrumb a").ClickAsync();
+            Assert.Equal("/traces", new Uri(page.Url).AbsolutePath);
+            var traceRow = page.Locator("table.main-grid .fluent-data-grid-row").Filter(new() { HasText = traceTitle });
+            await Assertions.Expect(traceRow).ToBeVisibleAsync();
         });
     }
 

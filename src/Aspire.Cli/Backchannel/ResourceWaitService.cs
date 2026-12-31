@@ -558,6 +558,13 @@ internal sealed class ResourceWaitService(
                     timeProvider.GetElapsedTime(resourceStartTimestamp)),
                 ResolutionInterrupted: false);
         }
+        catch (Exception ex) when (BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
+        {
+            // No resource's wait can complete without the AppHost, so end the batch now rather than leave the
+            // other waits to notice on their own. They report as cancelled, and this exception reaches the caller.
+            await failFastCts.CancelAsync().ConfigureAwait(false);
+            throw;
+        }
 
         var resolutionInterrupted = false;
 
@@ -897,8 +904,12 @@ internal sealed class ResourceWaitService(
                 resourceStartTimestamp,
                 cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException && !BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
         {
+            // A lost AppHost connection is not caught here: it ends every wait in a batch, not just this
+            // resource's, so it propagates for the caller to report once. Turning it into this resource's
+            // failure would also cancel the rest of a batch, and their in-flight waits would then report
+            // a cancellation instead of the lost connection.
             logger.LogError(
                 "Wait for resource '{ResourceName}' failed with {ExceptionType}",
                 resourceName,

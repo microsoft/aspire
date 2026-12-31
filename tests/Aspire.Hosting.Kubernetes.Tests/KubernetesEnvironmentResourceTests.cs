@@ -8,7 +8,6 @@ using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Kubernetes;
 using Aspire.Hosting.Utils;
-using Aspire.TestUtilities;
 using Microsoft.Extensions.DependencyInjection;
 
 public class KubernetesEnvironmentResourceTests(ITestOutputHelper outputHelper)
@@ -37,7 +36,6 @@ public class KubernetesEnvironmentResourceTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    [ActiveIssue("https://github.com/microsoft/aspire/issues/11818", typeof(PlatformDetection), nameof(PlatformDetection.IsRunningFromAzdo))]
     public async Task PublishAsKubernetesService_ThrowsIfNoEnvironment()
     {
         static async Task RunTest(Action<IDistributedApplicationBuilder> action)
@@ -55,7 +53,7 @@ public class KubernetesEnvironmentResourceTests(ITestOutputHelper outputHelper)
         }
 
         await RunTest(builder =>
-            builder.AddProject<Projects.ServiceA>("ServiceA")
+            builder.AddProject<TestWebProjectMetadata>("ServiceA")
                 .PublishAsKubernetesService((_) => { }));
 
         await RunTest(builder =>
@@ -89,7 +87,6 @@ public class KubernetesEnvironmentResourceTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    [ActiveIssue("https://github.com/microsoft/aspire/issues/11818", typeof(PlatformDetection), nameof(PlatformDetection.IsRunningFromAzdo))]
     public async Task MultipleKubernetesEnvironmentsSupported()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
@@ -100,10 +97,10 @@ public class KubernetesEnvironmentResourceTests(ITestOutputHelper outputHelper)
         var env1 = builder.AddKubernetesEnvironment("env1");
         var env2 = builder.AddKubernetesEnvironment("env2");
 
-        builder.AddProject<Projects.ServiceA>("ServiceA")
+        builder.AddProject<TestWebProjectMetadata>("ServiceA")
             .WithComputeEnvironment(env1);
 
-        builder.AddProject<Projects.ServiceB>("ServiceB")
+        builder.AddProject<TestWebProjectMetadata>("ServiceB")
             .WithComputeEnvironment(env2);
 
         using var app = builder.Build();

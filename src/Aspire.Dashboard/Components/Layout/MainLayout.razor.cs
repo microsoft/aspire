@@ -94,7 +94,7 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
     public required IOptionsMonitor<DashboardOptions> Options { get; init; }
 
     [Inject]
-    public required ILocalStorage LocalStorage { get; init; }
+    public required IDashboardSettingsRepository Settings { get; init; }
 
     [Inject]
     public required ISessionStorage SessionStorage { get; init; }
@@ -159,20 +159,12 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
 
         try
         {
-            // The layout's own local storage settings share one browser call. The dismissed keys are only needed
-            // when there is an unsecured endpoint message to show.
-            var unsecuredEndpointsMessage = GetUnsecuredEndpointsMessage();
-            var storedSettingsTask = LocalStorage.ReadSnapshotAsync(unsecuredEndpointsMessage is null
-                ? [BrowserStorageKeys.TimeFormat]
-                : [BrowserStorageKeys.TimeFormat, BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey, BrowserStorageKeys.UnsecuredTelemetryMessageDismissedKey]);
-
             // Run independent browser storage and JS interop reads concurrently so Blazor Server
             // pipelines them in a single round-trip wave instead of awaiting each sequentially.
             await Task.WhenAll(
                 ViewPreferences.EnsureLoadedAsync(),
                 RestoreSelectedRunAsync(),
-                InitializeBrowserInfoAsync(storedSettingsTask),
-                DisplayStartupMessagesAsync(unsecuredEndpointsMessage, storedSettingsTask));
+                InitializeBrowserInfoAsync());
         }
         catch (JSDisconnectedException ex)
         {
@@ -184,16 +176,18 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
         }
     }
 
-    private async Task DisplayStartupMessagesAsync(string? unsecuredEndpointsMessage, Task<ILocalStorageSnapshot> storedSettingsTask)
+    private async Task DisplayStartupMessagesAsync()
     {
-        if (unsecuredEndpointsMessage is null)
+        if (GetUnsecuredEndpointsMessage() is not { } unsecuredEndpointsMessage)
         {
             return;
         }
 
         // Check UnsecuredTelemetryMessageDismissedKey for backwards compatibility.
-        var storedSettings = await storedSettingsTask;
-        if (!IsDismissed(storedSettings, BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey) &&
+        var storedSettings = await Settings.ReadSnapshotAsync([
+            BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey, BrowserStorageKeys.UnsecuredTelemetryMessageDismissedKey]);
+        if (!_isDisposing &&
+            !IsDismissed(storedSettings, BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey) &&
             !IsDismissed(storedSettings, BrowserStorageKeys.UnsecuredTelemetryMessageDismissedKey))
         {
             await ShowUnsecuredEndpointsMessageAsync(unsecuredEndpointsMessage);
@@ -234,15 +228,16 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
         }
     }
 
-    private async Task InitializeBrowserInfoAsync(Task<ILocalStorageSnapshot> storedSettingsTask)
+    private async Task InitializeBrowserInfoAsync()
     {
+        var timeFormatTask = Settings.GetAsync<TimeFormat>(BrowserStorageKeys.TimeFormat);
         var result = await JS.InvokeAsync<BrowserInfo>("window.getBrowserInfo");
         TimeProvider.SetBrowserTimeZone(result.TimeZone);
         TimeProvider.SetBrowserTimeFormat(result.Is24HourTime ? TimeFormat.TwentyFourHour : TimeFormat.TwelveHour);
         TelemetryContextProvider.SetBrowserUserAgent(result.UserAgent);
 
         // Apply the stored time format after the browser's so the user's configured choice wins.
-        var timeFormatResult = (await storedSettingsTask).Get<TimeFormat>(BrowserStorageKeys.TimeFormat);
+        var timeFormatResult = await timeFormatTask;
         if (timeFormatResult.Success)
         {
             TimeProvider.SetConfiguredTimeFormat(timeFormatResult.Value);
@@ -276,7 +271,8 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
             },
             MessageBarIntent.Warning,
             DashboardUIHelpers.MessageBarSection,
-            _ => LocalStorage.SetUnprotectedAsync(BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey, true));
+            _ => DashboardUIHelpers.DispatchCallbackErrorsAsync(
+                Settings.SetUnprotectedAsync(BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey, true), DispatchExceptionAsync));
     }
 
     private bool ShouldShowUnsecuredTelemetryMessage()
@@ -390,9 +386,11 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
             if (firstRender)
             {
                 _hasRendered = true;
+                // File settings can load synchronously; the message bar provider must render before showing warnings.
                 await Task.WhenAll(
                     InitializeThemeAsync(),
-                    RegisterGlobalKeydownListenerAsync());
+                    RegisterGlobalKeydownListenerAsync(),
+                    DisplayStartupMessagesAsync());
             }
 
             if (_pendingReturnFocusElementId is { } elementId && _openPageDialog is null)
@@ -709,7 +707,10 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
         }
     }
 
-    public async Task OnPageKeyDownAsync(AspireKeyboardShortcut shortcut)
+    public Task OnPageKeyDownAsync(AspireKeyboardShortcut shortcut) =>
+        DashboardUIHelpers.DispatchCallbackErrorsAsync(HandleShortcutAsync(shortcut), DispatchExceptionAsync);
+
+    private async Task HandleShortcutAsync(AspireKeyboardShortcut shortcut)
     {
         switch (shortcut)
         {

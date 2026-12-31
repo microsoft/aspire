@@ -59,6 +59,7 @@ var versionsProps = File.ReadAllText(versionsPropsPath);
 var versionDetailsXml = File.ReadAllText(versionDetailsPath);
 
 var originalPackages = PackageVersion.ReadAll(originalPackagesProps);
+var originalPackagesByKey = originalPackages.ToDictionary(p => p.Key, StringComparer.Ordinal);
 var propertyByKey = new Dictionary<string, string>(StringComparer.Ordinal);
 foreach (var package in originalPackages)
 {
@@ -67,6 +68,22 @@ foreach (var package in originalPackages)
         propertyByKey[package.Key] = property;
     }
 }
+
+// dotnet-outdated can change a local framework-specific pin in place and repoint
+// an unrelated package to it, e.g. Npgsql.OpenTelemetry and $(Npgsql10Version).
+var localDefinitions = Property.ReadAll(originalPackagesProps);
+var propertiesUsedOutsideExternalDependencies = originalPackages
+    .Where(p => !p.IsExternalDependency)
+    .Select(p => PackageVersion.ReadPropertyReference(p.Version))
+    .OfType<string>()
+    .ToHashSet(StringComparer.Ordinal);
+var protectedLocalProperties = localDefinitions
+    .Where(p => propertiesUsedOutsideExternalDependencies.Contains(p.Name))
+    .ToDictionary(p => p.Name, p => p.Value, StringComparer.Ordinal);
+var updatedLocalProperties = Property.ReadAll(packagesProps)
+    .Where(p => protectedLocalProperties.ContainsKey(p.Name))
+    .ToDictionary(p => p.Name, p => p.Value, StringComparer.Ordinal);
+var skipped = new List<string>();
 
 // The new versions that dotnet-outdated chose for each property, in either output shape.
 var candidates = new Dictionary<string, SortedSet<string>>(StringComparer.Ordinal);
@@ -84,7 +101,27 @@ void AddCandidate(string property, string version)
 // offsets stay valid.
 foreach (var package in PackageVersion.ReadAll(packagesProps).OrderByDescending(p => p.Index))
 {
-    if (!propertyByKey.TryGetValue(package.Key, out var property) || package.Version == $"$({property})")
+    if (!propertyByKey.TryGetValue(package.Key, out var property))
+    {
+        if (originalPackagesByKey.TryGetValue(package.Key, out var originalPackage) &&
+            PackageVersion.ReadPropertyReference(package.Version) is { } referencedProperty &&
+            protectedLocalProperties.TryGetValue(referencedProperty, out var originalValue))
+        {
+            if (!updatedLocalProperties.TryGetValue(referencedProperty, out var updatedValue))
+            {
+                throw new InvalidOperationException($"The locally defined $({referencedProperty}) property was removed.");
+            }
+
+            var version = package.IsExternalDependency && updatedValue != originalValue ? updatedValue : originalPackage.Version;
+            var inlinedElement = PackageVersion.ReplaceVersion(package.Element, version);
+            packagesProps = string.Concat(packagesProps.AsSpan(0, package.Index), inlinedElement, packagesProps.AsSpan(package.Index + package.Element.Length));
+            skipped.Add($"::warning::Kept {package.Id} at {version} instead of referencing $({referencedProperty}): the property is used outside the external dependencies ItemGroup.");
+        }
+
+        continue;
+    }
+
+    if (package.Version == $"$({property})")
     {
         continue;
     }
@@ -100,10 +137,24 @@ foreach (var package in PackageVersion.ReadAll(packagesProps).OrderByDescending(
     packagesProps = string.Concat(packagesProps.AsSpan(0, package.Index), restoredElement, packagesProps.AsSpan(package.Index + package.Element.Length));
 }
 
+foreach (var (property, originalValue) in protectedLocalProperties)
+{
+    if (!updatedLocalProperties.TryGetValue(property, out var updatedValue))
+    {
+        throw new InvalidOperationException($"The locally defined $({property}) property was removed.");
+    }
+
+    if (updatedValue != originalValue)
+    {
+        packagesProps = Property.SetValue(packagesProps, property, originalValue);
+        skipped.Add($"::warning::Kept $({property}) unchanged instead of updating it to {updatedValue}: the property is used outside the external dependencies ItemGroup.");
+    }
+}
+
 // Remove properties that dotnet-outdated added to Directory.Packages.props to override
 // eng/Versions.props. A property that Directory.Packages.props already defined (such as
 // the FluentUI version) is updated in place by dotnet-outdated and left alone.
-var originalDefinitions = Property.ReadAll(originalPackagesProps).Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
+var originalDefinitions = localDefinitions.Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
 var referencedProperties = propertyByKey.Values.ToHashSet(StringComparer.Ordinal);
 foreach (var added in Property.ReadAll(packagesProps).Where(p => !originalDefinitions.Contains(p.Name)).Reverse())
 {
@@ -117,7 +168,6 @@ foreach (var added in Property.ReadAll(packagesProps).Where(p => !originalDefini
 }
 
 var updated = new List<string>();
-var skipped = new List<string>();
 foreach (var (property, versions) in candidates.OrderBy(c => c.Key, StringComparer.Ordinal))
 {
     var users = originalPackages.Where(p => propertyByKey.GetValueOrDefault(p.Key) == property).ToList();

@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Aspire.Cli.Documentation.Docs;
 using Aspire.Cli.Mcp.Tools;
 using Aspire.Cli.Tests.TestServices;
 using Microsoft.AspNetCore.InternalTesting;
@@ -27,6 +28,23 @@ public class ListDocsToolTests
         Assert.Contains("Getting Started", textContent.Text);
         Assert.Contains("App Host", textContent.Text);
         Assert.Contains("Deploy to Azure", textContent.Text);
+    }
+
+    [Fact]
+    public async Task ListDocsTool_CallToolAsync_IncludesSourceLineOnlyForDocsWithSourceUrl()
+    {
+        var indexService = new TestDocsIndexService(
+        [
+            new DocsListItem { Slug = "redis", Title = "Redis", Summary = "Redis summary", SourceUrl = "https://aspire.dev/redis/" },
+            new DocsListItem { Slug = "help-option", Title = "Help Option" }
+        ]);
+        var tool = new ListDocsTool(indexService);
+
+        var result = await tool.CallToolAsync(CallToolContextTestHelper.Create(), CancellationToken.None).DefaultTimeout();
+
+        var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text.ReplaceLineEndings("\n");
+        Assert.Contains("## Redis\n**Slug:** `redis`\n**Source:** <https://aspire.dev/redis/>\n> Redis summary\n\n", text);
+        Assert.Contains("## Help Option\n**Slug:** `help-option`\n\n", text);
     }
 
     [Fact]

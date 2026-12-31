@@ -10,10 +10,14 @@ on:
         required: false
         type: boolean
         default: true
-      uploadImageArtifacts:
+      distributeImages:
         required: false
         type: boolean
         default: true
+    outputs:
+      registryTag:
+        description: GHCR tag for this build attempt, or empty when using artifacts
+        value: ${{ jobs.build.outputs.registryTag }}
 
 env:
   CLI_E2E_DOTNET_IMAGE_ARTIFACT: cli-e2e-dotnet-image
@@ -32,11 +36,18 @@ jobs:
     name: Build CLI E2E Docker image
     if: ${{ github.repository == 'microsoft/aspire' }}
     runs-on: ${{ github.repository_owner == 'microsoft' && '8-core-ubuntu-latest' || 'ubuntu-latest' }}
-    timeout-minutes: 45
+    # 45 minutes covers builds with apt fallback plus artifact save/upload. The extra
+    # 15 minutes covers the 10-minute GHCR push step, so a timed-out push still leaves
+    # the artifact fallback time to run before GitHub cancels the job.
+    timeout-minutes: 60
+    outputs:
+      registryTag: ${{ steps.push_images.outputs.registry_tag }}
 
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Verify Docker is running
         run: docker info
@@ -57,48 +68,111 @@ jobs:
         shell: bash
         run: bash eng/scripts/build-cli-e2e-images.sh
 
+      - name: Push CLI E2E Docker images to GHCR
+        id: push_images
+        # Never try to publish a fork PR or use a privileged pull_request_target job for PR code.
+        if: ${{ inputs.distributeImages && github.actor != 'dependabot[bot]' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+        continue-on-error: true
+        timeout-minutes: 10
+        shell: bash
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          registry_config="$(mktemp -d)"
+          trap 'rm -f "$registry_config/config.json"; rmdir "$registry_config"' EXIT
+          printf '%s\n' '{"auths":{"ghcr.io":{}}}' > "$registry_config/config.json"
+          printf '%s' "$GHCR_TOKEN" | docker --config "$registry_config" login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          unset GHCR_TOKEN
+
+          tag="run-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          images=("$CLI_E2E_DOTNET_IMAGE_TAG")
+          if [[ "$CLI_E2E_INCLUDE_POLYGLOT_IMAGES" == "true" ]]; then
+            images+=("$CLI_E2E_POLYGLOT_IMAGE_TAG" "$CLI_E2E_POLYGLOT_JAVA_IMAGE_TAG" "$CLI_E2E_POLYGLOT_GO_IMAGE_TAG")
+          fi
+
+          for image in "${images[@]}"; do
+            remote="ghcr.io/microsoft/${image%:*}:$tag"
+            # A config-only label gives each attempt its own package version without changing
+            # the layers. Otherwise deleting an old version could also delete a newer run's tag.
+            docker buildx build --builder default --load --provenance=false \
+              --label "com.microsoft.aspire.cli-e2e.run=$tag" \
+              --tag "$remote" - <<< "FROM $image"
+            docker --config "$registry_config" push "$remote"
+          done
+
+          echo "registry_tag=$tag" >> "$GITHUB_OUTPUT"
+
       - name: Save CLI E2E Docker image tarballs
-        if: ${{ inputs.uploadImageArtifacts }}
+        if: ${{ inputs.distributeImages && steps.push_images.outputs.registry_tag == '' }}
         shell: bash
         run: |
           set -euo pipefail
 
+          echo "::notice::GHCR images were not published; using workflow artifacts."
+          # The runner's containerd image store keeps layers gzip-compressed, so
+          # `docker save | gzip` only re-wraps gzip data (a 410 MB tar became 409 MB).
+          # Re-export each image through a FROM-only build that recompresses its layers
+          # with zstd, which is about 18% smaller than gzip. The image config and layer
+          # diff IDs are unchanged; BuildKit's zstd encoder gains nothing above level 9.
+          export_image() {
+            local tag="$1"
+            local tarball="artifacts/cli-e2e-image/$2"
+
+            # build-cli-e2e-images.sh selects its docker-container builder; the default
+            # (docker driver) builder resolves the freshly built image from the local store.
+            if ! printf 'FROM %s\n' "$tag" | docker buildx build --builder default --tag "$tag" \
+              --output "type=docker,dest=$tarball,compression=zstd,compression-level=9,force-compression=true" -; then
+              echo "::warning::zstd export of $tag failed; saving it with its stored layer compression."
+              docker save "$tag" -o "$tarball"
+            fi
+          }
+
           mkdir -p artifacts/cli-e2e-image
-          docker save "$CLI_E2E_DOTNET_IMAGE_TAG" | gzip > artifacts/cli-e2e-image/aspire-cli-e2e-dotnet.tar.gz
+          export_image "$CLI_E2E_DOTNET_IMAGE_TAG" aspire-cli-e2e-dotnet.tar
           if [[ "$CLI_E2E_INCLUDE_POLYGLOT_IMAGES" == "true" ]]; then
-            docker save "$CLI_E2E_POLYGLOT_IMAGE_TAG" | gzip > artifacts/cli-e2e-image/aspire-cli-e2e-polyglot.tar.gz
-            docker save "$CLI_E2E_POLYGLOT_JAVA_IMAGE_TAG" | gzip > artifacts/cli-e2e-image/aspire-cli-e2e-polyglot-java.tar.gz
-            docker save "$CLI_E2E_POLYGLOT_GO_IMAGE_TAG" | gzip > artifacts/cli-e2e-image/aspire-cli-e2e-polyglot-go.tar.gz
+            export_image "$CLI_E2E_POLYGLOT_IMAGE_TAG" aspire-cli-e2e-polyglot.tar
+            export_image "$CLI_E2E_POLYGLOT_JAVA_IMAGE_TAG" aspire-cli-e2e-polyglot-java.tar
+            export_image "$CLI_E2E_POLYGLOT_GO_IMAGE_TAG" aspire-cli-e2e-polyglot-go.tar
           fi
 
       - name: Upload CLI E2E .NET Docker image
-        if: ${{ inputs.uploadImageArtifacts }}
+        if: ${{ inputs.distributeImages && steps.push_images.outputs.registry_tag == '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ env.CLI_E2E_DOTNET_IMAGE_ARTIFACT }}
-          path: artifacts/cli-e2e-image/aspire-cli-e2e-dotnet.tar.gz
+          path: artifacts/cli-e2e-image/aspire-cli-e2e-dotnet.tar
+          # The layers are already zstd-compressed; zipping them again only costs time.
+          compression-level: 0
           retention-days: 1
 
       - name: Upload CLI E2E polyglot Docker image
-        if: ${{ inputs.uploadImageArtifacts && inputs.includePolyglotImages }}
+        if: ${{ inputs.distributeImages && inputs.includePolyglotImages && steps.push_images.outputs.registry_tag == '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ env.CLI_E2E_POLYGLOT_IMAGE_ARTIFACT }}
-          path: artifacts/cli-e2e-image/aspire-cli-e2e-polyglot.tar.gz
+          path: artifacts/cli-e2e-image/aspire-cli-e2e-polyglot.tar
+          # The layers are already zstd-compressed; zipping them again only costs time.
+          compression-level: 0
           retention-days: 1
 
       - name: Upload CLI E2E Java Docker image
-        if: ${{ inputs.uploadImageArtifacts && inputs.includePolyglotImages }}
+        if: ${{ inputs.distributeImages && inputs.includePolyglotImages && steps.push_images.outputs.registry_tag == '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ env.CLI_E2E_POLYGLOT_JAVA_IMAGE_ARTIFACT }}
-          path: artifacts/cli-e2e-image/aspire-cli-e2e-polyglot-java.tar.gz
+          path: artifacts/cli-e2e-image/aspire-cli-e2e-polyglot-java.tar
+          # The layers are already zstd-compressed; zipping them again only costs time.
+          compression-level: 0
           retention-days: 1
 
       - name: Upload CLI E2E Go Docker image
-        if: ${{ inputs.uploadImageArtifacts && inputs.includePolyglotImages }}
+        if: ${{ inputs.distributeImages && inputs.includePolyglotImages && steps.push_images.outputs.registry_tag == '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ env.CLI_E2E_POLYGLOT_GO_IMAGE_ARTIFACT }}
-          path: artifacts/cli-e2e-image/aspire-cli-e2e-polyglot-go.tar.gz
+          path: artifacts/cli-e2e-image/aspire-cli-e2e-polyglot-go.tar
+          # The layers are already zstd-compressed; zipping them again only costs time.
+          compression-level: 0
           retention-days: 1

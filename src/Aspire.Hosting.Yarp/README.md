@@ -40,6 +40,19 @@ var app = builder.Build();
 await app.RunAsync();
 ```
 
+### Configure YARP in a .NET project
+
+Use `WithYarp` when an ASP.NET Core project hosts the reverse proxy alongside application features such as authentication.
+
+```csharp
+var backend = builder.AddDotnetProject("backend", "../Backend/Backend.csproj");
+
+builder.AddDotnetProject("gateway", "../Gateway/Gateway.csproj")
+       .WithYarp(yarp => yarp.AddRoute("/api/{**catchall}", backend));
+```
+
+Aspire uses the `aspire_` prefix for route and cluster IDs it generates for `WithYarp`. See [Configure the ASP.NET Core gateway](../../docs/yarp-project-gateway.md) for the gateway project's setup.
+
 ### Configuration with external services
 
 You can also route to external services:
@@ -110,6 +123,8 @@ yarp.AddRoute("/path/{**catch-all}", externalService);     // Route to external 
 var cluster = yarp.AddCluster(resource);
 var route = yarp.AddRoute("/path/{**catch-all}", cluster);
 ```
+
+For container-hosted YARP, fallback cluster IDs starting with `aspire_generated_cluster` are reserved for Aspire and aren't stable. Use a different ID for hand-authored clusters. If you need a stable ID, use `AddCluster` with a unique name and pass the returned cluster to `AddRoute` to reuse it. Registering an explicit name throws `InvalidOperationException` if its resulting ID is already in use, even if the casing differs.
 
 ### Route matching options
 

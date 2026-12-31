@@ -47,8 +47,8 @@ public class ResourceOverviewTerminalTests : DashboardTestContext
     }
 
     [Theory]
-    [InlineData("?pane=tags#output")]
-    [InlineData("?pane=tags&terminal=true#output")]
+    [InlineData("?filter=initial#output")]
+    [InlineData("?filter=initial&terminal=true#output")]
     public async Task OpenTerminal_UsesDedicatedRouteAndPreservesViewState(string viewState)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -80,6 +80,8 @@ public class ResourceOverviewTerminalTests : DashboardTestContext
                 Assert.Equal("Expand terminal", openTerminal.GetAttribute("aria-label"));
                 Assert.Equal(terminalPage, openTerminal.GetAttribute("href"));
             });
+        Assert.All(page.FindAll(".overview-terminal-card .overview-card-actions .overview-card-action svg"),
+            icon => Assert.Contains("fill: currentColor", icon.GetAttribute("style"), StringComparison.Ordinal));
         await cut.InvokeAsync(() => page.Instance.DisposeAsync().AsTask());
     }
 }

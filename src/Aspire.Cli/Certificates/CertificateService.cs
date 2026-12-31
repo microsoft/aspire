@@ -72,7 +72,11 @@ internal sealed class CertificateService(
         // Skip the trust attempt but still check the current state so we can warn when
         // the environment does not already have a trusted certificate. Linux trust is
         // non-interactive so it's safe to run the full flow there.
-        var canPerformTrust = hostEnvironment.SupportsInteractiveInput || isLinux;
+        //
+        // Use terminal input rather than SupportsInteractiveInput: VS Code debug sessions can
+        // route Aspire prompts through the extension while ASPIRE_NON_INTERACTIVE is set, but
+        // the extension can't answer OS trust dialogs, so trust would hang waiting on them.
+        var canPerformTrust = hostEnvironment.SupportsInteractiveTerminalInput || isLinux;
 
         if (!canPerformTrust)
         {
@@ -101,17 +105,17 @@ internal sealed class CertificateService(
                 }
                 else
                 {
-                    interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, string.Format(CultureInfo.CurrentCulture, ErrorStrings.CertificateGenerationFailed, generateResult));
+                    interactionService.DisplayWarning(string.Format(CultureInfo.CurrentCulture, ErrorStrings.CertificateGenerationFailed, generateResult));
                 }
             }
 
             if (preCheck.IsPartiallyTrusted)
             {
-                interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, ErrorStrings.CertificatesPartiallyTrustedNonInteractive);
+                interactionService.DisplayWarning(string.Format(CultureInfo.CurrentCulture, ErrorStrings.CertificatesPartiallyTrustedNonInteractive, "aspire certs trust"));
             }
             else if (!preCheck.IsFullyTrusted)
             {
-                interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, ErrorStrings.CertificatesNotTrustedNonInteractive);
+                interactionService.DisplayWarning(string.Format(CultureInfo.CurrentCulture, ErrorStrings.CertificatesNotTrustedNonInteractive, "aspire certs trust"));
             }
 
             if (preCheck.IsPartiallyTrusted && isLinux)
@@ -136,11 +140,11 @@ internal sealed class CertificateService(
 
         if (trustResultCode == EnsureCertificateResult.UserCancelledTrustStep)
         {
-            interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, CertificatesCommandStrings.TrustCancelled);
+            interactionService.DisplayWarning(CertificatesCommandStrings.TrustCancelled);
         }
         else if (!CertificateHelpers.IsSuccessfulTrustResult(trustResultCode))
         {
-            interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, string.Format(CultureInfo.CurrentCulture, ErrorStrings.CertificatesMayNotBeFullyTrusted, trustResultCode));
+            interactionService.DisplayWarning(string.Format(CultureInfo.CurrentCulture, ErrorStrings.CertificatesMayNotBeFullyTrusted, trustResultCode));
         }
 
         var postTrustCheck = certificateToolRunner.CheckHttpCertificate(cancellationToken);
@@ -149,7 +153,7 @@ internal sealed class CertificateService(
             ConfigureSslCertDir(environmentVariables);
         }
 
-        var partialTrustAccepted = !hostEnvironment.SupportsInteractiveInput
+        var partialTrustAccepted = !hostEnvironment.SupportsInteractiveTerminalInput
             && isLinux
             && trustResultCode == EnsureCertificateResult.PartiallyFailedToTrustTheCertificate
             && postTrustCheck.IsPartiallyTrusted;

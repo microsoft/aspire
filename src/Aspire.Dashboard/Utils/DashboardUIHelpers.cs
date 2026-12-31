@@ -50,6 +50,27 @@ internal static class DashboardUIHelpers
 
     private static readonly ConcurrentDictionary<int, TextMask> s_cachedMasking = new();
 
+    public static double RoundPaneFractionForStorage(double fraction) => Math.Round(fraction, 3);
+
+    // JS interop and detached callbacks don't automatically report exceptions to the Blazor renderer.
+    public static async Task DispatchCallbackErrorsAsync(Task callback, Func<Exception, Task> dispatchException)
+    {
+        try
+        {
+            await callback.ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not (OperationCanceledException or ObjectDisposedException))
+        {
+            await dispatchException(ex).ConfigureAwait(false);
+        }
+    }
+
+    public static async Task<bool> DispatchCallbackErrorsAsync(Task<bool> callback, Func<Exception, Task> dispatchException)
+    {
+        await DispatchCallbackErrorsAsync((Task)callback, dispatchException).ConfigureAwait(false);
+        return callback.IsCompletedSuccessfully && await callback.ConfigureAwait(false);
+    }
+
     public static TextMask GetMaskingText(int length)
     {
         return s_cachedMasking.GetOrAdd(length, static i =>

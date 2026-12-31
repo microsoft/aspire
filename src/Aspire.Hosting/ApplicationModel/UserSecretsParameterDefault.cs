@@ -33,4 +33,7 @@ internal sealed class UserSecretsParameterDefault(string applicationName, string
 
     /// <inheritdoc/>
     public override void WriteToManifest(ManifestPublishingContext context) => parameterDefault.WriteToManifest(context);
+
+    // The wrapped default, used to report how a value was produced.
+    internal ParameterDefault InnerDefault => parameterDefault;
 }

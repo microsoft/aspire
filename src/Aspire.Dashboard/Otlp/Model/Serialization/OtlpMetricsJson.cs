@@ -40,7 +40,6 @@ internal sealed class OtlpExportMetricsPartialSuccessJson
     /// </summary>
     [JsonPropertyName("rejectedDataPoints")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    [JsonNumberHandling(JsonNumberHandling.WriteAsString | JsonNumberHandling.AllowReadingFromString)]
     public long RejectedDataPoints { get; set; }
 
     /// <summary>

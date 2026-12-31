@@ -12,7 +12,31 @@ When the resource list is collapsed, click the resource name or **All resources*
 the list below it. Selecting a resource closes the popup without expanding the sidebar.
 Shift-click and Ctrl-click (Cmd-click on macOS) keep the popup open for multi-selection, including on resource groups.
 Selecting **Select all** (or **All sources** in a standalone dashboard) always closes the popup.
-The popup includes search; filter and grouping buttons are available only in the sidebar or mobile drawer.
+The popup includes search, and a **Reset filters** button while any filter is set. Filter and grouping buttons are
+available only in the sidebar or mobile drawer.
+
+In **All resources > Overview**, select a status count such as **2 Not started**, or its segment in the
+bar above the counts, to filter the resource list to that status. The selected count stays pressed. If
+the resource list is collapsed, it stays closed; open it from the toolbar to see the matching resources.
+The selection is reflected under **Filters > State**. The **Running** count includes running
+resources that do not report **Unhealthy**. Under **State**, degraded resources have their own
+**Running (Degraded)** checkbox, which the **Running** count also selects.
+**Running (Degraded)** and **Running (Unhealthy)** appear only when there are matching running
+resources. **Exited (Non-zero)** and **Finished (Non-zero)** also appear only when matching
+resources exist. The picker and Status card use the same labels for these states.
+Degraded and unhealthy running resources have a warning-colored status dot in the resource list.
+Both non-zero states have a red one; plain **Exited** and
+**Finished** cover zero or unreported exit codes.
+**Need attention** selects these unhealthy and non-zero states along with **FailedToStart**,
+**RuntimeUnhealthy**, **UnresolvedParameters**, and **ValueMissing** (including parameters that
+need a value). Unread error logs do not affect status counts.
+Custom states styled as success count as **Running**, and those styled as warning or error, such as
+**Failed to Provision**, count as **Need attention**. Other custom states count as **Pending** when
+marked in progress, and as **Unknown** otherwise. If the same state label is listed under
+different Overview statuses, **State** shows a separate checkbox for each.
+Select the count again or select **(All)** under **State** to clear the state filter without
+changing your search or other filters. **(All)** clears an active status preset even if every
+listed state is already checked. Counts can also be activated with Enter or Space.
 
 ## Grouping resources
 
@@ -32,7 +56,7 @@ The **...** menu on a group header lists commands for that group's resources. Te
 have an actions menu. Parameter commands are available on individual parameter rows, not as bulk actions.
 
 When search and filters are clear, drag a group's header handle to move the entire group, or focus its
-handle and press **Alt+Up** or **Alt+Down**. Group moves are saved per grouping mode in protected browser local storage.
+handle and press **Alt+Up** or **Alt+Down**. Group moves are saved per grouping mode in [dashboard preferences](#dashboard-preferences).
 New groups follow the default sort. A saved move places the group on the chosen side of the original drop
 target, using the other neighbor from the drop position if the target is missing.
 
@@ -41,11 +65,12 @@ before or after a sibling. Alternatively, focus the handle and press **Alt+Up** 
 Children stay under their parent. The ungrouped pane uses AppHost display priority for its default sort,
 including for resources discovered after the dashboard opens. Resources with a priority of zero or no
 priority are sorted by type and name. Grouped views do not use display priority.
-Only custom moves are saved in protected browser local storage. The dashboard applies them to the current default order,
+Only custom moves are saved. The dashboard applies them to the current default order,
 so new resources are still sorted normally. A move places the resource on the chosen side of the original
 drop target. If the target is missing or no longer a sibling, the move falls back to the other neighbor
-from the drop position. If the dashboard can no longer decrypt saved moves, it uses the default order.
-Routine key rotation does not reset saved moves as long as the keys that protected them remain available.
+from the drop position. In `File` mode, moves are stored as plain JSON in the application's settings file.
+In `Browser` mode, moves are stored in protected browser local storage. If the dashboard can no longer decrypt them,
+it uses the default order. Routine key rotation does not reset saved moves as long as the keys that protected them remain available.
 Persistent containers show a pin after their state and resource type.
 
 Resource rows are muted when they do not apply to the current tab or have not sent that type of
@@ -57,6 +82,9 @@ updates as telemetry arrives, is cleared, or leaves the retention window, withou
 sends its first telemetry after its view is opened, that view stays scoped to the selected resource.
 Trace availability includes client spans targeting a resource, even if that resource reports only
 logs or metrics rather than spans of its own.
+
+Selecting a parameter or telemetry source on Console logs keeps that view open and explains
+that the selection does not produce console logs.
 
 When all resources are selected, **Select all** has a filled accent background instead of
 highlighting every row. Selecting individual resources restores their row highlights and clears
@@ -141,9 +169,34 @@ Use `AspireTemplateColumn` and `AspirePropertyColumn` for grid columns so cell t
 For select option templates, add a hidden element with `data-tooltip-option` containing the tooltip text; this preserves
 the Fluent option's pointer-selection behavior.
 
+Metrics chart points are hit-tested by Plotly rather than exposed as DOM anchors. Each chart reuses one HTML tooltip
+for its points. The tooltip prefers the right side of the hovered reading and moves to the left when there isn't room.
+Hovering a histogram percentile line shows its value for that interval. Percentiles with the same value share a tooltip.
+
+### Split metrics
+
+Switching between Graph and Table keeps the metric summary visible while the selected view loads.
+The views share the **Split by** selection for gauges, sums, and histograms in Count mode. The table shows
+one row per time bucket and matching tag value with a reading. Use the metric's dimension filters to narrow the
+results. **Only show value updates** compares readings within the same tag value.
+
 ### Aspire AppHost
 
 The AppHost automatically configures the dashboard, but you can override values if needed. The recommended way to configure the dashboard from the Aspire AppHost is by adding environment variables to the _launchSettings.json_ file. The `:` delimiter must be replaced with double underscore (`__`) in environment variable names. For example, `Dashboard:TelemetryLimits:MaxLogCount` is `DASHBOARD__TELEMETRYLIMITS__MAXLOGCOUNT` as an environment variable.
+
+### Dashboard preferences
+
+The local dashboard saves preferences as plain JSON in `$ASPIRE_HOME/dashboard/settings/<appname-hash>/settings.json`.
+If `ASPIRE_HOME` is unset, it uses `~/.aspire`. Dashboard instances with the same application name share preferences
+across ports and restarts. Different application names have separate files. Existing browser preferences aren't migrated.
+
+Set `Dashboard:UI:SettingsStorage` (`DASHBOARD__UI__SETTINGSSTORAGE`) to `File` or `Browser` at startup to override the
+default. The official container image defaults to `Browser` through `DOTNET_RUNNING_IN_CONTAINER=true`. Use `Browser`
+on shared dashboards to keep preferences in each user's browser instead of sharing the server's settings file. Browser
+storage is isolated by origin. Session state and the resource graph game's high score and sound setting stay in the
+browser in both modes. In file mode, unsecured endpoint warning dismissals and text visualizer acknowledgments are
+shared across browser sessions for the same application in the same Aspire profile (`ASPIRE_HOME`). The text
+visualizer acknowledgment is a preference, not an access check.
 
 ### Standalone dashboard
 

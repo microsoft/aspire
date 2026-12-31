@@ -204,14 +204,16 @@ internal sealed class BundleService(
 
             var existingVersion = ReadVersionMarker(destinationPath);
             var currentVersion = GetCurrentVersion(ProcessPathOverride);
+            // Activation switches the link before the best-effort marker write. A previous
+            // CLI can still see its own marker while the link points to a different bundle.
             if (existingVersion == currentVersion &&
-                ResolveActiveVersionDirectory(destinationPath) is not null)
+                ResolveActiveVersionDirectory(destinationPath)?.VersionId == ComputeVersionId(currentVersion))
             {
                 logger.LogDebug("Bundle already extracted and up to date (version: {Version}).", existingVersion);
                 return true;
             }
 
-            logger.LogDebug("Version mismatch: existing={ExistingVersion}, current={CurrentVersion}. Re-extracting.", existingVersion, currentVersion);
+            logger.LogDebug("Bundle marker or active layout is out of date. Marker={ExistingVersion}, current={CurrentVersion}. Re-extracting.", existingVersion, currentVersion);
             return false;
         }
         catch (Exception ex)
@@ -841,7 +843,7 @@ internal sealed class BundleService(
     // $ASPIRE_HOME/dashboard is also the dashboard's default persistent data root (see
     // DashboardRunStore), so only treat it as a legacy layout directory when it contains the
     // dashboard executable and none of the dashboard's persisted data directories.
-    private static readonly string[] s_dashboardDataDirectoryNames = ["runs", "resumes", "apps"];
+    private static readonly string[] s_dashboardDataDirectoryNames = ["runs", "resumes", "apps", "settings"];
 
     private static bool IsLegacyDashboardLayoutDirectory(string dashboardPath)
     {

@@ -21,7 +21,7 @@ public class ResourceStateViewModelTests
         /* expected output */ $"Localized:{nameof(Columns.StateColumnResourceExited)}:Container", "RecordStop", Color.Info, "Exited")]
     [InlineData(
         /* state */ "Container", KnownResourceState.Exited, 3, null, null,
-        /* expected output */ $"Localized:{nameof(Columns.StateColumnResourceExitedUnexpectedly)}:Container+3", "ErrorCircle", Color.Error, "Exited")]
+        /* expected output */ $"Localized:{nameof(Columns.StateColumnResourceExitedUnexpectedly)}:Container+3", "ErrorCircle", Color.Error, "Exited (Non-zero)")]
     [InlineData(
         /* state */ "Container", KnownResourceState.Exited, 0, null, null,
         /* expected output */ $"Localized:{nameof(Columns.StateColumnResourceExited)}:Container", "RecordStop", Color.Info, "Exited")]
@@ -52,6 +52,9 @@ public class ResourceStateViewModelTests
         /* state */ "Container", KnownResourceState.Running, null, "Unhealthy", null,
         /* expected output */ $"Localized:{nameof(Columns.RunningAndUnhealthyResourceStateToolTip)}", "CheckmarkCircleWarning", Color.Warning, "Running (Unhealthy)")]
     [InlineData(
+        /* state */ "Container", KnownResourceState.Running, null, "Degraded", null,
+        /* expected output */ $"Localized:{nameof(Columns.RunningAndUnhealthyResourceStateToolTip)}", "CheckmarkCircleWarning", Color.Warning, "Running (Degraded)")]
+    [InlineData(
         /* state */ "Container", KnownResourceState.Running, null, "Healthy", "warning",
         /* expected output */ "Running", "Warning", Color.Warning, "Running")]
     [InlineData(
@@ -62,7 +65,7 @@ public class ResourceStateViewModelTests
         /* expected output */ "Running", "Info", Color.Info, "Running")]
     [InlineData(
         /* state */ "Container", KnownResourceState.RuntimeUnhealthy, null, null, null,
-        /* expected output */ $"Localized:{nameof(Columns.StateColumnResourceContainerRuntimeUnhealthy)}", "Warning", Color.Warning, "Runtime unhealthy")]
+        /* expected output */ $"Localized:{nameof(Columns.StateColumnResourceContainerRuntimeUnhealthy)}:https://aka.ms/aspire/container-runtime-unhealthy", "Warning", Color.Warning, "Runtime unhealthy")]
     public void ResourceViewModel_ReturnsCorrectIconAndTooltip(
         string resourceType,
         KnownResourceState state,

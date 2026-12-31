@@ -1,12 +1,12 @@
 @if (HasContent)
 {
-    <section class="overview-card" style="@Layout.Style(OverviewCard.Traces)" aria-labelledby="overview-traces-title">
-        <div class="overview-card-header">
+    <section class="aspire-card overview-card" style="@Layout.Style(OverviewCard.Traces)" aria-labelledby="overview-traces-title">
+        <div class="aspire-card-header">
             <span class="card-header-icon" aria-hidden="true">
                 <FluentIcon Value="@(new Icons.Regular.Size16.GanttChart())" Width="16px" Color="Color.Custom" CustomColor="currentColor" />
             </span>
             <h2 id="overview-traces-title">@Loc[nameof(Dashboard.Resources.Resources.ResourceOverviewTracesTitle)]</h2>
-            <a class="overview-card-link" href="@DashboardUrls.TracesUrl(ResourceName)">@Loc[nameof(Dashboard.Resources.Resources.ResourceOverviewViewAll)]</a>
+            <a class="aspire-card-link" href="@DashboardUrls.TracesUrl(ResourceName)">@Loc[nameof(Dashboard.Resources.Resources.ResourceOverviewViewAll)]</a>
         </div>
         @if (!IsLoaded)
         {

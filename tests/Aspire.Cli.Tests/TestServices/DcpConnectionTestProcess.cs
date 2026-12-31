@@ -1,59 +1,52 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Diagnostics;
 using System.IO.Pipes;
 using System.Net.Http.Headers;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
-using Aspire.Cli.DotNet;
 using Aspire.Cli.Utils.EnvironmentChecker;
 using Aspire.Hosting;
 using Aspire.Hosting.Utils;
 using Aspire.Shared.Tests;
+using Aspire.Shared;
 using Microsoft.AspNetCore.Certificates.Generation;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Aspire.Cli.Tests.TestServices;
 
-internal sealed class DcpConnectionTestProcess(
-    IProcessExecution inner,
-    Func<IProcessExecution, CancellationToken, Task> afterStart) : IProcessExecution
+internal sealed class DcpConnectionTestProcess(ILogger<DcpConnectionChecker> logger)
 {
     internal const string SessionDirectoryFileName = "dcp-session-directory";
     internal const string StandardOutputFileName = "dcp-stdout.log";
     internal const string StandardErrorFileName = "dcp-stderr.log";
+    internal const string SessionLogFileName = "dcp-session.log";
     private static readonly TimeSpan s_startupTimeout = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan s_controllerReadinessTimeout = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan s_apiReadinessTimeout = TimeSpan.FromSeconds(30);
 
     internal static TimeSpan ControllerStartupAndReadinessTimeout => s_startupTimeout + s_controllerReadinessTimeout;
 
-    public string FileName => inner.FileName;
-    public IReadOnlyList<string> Arguments => inner.Arguments;
-    public IReadOnlyDictionary<string, string?> EnvironmentVariables => inner.EnvironmentVariables;
-    public int ProcessId => inner.ProcessId;
-    public DateTimeOffset? StartTime => inner.StartTime;
-    public bool HasExited => inner.HasExited;
-    public int ExitCode => inner.ExitCode;
-
-    public async Task<bool> StartAsync(CancellationToken cancellationToken)
+    internal static Task RunRemoteAsync(
+        string dcpDirectory,
+        string workingDirectory,
+        string readinessName,
+        string includeControllers,
+        string preventGracefulStop)
     {
-        if (!await inner.StartAsync(cancellationToken))
+        // The xUnit output helper lives in the parent process. Close each write so the
+        // parent can read the diagnostic even if this process is killed.
+        var logPath = Path.Combine(workingDirectory, SessionLogFileName);
+        var logger = new CapturingLogger<DcpConnectionChecker>
         {
-            return false;
-        }
-
-        await afterStart(inner, cancellationToken);
-
-        return true;
+            LogCallback = (_, message) => File.AppendAllText(logPath, message + Environment.NewLine)
+        };
+        return new DcpConnectionTestProcess(logger).RunAsync(dcpDirectory, workingDirectory, readinessName, includeControllers, preventGracefulStop);
     }
 
-    public Task<int> WaitForExitAsync(CancellationToken cancellationToken) => inner.WaitForExitAsync(cancellationToken);
-    public Task<int> WaitForRootExitAsync(CancellationToken cancellationToken) => inner.WaitForRootExitAsync(cancellationToken);
-    public void Kill(bool entireProcessTree) => inner.Kill(entireProcessTree);
-    public ValueTask DisposeAsync() => inner.DisposeAsync();
-
-    internal static async Task RunAsync(
+    private async Task RunAsync(
         string dcpDirectory,
         string workingDirectory,
         string readinessName,
@@ -70,7 +63,7 @@ internal sealed class DcpConnectionTestProcess(
         var standardErrorPath = Path.Combine(workingDirectory, StandardErrorFileName);
         using var standardOutput = File.OpenHandle(standardOutputPath, FileMode.CreateNew, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
         using var standardError = File.OpenHandle(standardErrorPath, FileMode.CreateNew, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
-        var recordingFactory = new TestProcessExecutionFactory
+        var recordingFactory = new TestChildProcessFactory
         {
             CreateExecutionWithFileNameCallback = (fileName, arguments, environment, directory, options) =>
             {
@@ -87,11 +80,9 @@ internal sealed class DcpConnectionTestProcess(
                     testArguments = [.. testArguments, "--container-runtime", containerRuntime];
                 }
 
-                var startInfo = ProcessExecutionFactory.CreateProcessStartInfo(fileName, testArguments, directory.FullName, options);
-                foreach (var (key, value) in environment)
-                {
-                    startInfo.Environment[key] = value;
-                }
+                var startInfo = ChildProcessFactory.CreateLaunchStartInfo(
+                    new ProcessStartInfo(fileName, testArguments) { WorkingDirectory = directory.FullName, CreateNoWindow = true },
+                    options);
 
                 // Regular files keep stdio usable after the helper dies. A broken stdout/stderr
                 // pipe can itself terminate a Go process and falsely pass the monitor regression:
@@ -104,8 +95,8 @@ internal sealed class DcpConnectionTestProcess(
                 startInfo.StandardErrorEncoding = null;
                 startInfo.StandardOutputHandle = standardOutput;
                 startInfo.StandardErrorHandle = standardError;
-                var execution = new ProcessExecution(startInfo, NullLogger.Instance, options, new HostEnvironment(), new Aspire.Shared.TemporaryStorage());
-                return new DcpConnectionTestProcess(execution, (process, cancellationToken) =>
+                var execution = new ChildProcess(startInfo, NullLogger.Instance, options, OperatingSystem.IsWindows());
+                return new StartNotifyingProcess(execution, (process, cancellationToken) =>
                     NotifyAsync(readinessName, "supervisor", ProcessTestIdentity.Capture(process.ProcessId), cancellationToken));
             }
         };
@@ -120,7 +111,7 @@ internal sealed class DcpConnectionTestProcess(
                 CreateExecutionContext(workingDirectory),
                 new HostEnvironment(),
                 new Aspire.Shared.TemporaryStorage(),
-                NullLogger<DcpConnectionChecker>.Instance,
+                logger,
                 startup.Token);
         }
 
@@ -335,5 +326,35 @@ internal sealed class DcpConnectionTestProcess(
         await pipe.ConnectAsync(cancellationToken);
         using var writer = new StreamWriter(pipe) { AutoFlush = true };
         await writer.WriteLineAsync(FormattableString.Invariant($"{identity.ProcessId}:{identity.StartTime}"));
+    }
+
+    internal sealed class StartNotifyingProcess(
+        IChildProcess inner,
+        Func<IChildProcess, CancellationToken, Task> afterStart) : IChildProcess
+    {
+        public string FileName => inner.FileName;
+        public IReadOnlyList<string> Arguments => inner.Arguments;
+        public IReadOnlyDictionary<string, string?> EnvironmentVariables => inner.EnvironmentVariables;
+        public int ProcessId => inner.ProcessId;
+        public DateTimeOffset? StartTime => inner.StartTime;
+        public bool HasExited => inner.HasExited;
+        public int ExitCode => inner.ExitCode;
+
+        public async Task<bool> StartAsync(CancellationToken cancellationToken)
+        {
+            if (!await inner.StartAsync(cancellationToken))
+            {
+                return false;
+            }
+
+            await afterStart(inner, cancellationToken);
+
+            return true;
+        }
+
+        public Task<int> WaitForExitAsync(CancellationToken cancellationToken) => inner.WaitForExitAsync(cancellationToken);
+        public Task<int> WaitForRootExitAsync(CancellationToken cancellationToken) => inner.WaitForRootExitAsync(cancellationToken);
+        public void Kill(bool entireProcessTree) => inner.Kill(entireProcessTree);
+        public ValueTask DisposeAsync() => inner.DisposeAsync();
     }
 }

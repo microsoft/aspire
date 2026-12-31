@@ -31,14 +31,13 @@
                                  ImmediateDelay="@FluentUIExtensions.InputDelay"
                                  Name="resource-pane-search"
                                  AutoComplete="off"
-                                 @ref="_resourcePaneSearch"
                                  @bind-Value="_filter.TextFilter">
                     <StartTemplate>
                         <FluentIcon Value="@(new Icons.Regular.Size16.Search())" Color="Color.Primary" />
                     </StartTemplate>
                 </FluentTextInput>
 
-                @if (DashboardClient.IsEnabled && !showCollapsedPane)
+                @if (DashboardClient.IsEnabled)
                 {
                     var filterTitle = ControlsStringsLoc[nameof(ControlsStrings.ChartContainerFiltersHeader)];
                     <ResourcePaneFilter ButtonId="@FilterButtonId"
@@ -49,7 +48,12 @@
                                         ShowHiddenResourcesChanged="@SetShowHiddenResourcesFromFilterAsync"
                                         GetHiddenResourceCount="@GetHiddenResourceCount"
                                         @* The popover stays open when a value changes. Handling the callback re-renders the pane. *@
-                                        OnChanged="@(() => Task.CompletedTask)" />
+                                        OnChanged="@(() => Task.CompletedTask)"
+                                        ResetOnly="@showCollapsedPane"
+                                        OnReset="@OnPaneFiltersReset" />
+                }
+                @if (DashboardClient.IsEnabled && !showCollapsedPane)
+                {
                     <AspireMenuButton MenuButtonId="@GroupingButtonId"
                                       ButtonClass="resource-pane-button"
                                       ButtonAppearance="@(_grouping == ResourcePaneGrouping.None ? ButtonAppearance.Default : ButtonAppearance.Primary)"
@@ -89,7 +93,6 @@
 
                 @if (_isLoaded)
                 {
-                    var isAllSelected = _selectedResourceNames.Count == 0;
                     var allResources = _resourceByName.Values.Where(r => !r.IsResourceHidden(_filter.ShowHiddenResources)).ToList();
                     var allResourceCount = allResources.Count(r => !r.IsParameter);
                     var allParameterCount = allResources.Count(r => r.IsParameter);
@@ -99,12 +102,12 @@
                         ? GetPaneCountText(allResourceCount, allParameterCount, allTelemetrySourceCount)
                         : GetPaneCountText(resourceCount: 0, parameterCount: 0, telemetrySourceCount: allTelemetrySourceCount);
 
-                    @* "All resources" is the first row of the list rather than a button, so clearing the selection reads as
-                       choosing an item like any other. *@
-                    <div class="resource-row resource-row-all @(isAllSelected ? "selected" : string.Empty)">
+                    @* "All resources" opens an all-resource view from home or clears the selection on the current page. *@
+                    <div class="resource-overview-shortcut" hidden></div>
+                    <div class="resource-row resource-row-all @(IsAllSelected ? "selected" : string.Empty)">
                         <a class="resource-row-link"
                            href="@GetSelectionUrl([])"
-                           aria-current="@(isAllSelected ? "page" : null)"
+                           aria-current="@(IsAllSelected ? "page" : null)"
                            aria-label="@allResourcesText"
                            aria-description="@allResourcesCountText"
                            @onclick="OnAllResourcesClickAsync"
@@ -155,14 +158,12 @@
                      aria-orientation="vertical"
                      aria-label="@Loc[nameof(Dashboard.Resources.Layout.ResourcePaneResize)]"
                      aria-valuemin="@MinimumPaneWidthPx"
-                     aria-valuemax="@MaximumPaneWidthPx"
-                     aria-valuenow="@(_paneWidth ?? DefaultPaneWidthPx)"></div>
+                     aria-valuemax="@MaximumPaneWidthPx"></div>
             }
         </aside>;
 
     <div class="resources-layout @(showCollapsedPane ? "pane-collapsed" : string.Empty) @(_isPaneFullCanvas ? "pane-full-canvas" : string.Empty) @(_animatePaneTransition ? "pane-motion-enabled" : string.Empty) @(_isPaneSelectionReveal ? "pane-selection-reveal" : string.Empty) @(!isDesktop && _isDrawerOpen ? "drawer-open" : string.Empty)"
          data-pane-location="@_lastLocation"
-         data-pane-interactions-ready="@(_isOrderingRegistered ? "true" : "false")"
          data-home-pending="@(_homeNavigation is not null ? "true" : null)"
          data-list-home="@(IsResourceListShownAsHome ? "true" : null)"
          data-escape-home="@(CanEscapeGoHome ? "true" : null)"
@@ -170,7 +171,7 @@
          @ref="_layoutElement">
         @* A single header keeps section subscriptions stable across viewport changes. A narrow layout has no tab
            strip: its views are listed in the main navigation menu (see GetMobileNavMenuEntries). *@
-        <header class="resource-header resource-context-header">
+        <header class="@(isDesktop && _hasPageHeaderTitle ? "resource-header resource-context-header resource-header-page-title" : "resource-header resource-context-header")">
             @if (isDesktop)
             {
                 <StableSectionContent SectionName="@MainLayout.HeaderContextSectionName">
@@ -179,7 +180,14 @@
             }
             @if (!_isPaneFullCanvas && (isDesktop || !_isDrawerOpen))
             {
-                RenderHeaderRow(__builder, isDesktop);
+                if (isDesktop && _hasPageHeaderTitle)
+                {
+                    RenderPageHeaderTitleRow(__builder);
+                }
+                else
+                {
+                    RenderHeaderRow(__builder, isDesktop);
+                }
                 <div class="resource-header-controls">
                     <div class="resource-header-actions">
                         <SectionOutlet SectionName="@HeaderActionsSectionName" />
@@ -281,41 +289,35 @@
         var canReorder = !isSection && CanReorderGroups;
 
         <div class="resource-tag-header @(isSelected ? "selected" : null) @(isSection ? "resource-pane-section-header" : null)">
-            <a class="resource-tag-link"
-               href="@GetSelectionUrl(resourceNames)"
-               aria-current="@(isSelected ? "true" : null)"
-               aria-label="@string.Format(CultureInfo.CurrentCulture, Loc[nameof(Dashboard.Resources.Layout.ResourcePaneTagGroupLabel)], groupName, countText)"
-               draggable="@(canReorder ? "true" : null)"
-               data-resource-group-drag-handle="@canReorder"
-               aria-keyshortcuts="@(canReorder ? "Alt+ArrowUp Alt+ArrowDown" : null)"
-               @onclick="@(e => OnResourceGroupClick(e, resourceNames))"
-               @onclick:preventDefault="true">
+            @* The whole header expands and collapses its group. The menu button can't be nested in another button, so
+               it's a sibling that CSS places over this one, beside the chevron. *@
+            <button type="button"
+                    class="aspire-section-toggle resource-tag-toggle"
+                    aria-current="@(isSelected ? "true" : null)"
+                    aria-expanded="@(isCollapsed ? "false" : "true")"
+                    aria-label="@string.Format(CultureInfo.CurrentCulture, Loc[nameof(Dashboard.Resources.Layout.ResourcePaneTagGroupLabel)], groupName, countText)"
+                    draggable="@(canReorder ? "true" : null)"
+                    data-resource-group-drag-handle="@canReorder"
+                    aria-keyshortcuts="@(canReorder ? "Alt+ArrowUp Alt+ArrowDown" : null)"
+                    @onclick="@(e => OnResourceGroupHeaderClickAsync(e, groupKey, resourceNames))">
                 @icon
                 <span class="resource-tag-name"><FluentHighlighter HighlightedText="@_filter.TextFilter" Text="@groupName" /></span>
                 <span class="aspire-count-badge aspire-count-badge-compact resource-tag-count" aria-hidden="true">@resourceNames.Count</span>
-            </a>
-            @if (groupKey != TelemetrySectionKey)
-            {
-                <div class="resource-tag-actions">
-                    <AspireMenuButton ButtonAppearance="ButtonAppearance.Transparent"
-                                      ButtonClass="resource-tag-header-button resource-tag-action"
-                                      Icon="@(new Icons.Regular.Size16.MoreHorizontal())"
-                                      ItemsProvider="@(() => GetPaneGroupMenuItems(groupKey, groupName, isTag: actionTag is not null))"
-                                      RefreshItemsWhileOpen="false"
-                                      Title="@(actionTag is not null
-                                          ? ResourcesLoc[nameof(Dashboard.Resources.Resources.ResourcesGraphTagActionsButton), actionTag]
-                                          : Loc[nameof(Dashboard.Resources.Layout.ResourcePaneResourceActions), groupName])" />
-                </div>
-            }
-            <FluentButton Appearance="ButtonAppearance.Transparent"
-                          Class="@($"resource-tag-header-button resource-row-toggle {(isCollapsed ? "collapsed" : null)}")"
-                          IconOnly="true"
-                          role="button"
-                          aria-expanded="@((!isCollapsed).ToString().ToLowerInvariant())"
-                          aria-label="@string.Format(CultureInfo.CurrentCulture, Loc[nameof(Dashboard.Resources.Layout.ResourcePaneTagGroupToggle)], groupName)"
-                          OnClick="@(() => ToggleCollapsedGroupAsync(groupKey))">
-                <FluentIcon Value="@(new Icons.Regular.Size12.ChevronDown())" Color="Color.Custom" CustomColor="currentColor" />
-            </FluentButton>
+                <span class="aspire-section-rule" aria-hidden="true"></span>
+                <span class="resource-tag-chevron" aria-hidden="true">
+                    <FluentIcon Value="@(new Icons.Regular.Size12.ChevronDown())" Color="Color.Custom" CustomColor="currentColor" />
+                </span>
+            </button>
+            <div class="resource-tag-actions">
+                <AspireMenuButton ButtonAppearance="ButtonAppearance.Transparent"
+                                  ButtonClass="resource-tag-header-button resource-tag-action"
+                                  Icon="@(new Icons.Regular.Size16.MoreHorizontal())"
+                                  ItemsProvider="@(() => GetPaneGroupMenuItems(groupKey, groupName, isTag: actionTag is not null))"
+                                  RefreshItemsWhileOpen="false"
+                                  Title="@(actionTag is not null
+                                      ? ResourcesLoc[nameof(Dashboard.Resources.Resources.ResourcesGraphTagActionsButton), actionTag]
+                                      : Loc[nameof(Dashboard.Resources.Layout.ResourcePaneResourceActions), groupName])" />
+            </div>
         </div>
     };
 
@@ -344,19 +346,19 @@
         <FluentIcon Value="@icon" Width="16px" Color="Color.Custom" CustomColor="@color" />
     };
 
-    private RenderFragment RenderFlatResourceRows(IEnumerable<ResourceViewModel> resources) => __builder =>
+    private RenderFragment RenderFlatResourceRows(IEnumerable<ResourceViewModel> resources, string sectionKey) => __builder =>
     {
         foreach (var resource in resources)
         {
-            RenderResourceRow(__builder, resource, row: null);
+            RenderResourceRow(__builder, resource, sectionKey, row: null);
         }
     };
 
-    private RenderFragment RenderTreeResourceRows(IReadOnlyList<ResourceGridViewModel> rows, Dictionary<string, IReadOnlyList<bool>> treeGuides) => __builder =>
+    private RenderFragment RenderTreeResourceRows(IReadOnlyList<ResourceGridViewModel> rows, Dictionary<string, IReadOnlyList<bool>> treeGuides, string sectionKey) => __builder =>
     {
         foreach (var row in rows)
         {
-            RenderResourceRow(__builder, row.Resource, row, treeGuides[row.Resource.Name]);
+            RenderResourceRow(__builder, row.Resource, sectionKey, row, treeGuides[row.Resource.Name]);
         }
     };
 
@@ -366,7 +368,7 @@
         {
             var name = telemetryResource.Name;
             var displayName = telemetryResource.DisplayName;
-            var isSelected = IsSelected(name);
+            var isSelected = IsSelected(telemetryResource);
             var unavailableReason = GetTelemetryRowUnavailableReason(telemetryResource.Resource);
             <div class="resource-row resource-row-kind-telemetry @(isSelected ? "selected" : null) @(unavailableReason is not null ? "resource-row-unavailable" : null)" @key="@($"otlp:{name}")">
                 <a class="resource-row-link"
@@ -410,18 +412,15 @@
 
     // The resource overview shows highlighted commands with labels; the resource list shows icons and a menu.
     // Menus are built when opened.
-    internal RenderFragment RenderResourceActions(ResourceViewModel resource, bool showLabels, ResourceGridViewModel? row, DisplayedUrl? primaryUrl = null) => __builder =>
+    internal RenderFragment RenderResourceActions(ResourceViewModel resource, bool showLabels, IEnumerable<CommandViewModel> commands, DisplayedUrl? primaryUrl = null) => __builder =>
     {
         var resourceName = GetResourceName(resource);
         var handlers = GetRowHandlers(resource);
-        var actionIndex = 0;
-        var highlightedIndex = 0;
         <div class="@(showLabels ? "resource-actions" : "resource-row-actions")">
-            @* The full-page list has a URLs column, so an open button would repeat its first link. *@
-            @if (!showLabels && !_isPaneFullCanvas && primaryUrl?.Url is { } primaryEndpointUrl)
+            @if (primaryUrl?.Url is { } primaryEndpointUrl)
             {
                 var primaryEndpointLabel = $"{primaryUrl.DisplayName ?? primaryUrl.Name}: {DashboardUIHelpers.MaskQueryStringValues(primaryEndpointUrl)}";
-                <a class="@($"{GetResourceRowActionClass(actionIndex++)} resource-row-primary-endpoint")"
+                <a class="resource-row-action resource-row-primary-endpoint"
                    href="@primaryEndpointUrl"
                    target="_blank"
                    rel="noreferrer noopener"
@@ -436,7 +435,7 @@
             @* Resolved icons are shared. Set the component color rather than mutating the cached icon with WithColor.
                Every action icon takes its button's text color, labeled or not, so an icon reads as part of its button
                and dims with it when the button is disabled. *@
-            @foreach (var command in showLabels ? GetHighlightedCommands(resource) : GetInlineRowCommands(resource))
+            @foreach (var command in commands)
             {
                 var commandTitle = !string.IsNullOrEmpty(command.GetDisplayDescription()) ? command.GetDisplayDescription() : command.GetDisplayName();
                 if (showLabels)
@@ -452,7 +451,7 @@
                 else
                 {
                     <FluentButton Appearance="ButtonAppearance.Transparent"
-                                  Class="@($"{GetResourceRowActionClass(actionIndex++)} resource-row-highlighted resource-row-command-slot-{highlightedIndex++}")"
+                                  Class="resource-row-action resource-row-highlighted"
                                   IconOnly="true"
                                   data-tooltip="@commandTitle"
                                   data-tooltip-positioning="above"
@@ -516,9 +515,6 @@
             }
         </span>
     };
-
-    private static string GetResourceRowActionClass(int actionIndex) =>
-        actionIndex < 2 ? $"resource-row-action resource-row-action-priority-{actionIndex}" : "resource-row-action";
 
     // Keep the heading when its title opens the resource list: a popover on collapsed desktop layouts, or a full-screen
     // sheet on mobile. The mobile picker uses a raw button for its full-width, start-aligned layout.
@@ -626,19 +622,36 @@
         }
     }
 
+    private void RenderPaneToggleButton(RenderTreeBuilder __builder)
+    {
+    <FluentButton Class="resource-pane-toggle-button"
+                  Appearance="ButtonAppearance.Default"
+                  IconOnly="true"
+                  IconStart="@(_isPaneCollapsed && !_isPaneFullCanvas ? new Icons.Regular.Size20.PanelLeftExpand() : new Icons.Regular.Size20.PanelLeftContract())"
+                  OnClick="TogglePaneCollapsedAsync"
+                  data-tooltip="@Loc[_isPaneCollapsed && !_isPaneFullCanvas ? nameof(Dashboard.Resources.Layout.ResourcePaneExpand) : nameof(Dashboard.Resources.Layout.ResourcePaneCollapse)]"
+                  aria-label="@Loc[_isPaneCollapsed && !_isPaneFullCanvas ? nameof(Dashboard.Resources.Layout.ResourcePaneExpand) : nameof(Dashboard.Resources.Layout.ResourcePaneCollapse)]"
+                  aria-expanded="@((!_isPaneCollapsed || _isPaneFullCanvas).ToString().ToLowerInvariant())" />
+    }
+
+    // A page title, such as the trace detail breadcrumbs, replaces the resource icon and title. The pane toggle stays so
+    // the resource list can still be shown.
+    private void RenderPageHeaderTitleRow(RenderTreeBuilder __builder)
+    {
+    <div class="resource-header-row">
+        @{ RenderPaneToggleButton(__builder); }
+        <div class="resource-header-text">
+            <SectionOutlet SectionName="@PageHeaderTitleSectionName" />
+        </div>
+    </div>
+    }
+
     private void RenderHeaderRow(RenderTreeBuilder __builder, bool isDesktop)
     {
     <div class="resource-header-row">
         @if (isDesktop)
         {
-            <FluentButton Class="resource-pane-toggle-button"
-                          Appearance="ButtonAppearance.Default"
-                          IconOnly="true"
-                          IconStart="@(_isPaneCollapsed && !_isPaneFullCanvas ? new Icons.Regular.Size20.PanelLeftExpand() : new Icons.Regular.Size20.PanelLeftContract())"
-                          OnClick="TogglePaneCollapsedAsync"
-                          data-tooltip="@Loc[_isPaneCollapsed && !_isPaneFullCanvas ? nameof(Dashboard.Resources.Layout.ResourcePaneExpand) : nameof(Dashboard.Resources.Layout.ResourcePaneCollapse)]"
-                          aria-label="@Loc[_isPaneCollapsed && !_isPaneFullCanvas ? nameof(Dashboard.Resources.Layout.ResourcePaneExpand) : nameof(Dashboard.Resources.Layout.ResourcePaneCollapse)]"
-                          aria-expanded="@((!_isPaneCollapsed || _isPaneFullCanvas).ToString().ToLowerInvariant())" />
+            RenderPaneToggleButton(__builder);
         }
         @if (!isDesktop || !_isPaneCollapsed)
         {
@@ -696,7 +709,9 @@
                     @Loc[nameof(Dashboard.Resources.Layout.ResourceHeaderNotFound)]
                     @if (GetReplacementReplicas(SelectedResourceName) is { Count: > 0 } replicas)
                     {
-                        <a href="@GetTabUrl(CurrentTab, replicas.Select(replica => replica.Name).ToList())">@string.Format(CultureInfo.CurrentCulture, Loc[nameof(Dashboard.Resources.Layout.ResourceHeaderShowReplacement)], replicas[0].DisplayName)</a>
+                        @* Select the replacements as a row click would, so a tab that can't show several resources, like
+                           the terminal, moves to one that can. *@
+                        <a href="@GetSelectionUrl(replicas.Select(replica => replica.Name).ToList())">@string.Format(CultureInfo.CurrentCulture, Loc[nameof(Dashboard.Resources.Layout.ResourceHeaderShowReplacement)], replicas[0].DisplayName)</a>
                     }
                 </div>
             </div>
@@ -775,26 +790,28 @@
     // columns. Each has its own renderer and its own root class (resource-row-sidebar, resource-row-table), and the
     // stylesheet keys each view's rules to that class. The pieces both share (tree guides and expand toggle, icon, error
     // badge, actions) are rendered by the methods below, so they look and behave the same in both.
-    private void RenderResourceRow(RenderTreeBuilder __builder, ResourceViewModel resource, ResourceGridViewModel? row, IReadOnlyList<bool>? treeGuides = null)
+    private void RenderResourceRow(RenderTreeBuilder __builder, ResourceViewModel resource, string sectionKey, ResourceGridViewModel? row, IReadOnlyList<bool>? treeGuides = null)
     {
         if (_isPaneFullCanvas)
         {
-            RenderTableRow(__builder, new ResourceRowContext(this, resource, row, treeGuides));
+            RenderTableRow(__builder, new ResourceRowContext(this, resource, sectionKey, row, treeGuides));
         }
         else
         {
-            RenderSidebarRow(__builder, new ResourceRowContext(this, resource, row, treeGuides));
+            RenderSidebarRow(__builder, new ResourceRowContext(this, resource, sectionKey, row, treeGuides));
         }
     }
 
     // What both row renderers compute about a resource.
-    private sealed class ResourceRowContext(ResourcesLayout layout, ResourceViewModel resource, ResourceGridViewModel? row, IReadOnlyList<bool>? treeGuides)
+    private sealed class ResourceRowContext(ResourcesLayout layout, ResourceViewModel resource, string sectionKey, ResourceGridViewModel? row, IReadOnlyList<bool>? treeGuides)
     {
         public ResourceViewModel Resource { get; } = resource;
+        // The section of the list that the row is in. A resource with several tags has a row in each of their groups.
+        public string SectionKey { get; } = sectionKey;
         public ResourceGridViewModel? Row { get; } = row;
         public IReadOnlyList<bool>? TreeGuides { get; } = treeGuides;
         public string Name { get; } = layout.GetResourceName(resource);
-        public bool IsSelected { get; } = layout.IsSelected(layout.GetResourceName(resource));
+        public bool IsSelected { get; } = layout.IsSelected(resource);
         public ResourceStateViewModel State { get; } = ResourceStateViewModel.GetStateViewModel(resource, layout.ColumnsLoc);
         public int ErrorCount { get; } = layout.GetUnviewedErrorCount(resource);
         public int Depth { get; } = row?.Depth ?? 0;
@@ -821,7 +838,7 @@
              @key="@($"sidebar:{resource.Name}")">
             @{ RenderRowLead(__builder, item); }
             <a @attributes="@GetRowLinkAttributes(item)"
-               @onclick="@GetRowHandlers(resource).Click"
+               @onclick="@GetRowHandlers(resource).Click(item.SectionKey)"
                @onclick:preventDefault="true">
                 @{ RenderRowIcon(__builder, item); }
                 @if (IsCompact)
@@ -835,15 +852,9 @@
                         @{ RenderRowHiddenIcon(__builder, item, compact: true); }
                     </span>
                     RenderRowErrorSpacer(__builder, item);
-                    <span class="resource-row-meta">
-                        @* A parameter's type says nothing its key icon and the Parameters section don't, so it's left
-                           out, which leaves its name the room. *@
-                        @if (!resource.IsParameter)
-                        {
-                            <span class="resource-row-type @(resource.IsPersistentContainer ? "resource-row-type-persistent" : null)" data-tooltip="@GetResourceTypeLabel(resource)">@GetResourceTypeLabel(resource)</span>
-                        }
-                        @{ RenderRowStateDot(__builder, item); }
-                    </span>
+                    // The badge on the icon already marks a persistent container, so the text leaves it out and the name gets
+                    // the room. The tooltip and the link's accessible description keep it.
+                    RenderRowMeta(__builder, item, resource.ResourceTypeDisplayName);
                 }
                 else
                 {
@@ -873,8 +884,9 @@
                     RenderRowErrorSpacer(__builder, item);
                 }
             </a>
+            @RenderResourceActions(resource, showLabels: false, GetSidebarCommands(item), item.PrimaryUrl)
+            @* Focusing the row shows its actions before the error badge, so the badge also comes after them in the tab order. *@
             @{ RenderRowErrorLink(__builder, item); }
-            @RenderResourceActions(resource, showLabels: false, item.Row, item.PrimaryUrl)
         </div>
     }
 
@@ -890,7 +902,7 @@
              @key="@($"table:{resource.Name}")">
             @{ RenderRowLead(__builder, item); }
             <a @attributes="@GetRowLinkAttributes(item)"
-               @onclick="@GetRowHandlers(resource).Click"
+               @onclick="@GetRowHandlers(resource).Click(item.SectionKey)"
                @onclick:preventDefault="true">
                 @{ RenderRowIcon(__builder, item); }
                 @if (IsCompact)
@@ -903,14 +915,7 @@
                         @{ RenderRowHiddenIcon(__builder, item, compact: true); }
                     </span>
                     RenderRowErrorSpacer(__builder, item);
-                    <span class="resource-row-meta">
-                        @* A parameter's type says nothing its key icon and the Parameters section don't. *@
-                        @if (!resource.IsParameter)
-                        {
-                            <span class="resource-row-type @(resource.IsPersistentContainer ? "resource-row-type-persistent" : null)" data-tooltip="@GetResourceTypeLabel(resource)">@GetResourceTypeLabel(resource)</span>
-                        }
-                        @{ RenderRowStateDot(__builder, item); }
-                    </span>
+                    RenderRowMeta(__builder, item, GetResourceTypeLabel(resource));
                 }
                 else
                 {
@@ -922,7 +927,7 @@
                             @{ RenderRowHiddenIcon(__builder, item, compact: false); }
                             @* The parts have no whitespace between them. Where this line flows as text, so that it ends with
                                an ellipsis, whitespace would render as spaces on top of their margins. *@
-                            <span class="state-dot @GetStateClass(resource)"></span><span>@item.State.Text</span><span class="resource-row-sep" aria-hidden="true">·</span><span class="resource-row-type @(resource.IsPersistentContainer ? "resource-row-type-persistent" : null)" tabindex="0" data-tooltip="@GetResourceTypeLabel(resource)">@GetResourceTypeLabel(resource)</span>
+                            <span class="state-dot @GetStateClass(resource)"></span><span>@item.State.Text</span><span class="resource-row-sep" aria-hidden="true">·</span><span class="resource-row-type" tabindex="0" data-tooltip="@GetResourceTypeLabel(resource)">@GetResourceTypeLabel(resource)</span>
                         </span>
                     </span>
                     RenderRowErrorSpacer(__builder, item);
@@ -952,7 +957,7 @@
                         }
                     </span>
                 </span>
-                <div class="resource-row-endpoints @(resource.IsParameter ? "resource-row-parameter-value" : null)">
+                <div class="resource-row-endpoints @(resource.IsParameter ? "grid-value-interaction" : null)">
                     @if (resource.IsParameter)
                     {
                         <ParameterValueColumnDisplay Resource="@resource"
@@ -989,7 +994,8 @@
             {
                 <ResourcePaneInsights Layout="@this" ResourceKey="@activityResource.ResourceKey" ResourceName="@item.Name" />
             }
-            @RenderResourceActions(resource, showLabels: false, item.Row, item.PrimaryUrl)
+            @* The URLs column has the row's links, so there's no button for the first one. *@
+            @RenderResourceActions(resource, showLabels: false, GetHighlightedCommands(resource))
         </div>
     }
 
@@ -1099,10 +1105,20 @@
         }
     }
 
-    private void RenderRowStateDot(RenderTreeBuilder __builder, ResourceRowContext item)
+    // The type and state dot at the end of a compact row.
+    private void RenderRowMeta(RenderTreeBuilder __builder, ResourceRowContext item, string typeText)
     {
-        <span class="resource-row-meta-state" data-tooltip="@item.State.Text">
-            <span class="state-dot @GetStateClass(item.Resource)"></span>
+        var resource = item.Resource;
+        <span class="resource-row-meta">
+            @* A parameter's type says nothing its key icon and the Parameters section don't, so it's left out, which leaves
+               its name the room. *@
+            @if (!resource.IsParameter)
+            {
+                <span class="resource-row-type" data-tooltip="@GetResourceTypeLabel(resource)">@typeText</span>
+            }
+            <span class="resource-row-meta-state" data-tooltip="@item.State.Text">
+                <span class="state-dot @GetStateClass(resource)"></span>
+            </span>
         </span>
     }
 
@@ -1118,8 +1134,9 @@
         }
     }
 
-    // Reserves the error badge's width in the row link. The real badge, a sibling link (see RenderRowErrorLink), is
-    // overlaid here.
+    // Reserves the error badge's place in the row link. The real badge, a sibling link (see RenderRowErrorLink), is
+    // positioned over it, except in a comfortable sidebar row while its actions show, when it follows them
+    // (see ResourcesLayout.razor.css).
     private static void RenderRowErrorSpacer(RenderTreeBuilder __builder, ResourceRowContext item)
     {
         if (item.ErrorCount > 0)
@@ -1134,10 +1151,11 @@
         if (item.ErrorCount > 0)
         {
             var errorsLabel = string.Format(CultureInfo.CurrentCulture, Loc[nameof(Dashboard.Resources.Layout.ResourcePaneUnviewedErrors)], item.ErrorCount);
-            <a class="error-badge resource-row-error-link"
+            <a class="resource-row-error-link"
                href="@DashboardUrls.StructuredLogsUrl(item.Name, logLevel: "error")"
                aria-label="@errorsLabel"
-               data-tooltip="@errorsLabel">@item.ErrorCount</a>
+               data-tooltip="@errorsLabel"
+               data-tooltip-positioning="above"><span class="error-badge">@item.ErrorCount</span></a>
         }
     }
 

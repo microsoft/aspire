@@ -4,6 +4,7 @@
 using Aspire.Cli.Backchannel;
 using Aspire.Cli.Bundles;
 using Aspire.Cli.Commands;
+using Aspire.Cli.Diagnostics;
 using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Tests.TestServices;
@@ -703,7 +704,7 @@ public class TestCommandTests(ITestOutputHelper outputHelper)
             workspace.CreateExecutionContext(), nonInteractive
                 ? new CliHostEnvironment(new ConfigurationBuilder().Build(), nonInteractive: true)
                 : TestHelpers.CreateInteractiveHostEnvironment(),
-            new EnvironmentProcessPathProvider(), loggerFactory ?? NullLoggerFactory.Instance, new ConsoleLogBufferContext(), TimeProvider.System);
+            new EnvironmentProcessPathProvider(), loggerFactory ?? NullLoggerFactory.Instance, new ConsoleLogBufferContext(), FileLoggerProvider.CreateDisabled("unused.log"), TimeProvider.System);
     }
 
     [Theory]

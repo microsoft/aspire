@@ -46,10 +46,14 @@ on:
         required: false
         type: boolean
         default: false
-
-permissions:
-  actions: read
-  contents: read
+      includeArtifactMetadata:
+        required: false
+        type: boolean
+        default: false
+      cliE2ERegistryTag:
+        description: Published GHCR tag; empty means use the workflow artifacts
+        required: false
+        type: string
 
 jobs:
 
@@ -165,54 +169,128 @@ jobs:
 
       - name: Pin container runtime to Docker (Windows)
         # Windows images ship WSL, which puts wslc.exe on PATH. Without a configured runtime, DCP
-        # runs `wslc info` and `wslc network list` on every AppHost start. On these hosted runners
-        # that correlates with workers freezing and being reported as "lost communication".
+        # runs `wslc info` and `wslc network list` on every AppHost start. That boots a WSL VM, which
+        # freezes some hosted runners, and GitHub reports them as "lost communication".
         # Docker is the only runtime used on these runners. See https://github.com/microsoft/aspire/issues/21570
         if: runner.os == 'Windows'
         shell: pwsh
         run: '"ASPIRE_CONTAINER_RUNTIME=docker" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append'
 
-      - name: Download prebuilt CLI E2E Docker image
+      - name: Hide wslc (Windows)
+        # Tests can bypass the pin above. Starting wslc.exe can freeze the runner; see the script.
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./eng/scripts/hide-wslc.ps1
+
+      # Select images from the test class source instead of downloading every 400-700 MB
+      # image into each split job. See docs/ci/cli-e2e-images.md.
+      - name: Resolve required CLI E2E Docker images
+        id: cli_e2e_images
         if: ${{ fromJson(inputs.properties).requiresCliArchive == true && runner.os == 'Linux' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 eng/scripts/resolve-cli-e2e-images.py \
+            --tests-dir tests/Aspire.Cli.EndToEnd.Tests \
+            --test-args="$EXTRA_TEST_ARGS" >> "$GITHUB_OUTPUT"
+
+      # Artifacts are the fallback when the build could not publish to GHCR (for example
+      # fork PRs). They normally download in about a minute, but a single download
+      # occasionally stalls for 30+ minutes and exhausts the job timeout. Bound each
+      # attempt and retry once so a stall costs minutes instead of the whole job.
+      - name: Download prebuilt CLI E2E .NET Docker image
+        id: download_cli_e2e_dotnet_image
+        if: ${{ inputs.cliE2ERegistryTag == '' && steps.cli_e2e_images.outputs.dotnet == 'true' }}
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cli-e2e-dotnet-image
+          path: ${{ github.workspace }}/cli-e2e-image
+
+      - name: Retry downloading prebuilt CLI E2E .NET Docker image
+        if: ${{ steps.download_cli_e2e_dotnet_image.outcome == 'failure' }}
+        timeout-minutes: 5
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: cli-e2e-dotnet-image
           path: ${{ github.workspace }}/cli-e2e-image
 
       - name: Download prebuilt CLI E2E polyglot Docker image
-        if: ${{ fromJson(inputs.properties).requiresCliArchive == true && runner.os == 'Linux' }}
+        id: download_cli_e2e_polyglot_image
+        if: ${{ inputs.cliE2ERegistryTag == '' && steps.cli_e2e_images.outputs.polyglot == 'true' }}
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cli-e2e-polyglot-image
+          path: ${{ github.workspace }}/cli-e2e-image
+
+      - name: Retry downloading prebuilt CLI E2E polyglot Docker image
+        if: ${{ steps.download_cli_e2e_polyglot_image.outcome == 'failure' }}
+        timeout-minutes: 5
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: cli-e2e-polyglot-image
           path: ${{ github.workspace }}/cli-e2e-image
 
       - name: Download prebuilt CLI E2E Java Docker image
-        if: ${{ fromJson(inputs.properties).requiresCliArchive == true && runner.os == 'Linux' && contains(inputs.testShortName, 'Java') }}
+        id: download_cli_e2e_java_image
+        if: ${{ inputs.cliE2ERegistryTag == '' && steps.cli_e2e_images.outputs.java == 'true' }}
+        continue-on-error: true
+        timeout-minutes: 5
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: cli-e2e-polyglot-java-image
           path: ${{ github.workspace }}/cli-e2e-image
 
-      # Go CLI E2E classes are named Go*, so '-Go' matches the class suffix of the split job name
-      # (Cli.EndToEnd-GoStarterTemplateTests) without matching names that merely contain "go" (MongoDB, Config).
+      - name: Retry downloading prebuilt CLI E2E Java Docker image
+        if: ${{ steps.download_cli_e2e_java_image.outcome == 'failure' }}
+        timeout-minutes: 5
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cli-e2e-polyglot-java-image
+          path: ${{ github.workspace }}/cli-e2e-image
+
       - name: Download prebuilt CLI E2E Go Docker image
-        if: ${{ fromJson(inputs.properties).requiresCliArchive == true && runner.os == 'Linux' && contains(inputs.testShortName, '-Go') }}
+        id: download_cli_e2e_go_image
+        if: ${{ inputs.cliE2ERegistryTag == '' && steps.cli_e2e_images.outputs.go == 'true' }}
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cli-e2e-polyglot-go-image
+          path: ${{ github.workspace }}/cli-e2e-image
+
+      - name: Retry downloading prebuilt CLI E2E Go Docker image
+        if: ${{ steps.download_cli_e2e_go_image.outcome == 'failure' }}
+        timeout-minutes: 5
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: cli-e2e-polyglot-go-image
           path: ${{ github.workspace }}/cli-e2e-image
 
       - name: Load prebuilt CLI E2E Docker images
-        if: ${{ fromJson(inputs.properties).requiresCliArchive == true && runner.os == 'Linux' }}
+        if: ${{ steps.cli_e2e_images.outcome == 'success' }}
+        timeout-minutes: 12
         shell: bash
+        env:
+          CLI_E2E_REGISTRY_TAG: ${{ inputs.cliE2ERegistryTag }}
+          GHCR_TOKEN: ${{ inputs.cliE2ERegistryTag != '' && github.token || '' }}
+          REQUIRE_DOTNET_IMAGE: ${{ steps.cli_e2e_images.outputs.dotnet }}
+          REQUIRE_POLYGLOT_IMAGE: ${{ steps.cli_e2e_images.outputs.polyglot }}
+          REQUIRE_JAVA_IMAGE: ${{ steps.cli_e2e_images.outputs.java }}
+          REQUIRE_GO_IMAGE: ${{ steps.cli_e2e_images.outputs.go }}
         run: |
           set -euo pipefail
           eng/scripts/load-cli-e2e-images.sh \
             --image-dir "${{ github.workspace }}/cli-e2e-image" \
-            --require-dotnet true \
-            --require-polyglot true \
-            --require-java "${{ contains(inputs.testShortName, 'Java') }}" \
-            --require-go "${{ contains(inputs.testShortName, '-Go') }}"
+            --require-dotnet "$REQUIRE_DOTNET_IMAGE" \
+            --require-polyglot "$REQUIRE_POLYGLOT_IMAGE" \
+            --require-java "$REQUIRE_JAVA_IMAGE" \
+            --require-go "$REQUIRE_GO_IMAGE"
+          # Fail tests that need an image this job did not download instead of building it.
+          echo "ASPIRE_E2E_REQUIRE_PREBUILT_IMAGES=true" >> "$GITHUB_ENV"
 
       - name: Download built nugets
         if: ${{ fromJson(inputs.properties).requiresNugets == true }}
@@ -321,7 +399,8 @@ jobs:
           /bl:${{ github.workspace }}/artifacts/log/Debug/InstallSdkForTesting.binlog
 
       - name: Install Azure Functions Core Tools
-        if: runner.os == 'Linux' && (inputs.testShortName == 'Playground' || inputs.testShortName == 'Azure')
+        # Hosting.Azure's process/queue scenario needs Core Tools; Windows excludes its container dependency.
+        if: runner.os == 'Linux' && (inputs.testShortName == 'Playground' || inputs.testShortName == 'Azure' || inputs.testShortName == 'Hosting.Azure')
         shell: bash
         run: |
           set -euo pipefail
@@ -329,13 +408,15 @@ jobs:
           # The npm package floats a nested CDN payload from its postinstall script, so a bad publish
           # can break CI even when the package version range has not changed. Download the same
           # pinned release shape used by extension E2E instead.
-          core_tools_version='4.12.1'
+          # Current queue bindings require System.Memory.Data 10; 4.13 ships 8 and fails at host startup.
+          # https://github.com/Azure/azure-functions-core-tools/releases/tag/4.17.0
+          core_tools_version='4.17.0'
           core_tools_directory="$RUNNER_TEMP/azure-functions-core-tools"
           core_tools_archive="$RUNNER_TEMP/Azure.Functions.Cli.linux-x64.${core_tools_version}.zip"
           curl --fail --location --retry 3 --retry-all-errors \
             --output "$core_tools_archive" \
             "https://github.com/Azure/azure-functions-core-tools/releases/download/${core_tools_version}/Azure.Functions.Cli.linux-x64.${core_tools_version}.zip"
-          echo 'faf8fb8d50b5293df338bec70594b12f45730e9fe251805298859b2238cf627e  '"$core_tools_archive" | sha256sum --check -
+          echo '39a83314502804bcfb70b5a9f280ae9a1afe7fe6a6c33386a05087a2c424ecd3  '"$core_tools_archive" | sha256sum --check -
           mkdir -p "$core_tools_directory"
           unzip -q "$core_tools_archive" -d "$core_tools_directory"
           chmod +x "$core_tools_directory/func"
@@ -833,7 +914,23 @@ jobs:
         if: ${{ always() && runner.os == 'Windows' }}
         continue-on-error: true
         shell: pwsh
-        run: ./eng/scripts/ci-resource-monitor.ps1 -Mode Stop -OutputDirectory "${{ github.workspace }}/artifacts/log/test-logs/resource-monitor"
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          ./eng/scripts/ci-resource-monitor.ps1 -Mode Stop `
+            -OutputDirectory "${{ github.workspace }}/artifacts/log/test-logs/resource-monitor" `
+            -WriteJobSummary:($env:JOB_STATUS -ne 'success')
+
+      - name: Write test artifact metadata
+        if: ${{ always() && inputs.includeArtifactMetadata }}
+        shell: pwsh
+        env:
+          TEST_SHORT_NAME: ${{ inputs.testShortName }}
+          TEST_OS: ${{ inputs.os }}
+          TEST_ARTIFACT_NAME: logs-${{ inputs.testShortName }}-${{ inputs.os }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: ./eng/scripts/write-test-artifact-metadata.ps1
 
       - name: Upload logs, and test results
         id: upload-logs
@@ -842,6 +939,7 @@ jobs:
         with:
           name: logs-${{ inputs.testShortName }}-${{ inputs.os }}
           path: |
+            test-artifact-metadata.json
             **/*.binlog
             testresults/**
             artifacts/bin/Aspire.Templates.Tests/Debug/net10.0/logs/**

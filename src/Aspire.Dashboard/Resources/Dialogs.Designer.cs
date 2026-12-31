@@ -70,7 +70,7 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Aspire gives AI coding agents deep observability into your app using the same information visible in the dashboard. Agents use telemetry to diagnose issues faster and verify fixes with confidence. 🚀  - 📊 Distributed traces - 🔗 Trace spans - 🪵 Structured logs - 🗂️ Zip file export  AI agents access dashboard telemetry using the Aspire CLI. [Install the Aspire CLI]({2}) if you haven&apos;t already.  Use Aspire CLI commands to retrieve telemetry data directly in your terminal:  ```bash aspire otel logs --dashbo [rest of string was truncated].
+        ///   Looks up a localized string similar to Aspire gives AI coding agents deep observability into your app using the same information visible in the dashboard. Agents use telemetry to diagnose issues faster and verify fixes with confidence. 🚀  - 📊 Distributed traces - 🔗 Trace spans - 🪵 Structured logs - 🗂️ Zip file export  AI agents access dashboard telemetry using the Aspire CLI. [Install the Aspire CLI]({2}) if you haven&apos;t already.  Use Aspire CLI commands to retrieve telemetry data directly in your terminal:  ```bash {0} ```  This is one exam [rest of string was truncated].
         /// </summary>
         public static string AIAgentsDialogStandaloneDescription {
             get {
@@ -1960,7 +1960,7 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Set OTEL_EXPORTER_OTLP_HEADERS to x-otlp-api-key=&lt;your-api-key&gt;, replacing &lt;your-api-key&gt; with the dashboard&apos;s configured OTLP API key..
+        ///   Looks up a localized string similar to Set {0} to {1}, replacing {2} with the dashboard&apos;s configured OTLP API key..
         /// </summary>
         public static string TelemetryHelpApiKeyDescription {
             get {

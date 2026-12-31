@@ -17,4 +17,7 @@ public class ApplicationOrchestratorProxy
     public Task StartResourceAsync(string resourceName, CancellationToken cancellationToken) => _orchestrator.StartResourceAsync(resourceName, cancellationToken);
 
     public Task StopResourceAsync(string resourceName, CancellationToken cancellationToken) => _orchestrator.StopResourceAsync(resourceName, cancellationToken);
+
+    public Task<bool> StopAndWaitForResourceCleanupAsync(CancellationToken cancellationToken) =>
+        _orchestrator.StopAndWaitForResourceCleanupAsync(static () => { }, cancellationToken);
 }

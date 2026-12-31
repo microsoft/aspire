@@ -267,7 +267,7 @@ public sealed class ResourceTagStoreTests
         _browser.FailReads = true;
         var reloadedStore = CreateStore();
         await reloadedStore.EnsureLoadedAsync().DefaultTimeout();
-        Assert.Equal(SettingUpdateResult.NotSaved, await reloadedStore.AddTagAsync("worker", "core"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => reloadedStore.AddTagAsync("worker", "core"));
         Assert.Empty(reloadedStore.GetTags("worker"));
         Assert.Equal(saved, _browser.Items[s_storageKey]);
 
@@ -287,7 +287,7 @@ public sealed class ResourceTagStoreTests
         var saved = _browser.Items[s_storageKey];
 
         _browser.FailReads = true;
-        Assert.Equal(SettingUpdateResult.NotSaved, await store.AddTagAsync("api", "core"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.AddTagAsync("api", "core"));
         Assert.Equal(["backend"], store.GetTags("api"));
         Assert.Equal(saved, _browser.Items[s_storageKey]);
 
@@ -304,7 +304,7 @@ public sealed class ResourceTagStoreTests
         var store = await CreateLoadedStoreAsync();
         await store.AddTagAsync("api", "backend");
 
-        var otherApp = new ResourceTagStore(_browser.Storage, _locks, Options.Create(new DashboardOptions { ApplicationName = "Other App" }), NullLogger<ResourceTagStore>.Instance);
+        var otherApp = new ResourceTagStore(CreateRepository(), Options.Create(new DashboardOptions { ApplicationName = "Other App" }), NullLogger<ResourceTagStore>.Instance);
         await otherApp.EnsureLoadedAsync().DefaultTimeout();
 
         Assert.Empty(otherApp.GetAllTags());
@@ -346,7 +346,10 @@ public sealed class ResourceTagStoreTests
     }
 
     private ResourceTagStore CreateStore() =>
-        new(_browser.Storage, _locks, Options.Create(new DashboardOptions { ApplicationName = "TestApp" }), NullLogger<ResourceTagStore>.Instance);
+        new(CreateRepository(), Options.Create(new DashboardOptions { ApplicationName = "TestApp" }), NullLogger<ResourceTagStore>.Instance);
+
+    private BrowserDashboardSettingsRepository CreateRepository() =>
+        new(_browser.Storage, _locks);
 
     private async Task<ResourceTagStore> CreateLoadedStoreAsync()
     {

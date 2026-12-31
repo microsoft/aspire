@@ -30,6 +30,7 @@ internal static class CliE2ETestHelpers
     internal const string RequirePolyglotJavaImageEnvironmentVariableName = "ASPIRE_E2E_REQUIRE_POLYGLOT_JAVA_IMAGE";
     internal const string PolyglotGoImageEnvironmentVariableName = "ASPIRE_E2E_POLYGLOT_GO_IMAGE";
     internal const string RequirePolyglotGoImageEnvironmentVariableName = "ASPIRE_E2E_REQUIRE_POLYGLOT_GO_IMAGE";
+    internal const string RequirePrebuiltImagesEnvironmentVariableName = "ASPIRE_E2E_REQUIRE_PREBUILT_IMAGES";
     internal const string CliVersionOutputDirEnvironmentVariableName = "ASPIRE_E2E_CLI_VERSION_OUTPUT_DIR";
     internal const string ContainerCliVersionOutputDir = "/tmp/aspire-cli-versions";
     private static readonly Regex s_commitShaPattern = new("^[0-9a-fA-F]{40}$", RegexOptions.Compiled);
@@ -270,6 +271,7 @@ internal static class CliE2ETestHelpers
         // The Java and Go variants extend the shared polyglot base image, which must exist locally before their Dockerfiles build.
         if (variant is (DockerfileVariant.PolyglotJava or DockerfileVariant.PolyglotGo) && prebuiltImageName is null)
         {
+            ThrowIfDockerfileBuildIsNotAllowed(variant);
             EnsurePolyglotBaseImage(repoRoot, output);
         }
 
@@ -359,6 +361,14 @@ internal static class CliE2ETestHelpers
             return;
         }
 
+        ThrowIfDockerfileBuildIsNotAllowed(variant);
+
+        options.DockerfilePath = GetDockerfilePath(repoRoot, variant);
+        options.BuildContext = repoRoot;
+    }
+
+    private static void ThrowIfDockerfileBuildIsNotAllowed(DockerfileVariant variant)
+    {
         if (variant is DockerfileVariant.DotNet && IsDotNetImageRequired())
         {
             throw new InvalidOperationException($"{DotNetImageEnvironmentVariableName} must be set when the prebuilt CLI E2E .NET image is required.");
@@ -379,8 +389,17 @@ internal static class CliE2ETestHelpers
             throw new InvalidOperationException($"{PolyglotGoImageEnvironmentVariableName} must be set when the prebuilt CLI E2E Go image is required.");
         }
 
-        options.DockerfilePath = GetDockerfilePath(repoRoot, variant);
-        options.BuildContext = repoRoot;
+        // CI split jobs download only the images that eng/scripts/resolve-cli-e2e-images.py selects
+        // from the test class source. Building a missing image here would hide a wrong selection
+        // behind a slow Dockerfile build, so fail and point at the selection rules instead.
+        if (IsImageRequired(RequirePrebuiltImagesEnvironmentVariableName))
+        {
+            throw new InvalidOperationException(
+                $"The prebuilt CLI E2E {variant} image was not loaded for this job and {RequirePrebuiltImagesEnvironmentVariableName} disallows building it from a Dockerfile. " +
+                $"eng/scripts/resolve-cli-e2e-images.py selects images from the DockerfileVariant references in the test class source; " +
+                $"pass variant: DockerfileVariant.{variant} explicitly to CreateDockerTestTerminal in the test class, " +
+                $"and remove [{nameof(NoPrebuiltCliE2EImagesAttribute)}] if the class has it.");
+        }
     }
 
     private static string? GetPrebuiltImageName(DockerfileVariant variant)
@@ -536,11 +555,9 @@ internal static class CliE2ETestHelpers
             startInfo.ArgumentList.Add(repoRoot);
 
             using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("Failed to start docker build process.");
-            var standardOutput = process.StandardOutput.ReadToEnd();
-            var standardError = process.StandardError.ReadToEnd();
-            process.WaitForExit();
+            var (exitCode, standardOutput, standardError) = DockerBuildOutput.Read(process);
 
-            if (process.ExitCode != 0)
+            if (exitCode != 0)
             {
                 throw new InvalidOperationException(
                     $"Failed to build shared polyglot Docker base image.{Environment.NewLine}" +
@@ -586,11 +603,9 @@ internal static class CliE2ETestHelpers
             startInfo.ArgumentList.Add(repoRoot);
 
             using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("Failed to start docker build process.");
-            var standardOutput = process.StandardOutput.ReadToEnd();
-            var standardError = process.StandardError.ReadToEnd();
-            process.WaitForExit();
+            var (exitCode, standardOutput, standardError) = DockerBuildOutput.Read(process);
 
-            if (process.ExitCode != 0)
+            if (exitCode != 0)
             {
                 throw new InvalidOperationException(
                     $"Failed to build shared Podman Docker base image.{Environment.NewLine}" +

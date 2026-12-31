@@ -7,8 +7,10 @@
 
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.EntityFrameworkCore;
+using Aspire.Hosting.EntityFrameworkCore.Resources;
 using Aspire.Hosting.Pipelines;
 using System.Diagnostics;
+using System.Globalization;
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -259,7 +261,7 @@ public static class EFResourceBuilderExtensions
         if (projectMetadata.IsFileBasedApp)
         {
             throw new InvalidOperationException(
-                $"EF Core migrations require a project file. Resource '{builder.Resource.Name}' is a file-based app.");
+                string.Format(CultureInfo.CurrentCulture, MessageStrings.MigrationsRequireProjectFile, builder.Resource.Name));
         }
 
         var migrationResource = new EFMigrationResource(name, builder.Resource, dbContextTypeName)

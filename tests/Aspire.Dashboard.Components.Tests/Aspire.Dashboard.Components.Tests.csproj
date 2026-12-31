@@ -12,6 +12,7 @@
   </PropertyGroup>
 
   <ItemGroup Condition="'$(IncludeLegacyDashboard)' == 'false'">
+    <Compile Remove="Dialogs\AIAgentsHelpTests.Legacy.cs" />
     <Compile Remove="Dialogs\LegacySettingsDialogTests.cs" />
     <Compile Remove="Layout\LegacyNavMenuTests.cs" />
     <Compile Remove="Layout\MainLayoutTests.Legacy.cs" />
@@ -39,6 +40,7 @@
     <Compile Include="$(TestsSharedDir)TemporaryWorkspace.cs" Link="shared/TemporaryWorkspace.cs" />
     <Compile Include="$(TestsSharedDir)Telemetry\TelemetryTestHelpers.cs" Link="shared/Telemetry/TelemetryTestHelpers.cs" />
     <Compile Include="$(TestsSharedDir)Telemetry\HistogramTestHelpers.cs" Link="shared/Telemetry/HistogramTestHelpers.cs" />
+    <Compile Include="$(TestsSharedDir)Telemetry\DimensionScopeTestExtensions.cs" Link="shared/Telemetry/DimensionScopeTestExtensions.cs" />
     <Compile Include="$(TestsSharedDir)Logging\*.cs" LinkBase="shared/Logging" />
     <Compile Include="$(TestsSharedDir)DashboardModel\*.cs" LinkBase="shared/DashboardModel" />
     <Compile Include="..\Aspire.Dashboard.Tests\Model\MockKnownPropertyLookup.cs" Link="Shared\MockKnownPropertyLookup.cs" />

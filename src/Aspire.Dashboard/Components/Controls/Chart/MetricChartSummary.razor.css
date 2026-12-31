@@ -1,0 +1,79 @@
+.metric-chart-summary {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: var(--spacingHorizontalM);
+    /* Run the divider to the edges of the card. */
+    margin: 0 calc(-1 * var(--aspire-card-padding-inline)) var(--aspire-space-3);
+    padding: 0 var(--aspire-card-padding-inline) var(--aspire-space-3);
+    border-bottom: 1px solid var(--aspire-card-divider-color);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+
+.metric-chart-summary-value {
+    /* Center the tooltip on the value when the label is wider. */
+    width: fit-content;
+    font-family: var(--aspire-font-display);
+    font-size: var(--fontSizeBase600);
+    font-weight: var(--aspire-font-weight-semibold);
+    line-height: 1.2;
+}
+
+.metric-chart-summary-label {
+    margin-block-start: var(--spacingVerticalXS);
+    color: var(--colorNeutralForeground3);
+}
+
+.metric-chart-summary-actions {
+    display: grid;
+    justify-items: end;
+    gap: var(--spacingVerticalS);
+    margin-inline-start: auto;
+}
+
+.metric-chart-current {
+    color: var(--colorNeutralForeground3);
+}
+
+.metric-chart-current ::deep strong {
+    color: var(--colorNeutralForeground1);
+    font-weight: var(--aspire-font-weight-semibold);
+}
+
+.metric-chart-summary-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--spacingHorizontalS);
+}
+
+.metric-chart-mode {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--spacingHorizontalXXS);
+}
+
+.metric-chart-mode button {
+    min-height: 32px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: var(--aspire-radius-round);
+    background: transparent;
+    color: var(--colorNeutralForeground3);
+    cursor: pointer;
+    font: inherit;
+}
+
+.metric-chart-mode button:hover,
+.metric-chart-mode button[aria-pressed="true"] {
+    background: var(--aspire-card-button-active-background);
+    color: var(--colorNeutralForeground1);
+}
+
+.metric-chart-mode button[aria-pressed="true"] {
+    font-weight: var(--aspire-font-weight-semibold);
+}

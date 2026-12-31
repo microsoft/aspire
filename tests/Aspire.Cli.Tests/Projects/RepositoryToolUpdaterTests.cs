@@ -242,7 +242,7 @@ public class RepositoryToolUpdaterTests(ITestOutputHelper outputHelper)
         Assert.Equal(unrelatedContent, await File.ReadAllTextAsync(unrelatedPath));
         Assert.Equal(localManifest, await File.ReadAllTextAsync(localManifestPath));
         Assert.Single(interaction.BooleanPromptCalls);
-        Assert.Contains(interaction.DisplayedMessages, message => message.Message == UpdateCommandStrings.RestoreRepositoryDotNetTool);
+        Assert.Contains(interaction.DisplayedMessages, message => message.Message.Contains("dotnet tool restore", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -300,7 +300,7 @@ public class RepositoryToolUpdaterTests(ITestOutputHelper outputHelper)
             Assert.Equal(original, await File.ReadAllBytesAsync(path));
         }
         Assert.Single(interaction.BooleanPromptCalls);
-        Assert.Contains(interaction.DisplayedMessages, message => message.Message == UpdateCommandStrings.RestoreRepositoryNpmTool);
+        Assert.Contains(interaction.DisplayedMessages, message => message.Message.Contains("npm install", StringComparison.Ordinal));
     }
 
     [Theory]

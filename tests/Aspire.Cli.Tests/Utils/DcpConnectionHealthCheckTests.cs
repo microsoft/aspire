@@ -130,12 +130,12 @@ public class DcpConnectionHealthCheckTests(ITestOutputHelper outputHelper)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var dcpDirectory = CreateDcpDirectoryWithExecutable(workspace);
-        TestProcessExecution? execution = null;
-        var processExecutionFactory = new TestProcessExecutionFactory
+        TestChildProcess? execution = null;
+        var childProcessFactory = new TestChildProcessFactory
         {
             CreateExecutionWithFileNameCallback = (fileName, args, env, _, options) =>
             {
-                var testExecution = new TestProcessExecution(
+                var testExecution = new TestChildProcess(
                     fileName,
                     args,
                     env,
@@ -152,7 +152,7 @@ public class DcpConnectionHealthCheckTests(ITestOutputHelper outputHelper)
         };
         var checker = new DcpConnectionChecker(
             CertificateManager.Create(NullLogger.Instance, new HostEnvironment(), nssDbOverride: null, temporaryStorage: new Aspire.Shared.TemporaryStorage()),
-            processExecutionFactory,
+            childProcessFactory,
             CreateExecutionContext(workspace),
             new HostEnvironment(),
             new Aspire.Shared.TemporaryStorage(),
@@ -181,10 +181,10 @@ public class DcpConnectionHealthCheckTests(ITestOutputHelper outputHelper)
         using var certificate = certificateManager.CreateAspNetCoreHttpsDevelopmentCertificate(
             DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
         certificateManager.Certificates.Add(certificate.Export(X509ContentType.Pfx));
-        var factory = new TestProcessExecutionFactory
+        var factory = new TestChildProcessFactory
         {
             CreateExecutionWithFileNameCallback = (fileName, arguments, environment, _, options) =>
-                new TestProcessExecution(fileName, arguments, environment, options,
+                new TestChildProcess(fileName, arguments, environment, options,
                     (_, _, _) => Task.FromResult((0, (string?)null)), () => 1)
                 {
                     StartReturnValue = false,
@@ -195,7 +195,7 @@ public class DcpConnectionHealthCheckTests(ITestOutputHelper outputHelper)
 
         var result = await checker.TestConnectionAsync(dcpDirectory.FullName, useDeveloperCertificate, TestContext.Current.CancellationToken);
 
-        var execution = Assert.IsType<TestProcessExecution>(Assert.Single(factory.CreatedExecutions));
+        var execution = Assert.IsType<TestChildProcess>(Assert.Single(factory.CreatedExecutions));
         var sessionDirectory = Assert.IsType<string>(execution.EnvironmentVariables["DCP_SESSION_FOLDER"]);
         var expectedArguments = new List<string>
         {
@@ -219,10 +219,10 @@ public class DcpConnectionHealthCheckTests(ITestOutputHelper outputHelper)
         Assert.Equal(0, execution.KillCount);
         Assert.Equal(1, execution.DisposeCount);
         Assert.False(Directory.Exists(sessionDirectory));
-        Assert.NotNull(factory.LastProcessInvocationOptions);
-        Assert.False(factory.LastProcessInvocationOptions.Detached);
-        Assert.False(factory.LastProcessInvocationOptions.KillOnParentExit);
-        Assert.Equal(ChildProcessLifetime.CallerManaged, factory.LastProcessInvocationOptions.Lifetime);
+        Assert.NotNull(factory.LastOptions);
+        Assert.False(factory.LastOptions.Detached);
+        Assert.False(factory.LastOptions.KillOnParentExit);
+        Assert.Equal(ChildProcessLifetime.CallerManaged, factory.LastOptions.Lifetime);
     }
 
     [Theory]
@@ -239,7 +239,7 @@ public class DcpConnectionHealthCheckTests(ITestOutputHelper outputHelper)
             certificateManager.Certificates.Add(certificate.Export(X509ContentType.Pfx));
         }
 
-        var factory = new TestProcessExecutionFactory();
+        var factory = new TestChildProcessFactory();
         var checker = CreateConnectionChecker(workspace, factory, certificateManager);
 
         var result = await checker.TestConnectionAsync(workspace.Path, useDeveloperCertificate: true, TestContext.Current.CancellationToken);
@@ -259,7 +259,7 @@ public class DcpConnectionHealthCheckTests(ITestOutputHelper outputHelper)
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
 
         var connection = checker.TestConnectionAsync(workspace.Path, useDeveloperCertificate: false, cancellation.Token);
-        var execution = Assert.IsType<TestProcessExecution>(Assert.Single(factory.CreatedExecutions));
+        var execution = Assert.IsType<TestChildProcess>(Assert.Single(factory.CreatedExecutions));
         Assert.True(execution.Started);
         cancellation.Cancel();
 
@@ -278,7 +278,7 @@ public class DcpConnectionHealthCheckTests(ITestOutputHelper outputHelper)
 
         var result = await checker.TestConnectionAsync(workspace.Path, useDeveloperCertificate: false, TestContext.Current.CancellationToken);
 
-        var execution = Assert.IsType<TestProcessExecution>(Assert.Single(factory.CreatedExecutions));
+        var execution = Assert.IsType<TestChildProcess>(Assert.Single(factory.CreatedExecutions));
         Assert.Equal(EnvironmentCheckStatus.Pass, result.Status);
         Assert.Equal(DoctorCommandStrings.DcpEphemeralCertificateConnectionSucceededMessage, result.Message);
         AssertKilledAndCleanedUp(execution);
@@ -297,7 +297,7 @@ public class DcpConnectionHealthCheckTests(ITestOutputHelper outputHelper)
         Assert.Equal(EnvironmentCheckStatus.Fail, result.Status);
         Assert.Equal(DoctorCommandStrings.DcpEphemeralCertificateConnectionFailedMessage, result.Message);
         Assert.False(string.IsNullOrWhiteSpace(result.Details));
-        AssertKilledAndCleanedUp(Assert.IsType<TestProcessExecution>(Assert.Single(factory.CreatedExecutions)));
+        AssertKilledAndCleanedUp(Assert.IsType<TestChildProcess>(Assert.Single(factory.CreatedExecutions)));
     }
 
     [Theory]
@@ -331,7 +331,7 @@ public class DcpConnectionHealthCheckTests(ITestOutputHelper outputHelper)
         var exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => connection);
 
         Assert.Equal(cancellation.Token, exception.CancellationToken);
-        AssertKilledAndCleanedUp(Assert.IsType<TestProcessExecution>(Assert.Single(factory.CreatedExecutions)));
+        AssertKilledAndCleanedUp(Assert.IsType<TestChildProcess>(Assert.Single(factory.CreatedExecutions)));
     }
 
     [Theory]
@@ -349,19 +349,19 @@ public class DcpConnectionHealthCheckTests(ITestOutputHelper outputHelper)
             () => checker.TestConnectionAsync(workspace.Path, useDeveloperCertificate: false, cancellation.Token));
 
         Assert.Equal(cancellation.Token, exception.CancellationToken);
-        AssertKilledAndCleanedUp(Assert.IsType<TestProcessExecution>(Assert.Single(factory.CreatedExecutions)));
+        AssertKilledAndCleanedUp(Assert.IsType<TestChildProcess>(Assert.Single(factory.CreatedExecutions)));
     }
 
-    private static TestProcessExecutionFactory CreateFakeDcpFactory(FakeDcpApiServer server, Action? onDispose = null)
+    private static TestChildProcessFactory CreateFakeDcpFactory(FakeDcpApiServer server, Action? onDispose = null)
     {
-        return new TestProcessExecutionFactory
+        return new TestChildProcessFactory
         {
             CreateExecutionWithFileNameCallback = (fileName, arguments, environment, _, options) =>
             {
                 Assert.NotNull(environment);
                 File.WriteAllText(Path.Combine(environment["DCP_SESSION_FOLDER"], "kubeconfig"), server.Kubeconfig);
 
-                return new TestProcessExecution(fileName, arguments, environment, options,
+                return new TestChildProcess(fileName, arguments, environment, options,
                     (_, _, _) => Task.FromResult((0, (string?)null)), () => 1)
                 {
                     ExitsWhenKilled = true,
@@ -377,10 +377,10 @@ public class DcpConnectionHealthCheckTests(ITestOutputHelper outputHelper)
     public async Task TestConnectionAsync_WhenStartThrows_ReturnsFailureAndDisposesExecution(bool timedOut)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        var factory = new TestProcessExecutionFactory
+        var factory = new TestChildProcessFactory
         {
             CreateExecutionWithFileNameCallback = (fileName, arguments, environment, _, options) =>
-                new TestProcessExecution(fileName, arguments, environment, options,
+                new TestChildProcess(fileName, arguments, environment, options,
                     (_, _, _) => Task.FromResult((0, (string?)null)), () => 1)
                 {
                     StartException = timedOut ? new OperationCanceledException() : new InvalidOperationException("test-start-failure"),
@@ -391,7 +391,7 @@ public class DcpConnectionHealthCheckTests(ITestOutputHelper outputHelper)
 
         var result = await checker.TestConnectionAsync(workspace.Path, useDeveloperCertificate: false, TestContext.Current.CancellationToken);
 
-        var execution = Assert.IsType<TestProcessExecution>(Assert.Single(factory.CreatedExecutions));
+        var execution = Assert.IsType<TestChildProcess>(Assert.Single(factory.CreatedExecutions));
         Assert.Equal(EnvironmentCheckStatus.Fail, result.Status);
         Assert.Equal(DoctorCommandStrings.DcpEphemeralCertificateConnectionFailedMessage, result.Message);
         Assert.Equal(timedOut
@@ -412,7 +412,7 @@ public class DcpConnectionHealthCheckTests(ITestOutputHelper outputHelper)
 
         var result = await checker.TestConnectionAsync(workspace.Path, useDeveloperCertificate: false, TestContext.Current.CancellationToken);
 
-        var execution = Assert.IsType<TestProcessExecution>(Assert.Single(factory.CreatedExecutions));
+        var execution = Assert.IsType<TestChildProcess>(Assert.Single(factory.CreatedExecutions));
         Assert.Equal(EnvironmentCheckStatus.Fail, result.Status);
         Assert.Equal(DoctorCommandStrings.DcpKubeconfigMissingServerDetails, result.Details);
         Assert.True(execution.Started);
@@ -428,7 +428,7 @@ public class DcpConnectionHealthCheckTests(ITestOutputHelper outputHelper)
 
         var result = await checker.TestConnectionAsync(workspace.Path, useDeveloperCertificate: false, TestContext.Current.CancellationToken);
 
-        var execution = Assert.IsType<TestProcessExecution>(Assert.Single(factory.CreatedExecutions));
+        var execution = Assert.IsType<TestChildProcess>(Assert.Single(factory.CreatedExecutions));
         Assert.Equal(EnvironmentCheckStatus.Fail, result.Status);
         var sessionDirectory = Assert.IsType<string>(execution.EnvironmentVariables["DCP_SESSION_FOLDER"]);
         try
@@ -448,7 +448,7 @@ public class DcpConnectionHealthCheckTests(ITestOutputHelper outputHelper)
 
     // A doctor-only DCP instance owns no API objects, so when no graceful stop request can be
     // delivered its whole process tree is killed and the doctor-owned session folder is removed.
-    private static void AssertKilledAndCleanedUp(TestProcessExecution execution)
+    private static void AssertKilledAndCleanedUp(TestChildProcess execution)
     {
         var sessionDirectory = Assert.IsType<string>(execution.EnvironmentVariables["DCP_SESSION_FOLDER"]);
         Assert.Equal(1, execution.KillCount);
@@ -457,9 +457,9 @@ public class DcpConnectionHealthCheckTests(ITestOutputHelper outputHelper)
         Assert.False(Directory.Exists(sessionDirectory));
     }
 
-    private static TestProcessExecutionFactory CreateDcpFactory(bool exitsWhenKilled, bool writeInvalidKubeconfig = false)
+    private static TestChildProcessFactory CreateDcpFactory(bool exitsWhenKilled, bool writeInvalidKubeconfig = false)
     {
-        return new TestProcessExecutionFactory
+        return new TestChildProcessFactory
         {
             CreateExecutionWithFileNameCallback = (fileName, arguments, environment, _, options) =>
             {
@@ -469,7 +469,7 @@ public class DcpConnectionHealthCheckTests(ITestOutputHelper outputHelper)
                     File.WriteAllText(Path.Combine(environment["DCP_SESSION_FOLDER"], "kubeconfig"), "clusters:");
                 }
 
-                return new TestProcessExecution(fileName, arguments, environment, options,
+                return new TestChildProcess(fileName, arguments, environment, options,
                     (_, _, _) => Task.FromResult((0, (string?)null)), () => 1)
                 {
                     ExitsWhenKilled = exitsWhenKilled
@@ -484,16 +484,16 @@ public class DcpConnectionHealthCheckTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var dcpDirectory = CreateDcpDirectoryWithExecutable(workspace);
         await using var dcpApiServer = new FakeDcpApiServer(acceptStopRequests: true);
-        TestProcessExecution? execution = null;
+        TestChildProcess? execution = null;
         Task? exitObserved = null;
-        var processExecutionFactory = new TestProcessExecutionFactory
+        var childProcessFactory = new TestChildProcessFactory
         {
             CreateExecutionWithFileNameCallback = (fileName, args, env, _, options) =>
             {
                 var kubeconfigPath = args[Array.IndexOf(args, "--kubeconfig") + 1];
                 File.WriteAllText(kubeconfigPath, dcpApiServer.Kubeconfig);
 
-                execution = new TestProcessExecution(
+                execution = new TestChildProcess(
                     fileName,
                     args,
                     env,
@@ -519,7 +519,7 @@ public class DcpConnectionHealthCheckTests(ITestOutputHelper outputHelper)
         };
         var checker = new DcpConnectionChecker(
             CertificateManager.Create(NullLogger.Instance, new HostEnvironment(), nssDbOverride: null, temporaryStorage: new Aspire.Shared.TemporaryStorage()),
-            processExecutionFactory,
+            childProcessFactory,
             CreateExecutionContext(workspace),
             new HostEnvironment(),
             new Aspire.Shared.TemporaryStorage(),
@@ -685,7 +685,7 @@ public class DcpConnectionHealthCheckTests(ITestOutputHelper outputHelper)
 
     private static DcpConnectionChecker CreateConnectionChecker(
         TemporaryWorkspace workspace,
-        TestProcessExecutionFactory factory,
+        TestChildProcessFactory factory,
         CertificateManager certificateManager) =>
         new(
             certificateManager,

@@ -1,6 +1,5 @@
 @namespace Aspire.Dashboard.Components
 
-@using System.Globalization
 @using Aspire.Dashboard.Otlp.Model
 
 @inherits LiveSparklinesBase
@@ -8,7 +7,7 @@
 <ul class="overview-metric-tiles">
     @foreach (var instrument in Instruments)
     {
-        var sparkline = GetSparkline(instrument);
+        var sparkline = GetSparkline(instrument) ?? SparklineData.Empty;
         @* The meter isn't shown, to keep tiles compact; the tooltip still names it. *@
         <li @key="instrument.GetKey()">
             <a class="overview-metric-tile live-metric-tile"
@@ -24,8 +23,7 @@
                         {
                             <span class="metric-instrument-value-label">P50</span>
                         }
-                        <span class="live-metric-tile-number metric-instrument-value-number">@FormatCompactValue(latestValue, CultureInfo.CurrentCulture)</span>
-                        <span class="metric-instrument-value-unit">@FormatUnit(instrument, latestValue)</span>
+                        <span class="metric-instrument-value-unit">@FormatInstrumentValue(instrument, latestValue, "live-metric-tile-number")</span>
                     }
                     else
                     {

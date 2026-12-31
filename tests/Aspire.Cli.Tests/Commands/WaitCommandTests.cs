@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
@@ -16,6 +17,7 @@ using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using Spectre.Console;
+using StreamJsonRpc;
 
 namespace Aspire.Cli.Tests.Commands;
 
@@ -207,7 +209,7 @@ public class WaitCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(
             [string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourceNotFound, "nonexistent")],
             interactionService.DisplayedErrors);
-        Assert.Equal([""], interactionService.DisplayedPlainText);
+        Assert.Empty(interactionService.DisplayedPlainText);
         Assert.Empty(interactionService.DisplayedSuccess);
     }
 
@@ -247,7 +249,7 @@ public class WaitCommandTests(ITestOutputHelper outputHelper)
             ],
             interactionService.ShownStatuses);
         Assert.Empty(interactionService.DisplayedErrors);
-        Assert.Equal([""], interactionService.DisplayedPlainText);
+        Assert.Empty(interactionService.DisplayedPlainText);
         Assert.Equal(
             [string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourceReachedTargetStatus, "myapp", "up (running)", 2.5)],
             interactionService.DisplayedSuccess);
@@ -317,7 +319,7 @@ public class WaitCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(
             [string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.WaitTimedOut, "mydb", "healthy", 2)],
             interactionService.DisplayedErrors);
-        Assert.Equal([""], interactionService.DisplayedPlainText);
+        Assert.Empty(interactionService.DisplayedPlainText);
         Assert.Empty(interactionService.DisplayedSuccess);
     }
 
@@ -385,7 +387,7 @@ public class WaitCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(
             [string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourceEnteredFailedState, "myapp", "FailedToStart")],
             interactionService.DisplayedErrors);
-        Assert.Equal([""], interactionService.DisplayedPlainText);
+        Assert.Empty(interactionService.DisplayedPlainText);
         Assert.Empty(interactionService.DisplayedSuccess);
     }
 
@@ -427,7 +429,7 @@ public class WaitCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(
             [string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourceEnteredFailedState, "myapp", "FailedToStart")],
             interactionService.DisplayedErrors);
-        Assert.Equal([""], interactionService.DisplayedPlainText);
+        Assert.Empty(interactionService.DisplayedPlainText);
         Assert.Empty(interactionService.DisplayedSuccess);
     }
 
@@ -1037,6 +1039,86 @@ public class WaitCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(
             [string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourceInventoryTimedOut, 1)],
             interactionService.DisplayedErrors);
+    }
+
+    [Theory]
+    [InlineData("", null)]
+    [InlineData("--format json --status UP", "up")]
+    public async Task WaitCommand_SingleResourceAppHostDisconnects_ReportsLostConnection(string arguments, string? jsonStatus)
+    {
+        var backchannel = new TestAppHostAuxiliaryBackchannel
+        {
+            ResourceSnapshots = [new ResourceSnapshot { Name = "api", State = "Starting" }],
+            WaitForResourceHandler = (_, _, _, _) => Task.FromException<WaitForResourceResponse>(new ConnectionLostException())
+        };
+        var interactionService = new TestInteractionService();
+
+        var exitCode = await RunWaitAsync($"wait api --timeout 5 {arguments}", backchannel, interactionService);
+
+        Assert.Equal(CliExitCodes.WaitResourceFailed, exitCode);
+        Assert.Equal([InteractionServiceStrings.AppHostConnectionLostGeneric], interactionService.DisplayedErrors);
+        if (jsonStatus is not null)
+        {
+            AssertDisconnectedWaitJson(interactionService, jsonStatus);
+        }
+    }
+
+    [Fact]
+    public async Task WaitCommand_All_AppHostDisconnectsDuringInventory_ReportsLostConnection()
+    {
+        var backchannel = new TestAppHostAuxiliaryBackchannel
+        {
+            SupportsResourceInventoryV1 = true,
+            WaitForResourcesInitializedHandler = _ => Task.FromException(new ConnectionLostException())
+        };
+        var interactionService = new TestInteractionService();
+
+        var exitCode = await RunWaitAsync("wait --all --timeout 5 --format json", backchannel, interactionService);
+
+        Assert.Equal(CliExitCodes.WaitResourceFailed, exitCode);
+        Assert.Equal([InteractionServiceStrings.AppHostConnectionLostGeneric], interactionService.DisplayedErrors);
+        AssertDisconnectedWaitJson(interactionService, "healthy");
+    }
+
+    [Fact]
+    public async Task WaitCommand_MultipleResourcesAppHostDisconnects_ReportsLostConnectionOnce()
+    {
+        var backchannel = new TestAppHostAuxiliaryBackchannel
+        {
+            ResourceSnapshots =
+            [
+                new ResourceSnapshot { Name = "api", State = "Starting" },
+                new ResourceSnapshot { Name = "worker", State = "Starting" }
+            ],
+            // Only one wait observes the lost connection; the other would wait out the timeout on its own.
+            WaitForResourceHandler = async (resourceName, _, _, cancellationToken) =>
+            {
+                if (resourceName == "api")
+                {
+                    throw new ConnectionLostException();
+                }
+
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+                throw new UnreachableException();
+            }
+        };
+        var interactionService = new TestInteractionService();
+
+        var exitCode = await RunWaitAsync("wait api worker --timeout 300 --format json", backchannel, interactionService);
+
+        Assert.Equal(CliExitCodes.WaitResourceFailed, exitCode);
+        Assert.Equal([InteractionServiceStrings.AppHostConnectionLostGeneric], interactionService.DisplayedErrors);
+        AssertDisconnectedWaitJson(interactionService, "healthy");
+    }
+
+    private static void AssertDisconnectedWaitJson(TestInteractionService interactionService, string status)
+    {
+        var (json, output) = Assert.Single(interactionService.DisplayedRawText);
+        Assert.Equal(ConsoleOutput.Standard, output);
+        using var document = JsonDocument.Parse(json);
+        Assert.Equal("failure", document.RootElement.GetProperty("outcome").GetString());
+        Assert.Equal(status, document.RootElement.GetProperty("status").GetString());
+        Assert.Empty(document.RootElement.GetProperty("resources").EnumerateArray());
     }
 
     [Fact]

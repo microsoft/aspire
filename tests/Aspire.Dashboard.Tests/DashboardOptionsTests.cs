@@ -49,6 +49,27 @@ public sealed class DashboardOptionsTests
         Assert.Equal(DashboardPersistenceMode.None, GetValidOptions().Data.PersistenceMode);
     }
 
+    [Theory]
+    [InlineData(false, null, DashboardSettingsStorage.File)]
+    [InlineData(true, null, DashboardSettingsStorage.Browser)]
+    [InlineData(true, "File", DashboardSettingsStorage.File)]
+    [InlineData(false, "Browser", DashboardSettingsStorage.Browser)]
+    [InlineData(false, " bRoWsEr ", DashboardSettingsStorage.Browser)]
+    public void SettingsStorage_ExplicitConfigurationOverridesContainerDefault(bool container, string? configured, DashboardSettingsStorage expected)
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            [KnownConfigNames.DotnetRunningInContainer] = container ? "true" : "false",
+            ["Dashboard:UI:SettingsStorage"] = configured
+        }).Build();
+        var options = GetValidOptions();
+
+        configuration.GetSection("Dashboard").Bind(options);
+        new PostConfigureDashboardOptions(configuration).PostConfigure(null, options);
+
+        Assert.Equal(expected, options.UI.ResolvedSettingsStorage);
+    }
+
     [Fact]
     public void PostConfigure_MapsDashboardRunStorageEnvironmentAliases()
     {
@@ -73,23 +94,41 @@ public sealed class DashboardOptionsTests
         Assert.Equal(DashboardPersistenceMode.Resume, options.Data.PersistenceMode);
     }
 
-    [Fact]
-    public void PostConfigure_InvalidDashboardPersistenceMode_IsInvalid()
+    [Theory]
+    [InlineData("invalid", false)]
+    [InlineData("1", false)]
+    [InlineData("None, Run", false)]
+    [InlineData("Run,Run", false)]
+    [InlineData("run , none", false)]
+    [InlineData("1", true)]
+    [InlineData("None, Run", true)]
+    [InlineData("Run,Run", true)]
+    [InlineData("run , none", true)]
+    public void PostConfigure_InvalidDashboardPersistenceMode_IsInvalid(string persistenceMode, bool useConfigKey)
     {
+        var key = useConfigKey
+            ? DashboardConfigNames.DashboardPersistenceModeName.ConfigKey
+            : DashboardConfigNames.DashboardPersistenceModeName.EnvVarName;
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                [DashboardConfigNames.DashboardPersistenceModeName.EnvVarName] = "invalid"
+                [key] = persistenceMode
             })
             .Build();
         var options = GetValidOptions();
+
+        if (useConfigKey)
+        {
+            // Simulate standard configuration binding before PostConfigure runs.
+            configuration.GetSection("Dashboard").Bind(options);
+        }
 
         new PostConfigureDashboardOptions(configuration).PostConfigure(null, options);
         var result = new ValidateDashboardOptions().Validate(null, options);
 
         Assert.False(result.Succeeded);
         Assert.Equal(
-            "Failed to parse dashboard persistence mode 'invalid'. Possible values: None, Run, Resume.",
+            $"Failed to parse dashboard persistence mode '{persistenceMode}'. Possible values: None, Run, Resume.",
             result.FailureMessage);
     }
 

@@ -7,6 +7,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading.Channels;
+using Aspire.Dashboard.Components.Layout;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Extensions;
 using Aspire.Dashboard.Model.Otlp;
@@ -99,9 +100,10 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
             await page.AddInitScriptAsync($"localStorage.setItem('{BrowserStorageKeys.ResourcePaneCollapsed}', 'true')");
             if (savedWidth)
             {
-                await page.AddInitScriptAsync($"localStorage.setItem('{BrowserStorageKeys.ResourcePaneWidth}', '560')");
+                await page.AddInitScriptAsync($"localStorage.setItem('{BrowserStorageKeys.ResourcePaneWidth}', '0.4')");
             }
-            await page.GotoAsync("/resources/cache?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources/cache");
             var picker = page.Locator("#resourcePanePickerButton");
             await picker.ClickAsync();
             var popup = page.Locator(".resource-picker-popover:popover-open");
@@ -126,7 +128,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
             await fixture.SeedActivityAsync();
             await page.SetViewportSizeAsync(2000, 1000);
             await page.EmulateMediaAsync(new() { ReducedMotion = ReducedMotion.NoPreference });
-            await page.GotoAsync("/resources/cache?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources/cache");
             await Assertions.Expect(page.Locator(".resource-row[data-resource-name='cache']").First).ToBeVisibleAsync();
             if (remountPane)
             {
@@ -165,7 +168,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
         {
             await page.SetViewportSizeAsync(1440, 900);
             await page.EmulateMediaAsync(new() { ReducedMotion = ReducedMotion.Reduce });
-            await page.GotoAsync("/resources/cache?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources/cache");
             await page.GetByRole(AriaRole.Button, new() { Name = "Settings", Exact = true }).ClickAsync();
             await page.GetByRole(AriaRole.Button, new() { Name = dark ? "Dark" : "Light", Exact = true }).ClickAsync();
             await page.GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true }).Last.ClickAsync();
@@ -194,7 +198,7 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                         {
                             await page.Locator(surface == "filter" ? "#resourcePaneFilterButton" : "#resourcePaneGroupingButton").ClickAsync();
                         }
-                        await Assertions.Expect(surface == "filter" ? page.Locator(".resource-filter") :
+                        await Assertions.Expect(surface == "filter" ? page.Locator(".filter-popover-content") :
                             page.Locator("fluent-menu-list:popover-open")).ToBeVisibleAsync();
                     }
                     var result = await page.RunAxe(new AxeRunOptions
@@ -238,7 +242,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
         {
             await page.SetViewportSizeAsync(2000, 1000);
             await page.EmulateMediaAsync(new() { ReducedMotion = ReducedMotion.Reduce });
-            await page.GotoAsync("/resources/cache?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources/cache");
             // These are expanded-list rows: a compact row is a single 32px line, and a comfortable one has two lines.
             foreach (var (density, lineHeight, rowHeight) in new[]
                 { ("Compact", 16d, 32d), ("Comfortable", 18d, 52d) })
@@ -279,13 +284,14 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
     [OuterloopTest("Resource-intensive Playwright browser test")]
     public async Task PaneWidth_ChangesOnlyAfterExplicitResizeAndSurvivesCacheBypassReload()
     {
+        const double savedFraction = 507d / 1440;
         await RunTestAsync(async page =>
         {
             fixture.StartDynamicSession();
             await page.AddInitScriptAsync($$$"""
                 (() => {
                     const widthKey={{{JsonSerializer.Serialize(BrowserStorageKeys.ResourcePaneWidth)}}};
-                    if(localStorage.getItem(widthKey)===null)localStorage.setItem(widthKey,'507');
+                    if(localStorage.getItem(widthKey)===null)localStorage.setItem(widthKey,JSON.stringify({{{JsonSerializer.Serialize(savedFraction)}}}));
                     window.paneWidthWrites=[];
                     const setItem=Storage.prototype.setItem;
                     Storage.prototype.setItem=function(key,value) {
@@ -296,9 +302,10 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                 """);
             await page.SetViewportSizeAsync(1440, 900);
             await page.EmulateMediaAsync(new() { ReducedMotion = ReducedMotion.Reduce });
-            await page.GotoAsync("/resources/cache?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources/cache");
             var resizer = page.Locator(".resource-pane-resizer");
-            await AssertSavedWidthAsync(507);
+            await AssertSavedWidthAsync(507, savedFraction);
             await fixture.PublishAsync([
                 new(ResourceViewModelChangeType.Upsert, MetadataResourcesFixture.CreateDynamicChild(91)),
                 new(ResourceViewModelChangeType.Upsert, ModelTestHelpers.CreateResource("api",
@@ -306,53 +313,53 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                         isHighlighted: true, iconName: "Search", iconVariant: Microsoft.FluentUI.AspNetCore.Components.IconVariant.Regular)]))
             ]);
             await Assertions.Expect(page.Locator(".resource-row[data-resource-name='rebuilder-91']")).ToBeVisibleAsync();
-            await AssertSavedWidthAsync(507);
+            await AssertSavedWidthAsync(507, savedFraction);
 
             await page.Locator("#resourcePaneGroupingButton").ClickAsync();
             await page.GetByRole(AriaRole.Menuitemradio, new() { Name = "Resource type", Exact = true }).ClickAsync();
-            await AssertSavedWidthAsync(507);
+            await AssertSavedWidthAsync(507, savedFraction);
             await page.Locator("#resourcePaneFilterButton").ClickAsync();
             // Escape closes the open filter popover. Pressed before the popover has rendered, it would instead close the
             // resource content, which the layout does when nothing else uses the key.
-            await Assertions.Expect(page.Locator(".resource-filter")).ToBeVisibleAsync();
+            await Assertions.Expect(page.Locator(".filter-popover-content")).ToBeVisibleAsync();
             await page.Keyboard.PressAsync("Escape");
-            await Assertions.Expect(page.Locator(".resource-filter")).ToHaveCountAsync(0);
+            await Assertions.Expect(page.Locator(".filter-popover-content")).ToHaveCountAsync(0);
             await ResourcePaneNavigation.ToggleResourceListAsync(page);
             await ResourcePaneNavigation.ToggleResourceListAsync(page);
-            await AssertSavedWidthAsync(507);
+            await AssertSavedWidthAsync(507, savedFraction);
             var collapse = page.Locator(".resource-header-row .resource-pane-toggle-button");
             await collapse.ClickAsync();
             await collapse.ClickAsync();
-            await AssertSavedWidthAsync(507);
+            await AssertSavedWidthAsync(507, savedFraction);
             await page.Locator(".resource-row[data-resource-name='api'] .resource-row-link").ClickAsync();
-            await AssertSavedWidthAsync(507);
+            await AssertSavedWidthAsync(507, savedFraction);
             Assert.Empty(await page.EvaluateAsync<string[]>("window.paneWidthWrites"));
 
             var session = await page.Context.NewCDPSessionAsync(page);
             await session.SendAsync("Network.setCacheDisabled", new Dictionary<string, object> { ["cacheDisabled"] = true });
             await page.ReloadAsync();
-            await AssertSavedWidthAsync(507);
+            await AssertSavedWidthAsync(507, savedFraction);
             Assert.Empty(await page.EvaluateAsync<string[]>("window.paneWidthWrites"));
             await session.SendAsync("Network.setCacheDisabled", new Dictionary<string, object> { ["cacheDisabled"] = false });
             await page.ReloadAsync();
-            await AssertSavedWidthAsync(507);
+            await AssertSavedWidthAsync(507, savedFraction);
             Assert.Empty(await page.EvaluateAsync<string[]>("window.paneWidthWrites"));
             await session.DetachAsync();
 
             await resizer.DblClickAsync();
-            await AssertSavedWidthAsync(420);
+            await AssertSavedWidthAsync(315, 0.219);
             await page.ReloadAsync();
-            await AssertSavedWidthAsync(420);
+            await AssertSavedWidthAsync(315, 0.219);
             Assert.Empty(await page.EvaluateAsync<string[]>("window.paneWidthWrites"));
 
-            async Task AssertSavedWidthAsync(int width)
+            async Task AssertSavedWidthAsync(int width, double preference)
             {
                 await Assertions.Expect(resizer).ToHaveAttributeAsync("aria-disabled", "false");
                 await Assertions.Expect(resizer).ToHaveAttributeAsync("aria-valuenow", width.ToString(CultureInfo.InvariantCulture));
-                Assert.Equal(width, await page.Locator(".resource-pane").EvaluateAsync<double>("e=>e.getBoundingClientRect().width"));
+                Assert.Equal(width, await page.Locator(".resource-pane").EvaluateAsync<int>("e => Math.round(e.getBoundingClientRect().width)"));
                 await AsyncTestHelpers.AssertIsTrueRetryAsync(
-                    async () => await page.EvaluateAsync<string?>(
-                        $"localStorage.getItem({JsonSerializer.Serialize(BrowserStorageKeys.ResourcePaneWidth)})") == width.ToString(CultureInfo.InvariantCulture),
+                    async () => await page.EvaluateAsync<double?>(
+                        "key => JSON.parse(localStorage.getItem(key))", BrowserStorageKeys.ResourcePaneWidth) == preference,
                     "Explicit resource pane width wasn't retained.");
             }
         });
@@ -385,7 +392,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                 })();
                 """);
             await page.SetViewportSizeAsync(2000, 1000);
-            await page.GotoAsync("/resources?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources");
             await Assertions.Expect(page.Locator(".resource-row[data-resource-name]")).ToHaveCountAsync(8);
             var resources = Enumerable.Range(0, 28).Select(MetadataResourcesFixture.CreatePerformanceResource).ToArray();
             await fixture.PublishAsync([
@@ -484,7 +492,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
         await RunTestAsync(async page =>
         {
             await page.SetViewportSizeAsync(2000, 1000);
-            await page.GotoAsync("/resources/api?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources/api");
             var origin = new Uri(page.Url).GetLeftPart(UriPartial.Authority);
             foreach (var density in new[] { "Compact", "Comfortable" })
             {
@@ -496,7 +505,7 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                 await Assertions.Expect(page.Locator("html")).ToHaveAttributeAsync("lang", culture);
                 await fixture.PublishAsync([new(ResourceViewModelChangeType.Upsert, MetadataResourcesFixture.CreateDynamicChild(0))]);
                 await Assertions.Expect(page.Locator("[data-resource-name='rebuilder-0']")).ToBeVisibleAsync();
-                foreach (var width in new[] { 300, 560, 769, 1279, 1280, 1440, 2000 })
+                foreach (var width in new[] { ResourcesLayout.MinimumPaneWidthPx, 560, 769, 1279, 1280, 1440, 2000 })
                 {
                     if (await page.Locator(".pane-full-canvas").CountAsync() > 0)
                     {
@@ -507,7 +516,7 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                     {
                         // The handle takes keyboard focus only once its handlers are attached, so a key pressed earlier is lost.
                         await Assertions.Expect(page.Locator(".resource-pane-resizer")).ToHaveAttributeAsync("tabindex", "0");
-                        await page.Locator(".resource-pane-resizer").PressAsync(width == 300 ? "Home" : "End");
+                        await page.Locator(".resource-pane-resizer").PressAsync(width == ResourcesLayout.MinimumPaneWidthPx ? "Home" : "End");
                         await Assertions.Expect(page.Locator(".resource-pane-resizer"))
                             .ToHaveAttributeAsync("aria-valuenow", width.ToString(CultureInfo.InvariantCulture));
                     }
@@ -540,7 +549,7 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
             {
                 await page.Context.AddCookiesAsync([new() { Name = ".AspNetCore.Culture", Value = $"c={name}|uic={name}", Url = origin }]);
                 fixture.StartDynamicSession();
-                await page.GotoAsync("/resources/api?pane=tags");
+                await page.GotoAsync("/resources/api");
                 await Assertions.Expect(page.Locator(".resource-row[data-resource-name='api']").First).ToBeVisibleAsync();
             }
         });
@@ -550,14 +559,15 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
     [InlineData(false)]
     [InlineData(true)]
     [OuterloopTest("Resource-intensive Playwright browser test")]
-    public async Task Resizer_DoubleClickRestoresMinimumAcrossPresentationAndNavigation(bool reducedMotion)
+    public async Task Resizer_DoubleClickRestoresDefaultAcrossPresentationAndNavigation(bool reducedMotion)
     {
         await RunTestAsync(async page =>
         {
             fixture.StartDynamicSession();
             await page.EmulateMediaAsync(new() { ReducedMotion = reducedMotion ? ReducedMotion.Reduce : ReducedMotion.NoPreference });
             await page.SetViewportSizeAsync(1440, 1000);
-            await page.GotoAsync("/resources/cache?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources/cache");
             var separator = page.Locator(".resource-pane-resizer");
             await Assertions.Expect(separator).ToBeVisibleAsync();
             await Assertions.Expect(separator).ToHaveAttributeAsync("aria-disabled", "false");
@@ -612,20 +622,19 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                 var url = page.Url;
                 await separator.FocusAsync();
                 await separator.DblClickAsync(new() { Delay = 80 });
-                await Assertions.Expect(separator).ToHaveAttributeAsync("aria-valuenow", "420");
+                await Assertions.Expect(separator).ToHaveAttributeAsync("aria-valuenow", "315");
                 await Assertions.Expect(separator).ToBeFocusedAsync();
                 await Assertions.Expect(page.Locator(".resource-row[data-resource-name='cache'] .resource-row-link").First)
                     .ToHaveAttributeAsync("aria-current", "page");
                 await page.WaitForFunctionAsync("""
-                    () => Math.abs(document.querySelector('.resource-pane').getBoundingClientRect().width - 420) < .5 &&
-                        document.querySelector('.resources-layout').style.getPropertyValue('--resource-pane-expanded-width') === '420px' &&
-                        localStorage.getItem('Aspire_ResourcePane_Width') === '420'
-                    """);
+                    key => Math.abs(document.querySelector('.resource-pane').getBoundingClientRect().width - 315) < .5 &&
+                        JSON.parse(localStorage.getItem(key)) === 0.219
+                    """, BrowserStorageKeys.ResourcePaneWidth);
                 Assert.Equal(url, page.Url);
             }
             await page.ReloadAsync();
-            await Assertions.Expect(separator).ToHaveAttributeAsync("aria-valuenow", "420");
-            await page.WaitForFunctionAsync("() => Math.abs(document.querySelector('.resource-pane').getBoundingClientRect().width - 420) < .5");
+            await Assertions.Expect(separator).ToHaveAttributeAsync("aria-valuenow", "315");
+            await page.WaitForFunctionAsync("() => Math.abs(document.querySelector('.resource-pane').getBoundingClientRect().width - 315) < .5");
         });
     }
 
@@ -640,7 +649,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
             await fixture.SeedActivityAsync([("cache", 20), ("api", 20), ("frontend", 20)]);
             await page.SetViewportSizeAsync(1440, 900);
             await page.EmulateMediaAsync(new() { ReducedMotion = reducedMotion ? ReducedMotion.Reduce : ReducedMotion.NoPreference });
-            await page.GotoAsync("/resources/cache?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources/cache");
             var tracesTab = page.Locator(".resources-tab-header").GetByRole(AriaRole.Link, new() { Name = "Traces", Exact = true });
             if (reducedMotion)
             {
@@ -664,7 +674,7 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                 await separator.PressAsync("End");
                 await Assertions.Expect(separator).ToHaveAttributeAsync("aria-valuenow", "560");
                 await separator.DblClickAsync(new() { Delay = 80 });
-                await Assertions.Expect(separator).ToHaveAttributeAsync("aria-valuenow", "420");
+                await Assertions.Expect(separator).ToHaveAttributeAsync("aria-valuenow", "315");
                 await Assertions.Expect(separator).ToBeFocusedAsync();
                 Assert.EndsWith($"/traces/resource/{name}", page.Url, StringComparison.Ordinal);
                 await Assertions.Expect(page.Locator(".resources-tab-header").GetByRole(AriaRole.Link, new() { Name = "Traces", Exact = true }))
@@ -689,7 +699,11 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
             await page.EmulateMediaAsync(new() { ReducedMotion = ReducedMotion.Reduce });
             // The expanded list is the dashboard's home, so it's opened directly rather than by closing a resource's
             // overview. The data tabs have no close button for it.
-            await page.GotoAsync(fullCanvas ? "/" : "/resources/cache?pane=tags");
+            if (!fullCanvas)
+            {
+                await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            }
+            await page.GotoAsync(fullCanvas ? "/" : "/resources/cache");
             if (width <= 768)
             {
                 await page.Locator(".resource-picker").ClickAsync();
@@ -707,7 +721,7 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                 await Assertions.Expect(tooltip).ToHaveAttributeAsync("positioning", "above");
                 await AssertContainedAsync(tooltip);
                 await button.ClickAsync();
-                var surface = filter ? page.Locator(".resource-filter-popover[part='dialog']") :
+                var surface = filter ? page.Locator(".filter-popover[part='dialog']") :
                     page.Locator("fluent-menu-list:popover-open");
                 await Assertions.Expect(surface).ToBeVisibleAsync();
                 if (filter)
@@ -726,11 +740,11 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                 await AssertContainedAsync(surface);
                 if (filter)
                 {
-                    await AssertContainedAsync(page.Locator(".resource-filter-footer"));
-                    Assert.True(await page.Locator(".resource-filter-body").EvaluateAsync<bool>(
+                    await AssertContainedAsync(page.Locator(".filter-popover-footer"));
+                    Assert.True(await page.Locator(".filter-popover-body").EvaluateAsync<bool>(
                         "el => el.scrollHeight>el.clientHeight&&getComputedStyle(el).overflowY==='auto'"));
-                    await page.Locator(".resource-filter-body").EvaluateAsync("el=>el.scrollTop=el.scrollHeight");
-                    await AssertContainedAsync(page.Locator(".resource-filter-done"));
+                    await page.Locator(".filter-popover-body").EvaluateAsync("el=>el.scrollTop=el.scrollHeight");
+                    await AssertContainedAsync(page.Locator(".filter-popover-done"));
                     // Measure native dismissal in the same JavaScript turn, before Blazor can handle the close event.
                     var dismissal = await surface.EvaluateAsync<int[]>("""
                         dialog => {
@@ -784,7 +798,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
         {
             await page.SetViewportSizeAsync(1440, 900);
             await page.EmulateMediaAsync(new() { ReducedMotion = ReducedMotion.Reduce });
-            await page.GotoAsync("/resources/cache?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources/cache");
             await Assertions.Expect(page.Locator(".resource-row.selected[data-resource-name='cache']").First).ToBeVisibleAsync();
             await Assertions.Expect(page.Locator(".resource-row:not(.selected)[data-resource-name]").First).ToBeVisibleAsync();
             await page.Locator(".resource-row-all .resource-row-link").ClickAsync();
@@ -833,7 +848,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
         {
             fixture.StartDynamicSession();
             await page.SetViewportSizeAsync(1440, 1000);
-            await page.GotoAsync("/resources/api?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources/api");
             await Assertions.Expect(page.Locator(".resource-row[data-resource-name]")).ToHaveCountAsync(8);
             await page.GetByRole(AriaRole.Button, new() { Name = "Settings", Exact = true }).ClickAsync();
             await page.GetByRole(AriaRole.Button, new() { Name = dark ? "Dark" : "Light", Exact = true }).ClickAsync();
@@ -965,7 +981,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
             fixture.StartDynamicSession();
             await fixture.SeedActivityAsync();
             await page.SetViewportSizeAsync(2000, 1000);
-            await page.GotoAsync("/resources/api?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources/api");
             await page.Locator("#resourcePaneGroupingButton").ClickAsync();
             await page.GetByRole(AriaRole.Menuitemradio, new() { Name = "None", Exact = true }).ClickAsync();
             await Assertions.Expect(page.Locator(".resource-row[data-resource-name]")).ToHaveCountAsync(6);
@@ -980,7 +997,7 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                 await page.GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true }).Last.ClickAsync();
                 await AssertGeometryAsync(density);
                 var pane = page.Locator(".resource-pane");
-                foreach (var width in new[] { 300, 560, 769, 960, 990, 1279, 1280, 1281, 1304, 1439, 1440, 1441, 1599, 1600, 1601, 1799, 1800, 1801, 2000 })
+                foreach (var width in new[] { ResourcesLayout.MinimumPaneWidthPx, 560, 769, 960, 990, 1279, 1280, 1281, 1304, 1439, 1440, 1441, 1599, 1600, 1601, 1799, 1800, 1801, 2000 })
                 {
                     stage = $"{density}-{width}-expanded";
                     if (await page.Locator(".pane-full-canvas").CountAsync() > 0)
@@ -994,7 +1011,7 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                         // The handle takes keyboard focus only once its handlers are attached, so a key pressed earlier is lost.
                         await Assertions.Expect(separator).ToHaveAttributeAsync("tabindex", "0");
                         await separator.FocusAsync();
-                        await separator.PressAsync(width == 300 ? "Home" : "End");
+                        await separator.PressAsync(width == ResourcesLayout.MinimumPaneWidthPx ? "Home" : "End");
                         await Assertions.Expect(separator).ToHaveAttributeAsync("aria-valuenow", width.ToString(CultureInfo.InvariantCulture));
                     }
                     else
@@ -1255,7 +1272,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
             fixture.StartDynamicSession();
             await fixture.SeedActivityAsync();
             await page.SetViewportSizeAsync(width, 900);
-            await page.GotoAsync("/resources/cache?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources/cache");
             await Assertions.Expect(page.Locator(".resource-row[data-resource-name]")).ToHaveCountAsync(8);
             await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
             await ResourcePaneNavigation.ToggleResourceListAsync(page);
@@ -1359,7 +1377,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
             fixture.StartDynamicSession();
             var seededTime = await fixture.SeedActivityAsync();
             await page.SetViewportSizeAsync(2000, 1000);
-            await page.GotoAsync("/resources/cache?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources/cache");
             await Assertions.Expect(page.Locator(".resource-row[data-resource-name]")).ToHaveCountAsync(8);
             await ResourcePaneNavigation.ToggleResourceListAsync(page);
             var row = page.Locator(".resource-row[data-resource-name='api']").First;
@@ -1429,7 +1448,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
         {
             await fixture.SeedActivityAsync();
             await page.SetViewportSizeAsync(2000, 1000);
-            await page.GotoAsync("/resources/api?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources/api");
             await page.GetByRole(AriaRole.Button, new() { Name = "Settings", Exact = true }).ClickAsync();
             await page.GetByRole(AriaRole.Button, new() { Name = dark ? "Dark" : "Light", Exact = true }).ClickAsync();
             await page.GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true }).Last.ClickAsync();
@@ -1538,7 +1558,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
         await RunTestAsync(async page =>
         {
             await page.SetViewportSizeAsync(1440, 1000);
-            await page.GotoAsync("/resources/api?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources/api");
             await page.GetByRole(AriaRole.Button, new() { Name = "Settings", Exact = true }).ClickAsync();
             await page.GetByRole(AriaRole.Button, new() { Name = dark ? "Dark" : "Light", Exact = true }).ClickAsync();
             await page.GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true }).Last.ClickAsync();
@@ -1625,7 +1646,7 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
     }
 
     [Theory]
-    [InlineData("/resources/cache?pane=tags", false)]
+    [InlineData("/resources/cache", false)]
     [InlineData("/structuredlogs/resource/cache", true)]
     [OuterloopTest("Resource-intensive Playwright browser test")]
     public async Task ExtremeName_RetainsFullAccessibleAndHoverKeyboardDisclosure(string url, bool unavailable)
@@ -1633,6 +1654,10 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
         await RunTestAsync(async page =>
         {
             await page.SetViewportSizeAsync(1440, 900);
+            if (!unavailable)
+            {
+                await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            }
             await page.GotoAsync(url);
             var expectedTooltip = unavailable
                 ? $"{MetadataResourcesFixture.LongResourceName}\n{Resources.Layout.ResourcePaneNoStructuredLogs}"
@@ -1666,7 +1691,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
         await RunTestAsync(async page =>
         {
             await page.SetViewportSizeAsync(1440, 900);
-            await page.GotoAsync("/resources/cache?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources/cache");
             foreach (var (density, sidebarHeight, fullCanvasHeight) in new[] { ("Compact", 32d, 32d), ("Comfortable", 52d, 52d) })
             {
                 await page.SetViewportSizeAsync(1440, 900);
@@ -1734,8 +1760,7 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                                 shown(rail) ? rail.getBoundingClientRect().width : 0, overflow && shown(overflow) ? 1 : 0,
                                 essential.every(shown) ? 1 : 0,
                                 [...rail.querySelectorAll('.resource-row-action')].some(shown) ? 1 : 0,
-                                row.matches(':hover') || row.querySelector(':focus-visible, .resource-row-actions [aria-haspopup][aria-expanded="true"]') ? 1 : 0,
-                                rail.querySelectorAll('.resource-row-highlighted').length];
+                                row.matches(':hover') || row.querySelector(':focus-visible, .resource-row-actions [aria-haspopup][aria-expanded="true"]') ? 1 : 0];
                         })
                         """;
                     var resourceRows = pane.Locator(".resource-row[data-resource-name]");
@@ -1760,7 +1785,7 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                             Assert.Equal(1, values[3]);
                             if (!fullCanvas)
                             {
-                                var expectedRailWidth = compactSidebar ? (values[7] > 1 ? 94 : 88) : 112;
+                                var expectedRailWidth = compactSidebar ? 88 : 112;
                                 Assert.Equal(expectedRailWidth, values[2]);
                                 Assert.Equal(1, values[4]);
                             }
@@ -1787,8 +1812,7 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                                 var revealed = pane.Locator($".resource-row[data-resource-name='{resourceName}']").First;
                                 await reveal(revealed);
                                 var values = (await revealed.EvaluateAsync<double[][]>($"row => ({measureRows})([row])"))[0];
-                                var expectedRailWidth = values[7] > 1 ? 94 : 88;
-                                Assert.Equal(new double[] { expectedRailWidth, 1, 1, 1 }, values[2..6]);
+                                Assert.Equal(new double[] { 88, 1, 1, 1 }, values[2..6]);
                                 await page.Mouse.MoveAsync(1, 1);
                                 await revealed.Locator(".resource-row-link").BlurAsync();
                             }
@@ -1820,7 +1844,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
         {
             await page.SetViewportSizeAsync(width, 900);
             await page.EmulateMediaAsync(new() { ReducedMotion = reducedMotion ? ReducedMotion.Reduce : ReducedMotion.NoPreference });
-            await page.GotoAsync("/resources/cache?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources/cache");
             if (width <= 768)
             {
                 await page.Locator(".resource-picker").ClickAsync();
@@ -1898,7 +1923,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
         {
             await page.SetViewportSizeAsync(1440, 900);
             await page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light });
-            await page.GotoAsync("/resources/cache?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources/cache");
             await page.GetByRole(AriaRole.Button, new() { Name = "Settings", Exact = true }).ClickAsync();
             await page.GetByRole(AriaRole.Button, new() { Name = "Compact", Exact = true }).ClickAsync();
             await page.GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true }).Last.ClickAsync();
@@ -1968,14 +1994,15 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
     }
 
     [Theory]
-    [InlineData(420)]
-    [InlineData(560)]
+    [InlineData("Comfortable", 420)]
+    [InlineData("Compact", 420)]
+    [InlineData("Compact", 560)]
+    // Below 380px, compact rows hide the type and end with the state dot.
+    [InlineData("Compact", 340)]
     [OuterloopTest("Resource-intensive Playwright browser test")]
-    public async Task CompactSidebar_ErrorBadgeKeepsItsPlaceWhileActionsShow(int paneWidth)
+    public async Task Sidebar_ErrorBadgeStaysInPlaceWhenActionsShow(string density, int paneWidth)
     {
-        // The fixture's persistent "cache" container widens every row's compact type column. That is when the badge
-        // used to move: at rest it sat before the wide columns, and while the actions showed it went to the end of the
-        // narrower name track, out from under a pointer that was on it.
+        // The rows' types differ in width: "Project" and "Container".
         await AddErrorLogsAsync("api", "cache");
 
         try
@@ -1984,84 +2011,126 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
             {
                 await page.SetViewportSizeAsync(1440, 900);
                 await page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light });
-                await page.GotoAsync("/resources/cache?pane=tags");
-                await UseCompactSidebarAsync(page, paneWidth);
+                await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+                await page.GotoAsync("/resources/cache");
+                await UseSidebarAsync(page, density, paneWidth);
                 var pane = page.Locator(".resource-pane");
 
-                // Per row: the badge's box; whether it is the topmost element at its center; the hidden spacer's box,
-                // which stops the name before the badge; the end of the name's text; whether the badge overlaps a
-                // shown column or action; and whether any action is shown.
-                var measure = $$"""
-                    row => {
-                        const box = el => el.getBoundingClientRect();
-                        const shown = {{IsShown}};
-                        const badge = row.querySelector(':scope > .resource-row-error-link');
-                        const b = box(badge);
-                        const top = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
-                        const spacer = box(row.querySelector('.error-badge-spacer'));
-                        const others = [...row.querySelectorAll('.resource-row-meta > *, .resource-row-actions .resource-row-action, .resource-row-actions .resource-row-toggle')]
-                            .filter(shown);
-                        const overlaps = others.some(el => { const o = box(el); return o.left < b.right - 0.5 && o.right > b.left + 0.5; });
-                        return [b.left, b.top, b.right, b.bottom, top?.closest('.resource-row-error-link') === badge ? 1 : 0,
-                            spacer.left, spacer.right, box(row.querySelector('.resource-row-text')).right, overlaps ? 1 : 0,
-                            [...row.querySelectorAll('.resource-row-actions .resource-row-action')].some(shown) ? 1 : 0];
-                    }
-                    """;
-
-                // With the persistent type in the list, the wide columns decide the badge's place. Filtered down to
-                // "api", the columns are 64px and the actions decide it instead.
-                await AssertRowAsync("api", "persistent types", typeWidth: 128);
-                await AssertRowAsync("cache", "persistent types", typeWidth: 128);
-                await pane.GetByRole(AriaRole.Searchbox).FillAsync("api");
-                await Assertions.Expect(pane.Locator("[data-resource-name='cache']")).ToHaveCountAsync(0);
-                await AssertRowAsync("api", "no persistent types", typeWidth: 64);
-
-                async Task AssertRowAsync(string name, string stage, double typeWidth)
+                foreach (var name in new[] { "api", "cache" })
                 {
                     var row = pane.Locator($"[data-resource-name='{name}']").First;
-                    var badge = row.Locator(":scope > .resource-row-error-link");
-                    var context = $"{name} ({stage})";
                     await row.ScrollIntoViewIfNeededAsync();
                     await page.Mouse.MoveAsync(1, 1);
-                    await Assertions.Expect(badge).ToHaveTextAsync("1");
-                    var type = await row.Locator(".resource-row-meta .resource-row-type").BoundingBoxAsync();
-                    Assert.NotNull(type);
-                    Assert.Equal(typeWidth, type.Width, 0.5);
-                    var rest = await row.EvaluateAsync<double[]>(measure);
-                    AssertBadge(rest, rest, context, "rest", actionsShown: false);
+                    await Assertions.Expect(row.Locator(".resource-row-error-link")).ToHaveTextAsync("1");
+                    if (density == "Compact")
+                    {
+                        await Assertions.Expect(row.Locator(".resource-row-link .resource-row-meta .resource-row-type")).ToBeVisibleAsync(new() { Visible = paneWidth >= 380 });
+                    }
 
-                    // Pointing at the row or at the badge itself, focusing the row, and opening its menu all show the
-                    // actions in place of the columns. None of them may move or cover the badge.
+                    var atRest = await AssertBadgeAtRestAsync(row, name);
+
+                    // A pointer that goes straight to the badge stays on it, instead of ending up on an action.
+                    await row.Locator(".resource-row-error-link").HoverAsync();
+                    await AssertBadgeInPlaceAsync(row, name, "badge hover", atRest);
+
+                    // The actions are beside the badge, so its tooltip opens above the row instead of over them.
+                    var tooltip = page.Locator(".dashboard-tooltip");
+                    await Assertions.Expect(tooltip).ToBeVisibleAsync();
+                    var tooltipBounds = (await tooltip.BoundingBoxAsync())!;
+                    var badgeBounds = (await row.Locator(".resource-row-error-link").BoundingBoxAsync())!;
+                    Assert.True(tooltipBounds.Y + tooltipBounds.Height <= badgeBounds.Y + 0.5, $"{name}: the tooltip ends at {tooltipBounds.Y + tooltipBounds.Height}, below the top of the badge's link at {badgeBounds.Y}.");
+
                     await row.Locator(".resource-row-name").HoverAsync();
-                    AssertBadge(rest, await row.EvaluateAsync<double[]>(measure), context, "row hover", actionsShown: true);
-
-                    await page.Mouse.MoveAsync(1, 1);
-                    await page.Mouse.MoveAsync((float)((rest[0] + rest[2]) / 2), (float)((rest[1] + rest[3]) / 2));
-                    AssertBadge(rest, await row.EvaluateAsync<double[]>(measure), context, "badge hover", actionsShown: true);
+                    await AssertBadgeInPlaceAsync(row, name, "row hover", atRest);
 
                     await page.Mouse.MoveAsync(1, 1);
                     await page.Keyboard.PressAsync("Tab");
                     await row.Locator(".resource-row-link").FocusAsync();
-                    AssertBadge(rest, await row.EvaluateAsync<double[]>(measure), context, "focus", actionsShown: true);
+                    await AssertBadgeInPlaceAsync(row, name, "focus", atRest);
 
                     await row.HoverAsync();
                     await row.Locator(".resource-row-actions .aspire-menu-button").Last.ClickAsync();
                     await page.Mouse.MoveAsync(1, 1);
-                    AssertBadge(rest, await row.EvaluateAsync<double[]>(measure), context, "menu open", actionsShown: true);
+                    await AssertBadgeInPlaceAsync(row, name, "menu open", atRest);
                     await page.Keyboard.PressAsync("Escape");
+                    await page.EvaluateAsync("() => document.activeElement?.blur()");
                 }
 
-                static void AssertBadge(double[] rest, double[] current, string row, string state, bool actionsShown)
+                async Task<ErrorBadgeMeasurements> AssertBadgeAtRestAsync(ILocator row, string name)
                 {
-                    var context = $"{row}, {state}";
-                    Assert.True(Math.Abs(current[0] - rest[0]) < 0.5 && Math.Abs(current[1] - rest[1]) < 0.5,
-                        $"{context}: the badge moved from ({rest[0]}, {rest[1]}) to ({current[0]}, {current[1]}).");
-                    Assert.True(current[4] == 1, $"{context}: something covers the badge.");
-                    Assert.True(Math.Abs(current[5] - current[0]) < 0.5 && Math.Abs(current[6] - current[2]) < 0.5,
-                        $"{context}: the spacer ({current[5]}-{current[6]}) is not under the badge ({current[0]}-{current[2]}).");
-                    Assert.True(current[7] <= current[0] + 0.5, $"{context}: the name ends at {current[7]}, under the badge at {current[0]}.");
-                    Assert.True(current[8] == 0, $"{context}: the badge overlaps a column or an action.");
-                    Assert.Equal(actionsShown ? 1d : 0d, current[9]);
+                    var badge = await MeasureErrorBadgeAsync(row);
+                    AssertErrorBadgeOnSpacer(badge, name);
+                    Assert.Null(badge.ActionsLeft);
+                    if (density == "Compact")
+                    {
+                        // There's no upper limit on the gap because it also leaves room for the actions.
+                        Assert.True(badge.MetaLeft >= badge.Right, $"{name}: the badge ends at {badge.Right}, past the start of the type or state dot at {badge.MetaLeft}.");
+                    }
+                    else
+                    {
+                        Assert.True(Math.Abs(badge.Right - badge.ContentRight) < 0.5, $"{name}: the badge ends at {badge.Right}, not at the end of the row link's content at {badge.ContentRight}.");
+                    }
+
+                    return badge;
+                }
+
+                async Task AssertBadgeInPlaceAsync(ILocator row, string name, string state, ErrorBadgeMeasurements atRest)
+                {
+                    var context = $"{name}, {state}";
+                    var badge = await MeasureErrorBadgeAsync(row);
+                    Assert.True(badge.IsOnTop, $"{context}: something covers the badge.");
+                    Assert.True(Math.Abs(badge.Left - atRest.Left) < 0.5, $"{context}: the badge moved from {atRest.Left} to {badge.Left}.");
+                    Assert.Null(badge.MetaLeft);
+                    Assert.True(badge.ActionsLeft is not null, $"{context}: no actions are shown.");
+                    Assert.True(badge.NameRight <= Math.Min(badge.ActionsLeft.Value, badge.Left) + 0.5, $"{context}: the name ends at {badge.NameRight}, under the actions at {badge.ActionsLeft} or the badge at {badge.Left}.");
+                    if (density == "Compact")
+                    {
+                        // The gap is wider than the usual 2px where the type is wider than the actions.
+                        Assert.True(badge.ActionsLeft - badge.LinkRight >= 1.5, $"{context}: the badge's link ends at {badge.LinkRight}, not before the actions at {badge.ActionsLeft}.");
+                    }
+                    else
+                    {
+                        Assert.True(badge.LinkLeft - badge.ActionsRight is >= 0 and <= 2.5, $"{context}: the badge's link starts at {badge.LinkLeft}, not just after the actions at {badge.ActionsRight}.");
+                    }
+                }
+            });
+        }
+        finally
+        {
+            await ClearErrorLogsAsync();
+        }
+    }
+
+    [Theory]
+    [InlineData(769)]
+    [InlineData(1440)]
+    [InlineData(2048)]
+    [OuterloopTest("Resource-intensive Playwright browser test")]
+    public async Task FullCanvas_CompactErrorBadgeIsJustBeforeTheType(int width)
+    {
+        // The rows' types differ in width: "Project" and "Container (persistent)".
+        await AddErrorLogsAsync("api", "cache");
+
+        try
+        {
+            await RunTestAsync(async page =>
+            {
+                await page.SetViewportSizeAsync(1440, 900);
+                await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+                await page.GotoAsync("/resources/cache");
+                await UseDensityAsync(page, "Compact");
+                await page.SetViewportSizeAsync(width, 900);
+                await ResourcePaneNavigation.GoHomeAsync(page);
+                await Assertions.Expect(page.Locator(".resource-pane .resource-row-table").First).ToBeVisibleAsync();
+
+                foreach (var name in new[] { "api", "cache" })
+                {
+                    var row = page.Locator($".resource-pane [data-resource-name='{name}']").First;
+                    await row.ScrollIntoViewIfNeededAsync();
+                    await Assertions.Expect(row.Locator(".resource-row-error-link")).ToHaveTextAsync("1");
+                    var badge = await MeasureErrorBadgeAsync(row);
+                    AssertErrorBadgeOnSpacer(badge, name);
+                    Assert.True(badge.MetaLeft - badge.Right is >= 0 and <= 8.5, $"{name}: the badge ends at {badge.Right}, not just before the type at {badge.MetaLeft}.");
                 }
             });
         }
@@ -2082,12 +2151,13 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
             await RunTestAsync(async page =>
             {
                 await page.SetViewportSizeAsync(1440, 900);
-                await page.GotoAsync("/resources/cache?pane=tags");
+                await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+                await page.GotoAsync("/resources/cache");
                 await page.GetByRole(AriaRole.Button, new() { Name = "Settings", Exact = true }).ClickAsync();
                 await page.GetByRole(AriaRole.Button, new() { Name = density, Exact = true }).ClickAsync();
                 await page.GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true }).Last.ClickAsync();
                 var row = page.Locator(".resource-pane [data-resource-name='api']").First;
-                await Assertions.Expect(row.Locator(":scope > .resource-row-error-link")).ToHaveTextAsync("1");
+                await Assertions.Expect(row.Locator(".resource-row-error-link")).ToHaveTextAsync("1");
                 await page.Mouse.MoveAsync(1, 1);
 
                 // The line flows as text, so when it doesn't fit before the badge it's cut once, at its end, rather than
@@ -2108,7 +2178,7 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                     row => {
                         const sub = row.querySelector('.resource-row-sub');
                         const state = sub.querySelector('.state-dot + span');
-                        const badge = row.querySelector(':scope > .resource-row-error-link').getBoundingClientRect();
+                        const badge = row.querySelector('.resource-row-error-link > .error-badge').getBoundingClientRect();
                         const box = sub.getBoundingClientRect();
                         const style = getComputedStyle(sub);
                         return [style.display === 'block' ? 1 : 0, style.textOverflow === 'ellipsis' ? 1 : 0,
@@ -2199,6 +2269,49 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
         services.GetRequiredService<ITelemetryRepository>().MarkViewedErrorLogs(null);
     }
 
+    private static Task<ErrorBadgeMeasurements> MeasureErrorBadgeAsync(ILocator row) => row.EvaluateAsync<ErrorBadgeMeasurements>($$"""
+        row => {
+            const box = el => el.getBoundingClientRect();
+            const shown = selector => [...row.querySelectorAll(selector)].filter({{IsShown}});
+            // The type's text, which can start after its box does, or the state dot when the type is hidden.
+            const metaLeft = el => {
+                if (!el?.matches('.resource-row-type')) {
+                    return el ? box(el).left : null;
+                }
+                const text = document.createRange();
+                text.selectNodeContents(el);
+                return box(text).left;
+            };
+            const badge = row.querySelector('.resource-row-error-link > .error-badge');
+            const b = box(badge);
+            const spacer = box(row.querySelector('.error-badge-spacer'));
+            const link = row.querySelector('.resource-row-link');
+            const actions = shown('.resource-row-actions :is(.resource-row-action, .aspire-menu-button)').map(box);
+            return {
+                left: b.left,
+                right: b.right,
+                isOnTop: document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2) === badge,
+                linkLeft: box(badge.parentElement).left,
+                linkRight: box(badge.parentElement).right,
+                spacerLeft: spacer.left,
+                spacerRight: spacer.right,
+                nameRight: box(row.querySelector('.resource-row-text')).right,
+                contentRight: box(link).right - parseFloat(getComputedStyle(link).paddingRight),
+                metaLeft: metaLeft(shown('.resource-row-link .resource-row-meta > *')[0]),
+                actionsLeft: actions.length ? Math.min(...actions.map(a => a.left)) : null,
+                actionsRight: actions.length ? Math.max(...actions.map(a => a.right)) : null
+            };
+        }
+        """);
+
+    private static void AssertErrorBadgeOnSpacer(ErrorBadgeMeasurements badge, string name)
+    {
+        Assert.True(badge.IsOnTop, $"{name}: something covers the badge.");
+        Assert.True(Math.Abs(badge.SpacerLeft - badge.Left) < 0.5 && Math.Abs(badge.SpacerRight - badge.Right) < 0.5,
+            $"{name}: the spacer ({badge.SpacerLeft}-{badge.SpacerRight}) is not under the badge ({badge.Left}-{badge.Right}).");
+        Assert.True(badge.NameRight <= badge.Left + 0.5, $"{name}: the name ends at {badge.NameRight}, under the badge at {badge.Left}.");
+    }
+
     [Theory]
     [InlineData(420)]
     [InlineData(560)]
@@ -2213,9 +2326,9 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
             await page.GotoAsync("/resources/cache");
             await page.Locator("#resourcePaneGroupingButton").ClickAsync();
             await page.GetByRole(AriaRole.Menuitemradio, new() { Name = "None", Exact = true }).ClickAsync();
-            await UseCompactSidebarAsync(page, paneWidth);
-            // A child makes "api" a parent too. With an endpoint and two highlighted commands, it needs the rail's
-            // tightest layout; "cache" shows only its menu.
+            await UseSidebarAsync(page, "Compact", paneWidth);
+            // A child makes "api" a parent too. With an endpoint and two highlighted commands, it has the most
+            // buttons a row can show; "cache" shows only its menu.
             await fixture.PublishAsync([new(ResourceViewModelChangeType.Upsert, MetadataResourcesFixture.CreateDynamicChild(0))]);
             var pane = page.Locator(".resource-pane");
             await Assertions.Expect(pane.Locator("[data-resource-name='rebuilder-0']")).ToBeVisibleAsync();
@@ -2244,7 +2357,7 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                 }
                 """;
 
-            foreach (var (name, shownControls) in new[] { ("cache", 1d), ("api", 4d) })
+            foreach (var (name, shownControls) in new[] { ("cache", 1d), ("api", 3d) })
             {
                 var row = pane.Locator($"[data-resource-name='{name}']").First;
                 await row.ScrollIntoViewIfNeededAsync();
@@ -2304,8 +2417,9 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
         await RunTestAsync(async page =>
         {
             await page.SetViewportSizeAsync(1440, 900);
-            await page.GotoAsync("/resources/cache?pane=tags");
-            await UseCompactSidebarAsync(page, 420);
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources/cache");
+            await UseSidebarAsync(page, "Compact", 420);
             var pane = page.Locator(".resource-pane");
             var tooltip = page.Locator("aspire-tooltip-provider fluent-tooltip[aria-hidden='false']");
 
@@ -2337,12 +2451,17 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
         });
     }
 
-    // Switches the list to Compact and drags the resource pane's resizer to the given width.
-    private static async Task UseCompactSidebarAsync(IPage page, int paneWidth)
+    private static async Task UseDensityAsync(IPage page, string density)
     {
         await page.GetByRole(AriaRole.Button, new() { Name = "Settings", Exact = true }).ClickAsync();
-        await page.GetByRole(AriaRole.Button, new() { Name = "Compact", Exact = true }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = density, Exact = true }).ClickAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true }).Last.ClickAsync();
+    }
+
+    // Switches the list to the given density and drags the resource pane's resizer to the given width.
+    private static async Task UseSidebarAsync(IPage page, string density, int paneWidth)
+    {
+        await UseDensityAsync(page, density);
         // The closing dialog's overlay would take the drag, and the handle only responds once its handlers are attached.
         await Assertions.Expect(page.GetByRole(AriaRole.Dialog)).ToHaveCountAsync(0);
         var pane = page.Locator(".resource-pane");
@@ -2371,7 +2490,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
         {
             await page.SetViewportSizeAsync(1440, 900);
             await page.EmulateMediaAsync(new() { ColorScheme = dark ? ColorScheme.Dark : ColorScheme.Light });
-            await page.GotoAsync("/resources/cache?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources/cache");
             await page.GetByRole(AriaRole.Button, new() { Name = "Settings", Exact = true }).ClickAsync();
             await page.GetByRole(AriaRole.Button, new() { Name = "Compact", Exact = true }).ClickAsync();
             await page.GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true }).Last.ClickAsync();
@@ -2429,11 +2549,12 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
     {
         await RunTestAsync(async page =>
         {
-            await page.AddInitScriptAsync($"localStorage.setItem('{BrowserStorageKeys.ResourcePaneWidth}', '560')");
+            // This fraction exceeds the maximum width, which is at most half of the window, at every viewport width in this test.
+            await page.AddInitScriptAsync($"localStorage.setItem('{BrowserStorageKeys.ResourcePaneWidth}', '0.75')");
             await page.SetViewportSizeAsync(width, 900);
             await page.GotoAsync("/resources/cache");
             var resizer = page.Locator(".resource-pane-resizer");
-            await Assertions.Expect(resizer).ToHaveAttributeAsync("aria-valuenow", "560");
+            await Assertions.Expect(resizer).ToHaveAttributeAsync("aria-valuenow", Math.Min(ResourcesLayout.MaximumPaneWidthPx, width / 2).ToString(CultureInfo.InvariantCulture));
             await Assertions.Expect(resizer).ToHaveAttributeAsync("tabindex", "0");
             await Assertions.Expect(page.Locator(".resource-tabs-nav")).ToBeVisibleAsync();
             await page.EvaluateAsync("() => document.fonts.ready");
@@ -2445,10 +2566,10 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
             await AssertTabsClearOfActionsAsync();
 
             await resizer.PressAsync("Home");
-            await Assertions.Expect(resizer).ToHaveAttributeAsync("aria-valuenow", "300");
+            await Assertions.Expect(resizer).ToHaveAttributeAsync("aria-valuenow", ResourcesLayout.MinimumPaneWidthPx.ToString(CultureInfo.InvariantCulture));
             var resizedPane = await page.Locator(".resource-pane").BoundingBoxAsync();
             Assert.NotNull(resizedPane);
-            Assert.InRange(resizedPane.Width, 299.5, 300.5);
+            Assert.InRange(resizedPane.Width, ResourcesLayout.MinimumPaneWidthPx - .5, ResourcesLayout.MinimumPaneWidthPx + .5);
             var resizedBrand = await brand.BoundingBoxAsync();
             Assert.NotNull(resizedBrand);
             Assert.InRange(resizedBrand.Width, restoredBrand.Width - 0.5, restoredBrand.Width + 0.5);
@@ -2490,7 +2611,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
         {
             await page.SetViewportSizeAsync(width, height);
             await page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Dark });
-            await page.GotoAsync("/resources?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources");
             await ResourcePaneNavigation.GoHomeAsync(page);
             var pane = page.Locator(".resource-pane");
             var row = pane.Locator("[data-resource-name='frontend']");
@@ -2527,7 +2649,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
         {
             fixture.StartDynamicSession();
             await page.SetViewportSizeAsync(2000, 900);
-            await page.GotoAsync("/resources?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources");
             await ResourcePaneNavigation.ToggleResourceListAsync(page);
             await fixture.PublishAsync([new(ResourceViewModelChangeType.Upsert, ModelTestHelpers.CreateResource("api",
                 state: KnownResourceState.Running, resourceType: KnownResourceTypes.Project, urls:
@@ -2566,7 +2689,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
         {
             fixture.StartDynamicSession();
             await page.SetViewportSizeAsync(1440, 900);
-            await page.GotoAsync("/resources?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources");
             await ResourcePaneNavigation.ToggleResourceListAsync(page);
             await Assertions.Expect(page.Locator(".pane-full-canvas")).ToBeVisibleAsync();
             const string first = "https://example.test/a-long-address-that-fills-the-urls-column-on-its-own-and-more";
@@ -2616,7 +2740,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
         {
             await page.SetViewportSizeAsync(1440, 900);
             await page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Dark });
-            await page.GotoAsync("/resources?pane=tags");
+            await ResourcePaneNavigation.SeedTagGroupingAsync(page);
+            await page.GotoAsync("/resources");
             var pane = page.Locator(".resource-pane");
             var api = pane.Locator("[data-resource-name='api']").First;
             var metadata = api.Locator(".resource-row-wide-metadata");
@@ -2689,7 +2814,7 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
             Assert.NotNull(restoredTargetBox);
             Assert.Equal(targetBox.Height, restoredTargetBox.Height);
             Assert.Equal(targetBox.Width, restoredTargetBox.Width);
-            await pane.GetByRole(AriaRole.Group, new() { Name = "Backend", Exact = true }).Locator(".resource-tag-link").ClickAsync();
+            await ResourcePaneNavigation.SelectAllInGroupAsync(page, pane.GetByRole(AriaRole.Group, new() { Name = "Backend", Exact = true }));
             await Assertions.Expect(pane.Locator("[data-resource-name='frontend'].selected")).ToHaveCountAsync(0);
             await Assertions.Expect(pane.Locator("[data-resource-name='api'].selected")).ToHaveCountAsync(2);
             await Assertions.Expect(pane.Locator("[data-resource-name='cache'].selected")).ToHaveCountAsync(2);
@@ -2906,5 +3031,23 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
         private static CommandViewModel Command(string name) =>
             new(name, CommandViewModelState.Enabled, name, "", confirmationMessage: "", argumentInputs: [],
                 isHighlighted: true, iconName: "Search", iconVariant: Microsoft.FluentUI.AspNetCore.Components.IconVariant.Regular);
+    }
+
+    // Horizontal positions in a row. The type and action positions are null when none are shown.
+    private sealed class ErrorBadgeMeasurements
+    {
+        public double Left { get; set; }
+        public double Right { get; set; }
+        public bool IsOnTop { get; set; }
+        // The badge's link is wider than the badge.
+        public double LinkLeft { get; set; }
+        public double LinkRight { get; set; }
+        public double SpacerLeft { get; set; }
+        public double SpacerRight { get; set; }
+        public double NameRight { get; set; }
+        public double ContentRight { get; set; }
+        public double? MetaLeft { get; set; }
+        public double? ActionsLeft { get; set; }
+        public double? ActionsRight { get; set; }
     }
 }

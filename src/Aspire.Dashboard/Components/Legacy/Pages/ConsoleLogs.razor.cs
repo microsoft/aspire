@@ -77,7 +77,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
     public required IDashboardClient DashboardClient { get; init; }
 
     [Inject]
-    public required ILocalStorage LocalStorage { get; init; }
+    public required IDashboardSettingsRepository Settings { get; init; }
 
     [Inject]
     public required ISessionStorage SessionStorage { get; init; }
@@ -197,7 +197,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
             await SubscribeAsync(isAllSelected, selectedResourceName);
         });
 
-        var consoleSettingsResult = await LocalStorage.GetUnprotectedAsync<ConsoleLogConsoleSettings>(BrowserStorageKeys.ConsoleLogConsoleSettings);
+        var consoleSettingsResult = await Settings.GetUnprotectedAsync<ConsoleLogConsoleSettings>(BrowserStorageKeys.ConsoleLogConsoleSettings);
         if (consoleSettingsResult.Value is { } consoleSettings)
         {
             _showTimestamp = consoleSettings.ShowTimestamp;
@@ -362,8 +362,9 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                         }
 
                         // Check if log entry is not displayed because of pause.
-                        if (_logEntries.ProcessPauseFilters(logEntry))
+                        if (_logEntries.FindPauseFilter(logEntry) is { } pause)
                         {
+                            pause.FilteredCount++;
                             continue;
                         }
 
@@ -588,6 +589,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                 showTerminalItem: true,
                 showConsoleLogsItem: false,
                 showUrls: true);
+            ResourceMenuBuilder.AddViewJsonMenuItem(_resourceMenuItems, selectedResource, _resourceByName);
         }
     }
 
@@ -617,7 +619,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
 
     private async Task UpdateConsoleLogSettingsAsync()
     {
-        await LocalStorage.SetUnprotectedAsync(BrowserStorageKeys.ConsoleLogConsoleSettings, new ConsoleLogConsoleSettings(_showTimestamp, _isTimestampUtc, _noWrapLogs));
+        await Settings.SetUnprotectedAsync(BrowserStorageKeys.ConsoleLogConsoleSettings, new ConsoleLogConsoleSettings(_showTimestamp, _isTimestampUtc, _noWrapLogs));
         UpdateMenuButtons();
         StateHasChanged();
         await this.RefreshIfMobileAsync(_contentLayout);

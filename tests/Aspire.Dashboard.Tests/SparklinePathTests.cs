@@ -4,7 +4,6 @@
 using System.Globalization;
 using Aspire.Dashboard.Components;
 using Aspire.Dashboard.Components.Controls.Chart;
-using Aspire.Dashboard.Otlp.Model;
 using Xunit;
 
 namespace Aspire.Dashboard.Tests;
@@ -95,24 +94,6 @@ public class SparklinePathTests
     }
 
     [Fact]
-    public void CalculateCounterIncreases_Cumulative_DiffsLastTotalAndHandlesResets()
-    {
-        // 15 -> 3 is a reset (process restart): the total restarted from zero, so the increase is 3.
-        // The last total is carried across the empty interval, so 3 -> 8 lands on the point after it.
-        var increases = ChartDataCalculator.CalculateCounterIncreases([null, 10, 15, 15, 3, null, 8, 9], OtlpAggregationTemporality.Cumulative);
-
-        Assert.Equal([null, null, 5, 0, 3, null, 5, 1], increases);
-    }
-
-    [Fact]
-    public void CalculateCounterIncreases_Delta_ReturnsValues()
-    {
-        var increases = ChartDataCalculator.CalculateCounterIncreases([1, null, 2], OtlpAggregationTemporality.Delta);
-
-        Assert.Equal([1, null, 2], increases);
-    }
-
-    [Fact]
     public void Build_StepChange_DoesNotOvershoot()
     {
         // Monotone interpolation keeps every control point within the data's vertical range,
@@ -137,8 +118,16 @@ public class SparklinePathTests
     [InlineData(-2500000, "-2.5M")]
     [InlineData(7.2e9, "7.2B")]
     [InlineData(3e12, "3T")]
+    [InlineData(double.PositiveInfinity, "Infinity")]
+    [InlineData(double.NegativeInfinity, "-Infinity")]
     public void FormatCompactValue_FormatsWithSuffix(double value, string expected)
     {
         Assert.Equal(expected, LiveSparklinesBase.FormatCompactValue(value, CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
+    public void FormatCompactValue_LocalizesNumberWithoutChangingSuffix()
+    {
+        Assert.Equal("125,3M", LiveSparklinesBase.FormatCompactValue(125300000, CultureInfo.GetCultureInfo("pl-PL")));
     }
 }

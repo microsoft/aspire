@@ -3,6 +3,7 @@
 
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Otlp.Model;
+using Aspire.Dashboard.Utils;
 
 namespace Aspire.Dashboard.Components.Tests.Shared;
 
@@ -12,4 +13,10 @@ public sealed class TestInstrumentUnitResolver : IInstrumentUnitResolver
     {
         return instrument.Unit;
     }
+
+    public MetricValueFormat ResolveValueFormat(OtlpInstrumentSummary instrument, double value) =>
+        MetricValueFormat.ForUnit(instrument.Unit);
+
+    public ReadableMetricValue ResolveReadableValue(OtlpInstrumentSummary instrument, double value) =>
+        new(FormatHelpers.FormatNumberWithSignificantDigits(value, significantDigits: 4), ResolveValueFormat(instrument, value), HasScale: false);
 }

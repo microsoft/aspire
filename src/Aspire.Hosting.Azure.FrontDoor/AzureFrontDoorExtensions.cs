@@ -6,6 +6,7 @@
 
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure;
+using Aspire.Hosting.Pipelines;
 using Azure.Core;
 using Azure.Provisioning;
 using Azure.Provisioning.Cdn;
@@ -176,6 +177,52 @@ public static class AzureFrontDoorExtensions
 
         var resource = new AzureFrontDoorResource(name, configureInfrastructure);
 
+        resource.Annotations.Add(new PipelineStepAnnotation(_ => new PipelineStep
+        {
+            Name = $"prepare-frontdoor-endpoint-urls-{name}",
+            Description = $"Resolves public endpoint URLs for Azure Front Door {name}.",
+            RequiredBySteps = [AzureEnvironmentResource.PrepareResourcesStepName],
+            Action = _ =>
+            {
+                // Resolve after model construction, but before Azure dependency discovery can cache
+                // a template using the direct compute URL. Origin resolution above remains separate.
+                foreach (var origin in resource.Annotations.OfType<AzureFrontDoorOriginAnnotation>())
+                {
+                    // Front Door exposes a single public HTTPS endpoint per origin, and the origin's external
+                    // http and https endpoints share one backend host on Container Apps and App Service. A
+                    // callback on any of them is therefore served by the same Front Door URL, regardless of
+                    // which endpoint GetOriginEndpoint picked to resolve the backend host.
+                    var frontedEndpointNames = origin.Resource.GetEndpoints()
+                        .Where(e => e.EndpointAnnotation.IsExternal && e.EndpointAnnotation.UriScheme is "http" or "https")
+                        .Select(e => e.EndpointName)
+                        .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+                    // Different Front Door profiles can prepare in parallel for the same app.
+                    lock (origin.Resource.Annotations)
+                    {
+                        // Several annotations can request fronted endpoints; each receives the Front Door URL.
+                        // Two ingress resources fronting one endpoint are ambiguous, and the profiles prepare
+                        // in parallel, so the first-prepared one must not silently win.
+                        var annotations = origin.Resource.Annotations.OfType<AzureDeployedEndpointUrlAnnotation>()
+                            .Where(a => frontedEndpointNames.Contains(a.EndpointName))
+                            .ToList();
+                        foreach (var annotation in annotations)
+                        {
+                            if (annotation.Url is { } existing && existing.Resource != resource)
+                            {
+                                throw new InvalidOperationException(
+                                    $"Endpoint '{annotation.EndpointName}' on resource '{origin.Resource.Name}' already has a deployed URL supplied by '{existing.Resource.Name}'. Configure the callback with an explicit URL instead of assigning multiple ingress resources to the same endpoint.");
+                            }
+
+                            annotation.Url = resource.GetEndpointUrl(origin.Resource.Name);
+                        }
+                    }
+                }
+
+                return Task.CompletedTask;
+            }
+        }));
+
         return builder.ExecutionContext.IsPublishMode
             ? builder.AddResource(resource).WithIconName("GlobeArrowForward")
             : builder.CreateResourceBuilder(resource);
@@ -218,7 +265,10 @@ public static class AzureFrontDoorExtensions
                 "Each origin can only be added once.");
         }
 
-        return builder.WithAnnotation(new AzureFrontDoorOriginAnnotation(resource.Resource));
+        // The reference relationship lets resources that call the Front Door endpoint (such as Web PubSub
+        // event handlers) discover, and wait for, the origin app's deployment.
+        return builder.WithAnnotation(new AzureFrontDoorOriginAnnotation(resource.Resource))
+            .WithReferenceRelationship(resource.Resource);
     }
 
     private static IComputeEnvironmentResource GetEffectiveComputeEnvironment(IResource resource)

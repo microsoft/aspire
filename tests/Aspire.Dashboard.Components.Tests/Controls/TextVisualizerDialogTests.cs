@@ -7,6 +7,7 @@ using Aspire.Dashboard.Components.Dialogs;
 using Aspire.Dashboard.Components.Resize;
 using Aspire.Dashboard.Components.Tests.Shared;
 using Aspire.Dashboard.Model;
+using Aspire.Dashboard.Model.BrowserStorage;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Otlp.Storage;
 using Aspire.Dashboard.Tests;
@@ -18,6 +19,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web.Virtualization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Microsoft.JSInterop;
@@ -27,6 +29,35 @@ namespace Aspire.Dashboard.Components.Tests.Controls;
 
 public class TextVisualizerDialogTests : DashboardTestContext
 {
+    [Theory]
+    [MemberData(nameof(DashboardLocalizationTestHelpers.DashboardCultures), MemberType = typeof(DashboardLocalizationTestHelpers))]
+    public Task Render_CopyButton_SuppliesLocalizedClipboardFeedback(string cultureName) =>
+        DashboardLocalizationTestHelpers.WithCultureAsync(cultureName, async () =>
+        {
+            var getCut = SetUpDialog(out var dialogService);
+            await dialogService.ShowDialogAsync<TextVisualizerDialog>(
+                new TextVisualizerDialogViewModel("text", "Title", ContainsSecret: false), new DialogParameters());
+
+            var button = getCut().Find(".text-visualizer-copy");
+            Assert.Equal(Resources.ControlsStrings.GridValueCopyToClipboard, button.GetAttribute("data-precopy"));
+            Assert.Equal(Resources.ControlsStrings.GridValueCopied, button.GetAttribute("data-postcopy"));
+            Assert.Equal(Resources.ControlsStrings.GridValueCopyFailed, button.GetAttribute("data-copyfailed"));
+        });
+
+    [Fact]
+    public async Task Render_CopyButton_ReadsClipboardFeedbackFromDashboardResources()
+    {
+        // GridValueCopyFailed is untranslated for now, so a sentinel localizer shows the attribute isn't hardcoded English.
+        Services.AddSingleton<IStringLocalizer<Resources.ControlsStrings>>(new TestStringLocalizer<Resources.ControlsStrings>());
+        var getCut = SetUpDialog(out var dialogService);
+        await dialogService.ShowDialogAsync<TextVisualizerDialog>(
+            new TextVisualizerDialogViewModel("text", "Title", ContainsSecret: false), new DialogParameters());
+
+        var button = getCut().Find(".text-visualizer-copy");
+        Assert.Equal("Localized:GridValueCopied", button.GetAttribute("data-postcopy"));
+        Assert.Equal("Localized:GridValueCopyFailed", button.GetAttribute("data-copyfailed"));
+    }
+
     [Theory]
     [InlineData(DashboardUIHelpers.PlaintextFormat)]
     [InlineData(DashboardUIHelpers.JsonFormat)]
@@ -49,6 +80,7 @@ public class TextVisualizerDialogTests : DashboardTestContext
         Assert.Equal("true", cut.Find(".text-visualizer-word-wrap").GetAttribute("aria-pressed"));
         Assert.Single(cut.FindAll(".log-container.text-visualizer-no-wrap"));
         Assert.Equal(formattedText.ReplaceLineEndings("\n"), cut.Find("[data-copybutton='true']").GetAttribute("data-text"));
+        Assert.Equal(Aspire.Dashboard.Resources.ControlsStrings.GridValueCopyFailed, cut.Find("[data-copybutton='true']").GetAttribute("data-copyfailed"));
 
         cut.FindComponent<TextVisualizerDialog>().Render(parameters => parameters.Add(p => p.Content, content));
         Assert.True(cut.FindComponent<TextVisualizer>().Instance.NoWrap);
@@ -365,17 +397,7 @@ public class TextVisualizerDialogTests : DashboardTestContext
     {
         const string rawText = """my text with a secret""";
 
-        bool? secretsWarningAcknowledged = null;
-        var localStorage = new TestLocalStorage { OnSetUnprotectedAsync = (_, o) =>
-            {
-                if (o is TextVisualizerDialog.TextVisualizerDialogSettings s)
-                {
-                    secretsWarningAcknowledged = s.SecretsWarningAcknowledged;
-                }
-            }
-        };
-
-        var getCut = SetUpDialog(out var dialogService, localStorage: localStorage);
+        var getCut = SetUpDialog(out var dialogService, useFileSettings: true);
         await dialogService.ShowDialogAsync<TextVisualizerDialog>(new TextVisualizerDialogViewModel(rawText, string.Empty, ContainsSecret: true), new DialogParameters());
         var cut = getCut();
         cut.WaitForAssertion(() => Assert.True(cut.HasComponent<TextVisualizerDialog>()));
@@ -385,10 +407,17 @@ public class TextVisualizerDialogTests : DashboardTestContext
 
         cut.Find(".text-visualizer-unmask-content").Click();
 
-        cut.WaitForAssertion(() => Assert.False(cut.FindComponent<TextVisualizerDialog>().Instance.ShowSecretsWarning));
-        Assert.Empty(cut.FindAll(".block-warning"));
+        // Wait for the markup, not ShowSecretsWarning. The warning is rendered by a child component, and bUnit can check the wait
+        // after the dialog has rendered but before the child's markup is updated.
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".block-warning")));
         Assert.True(cut.HasComponent<Virtualize<StringLogLine>>());
-        Assert.True(secretsWarningAcknowledged);
+        var settings = Services.GetRequiredService<IDashboardSettingsRepository>();
+        var stored = await settings.GetUnprotectedAsync<TextVisualizerDialog.TextVisualizerDialogSettings>(BrowserStorageKeys.TextVisualizerDialogSettings);
+        Assert.Equal(new TextVisualizerDialog.TextVisualizerDialogSettings(SecretsWarningAcknowledged: true), stored.Value);
+
+        await dialogService.ShowDialogAsync<TextVisualizerDialog>(new TextVisualizerDialogViewModel(rawText, string.Empty, ContainsSecret: true), new DialogParameters());
+        var reopened = getCut();
+        reopened.WaitForAssertion(() => Assert.True(reopened.HasComponent<Virtualize<StringLogLine>>()));
     }
 
     [Fact]
@@ -663,9 +692,13 @@ public class TextVisualizerDialogTests : DashboardTestContext
         Assert.False(dialog.Instance.HasFixedFormat);
     }
 
-    private Func<IRenderedComponent<IComponent>> SetUpDialog(out DashboardDialogService dialogService, ThemeManager? themeManager = null, TestLocalStorage? localStorage = null)
+    private Func<IRenderedComponent<IComponent>> SetUpDialog(out DashboardDialogService dialogService, ThemeManager? themeManager = null, TestLocalStorage? localStorage = null, bool useFileSettings = false)
     {
         FluentUISetupHelpers.SetupDialogInfrastructure(this, themeManager: themeManager, localStorage: localStorage);
+        if (useFileSettings)
+        {
+            FluentUISetupHelpers.AddFileDashboardSettings(Services);
+        }
 
         var module = JSInterop.SetupModule("/Components/Controls/TextVisualizer.razor.js");
         module.SetupVoid().SetVoidResult();
@@ -698,6 +731,7 @@ public class TextVisualizerDialogTests : DashboardTestContext
         Services.AddSingleton<DashboardDialogService>(services => new DashboardDialogService(
             testDialogService,
             new TestStringLocalizer<Aspire.Dashboard.Resources.Dialogs>(),
+            new DashboardFluentLocalizer(new TestStringLocalizer<Aspire.Dashboard.Resources.FluentComponents>()),
             services.GetRequiredService<DimensionManager>()));
         dialogService = Services.GetRequiredService<DashboardDialogService>();
         return () => cut ?? throw new InvalidOperationException("The dialog was not rendered.");

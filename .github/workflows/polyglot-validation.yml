@@ -112,12 +112,46 @@ jobs:
           mkdir -p "${{ github.workspace }}/artifacts/bundle"
           tar -xzf "$archive" -C "${{ github.workspace }}/artifacts/bundle"
 
+      # BuildKit's `type=gha` cache backend reads these runtime values from the
+      # environment, but GitHub only exposes them to actions, not `run` steps.
+      # This mirrors build-cli-e2e-image.yml instead of adding another pinned action.
+      - name: Export GitHub Actions cache runtime
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            for (const name of ['ACTIONS_RUNTIME_TOKEN', 'ACTIONS_RUNTIME_URL', 'ACTIONS_CACHE_URL', 'ACTIONS_RESULTS_URL']) {
+              const value = process.env[name];
+              if (value) {
+                core.setSecret(value);
+                core.exportVariable(name, value);
+              }
+            }
+
+      # Cache only the toolchain image layers (Go, apt packages and validation scripts).
+      # The CLI bundle and NuGet packages built for this run are mounted from the
+      # workspace at `docker run` time, so they are never part of the cached image.
+      # `version=2` is required: with ACTIONS_CACHE_URL exported, buildx otherwise
+      # selects the retired v1 cache service, which rejects every request with HTTP 400.
+      # See https://docs.docker.com/build/cache/backends/gha/#version
       - name: Build Go validation image
         run: |
-          docker build \
-            -f .github/workflows/polyglot-validation/Dockerfile.golang \
-            -t polyglot-go \
+          set -euo pipefail
+
+          image_args=(
+            -f .github/workflows/polyglot-validation/Dockerfile.golang
+            -t polyglot-go
             .github/workflows/polyglot-validation/
+          )
+
+          # Cache export errors are ignored, but a cached layer download can still fail --load.
+          if ! docker buildx create --name polyglot-go-builder ||
+             ! docker buildx build --builder polyglot-go-builder --load \
+               --cache-from "type=gha,version=2,scope=polyglot-validation-go,timeout=2m" \
+               --cache-to "type=gha,version=2,scope=polyglot-validation-go,mode=max,ignore-error=true,timeout=2m" \
+               "${image_args[@]}"; then
+            echo "::warning::Cached Go image build failed; retrying without the GitHub Actions cache."
+            docker build "${image_args[@]}"
+          fi
 
       - name: Run Go SDK validation
         run: |

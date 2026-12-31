@@ -1,0 +1,62 @@
+﻿{
+  "allocated": {
+    "phase": "Running",
+    "effectiveAddresses": [
+      {
+        "address": "127.0.0.1",
+        "port": 8080
+      }
+    ],
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-11-09T12:00:00Z",
+        "message": "No backing endpoints.",
+        "reason": "Allocated",
+        "status": "False",
+        "type": "Ready"
+      }
+    ]
+  },
+  "ready": {
+    "phase": "Running",
+    "effectiveAddresses": [
+      {
+        "address": "127.0.0.1",
+        "port": 8080
+      }
+    ],
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-11-09T12:00:00Z",
+        "message": "Backend available.",
+        "reason": "Ready",
+        "status": "True",
+        "type": "Ready"
+      }
+    ]
+  },
+  "paused": {
+    "phase": "Running",
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-11-09T12:00:00Z",
+        "message": "Runtime container paused.",
+        "reason": "Paused",
+        "status": "False",
+        "type": "Ready"
+      }
+    ]
+  },
+  "missingExecution": {
+    "phase": "Unknown",
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-11-09T12:00:00Z",
+        "message": "Backing execution missing.",
+        "reason": "Missing",
+        "status": "False",
+        "type": "Ready"
+      }
+    ]
+  }
+}

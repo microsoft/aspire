@@ -180,6 +180,13 @@ internal sealed class DefaultLanguageDiscovery(IFeatures features) : ILanguageDi
         return match;
     }
 
+    /// <summary>
+    /// Gets the feature flag that enables an experimental language, or <see langword="null"/> when the
+    /// language isn't experimental.
+    /// </summary>
+    internal static string? GetExperimentalFeatureFlag(string languageId)
+        => s_experimentalFeatureFlags.GetValueOrDefault(languageId);
+
     private bool IsLanguageEnabled(LanguageInfo language)
     {
         if (!language.IsExperimental)

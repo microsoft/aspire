@@ -3,6 +3,7 @@
 
 using System.Text;
 using Aspire.Dashboard.Api;
+using Aspire.Dashboard.Model.Otlp;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Otlp.Storage;
 using Aspire.Dashboard.Tests.Shared;
@@ -91,6 +92,165 @@ public class TelemetryApiServiceTests
         {
             Assert.True(await enumerator.MoveNextAsync().DefaultTimeout());
             Assert.Contains("live-critical", enumerator.Current);
+        }
+        finally
+        {
+            await cancellation.CancelAsync();
+        }
+    }
+
+    [Theory]
+    [InlineData("severity:Warnng", "The search filter 'severity:Warnng' is not valid: 'Warnng' doesn't match any severity. Valid values are: Trace, Debug, Information, Warning, Error, Critical.")]
+    [InlineData("-severity:Warnng", "The search filter '-severity:Warnng' is not valid: 'Warnng' doesn't match any severity. Valid values are: Trace, Debug, Information, Warning, Error, Critical.")]
+    [InlineData("level:>=warn", "The search filter 'level:>=warn' is not valid: comparisons need a full severity name. Valid values are: Trace, Debug, Information, Warning, Error, Critical.")]
+    [InlineData("severity:>=None", "The search filter 'severity:>=None' is not valid: comparisons need a full severity name. Valid values are: Trace, Debug, Information, Warning, Error, Critical.")]
+    [InlineData("timestamp:2026-01-15", "The search filter 'timestamp:2026-01-15' is not valid: timestamp needs a comparison operator (>, >=, < or <=), for example timestamp:>=2026-01-15.")]
+    [InlineData("message:>error", "The search filter 'message:>error' is not valid: comparison operators are only supported for severity and timestamp.")]
+    [InlineData("@user.id:<=5", "The search filter '@user.id:<=5' is not valid: comparison operators are only supported for severity and timestamp.")]
+    [InlineData("severity:>=", "The search filter 'severity:>=' is not valid: a comparison needs a value after the operator, for example severity:>=Warning.")]
+    [InlineData("error -timestamp:<", "The search filter '-timestamp:<' is not valid: a comparison needs a value after the operator, for example severity:>=Warning.")]
+    public async Task GetLogsAsync_InvalidSearch_Throws(string search, string expectedMessage)
+    {
+        using var repositoryContext = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository();
+        var service = CreateService(repositoryContext.Repository);
+
+        var exception = await Assert.ThrowsAsync<InvalidTelemetrySearchException>(
+            () => service.GetLogsAsync(resourceNames: null, traceId: null, minimumSeverity: null, limit: null, cancellationToken: CancellationToken.None, search: search));
+
+        Assert.Equal(expectedMessage, exception.Message);
+    }
+
+    [Theory]
+    [InlineData("duration:>abc", "The search filter 'duration:>abc' is not valid: 'abc' isn't a number of milliseconds, for example duration:>100.")]
+    [InlineData("duration:100", "The search filter 'duration:100' is not valid: duration needs a comparison operator (>, >=, < or <=), for example duration:>100.")]
+    [InlineData("-timestamp:<yesterday", "The search filter '-timestamp:<yesterday' is not valid: 'yesterday' isn't a date or a date and time, for example timestamp:>=2026-01-15T09:30:00Z.")]
+    [InlineData("status:Okay", "The search filter 'status:Okay' is not valid: 'Okay' doesn't match any status. Valid values are: Unset, Ok, Error.")]
+    [InlineData("kind:Sever", "The search filter 'kind:Sever' is not valid: 'Sever' doesn't match any kind. Valid values are: Unspecified, Internal, Server, Client, Producer, Consumer.")]
+    [InlineData("status:>Ok", "The search filter 'status:>Ok' is not valid: comparison operators are only supported for duration and timestamp.")]
+    [InlineData("@http.status_code:>=500", "The search filter '@http.status_code:>=500' is not valid: comparison operators are only supported for duration and timestamp.")]
+    [InlineData("duration:>", "The search filter 'duration:>' is not valid: a comparison needs a value after the operator, for example duration:>100.")]
+    public async Task GetSpansAndTracesAsync_InvalidSearch_Throws(string search, string expectedMessage)
+    {
+        using var repositoryContext = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository();
+        var service = CreateService(repositoryContext.Repository);
+
+        var spansException = await Assert.ThrowsAsync<InvalidTelemetrySearchException>(
+            () => service.GetSpansAsync(resourceNames: null, traceId: null, hasError: null, limit: null, cancellationToken: CancellationToken.None, search: search));
+        var tracesException = await Assert.ThrowsAsync<InvalidTelemetrySearchException>(
+            () => service.GetTracesAsync(resourceNames: null, hasError: null, limit: null, cancellationToken: CancellationToken.None, search: search));
+
+        Assert.Equal(expectedMessage, spansException.Message);
+        Assert.Equal(expectedMessage, tracesException.Message);
+    }
+
+    [Fact]
+    public void FollowAsync_InvalidSearch_ThrowsBeforeEnumeration()
+    {
+        // The endpoints rely on this: an invalid search must be reported before the NDJSON response starts.
+        using var repositoryContext = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository();
+        var service = CreateService(repositoryContext.Repository);
+
+        Assert.Throws<InvalidTelemetrySearchException>(() => service.FollowLogsAsync(["service1"], null, null, "severity:Warnng", CancellationToken.None));
+        Assert.Throws<InvalidTelemetrySearchException>(() => service.FollowSpansAsync(["service1"], null, null, "duration:>abc", CancellationToken.None));
+        Assert.Throws<InvalidTelemetrySearchException>(() => service.FollowLogsAsync(["service1"], null, null, "severity:>=", CancellationToken.None));
+        Assert.Throws<InvalidTelemetrySearchException>(() => service.FollowSpansAsync(["service1"], null, null, "duration:>", CancellationToken.None));
+    }
+
+    [Theory]
+    [InlineData("severity:warn")]
+    [InlineData("severity:None -level:err")]
+    [InlineData("timestamp:>=2026-01-15 timestamp:<2026-01-16T09:30:00Z")]
+    // "kind" isn't a log field, so it is searched as text.
+    [InlineData("kind:Sever")]
+    // A quoted filter is text, as is a URL's scheme.
+    [InlineData("@http.method:GET http://localhost:5000 \"severity:Warnng\"")]
+    // Without an operator, an empty value is text. So is a quoted comparison, and an unknown key.
+    [InlineData("severity:")]
+    [InlineData("\"severity:>=\" size:>")]
+    public async Task GetLogsAsync_ValidSearch_DoesNotThrow(string search)
+    {
+        using var repositoryContext = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository();
+        var service = CreateService(repositoryContext.Repository);
+
+        var result = await service.GetLogsAsync(resourceNames: null, traceId: null, minimumSeverity: null, limit: null, cancellationToken: CancellationToken.None, search: search);
+
+        Assert.NotNull(result);
+    }
+
+    [Theory]
+    [InlineData("kind:serv -status:err")]
+    [InlineData("duration:>=50.5 duration:<1e3")]
+    [InlineData("timestamp:>2026-01-15")]
+    // "severity" isn't a span field, so it is searched as text.
+    [InlineData("severity:Warnng")]
+    public async Task GetSpansAsync_ValidSearch_DoesNotThrow(string search)
+    {
+        using var repositoryContext = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository();
+        var service = CreateService(repositoryContext.Repository);
+
+        var result = await service.GetSpansAsync(resourceNames: null, traceId: null, hasError: null, limit: null, cancellationToken: CancellationToken.None, search: search);
+
+        Assert.NotNull(result);
+    }
+
+    [Theory]
+    [InlineData("severity:Warning", "Warn")]
+    [InlineData("severity:warn", "Warn")]
+    [InlineData("severity:None", "Unspecified")]
+    [InlineData("-severity:Warning", "Unspecified,Trace,Debug,Info,Error,Fatal")]
+    [InlineData("severity:>=Warning", "Warn,Error,Fatal")]
+    [InlineData("level:>=warning", "Warn,Error,Fatal")]
+    [InlineData("severity:>Warning", "Error,Fatal")]
+    [InlineData("severity:<=Warning", "Trace,Debug,Info,Warn")]
+    [InlineData("severity:<Warning", "Trace,Debug,Info")]
+    [InlineData("severity:>=Debug severity:<Error", "Debug,Info,Warn")]
+    // Comparisons never match unspecified severity, including when negated.
+    [InlineData("-severity:>=Warning", "Trace,Debug,Info")]
+    [InlineData("-severity:<Warning", "Warn,Error,Fatal")]
+    public async Task GetLogsAsync_SeverityQualifier_ReturnsExpectedLogs(string search, string expectedMessages)
+    {
+        using var repositoryContext = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository();
+        var repository = repositoryContext.Repository;
+        SeverityNumber[] severities = [SeverityNumber.Unspecified, SeverityNumber.Trace, SeverityNumber.Debug, SeverityNumber.Info, SeverityNumber.Warn, SeverityNumber.Error, SeverityNumber.Fatal];
+        await AddLogsToRepository(repository, [.. severities.Select((severity, i) => CreateLogRecord(time: s_testTime.AddSeconds(i), message: severity.ToString(), severity: severity))]);
+
+        var service = CreateService(repository);
+        var result = await service.GetLogsAsync(resourceNames: null, traceId: null, minimumSeverity: null, limit: null, cancellationToken: CancellationToken.None, search: search);
+
+        Assert.NotNull(result);
+        var messages = (result.Data?.ResourceLogs ?? [])
+            .SelectMany(rl => rl.ScopeLogs ?? [])
+            .SelectMany(sl => sl.LogRecords ?? [])
+            .Select(lr => lr.Body?.StringValue);
+        Assert.Equal(expectedMessages, string.Join(",", messages));
+    }
+
+    [Fact]
+    public async Task FollowLogsAsync_WithSeverityComparisonQualifier_FiltersSnapshotAndLiveUpdates()
+    {
+        using var repositoryContext = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository(subscriptionMinExecuteInterval: TimeSpan.Zero);
+        var repository = repositoryContext.Repository;
+        await AddLogsToRepository(repository, [
+            CreateLogRecord(time: s_testTime.AddSeconds(1), message: "snapshot-info", severity: SeverityNumber.Info),
+            CreateLogRecord(time: s_testTime.AddSeconds(2), message: "snapshot-error", severity: SeverityNumber.Error)
+        ]);
+
+        var service = CreateService(repository);
+        using var cancellation = new CancellationTokenSource();
+        await using var enumerator = service.FollowLogsAsync(null, null, null, "severity:>=Warning", cancellation.Token).GetAsyncEnumerator();
+        Assert.True(await enumerator.MoveNextAsync().DefaultTimeout());
+        Assert.Contains("snapshot-error", enumerator.Current);
+
+        await AddLogsToRepository(repository, [
+            CreateLogRecord(time: s_testTime.AddSeconds(3), message: "live-unspecified", severity: SeverityNumber.Unspecified),
+            CreateLogRecord(time: s_testTime.AddSeconds(4), message: "live-info", severity: SeverityNumber.Info),
+            CreateLogRecord(time: s_testTime.AddSeconds(5), message: "live-warning", severity: SeverityNumber.Warn)
+        ]);
+
+        try
+        {
+            Assert.True(await enumerator.MoveNextAsync().DefaultTimeout());
+            Assert.Contains("live-warning", enumerator.Current);
         }
         finally
         {
@@ -527,6 +687,61 @@ public class TelemetryApiServiceTests
     }
 
     [Theory]
+    // Span field names aren't log fields, so in a log search they are ordinary attribute names.
+    [InlineData("@trace.status:Okay")]
+    [InlineData("@trace.kind:custom")]
+    [InlineData("@trace.duration:100")]
+    [InlineData("@trace.timestamp:yesterday")]
+    public async Task GetLogs_WithSpanFieldAttributeSearch_MatchesAttribute(string search)
+    {
+        using var repositoryContext = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository();
+        var repository = repositoryContext.Repository;
+        await AddLogsToRepository(repository, [
+            CreateLogRecord(time: s_testTime, message: "log1", severity: SeverityNumber.Info,
+                attributes: [
+                    new KeyValuePair<string, string>("trace.status", "Okay"),
+                    new KeyValuePair<string, string>("trace.kind", "custom"),
+                    new KeyValuePair<string, string>("trace.duration", "100"),
+                    new KeyValuePair<string, string>("trace.timestamp", "yesterday")
+                ]),
+            CreateLogRecord(time: s_testTime.AddMinutes(1), message: "log2", severity: SeverityNumber.Info)
+        ]);
+
+        var service = CreateService(repository);
+
+        var result = await service.GetLogsAsync(resourceNames: null, traceId: null, minimumSeverity: null, limit: null, cancellationToken: CancellationToken.None, search: search);
+
+        Assert.NotNull(result);
+        Assert.Equal(1, result.ReturnedCount);
+    }
+
+    [Theory]
+    // Log field names aren't span fields, so in a span search they are ordinary attribute names.
+    [InlineData("@log.level:custom")]
+    [InlineData("@log.timestamp:yesterday")]
+    public async Task GetSpans_WithLogFieldAttributeSearch_MatchesAttribute(string search)
+    {
+        using var repositoryContext = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository();
+        var repository = repositoryContext.Repository;
+        await AddSpansToRepository(repository, [
+            CreateSpan(traceId: "trace1", spanId: "span1", startTime: s_testTime, endTime: s_testTime.AddMinutes(1),
+                attributes: [
+                    new KeyValuePair<string, string>("log.level", "custom"),
+                    new KeyValuePair<string, string>("log.timestamp", "yesterday")
+                ]),
+            CreateSpan(traceId: "trace1", spanId: "span2", startTime: s_testTime.AddMinutes(2), endTime: s_testTime.AddMinutes(3))
+        ]);
+
+        var service = CreateService(repository);
+
+        var result = await service.GetSpansAsync(resourceNames: null, traceId: null, hasError: null, limit: null, cancellationToken: CancellationToken.None, search: search);
+
+        Assert.NotNull(result);
+        var spans = GetAllSpans(result);
+        Assert.Equal("span1", DecodeSpanId(Assert.Single(spans).SpanId));
+    }
+
+    [Theory]
     [InlineData("span1", 1)]
     [InlineData("nonexistent-xyz", 0)]
     public async Task GetTraces_WithSearch_FiltersTraces(string search, int expectedCount)
@@ -744,7 +959,7 @@ public class TelemetryApiServiceTests
     }
 
     [Fact]
-    public async Task GetSpans_WithTimestampInvalidDate_ReturnsNoResults()
+    public async Task GetSpans_WithTimestampInvalidDate_Throws()
     {
         using var repositoryContext = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository();
         var repository = repositoryContext.Repository;
@@ -752,11 +967,30 @@ public class TelemetryApiServiceTests
 
         var service = CreateService(repository);
 
-        // Invalid date string should not match anything
-        var result = await service.GetSpansAsync(resourceNames: null, traceId: null, hasError: null, limit: null, cancellationToken: CancellationToken.None, search: "timestamp:>not-a-date");
+        var exception = await Assert.ThrowsAsync<InvalidTelemetrySearchException>(
+            () => service.GetSpansAsync(resourceNames: null, traceId: null, hasError: null, limit: null, cancellationToken: CancellationToken.None, search: "timestamp:>not-a-date"));
 
-        Assert.NotNull(result);
-        Assert.Equal(0, result.ReturnedCount);
+        Assert.Equal("The search filter 'timestamp:>not-a-date' is not valid: 'not-a-date' isn't a date or a date and time, for example timestamp:>=2026-01-15T09:30:00Z.", exception.Message);
+    }
+
+    [Fact]
+    public async Task RepositoryGetSpans_WithTimestampInvalidDateFilter_ReturnsNoResults()
+    {
+        // The Dashboard UI's filters, which can come from a page URL, go straight to the repository. An unparsable
+        // value must match nothing there rather than fail the page; only the telemetry API reports it as an error.
+        using var repositoryContext = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository();
+        var repository = repositoryContext.Repository;
+        await AddSpans(repository, count: 3);
+
+        var result = await repository.GetSpansAsync(new GetSpansRequest
+        {
+            ResourceKeys = [],
+            StartIndex = 0,
+            Count = 10,
+            Filters = [new FieldTelemetryFilter { Field = KnownTraceFields.TimestampField, Condition = FilterCondition.GreaterThan, Value = "not-a-date" }]
+        }, CancellationToken.None);
+
+        Assert.Equal(0, result.PagedResult.TotalItemCount);
     }
 
     [Fact]

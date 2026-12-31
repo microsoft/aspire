@@ -32,6 +32,14 @@ on:
         required: false
         type: boolean
         default: false
+      publishAttemptLabeledTrx:
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  actions: read
+  contents: read
 
 jobs:
 
@@ -162,6 +170,9 @@ jobs:
     needs: [generate_tests_matrix]
     if: ${{ github.repository == 'microsoft/aspire' && needs.generate_tests_matrix.outputs.requiresCliArchive == 'true' }}
     uses: ./.github/workflows/build-cli-e2e-image.yml
+    permissions:
+      contents: read
+      packages: write
 
   run_tests:
     name: ${{ matrix.tests.project }}
@@ -186,6 +197,7 @@ jobs:
     permissions:
       actions: read
       contents: read
+      packages: read
     with:
       testShortName: ${{ matrix.tests.project }}
       properties: ${{ toJson(matrix.tests.properties) }}
@@ -194,6 +206,8 @@ jobs:
       extraTestArgs: ${{ inputs.extraTestArgs }}
       ignoreTestFailures: ${{ inputs.ignoreTestFailures || matrix.tests.properties.nonBlockingTestFailures }}
       allowZeroTests: ${{ inputs.allowZeroTests }}
+      includeArtifactMetadata: ${{ inputs.publishAttemptLabeledTrx }}
+      cliE2ERegistryTag: ${{ needs.build_cli_e2e_image.outputs.registryTag }}
 
 
   results:
@@ -261,6 +275,36 @@ jobs:
           --
           ${{ github.workspace }}/testresults
           --combined
+
+      - name: Assemble attempt-labeled TRX bundle
+        if: ${{ always() && inputs.publishAttemptLabeledTrx }}
+        shell: pwsh
+        env:
+          RUNSHEET_JSON: ${{ needs.generate_tests_matrix.outputs.runsheet }}
+          RUNSHEET_RESULT: ${{ needs.generate_tests_matrix.result }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          $runsheetPath = Join-Path $env:RUNNER_TEMP 'specialized-test-runsheet.json'
+          [System.IO.File]::WriteAllText(
+            $runsheetPath,
+            $env:RUNSHEET_JSON,
+            [System.Text.UTF8Encoding]::new($false))
+          ./eng/scripts/create-specialized-test-results-bundle.ps1 `
+            -InputDirectory "${{ github.workspace }}/artifacts/all-logs" `
+            -OutputDirectory "${{ github.workspace }}/test-results-bundle" `
+            -RunsheetPath $runsheetPath `
+            -RunsheetResult $env:RUNSHEET_RESULT `
+            -RunId $env:RUN_ID `
+            -CurrentAttempt ([int] $env:RUN_ATTEMPT)
+
+      - name: Upload attempt-labeled TRX bundle
+        if: ${{ always() && inputs.publishAttemptLabeledTrx }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: outerloop-test-results-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ github.workspace }}/test-results-bundle/
+          retention-days: 5
 
       - name: Fail if any dependency failed
         # 'skipped' can be when a transitive dependency fails and the dependent job gets 'skipped'.

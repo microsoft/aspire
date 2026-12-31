@@ -34,11 +34,22 @@ public interface ITelemetryRepository : IDisposable
 
     Subscription OnNewResources(Func<Task> callback);
     Subscription OnNewLogs(ResourceKey? resourceKey, SubscriptionType subscriptionType, Func<Task> callback);
+
+    /// <summary>
+    /// Subscribes to changes in the counts returned by <see cref="GetResourceUnviewedErrorLogsCount"/>. New logs that
+    /// don't change the counts, such as informational logs, don't raise a notification.
+    /// </summary>
+    Subscription OnUnviewedErrorLogsChanged(Func<Task> callback);
     Subscription OnNewMetrics(ResourceKey? resourceKey, SubscriptionType subscriptionType, Func<Task> callback);
     Subscription OnNewTraces(ResourceKey? resourceKey, SubscriptionType subscriptionType, Func<Task> callback);
 
     Task<PagedResult<OtlpLogEntry>> GetLogsAsync(GetLogsContext context, CancellationToken cancellationToken);
     Task<PagedResult<LogSummary>> GetLogSummariesAsync(GetLogsContext context, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Gets how many logs match <paramref name="context"/> at each log level. Paging values in the context are ignored.
+    /// </summary>
+    Task<Dictionary<LogLevel, int>> GetLogLevelCountsAsync(GetLogsContext context, CancellationToken cancellationToken);
     Task<OverviewLogs> GetOverviewLogsAsync(List<ResourceKey> resourceKeys, int recentCount, bool errorsOnly, CancellationToken cancellationToken);
     OtlpLogEntry? GetLog(long logId);
     Task<List<OtlpLogEntry>> GetLogsForSpanAsync(string traceId, string spanId, CancellationToken cancellationToken);
@@ -72,6 +83,18 @@ public interface ITelemetryRepository : IDisposable
     OtlpInstrumentSummary? GetInstrumentSummary(ResourceKey resourceKey, string meterName, string instrumentName);
 
     Task<OtlpInstrumentData?> GetInstrumentAsync(GetInstrumentRequest request, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Gets the time of an instrument's last export, rounded up to a <see cref="DateTime"/> tick.
+    /// </summary>
+    /// <remarks>
+    /// Exports have nanosecond times and a tick is 100ns. Rounding down would give a time before the last export, which would
+    /// leave it out of charts that end at that time.
+    /// </remarks>
+    /// <param name="resourceKey">The resource that emitted the instrument.</param>
+    /// <param name="meterName">The name of the meter that contains the instrument.</param>
+    /// <param name="instrumentName">The name of the instrument.</param>
+    /// <returns>The time, or <see langword="null"/> when the instrument has no data.</returns>
     DateTime? GetInstrumentLatestEndTime(ResourceKey resourceKey, string meterName, string instrumentName);
 
     IAsyncEnumerable<OtlpSpan> WatchSpansAsync(WatchSpansRequest request, CancellationToken cancellationToken);

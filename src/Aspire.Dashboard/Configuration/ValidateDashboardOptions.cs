@@ -26,6 +26,11 @@ public sealed class ValidateDashboardOptions : IValidateOptions<DashboardOptions
 
         var errorMessages = new List<string>();
 
+        if (options.UI.ResolvedSettingsStorage is null)
+        {
+            errorMessages.Add("Dashboard:UI:SettingsStorage must be File or Browser.");
+        }
+
         if (options.Data.PersistenceModeParseError is { } persistenceModeParseError)
         {
             errorMessages.Add(persistenceModeParseError);

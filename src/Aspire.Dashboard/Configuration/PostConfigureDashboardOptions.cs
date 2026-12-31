@@ -26,6 +26,18 @@ public sealed class PostConfigureDashboardOptions : IPostConfigureOptions<Dashbo
     {
         _logger.LogDebug($"PostConfigure {nameof(DashboardOptions)} with name '{name}'.");
 
+        var settingsStorage = options.UI.SettingsStorage;
+        options.UI.ResolvedSettingsStorage = settingsStorage switch
+        {
+            // The dashboard image inherits this setting from the .NET runtime-deps image.
+            null or "" => _configuration.GetBool(KnownConfigNames.DotnetRunningInContainer) == true
+                ? DashboardSettingsStorage.Browser
+                : DashboardSettingsStorage.File,
+            _ when string.Equals(settingsStorage.Trim(), nameof(DashboardSettingsStorage.File), StringComparison.OrdinalIgnoreCase) => DashboardSettingsStorage.File,
+            _ when string.Equals(settingsStorage.Trim(), nameof(DashboardSettingsStorage.Browser), StringComparison.OrdinalIgnoreCase) => DashboardSettingsStorage.Browser,
+            _ => null
+        };
+
         if (_configuration[DashboardConfigNames.DashboardApplicationName.EnvVarName] is { Length: > 0 } applicationName)
         {
             options.ApplicationName = applicationName;
@@ -36,12 +48,16 @@ public sealed class PostConfigureDashboardOptions : IPostConfigureOptions<Dashbo
             options.Data.Directory = dataDirectory;
         }
 
-        if (_configuration[DashboardConfigNames.DashboardPersistenceModeName.EnvVarName] is { Length: > 0 } persistenceMode)
+        // Check both the environment variable override and the canonical config key so that
+        // numeric or comma-separated values bound by the default enum binder are also rejected.
+        if (_configuration.GetString(DashboardConfigNames.DashboardPersistenceModeName.EnvVarName,
+                                     DashboardConfigNames.DashboardPersistenceModeName.ConfigKey, fallbackOnEmpty: true) is { } persistenceMode)
         {
-            if (Enum.TryParse<DashboardPersistenceMode>(persistenceMode, ignoreCase: true, out var parsedPersistenceMode) &&
-                Enum.IsDefined(parsedPersistenceMode))
+            // Match against exact enum names rather than calling Enum.TryParse directly, because
+            // Enum.TryParse accepts numeric strings and comma-separated flag lists.
+            if (Enum.GetNames<DashboardPersistenceMode>().FirstOrDefault(n => string.Equals(n, persistenceMode.Trim(), StringComparison.OrdinalIgnoreCase)) is { } matchedName)
             {
-                options.Data.PersistenceMode = parsedPersistenceMode;
+                options.Data.PersistenceMode = Enum.Parse<DashboardPersistenceMode>(matchedName);
                 options.Data.PersistenceModeParseError = null;
             }
             else

@@ -30,16 +30,7 @@
     gap: var(--aspire-space-3);
 }
 
-::deep .overview-card {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    padding: 14px 16px;
-    border: 1px solid var(--colorNeutralStroke3);
-    border-radius: var(--aspire-radius-large);
-    background: var(--aspire-control-background);
-}
-
+/* The base card, header, count and link styles are shared with other pages, in controls.css. */
 ::deep .overview-card[hidden] {
     display: none;
 }
@@ -67,14 +58,14 @@
 }
 
 /* Child-component roots lack this component's scope attribute, so anchor it on the card. */
-::deep .overview-grid > .overview-card:not(.overview-tags-card) > :not(.overview-card-header) {
+::deep .overview-grid > .overview-card:not(.overview-tags-card) > :not(.aspire-card-header) {
     flex-shrink: 1;
     min-height: 0;
     overflow: auto;
 }
 
 /* Cap the scrollable content, not the card, so different card limits don't leave uneven row bottoms. */
-::deep .overview-grid > .overview-card:not(.overview-tags-card):not(.overview-terminal-card) > :not(.overview-card-header) {
+::deep .overview-grid > .overview-card:not(.overview-tags-card):not(.overview-terminal-card) > :not(.aspire-card-header) {
     max-height: var(--overview-card-height, none);
 }
 
@@ -101,15 +92,7 @@
     margin-bottom: 14px;
 }
 
-::deep .overview-card-header {
-    display: flex;
-    align-items: center;
-    gap: var(--aspire-space-2);
-    margin-bottom: 10px;
-}
-
-/* Tags fit on one line next to the card title, so the card stays short. These rules must follow the base
-   .overview-card rule, which has the same specificity. */
+/* Tags fit on one line next to the card title, so the card stays short. */
 ::deep .overview-tags-card {
     flex-direction: row;
     flex-wrap: wrap;
@@ -118,41 +101,18 @@
     padding-block: 10px;
 }
 
-::deep .overview-tags-card .overview-card-header {
+::deep .overview-tags-card .aspire-card-header {
     margin-bottom: 0;
-}
-
-::deep .overview-card-header h2 {
-    margin: 0;
-    font-size: var(--aspire-font-size-body);
-    font-weight: var(--aspire-font-weight-semibold);
-    /* Headings inherit a 40px line height from the global styles, which is too tall for a card header. */
-    line-height: 20px;
-}
-
-::deep .overview-card-count {
-    font-weight: var(--aspire-font-weight-semibold);
-}
-
-::deep .overview-card-link {
-    margin-inline-start: auto;
-    color: var(--colorBrandForegroundLink);
-    font-size: var(--aspire-font-size-body);
-    text-decoration: none;
-}
-
-::deep .overview-card-link:hover {
-    text-decoration: underline;
 }
 
 /* Card actions get a visible button surface so they read as buttons rather than decorative icons.
    They stay short enough that the header remains as tall as its title. */
-::deep .overview-card-header .overview-card-action {
+::deep .aspire-card-header .overview-card-action {
     --aspire-control-height: 26px;
     margin-block: -3px;
 }
 
-::deep .overview-card-header .overview-card-action::part(control) {
+::deep .aspire-card-header .overview-card-action::part(control) {
     width: 26px;
     min-width: 26px;
     height: 26px;
@@ -162,7 +122,7 @@
     background: var(--colorNeutralBackground1);
 }
 
-::deep .overview-card-header a.overview-card-action {
+::deep .aspire-card-header a.overview-card-action {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -170,9 +130,24 @@
     text-decoration: none;
 }
 
-::deep .overview-card-header .overview-card-action:hover::part(control) {
+::deep .aspire-card-header .overview-card-action:hover::part(control) {
     border-color: var(--colorNeutralStroke1Hover);
     background: var(--colorNeutralBackground1Hover);
+}
+
+/* Icon-only card and row actions share one neutral icon color; brand color stays on links and primary actions. */
+::deep .aspire-card-header .overview-card-action,
+::deep .aspire-card-header .overview-card-action::part(control),
+::deep .overview-list .overview-volume-action,
+::deep .overview-list .overview-volume-action::part(control) {
+    color: var(--colorNeutralForeground2);
+}
+
+::deep .aspire-card-header .overview-card-action:is(:hover, :focus-visible),
+::deep .aspire-card-header .overview-card-action:is(:hover, :focus-visible)::part(control),
+::deep .overview-list .overview-volume-action:is(:hover, :focus-visible),
+::deep .overview-list .overview-volume-action:is(:hover, :focus-visible)::part(control) {
+    color: var(--colorNeutralForeground1);
 }
 
 ::deep .overview-card-actions {
@@ -229,6 +204,41 @@
     padding-inline-end: 0;
 }
 
+/* Compact name and value rows without dividers, shared by the status and endpoints cards. */
+::deep .overview-compact-grid {
+    --compact-row-height: 28px;
+}
+
+::deep .overview-compact-grid .fluent-data-grid td {
+    /* Fluent sets the default cell height inline. */
+    height: var(--compact-row-height) !important;
+    padding-block: 0;
+    border-bottom: none !important;
+    font-size: var(--aspire-font-size-body);
+}
+
+::deep .overview-compact-grid .nameColumn .grid-value {
+    color: var(--colorNeutralForeground3);
+}
+
+::deep .overview-compact-grid td .button-container {
+    --aspire-grid-icon-button-size: var(--compact-row-height);
+}
+
+/* A hidden visualizer button has no width but still overflows onto content after it, such as the internal endpoint
+   badge. Don't let it take that content's pointer events. */
+::deep .overview-compact-grid td:not(:hover, :focus-visible, :has(:focus-visible)) .defaultHidden {
+    pointer-events: none;
+}
+
+::deep .overview-compact-grid td:first-child {
+    padding-inline-start: 0;
+}
+
+::deep .overview-compact-grid td:last-child {
+    padding-inline-end: 0;
+}
+
 ::deep .overview-empty {
     display: flex;
     align-items: center;
@@ -281,7 +291,7 @@
 }
 
 ::deep .overview-list li {
-    border-top: 1px solid var(--colorNeutralStroke3);
+    border-top: 1px solid var(--property-grid-row-divider-color, var(--colorNeutralStroke3));
     font-size: var(--aspire-font-size-body);
 }
 
@@ -291,7 +301,6 @@
 
 ::deep .overview-list li:has(> .overview-list-row-link) {
     padding: 0;
-    border-top-color: var(--property-grid-row-divider-color, var(--colorNeutralStroke3));
 }
 
 ::deep .overview-list-row-link {
@@ -318,16 +327,17 @@
     white-space: nowrap;
 }
 
-/* Sized and bordered like .overview-card-action so these read as buttons rather than bare icons. */
+/* Sized and bordered like .overview-card-action so these read as buttons rather than bare icons.
+   24px is the WCAG 2.5.8 minimum target size. */
 ::deep .overview-list .overview-volume-action {
-    --aspire-control-height: 20px;
+    --aspire-control-height: 24px;
     flex: 0 0 auto;
 }
 
 ::deep .overview-list .overview-volume-action::part(control) {
-    width: 20px;
-    min-width: 20px;
-    height: 20px;
+    width: 24px;
+    min-width: 24px;
+    height: 24px;
     padding: 0;
     border: 1px solid var(--colorNeutralStroke1);
     border-radius: var(--aspire-radius-small);
@@ -352,17 +362,6 @@
     flex: 0 0 auto;
     color: var(--colorNeutralForeground2);
     font-variant-numeric: tabular-nums;
-}
-
-::deep .overview-list .overview-endpoint {
-    display: grid;
-    grid-column: 1 / -1;
-    grid-template-columns: subgrid;
-    /* A different subgrid gap would expand the first track beyond its 30% cap. */
-    column-gap: inherit;
-    align-items: flex-start;
-    padding: 0;
-    border-top: 0;
 }
 
 ::deep .overview-level {

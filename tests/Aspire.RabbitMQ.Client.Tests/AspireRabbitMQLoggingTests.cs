@@ -78,21 +78,25 @@ public class AspireRabbitMQLoggingTests
         using var host = builder.Build();
         host.Services.GetRequiredService<RabbitMQEventSourceLogForwarder>().Start();
 
-        var message = "This is an informational message.";
-        LogInfo(message);
-
-        var logs = logger.Logs.ToArray();
-        Assert.Single(logs);
-        Assert.Equal(LogLevel.Information, logs[0].Level);
-        Assert.Equal(message, logs[0].Message);
-
+        var infoMessage = "This is an informational message.";
         var warningMessage = "This is a warning message.";
+
+        LogWarn("An unrelated RabbitMQ warning.");
+        LogInfo(infoMessage);
+
+        var infoLog = Assert.Single(logger.GetLogsForMessages(infoMessage, warningMessage));
+        Assert.Equal(LogLevel.Information, infoLog.Level);
+        Assert.Equal(infoMessage, infoLog.Message);
+
         LogWarn(warningMessage);
 
-        logs = logger.Logs.ToArray();
-        Assert.Equal(2, logs.Length);
-        Assert.Equal(LogLevel.Warning, logs[1].Level);
-        Assert.Equal(warningMessage, logs[1].Message);
+        Assert.Collection(logger.GetLogsForMessages(infoMessage, warningMessage),
+            log => Assert.Equal(infoMessage, log.Message),
+            log =>
+            {
+                Assert.Equal(LogLevel.Warning, log.Level);
+                Assert.Equal(warningMessage, log.Message);
+            });
     }
 
     [Fact]
@@ -107,11 +111,14 @@ public class AspireRabbitMQLoggingTests
         using var host = builder.Build();
         host.Services.GetRequiredService<RabbitMQEventSourceLogForwarder>().Start();
 
-        LogInfo("info");
-        LogWarn("warn");
-        LogError("error", new InvalidOperationException("test"));
+        const string infoMessage = "Information event ID test.";
+        const string warningMessage = "Warning event ID test.";
+        const string errorMessage = "Error event ID test.";
+        LogInfo(infoMessage);
+        LogWarn(warningMessage);
+        LogError(errorMessage, new InvalidOperationException("test"));
 
-        var logs = logger.Logs.ToArray();
+        var logs = logger.GetLogsForMessages(infoMessage, warningMessage, errorMessage);
         Assert.Equal(3, logs.Length);
 
         Assert.Equal(1, logs[0].EventId.Id);
@@ -151,12 +158,10 @@ public class AspireRabbitMQLoggingTests
         var logMessage = "This is an error message.";
         LogError(logMessage, testException);
 
-        var logs = logger.Logs.ToArray();
-        Assert.Single(logs);
-        Assert.Equal(LogLevel.Error, logs[0].Level);
-        Assert.Equal(logMessage, logs[0].Message);
+        var log = Assert.Single(logger.GetLogsForMessages(logMessage));
+        Assert.Equal(LogLevel.Error, log.Level);
 
-        var errorEvent = Assert.IsAssignableFrom<IReadOnlyList<KeyValuePair<string, object?>>>(logs[0].State);
+        var errorEvent = Assert.IsAssignableFrom<IReadOnlyList<KeyValuePair<string, object?>>>(log.State);
         Assert.Equal(3, errorEvent.Count);
 
         Assert.Equal("exception.type", errorEvent[0].Key);
@@ -194,15 +199,13 @@ public class AspireRabbitMQLoggingTests
         }
 
         Assert.NotNull(testException);
-        var logMessage = "This is an error message.";
+        var logMessage = "This is an error message with an inner exception.";
         LogError(logMessage, testException);
 
-        var logs = logger.Logs.ToArray();
-        Assert.Single(logs);
-        Assert.Equal(LogLevel.Error, logs[0].Level);
-        Assert.Equal(logMessage, logs[0].Message);
+        var log = Assert.Single(logger.GetLogsForMessages(logMessage));
+        Assert.Equal(LogLevel.Error, log.Level);
 
-        var errorEvent = Assert.IsAssignableFrom<IReadOnlyList<KeyValuePair<string, object?>>>(logs[0].State);
+        var errorEvent = Assert.IsAssignableFrom<IReadOnlyList<KeyValuePair<string, object?>>>(log.State);
         Assert.Equal(4, errorEvent.Count);
 
         Assert.Equal("exception.type", errorEvent[0].Key);
@@ -246,6 +249,12 @@ public class AspireRabbitMQLoggingTests
     private sealed class TestLogger : ILogger
     {
         public BlockingCollection<(LogLevel Level, string Message, object? State, EventId EventId)> Logs { get; } = new();
+
+        public (LogLevel Level, string Message, object? State, EventId EventId)[] GetLogsForMessages(params string[] messages)
+        {
+            // RabbitMQ's process-wide EventSource also forwards events from other tests.
+            return Logs.Where(log => messages.Contains(log.Message, StringComparer.Ordinal)).ToArray();
+        }
 
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull =>
             NullLogger.Instance.BeginScope(state);

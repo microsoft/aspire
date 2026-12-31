@@ -148,7 +148,7 @@ internal sealed partial class StopCommand : BaseCommand
         if (parseResult.GetResult(s_startedAtOption) is { Implicit: false } ||
             parseResult.GetResult(s_formatOption) is { Implicit: false })
         {
-            return CommandResult.Failure(CliExitCodes.InvalidCommand, StopCommandStrings.ProtocolRequiresExactIdentity);
+            return CommandResult.Failure(CliExitCodes.InvalidCommand, string.Format(CultureInfo.CurrentCulture, StopCommandStrings.ProtocolRequiresExactIdentity, "--protocol-version 1", "--format json", "--apphost", "--pid", "--started-at", "--all", "--force"));
         }
 
         var passedAppHostProjectFile = parseResult.GetValue(s_appHostOption);
@@ -384,19 +384,43 @@ internal sealed partial class StopCommand : BaseCommand
             return new StopAppHostResult(CliExitCodes.FailedToFindProject, null);
         }
 
-        // In non-interactive mode, only consider in-scope AppHosts (under current directory)
-        // to avoid accidentally stopping unrelated AppHosts
-        var inScopeConnections = allConnections.Where(c => c.Connection!.IsInScope).ToArray();
-        if (inScopeConnections.Length == 0 && treatNotRunningAsSuccess)
+        // Redirection prevents showing the picker, but a configured sibling still counts
+        // toward ambiguity. Keep directory-only selection in explicit non-interactive mode.
+        var (inScopeConnections, outOfScopeConnections) = await _connectionResolver.PartitionConnectionsByScopeAsync(
+            allConnections.Select(result => result.Connection!),
+            includeConfiguredAppHost: _hostEnvironment.SupportsInteractiveTerminalInput,
+            cancellationToken).ConfigureAwait(false);
+
+        // With only redirected handles, an interactive terminal would offer AppHosts elsewhere in
+        // this worktree through the picker. Report the same picker diagnostic the resolver uses
+        // instead of claiming nothing (or several things) is running. Explicit non-interactive
+        // mode stays directory-only.
+        if (inScopeConnections.Count == 0 && outOfScopeConnections.Count > 0 && _hostEnvironment.SupportsInteractiveTerminalInput)
+        {
+            var workingDirectory = ExecutionContext.WorkingDirectory.FullName;
+            if (outOfScopeConnections.Any(c => AppHostConnectionResolver.IsInWorktreeOfWorkingDirectory(c, workingDirectory)))
+            {
+                InteractionService.DisplayError(SharedCommandStrings.RunningAppHostSelectionUnavailable);
+                return new StopAppHostResult(CliExitCodes.MissingRequiredArgument, null);
+            }
+
+            if (!treatNotRunningAsSuccess)
+            {
+                InteractionService.DisplayError(SharedCommandStrings.AppHostNotRunningInCurrentWorktree);
+                return new StopAppHostResult(CliExitCodes.FailedToFindProject, null);
+            }
+        }
+
+        if (inScopeConnections.Count == 0 && treatNotRunningAsSuccess)
         {
             InteractionService.DisplayMessage(KnownEmojis.Information, SharedCommandStrings.AppHostNotRunning);
             return new StopAppHostResult(CliExitCodes.Success, null);
         }
 
         // Single in-scope AppHost: auto-select it
-        if (inScopeConnections.Length == 1)
+        if (inScopeConnections.Count == 1)
         {
-            var connection = inScopeConnections[0].Connection!;
+            var connection = inScopeConnections[0];
             var appHostFile = GetAppHostFile(connection);
             if (appHostFile is not null)
             {
@@ -474,7 +498,7 @@ internal sealed partial class StopCommand : BaseCommand
             // Reachable when the AppHost exits between being resolved and these connections being
             // enumerated. Reporting it as not running is the right outcome for that race.
             var displayPath = Path.GetRelativePath(ExecutionContext.WorkingDirectory.FullName, appHostFile.FullName);
-            InteractionService.DisplayMessage(KnownEmojis.Information, string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.AppHostNotRunningAtPath, displayPath));
+            InteractionService.DisplayMessage(KnownEmojis.Information, string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.AppHostNotRunningAtPath, displayPath, "aspire run"));
 
             return new StopAppHostResult(CliExitCodes.Success, null);
         }
@@ -511,8 +535,6 @@ internal sealed partial class StopCommand : BaseCommand
             () => _dcpCleanupService.CleanupAsync(workloadId, deleteVolumes, cancellationToken),
             emoji: KnownEmojis.Gear).ConfigureAwait(false);
 
-        InteractionService.DisplayPlainText("");
-
         if (!cleanupResult.DcpFound)
         {
             InteractionService.DisplayError(StopCommandStrings.DcpCleanupUnavailable);
@@ -545,13 +567,13 @@ internal sealed partial class StopCommand : BaseCommand
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogDebug(ex, "Failed to inspect AppHost project for persistent resource cleanup compatibility.");
-            InteractionService.DisplayMessage(KnownEmojis.PoliceCarLight, StopCommandStrings.DcpCleanupCompatibilityCheckFailed);
+            InteractionService.DisplayWarning(StopCommandStrings.DcpCleanupCompatibilityCheckFailed);
             return;
         }
 
         if (appHostInfo.ExitCode != 0 || !appHostInfo.IsAspireHost)
         {
-            InteractionService.DisplayMessage(KnownEmojis.PoliceCarLight, StopCommandStrings.DcpCleanupCompatibilityCheckFailed);
+            InteractionService.DisplayWarning(StopCommandStrings.DcpCleanupCompatibilityCheckFailed);
             return;
         }
 
@@ -576,7 +598,7 @@ internal sealed partial class StopCommand : BaseCommand
         var minimumVersionDisplay = deleteVolumes
             ? MinimumHostingVersionForPersistentVolumeCleanupDisplay
             : MinimumHostingVersionForPersistentResourceCleanupDisplay;
-        InteractionService.DisplayMessage(KnownEmojis.PoliceCarLight, string.Format(
+        InteractionService.DisplayWarning(string.Format(
             CultureInfo.CurrentCulture,
             unsupportedMessage,
             appHostVersion,
@@ -739,9 +761,6 @@ internal sealed partial class StopCommand : BaseCommand
 
                 return await _processShutdownService.StopAppHostAsync(appHostInfo, requestRpcStopAsync, cancellationToken).ConfigureAwait(false);
             });
-
-        // Reset cursor position after spinner
-        InteractionService.DisplayPlainText("");
 
         if (!stopped && leftForSharedTeardown)
         {

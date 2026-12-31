@@ -1,0 +1,7 @@
+﻿[
+  {
+    Key: api,
+    Value: http://localhost:51324, https://localhost:51325,
+    EnableMarkdown: false
+  }
+]

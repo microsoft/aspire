@@ -39,6 +39,8 @@ public sealed class DocsCommandE2ETests(ITestOutputHelper output)
             | Setting | Environment variable | Purpose |
             | :------ | :------------------- | ------: |
             | `Azure:SubscriptionId` | `Azure__SubscriptionId` | Target Azure subscription |
+
+            Source: <https://aspire.dev/docs-smoke-test/>
             """);
 
         using var terminal = CliE2ETestHelpers.CreateDockerTestTerminal(repoRoot, strategy, output, workspace: workspace);
@@ -89,5 +91,20 @@ public sealed class DocsCommandE2ETests(ITestOutputHelper output)
                 && snapshot.ContainsText("Target Azure subscription");
         }, timeout: TimeSpan.FromSeconds(60), description: "waiting for docs get rendered output");
         await auto.WaitForSuccessPromptAsync(counter);
+
+        // The corpus's "Source: <url>" footer is stripped from the page body and re-emitted once
+        // as the CLI's own "Source: url" footer, so the URL must appear on exactly one line.
+        await auto.TypeAsync("test \"$(aspire --nologo docs get docs-smoke-test | grep -c 'aspire.dev/docs-smoke-test/')\" = 1");
+        await auto.EnterAsync();
+        await auto.WaitForSuccessPromptAsync(counter);
+
+        // Resolve the page by its canonical URL, by a URL on the configured docs host
+        // (DOCS__LLMSTXTURL), and by site path, and verify JSON output exposes sourceUrl.
+        foreach (var urlOrPath in new[] { "https://aspire.dev/docs-smoke-test/", "http://127.0.0.1:18080/docs-smoke-test", "/docs-smoke-test" })
+        {
+            await auto.TypeAsync($"aspire --nologo docs get {urlOrPath} --format json > /tmp/doc.json && python3 -c \"import json; d = json.load(open('/tmp/doc.json')); assert d['slug'] == 'docs-smoke-test', d; assert d['sourceUrl'] == 'https://aspire.dev/docs-smoke-test/', d\"");
+            await auto.EnterAsync();
+            await auto.WaitForSuccessPromptAsync(counter);
+        }
     }
 }

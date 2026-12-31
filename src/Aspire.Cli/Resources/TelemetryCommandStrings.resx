@@ -119,148 +119,222 @@
   </resheader>
   <data name="Description" xml:space="preserve">
     <value>View OpenTelemetry data (logs, spans, traces) from a running AppHost</value>
+    <comment>Description of the `aspire otel` command group in CLI help. OpenTelemetry data includes structured logs, individual spans, and traces.</comment>
   </data>
   <data name="LogsDescription" xml:space="preserve">
     <value>View structured logs from the Dashboard telemetry API</value>
+    <comment>Description of `aspire otel logs` in CLI help. These are structured telemetry logs, not process standard output.</comment>
   </data>
   <data name="SpansDescription" xml:space="preserve">
     <value>View spans from the Dashboard telemetry API</value>
+    <comment>Description of `aspire otel spans` in CLI help. A span is a single timed operation within a distributed trace.</comment>
   </data>
   <data name="TracesDescription" xml:space="preserve">
     <value>View traces from the Dashboard telemetry API</value>
+    <comment>Description of `aspire otel traces` in CLI help. A trace groups related spans across services.</comment>
   </data>
   <data name="ResourceArgumentDescription" xml:space="preserve">
     <value>Filter by resource name</value>
+    <comment>Help text for the optional `resource` positional filter in `aspire otel` subcommands. The name identifies a service or other AppHost resource, for example `api`.</comment>
   </data>
   <data name="FollowOptionDescription" xml:space="preserve">
     <value>Stream telemetry in real-time as it arrives</value>
+    <comment>Help text for `--follow` in `aspire otel logs` and `aspire otel spans`. It describes continuously displaying records as they arrive.</comment>
   </data>
   <data name="DashboardConnectionLost" xml:space="preserve">
     <value>The connection to the dashboard was lost. The dashboard might have stopped or restarted, or it might have failed while reading telemetry. Check the dashboard logs for details.</value>
+    <comment>Error on stderr when a telemetry follow stream loses its Dashboard connection after connecting successfully.</comment>
   </data>
   <data name="FormatOptionDescription" xml:space="preserve">
     <value>Output format (Table or Json)</value>
+    <comment>Help text for `--format` on telemetry commands. Keep `Table` and `Json` unchanged as accepted output format values.</comment>
   </data>
   <data name="LimitOptionDescription" xml:space="preserve">
     <value>Maximum number of items to return</value>
+    <comment>Help text for `--limit` in `aspire otel` subcommands. The items counted are logs, spans, or traces depending on the command.</comment>
   </data>
   <data name="TraceIdOptionDescription" xml:space="preserve">
     <value>Filter by trace ID</value>
+    <comment>Help text for `--trace-id` on telemetry commands. It selects records belonging to the specified distributed trace ID.</comment>
   </data>
   <data name="TraceIdArgumentDescription" xml:space="preserve">
     <value>The trace ID to view. If not specified, lists all traces.</value>
+    <comment>Help text for a trace ID argument when viewing a single trace; when omitted, the view is a list of traces.</comment>
   </data>
   <data name="SeverityOptionDescription" xml:space="preserve">
     <value>Filter logs by minimum severity ({0})</value>
-    <comment>{0} is a comma-separated list of the accepted severity names.</comment>
+    <comment>Help text for `--severity` on `aspire otel logs`. {0} is the comma-separated list of accepted names, for example `Trace, Debug, Information, Warning, Error, Critical`; keep those names unchanged.</comment>
   </data>
   <data name="HasErrorOptionDescription" xml:space="preserve">
     <value>Filter by error status (true to show only errors, false to exclude errors)</value>
+    <comment>Help text for `--has-error` on span and trace commands. Keep `true` and `false` unchanged as option values.</comment>
   </data>
   <data name="SearchOptionDescription" xml:space="preserve">
-    <value>Search and filter telemetry fields such as log messages, attribute values, names, source, and IDs. Supports full-text search and field filters. See https://aka.ms/aspire/cli-search for more details</value>
+    <value>Search and filter telemetry fields such as log messages, attribute values, names, source, and IDs. Supports full-text search and field filters. See {0} for more details</value>
+    <comment>Help text for the telemetry search option. {0} is the search documentation URL (https://aka.ms/aspire/cli-search).</comment>
   </data>
   <data name="LimitMustBePositive" xml:space="preserve">
-    <value>The --limit value must be a positive number.</value>
+    <value>The {0} value must be a positive number.</value>
+    <comment>Error when a telemetry command is given an invalid limit. {0} is the record limit flag (--limit).</comment>
   </data>
   <data name="InvalidSeverity" xml:space="preserve">
-    <value>The --severity value '{0}' is not valid. Valid values are: {1}.</value>
-    <comment>{0} is the value passed to --severity. {1} is a comma-separated list of the accepted severity names.</comment>
+    <value>The {2} value '{0}' is not valid. Valid values are: {1}.</value>
+    <comment>Error when the CLI receives an invalid log severity. {0} is the invalid value (for example, verbose). {1} is the accepted values (for example, Trace, Debug, Information, Warning, Error, Critical). {2} is the log severity flag (--severity).</comment>
   </data>
   <data name="DashboardNotAvailable" xml:space="preserve">
     <value>Could not fetch telemetry data from the dashboard. The dashboard is not available.</value>
+    <comment>CLI error when a running AppHost does not have a Dashboard available to serve telemetry.</comment>
   </data>
   <data name="DashboardNotAvailableHint" xml:space="preserve">
     <value>Ensure the AppHost is running with the dashboard enabled.</value>
+    <comment>Recovery instruction shown after the error indicating that the AppHost's Dashboard is unavailable.</comment>
   </data>
   <data name="FailedToFetchTelemetry" xml:space="preserve">
     <value>Failed to fetch telemetry: {0}</value>
+    <comment>Fallback CLI error when a Dashboard telemetry request fails. {0} is a bounded diagnostic reason (for example, `HTTP 500 (InternalServerError)` or `request error (ConnectionError)`).</comment>
   </data>
   <data name="TraceNotFound" xml:space="preserve">
     <value>Trace with ID '{0}' was not found.</value>
+    <comment>CLI error from `aspire otel traces` when no trace matches the requested ID. {0} is the trace identifier as entered, for example `4bf92f3577b34da6a3ce929d0e0e4736`; keep it unchanged.</comment>
   </data>
   <data name="UnexpectedContentType" xml:space="preserve">
     <value>Dashboard API returned unexpected content type '{0}'. Expected JSON response.</value>
+    <comment>Error when a Dashboard telemetry API response does not return JSON. {0} is the HTTP media type from the response, for example `text/html`; keep it unchanged.</comment>
   </data>
   <data name="SelectAppHostAction" xml:space="preserve">
     <value>view telemetry for</value>
+    <comment>Verb phrase used in the running AppHost picker for telemetry commands, as in “Select an AppHost to view telemetry for:”. It takes AppHost as its target.</comment>
   </data>
   <data name="HeaderTimestamp" xml:space="preserve">
     <value>Timestamp</value>
+    <comment>Noun column header for the trace start time in the `aspire otel traces` table.</comment>
   </data>
   <data name="HeaderName" xml:space="preserve">
     <value>Name</value>
+    <comment>Noun column header in the trace table, where each cell identifies the resource and span name along with the trace ID.</comment>
   </data>
   <data name="HeaderDuration" xml:space="preserve">
     <value>Duration</value>
+    <comment>Noun column header for the trace duration displayed in the `aspire otel traces` table.</comment>
   </data>
   <data name="HeaderSpans" xml:space="preserve">
     <value>Spans</value>
+    <comment>Plural noun column header for the count of spans (timed operations) in each row of the trace table.</comment>
   </data>
   <data name="HeaderStatus" xml:space="preserve">
     <value>Status</value>
+    <comment>Noun column header in the trace table indicating whether any span recorded an error.</comment>
   </data>
   <data name="DashboardUrlOptionDescription" xml:space="preserve">
-    <value>Base URL of a standalone Aspire Dashboard (e.g. http://localhost:18888). Login URLs are also accepted and automatically normalized.</value>
+    <value>Base URL of a standalone Aspire Dashboard (e.g. {0}). Login URLs are also accepted and automatically normalized.</value>
+    <comment>Help text for the dashboard URL option. {0} is an example URL (http://localhost:18888).</comment>
   </data>
   <data name="ApiKeyOptionDescription" xml:space="preserve">
     <value>API key for authenticating with the dashboard (optional, for dashboards with API key authentication)</value>
+    <comment>Help text for `--api-key` on Dashboard API commands. It means the credential configured for API requests, not a browser login token.</comment>
   </data>
   <data name="DashboardUrlAndAppHostExclusive" xml:space="preserve">
     <value>The --dashboard-url and --apphost options cannot be used together. Specify one or the other.</value>
+    <comment>CLI validation error when both a standalone Dashboard and an AppHost are explicitly targeted. Keep `--dashboard-url` and `--apphost` unchanged.</comment>
   </data>
   <data name="DashboardAuthFailed" xml:space="preserve">
     <value>Could not fetch telemetry data from the dashboard. Authentication failed.</value>
+    <comment>CLI error when the telemetry API rejects authentication to the Dashboard.</comment>
   </data>
   <data name="DashboardAuthFailedHint" xml:space="preserve">
-    <value>Authenticate with the dashboard either with a --dashboard-url including a valid login token (e.g. http://localhost:18888/login?t=TOKEN), or with an --api-key matching the dashboard's configured API key.</value>
+    <value>Authenticate with the dashboard either with a {0} including a valid login token (e.g. {1}), or with an {2} matching the dashboard's configured API key.</value>
+    <comment>Hint after a dashboard authentication failure. {0} is --dashboard-url. {1} is an example login URL (http://localhost:18888/login?t=TOKEN). {2} is --api-key.</comment>
   </data>
   <data name="DashboardAuthFailedAnonymousHint" xml:space="preserve">
-    <value>Alternatively, allow anonymous access with 'aspire dashboard run --allow-anonymous' or by setting the ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS environment variable to true.</value>
+    <value>Alternatively, allow anonymous access with '{0}' or by setting the {1} environment variable to {2}.</value>
+    <comment>Alternative hint after a dashboard authentication failure. {0} is the command aspire dashboard run --allow-anonymous. {1} is the environment variable ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS. {2} is its fixed value true.</comment>
   </data>
   <data name="DashboardUrlNotReachable" xml:space="preserve">
     <value>Could not fetch telemetry data from the dashboard. The specified URL '{0}' does not appear to be a valid dashboard address.</value>
+    <comment>CLI error when the supplied URL does not appear to identify a Dashboard. {0} is the sanitized URL or a localized fallback, for example `http://localhost:18888` or “the configured dashboard”.</comment>
   </data>
   <data name="DashboardUrlNotReachableHint" xml:space="preserve">
     <value>Verify the URL is correct.</value>
+    <comment>Recovery instruction after the CLI reports that the supplied address does not appear to identify a Dashboard.</comment>
   </data>
   <data name="DashboardApiNotEnabled" xml:space="preserve">
     <value>Could not fetch telemetry data from the dashboard. The dashboard at '{0}' does not have the telemetry API enabled.</value>
+    <comment>CLI error when the Dashboard is reachable but its telemetry API is disabled. {0} is the sanitized Dashboard URL or a localized fallback, for example `http://localhost:18888` or “the configured dashboard”.</comment>
   </data>
   <data name="DashboardApiNotEnabledHint" xml:space="preserve">
-    <value>Start the dashboard with 'aspire dashboard run' or set Dashboard:Api:Enabled to true.</value>
+    <value>Start the dashboard with '{0}' or set {1} to {2}.</value>
+    <comment>Hint when the dashboard telemetry API is disabled. {0} is the command aspire dashboard run. {1} is the configuration key Dashboard:Api:Enabled. {2} is its fixed value true.</comment>
   </data>
   <data name="DashboardConnectionFailed" xml:space="preserve">
     <value>Could not fetch telemetry data from the dashboard. Unable to connect to '{0}'.</value>
+    <comment>CLI error when the telemetry client cannot connect to the Dashboard over the network. {0} is the sanitized Dashboard URL or a localized fallback, for example `http://localhost:18888` or “the configured dashboard”.</comment>
   </data>
   <data name="DashboardConnectionFailedHint" xml:space="preserve">
     <value>Verify the dashboard is running and the URL is correct.</value>
+    <comment>Recovery instruction after the CLI reports a Dashboard network connection failure.</comment>
   </data>
   <data name="DashboardRequestTimedOut" xml:space="preserve">
     <value>Could not fetch telemetry data from the dashboard. The request to '{0}' timed out.</value>
+    <comment>CLI error when a Dashboard telemetry request exceeds its deadline. {0} is the sanitized Dashboard URL or a localized fallback, for example `http://localhost:18888` or “the configured dashboard”.</comment>
   </data>
   <data name="DashboardRequestTimedOutHint" xml:space="preserve">
     <value>Verify the dashboard is running and responsive.</value>
+    <comment>Recovery instruction shown after a Dashboard telemetry request times out.</comment>
   </data>
   <data name="DashboardUrlInvalid" xml:space="preserve">
     <value>Could not fetch telemetry data from the dashboard. The value '{0}' is not a valid URL.</value>
+    <comment>CLI error when the Dashboard URL cannot be used. {0} is a display-safe input value (for example, `localhost:18888`) or a localized fallback such as “not an absolute HTTP(S) URL”.</comment>
   </data>
   <data name="DashboardUrlInvalidHint" xml:space="preserve">
-    <value>Specify an absolute URL like 'http://localhost:18888'.</value>
+    <value>Specify an absolute URL like '{0}'.</value>
+    <comment>Hint when the given dashboard URL is invalid. {0} is an example absolute URL (http://localhost:18888).</comment>
   </data>
   <data name="InvalidDashboardUrlDisplayValue" xml:space="preserve">
     <value>not an absolute HTTP(S) URL</value>
+    <comment>Short fallback phrase substituted for invalid Dashboard URL input when the original value cannot safely be displayed. It appears in quotes within the error; keep the protocol names HTTP and HTTPS recognizable.</comment>
   </data>
   <data name="ConfiguredDashboardDisplayValue" xml:space="preserve">
     <value>the configured dashboard</value>
+    <comment>Noun phrase substituted for the Dashboard address in telemetry errors when a safe URL is not available, for example in “Unable to connect to '{0}'.”</comment>
   </data>
   <data name="DashboardLoginTokenFailed" xml:space="preserve">
     <value>Could not fetch telemetry data from the dashboard. The login token in the URL is invalid or expired.</value>
+    <comment>CLI error when the Dashboard refuses the browser login token provided in the URL as invalid or expired.</comment>
   </data>
   <data name="DashboardLoginTokenFailedHint" xml:space="preserve">
     <value>Ensure you are using the login URL from the currently running dashboard instance.</value>
+    <comment>Recovery instruction after the CLI cannot exchange an invalid or expired browser login token for API access.</comment>
   </data>
   <data name="DashboardLoginTokenFailedAnonymousHint" xml:space="preserve">
-    <value>Alternatively, allow anonymous access with 'aspire dashboard run --allow-anonymous' or by setting the ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS environment variable to true.</value>
+    <value>Alternatively, allow anonymous access with '{0}' or by setting the {1} environment variable to {2}.</value>
+    <comment>Alternative hint after a dashboard login token fails. {0} is the command aspire dashboard run --allow-anonymous. {1} is the environment variable ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS. {2} is its fixed value true.</comment>
+  </data>
+  <data name="TracesViewOptionDescription" xml:space="preserve">
+    <value>Trace view (Full or Summary). Summary shows one entry per trace with its root span, slowest span and first failed span, as text or with --format Json.</value>
+    <comment>Help text for the --view option of the 'aspire otel traces' command. Keep Full, Summary, --format and Json unchanged; they are literal option names and values.</comment>
+  </data>
+  <data name="TraceSummaryResourcesLabel" xml:space="preserve">
+    <value>Resources</value>
+    <comment>Label in the 'aspire otel traces --view summary' output, followed by a colon and the names of the resources (services) that took part in the trace. Noun.</comment>
+  </data>
+  <data name="TraceSummaryRootSpanLabel" xml:space="preserve">
+    <value>Root</value>
+    <comment>Label in the 'aspire otel traces --view summary' output, followed by a colon and the root span (the first, top-level operation) of the trace. Short for "Root span"; keep it short.</comment>
+  </data>
+  <data name="TraceSummarySlowestSpanLabel" xml:space="preserve">
+    <value>Slowest</value>
+    <comment>Label in the 'aspire otel traces --view summary' output, followed by a colon and the span (operation) that took the most time. Short for "Slowest span"; keep it short.</comment>
+  </data>
+  <data name="TraceSummaryFirstErrorSpanLabel" xml:space="preserve">
+    <value>Failed</value>
+    <comment>Label in the 'aspire otel traces --view summary' output, followed by a colon and the first span (operation) that failed. Short for "Failed span"; it describes a state, not an action. Keep it short.</comment>
+  </data>
+  <data name="TraceSummarySpanCount" xml:space="preserve">
+    <value>{0} spans</value>
+    <comment>Number of spans (operations) in a trace, shown in the 'aspire otel traces --view summary' output when the number is not 1. {0} is the number of spans (for example, 4).</comment>
+  </data>
+  <data name="TraceSummarySpanCountOne" xml:space="preserve">
+    <value>{0} span</value>
+    <comment>Number of spans (operations) in a trace, shown in the 'aspire otel traces --view summary' output when the number is 1. {0} is the number of spans (always 1).</comment>
   </data>
 </root>

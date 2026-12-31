@@ -262,5 +262,50 @@ public class ConsumerConfigurationTests
         Assert.Equal(SecurityProtocol.Plaintext, config.SecurityProtocol);
     }
 
+    [Fact]
+    public void ConsumerConfigOptionsFromNamedConfigOverrideGlobalConfig()
+    {
+        static Stream CreateStreamFromString(string data) => new MemoryStream(Encoding.UTF8.GetBytes(data));
+
+        using var jsonStream = CreateStreamFromString("""
+        {
+          "Aspire": {
+            "Confluent": {
+              "Kafka": {
+                "Consumer": {
+                  "Config": {
+                    "BootstrapServers": "localhost:9092",
+                    "GroupId": "global-group",
+                    "SaslUsername": "global-user"
+                  },
+                  "messaging": {
+                    "Config": {
+                      "GroupId": "named-group",
+                      "SaslPassword": "named-password"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+        """);
+
+        var builder = Host.CreateEmptyApplicationBuilder(null);
+
+        builder.Configuration.AddJsonStream(jsonStream);
+
+        builder.AddKafkaConsumer<string, string>("messaging");
+
+        using var host = builder.Build();
+        var connectionFactory = host.Services.GetRequiredService(ReflectionHelpers.ConsumerConnectionFactoryStringKeyStringValueType.Value);
+
+        var config = GetConsumerConfig(connectionFactory)!;
+
+        Assert.Equal("named-group", config.GroupId);
+        Assert.Equal("global-user", config.SaslUsername);
+        Assert.Equal("named-password", config.SaslPassword);
+    }
+
     private static ConsumerConfig? GetConsumerConfig(object o) => ReflectionHelpers.ConsumerConnectionFactoryStringKeyStringValueType.Value.GetProperty("Config")!.GetValue(o) as ConsumerConfig;
 }

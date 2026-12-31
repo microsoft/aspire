@@ -130,16 +130,15 @@ internal sealed class EnvFile
         key = string.Empty;
         value = string.Empty;
         var trimmed = line.TrimStart();
-        if (!trimmed.StartsWith('#') && trimmed.Contains('='))
+        // Use the first Compose delimiter so TOKEN: part=value keeps the '=' in the value.
+        var delimiterIndex = trimmed.AsSpan().IndexOfAny('=', ':');
+        if (delimiterIndex > 0 && !trimmed.StartsWith('#'))
         {
-            var eqIndex = trimmed.IndexOf('=');
-            if (eqIndex > 0)
-            {
-                key = trimmed[..eqIndex].Trim();
-                value = eqIndex < trimmed.Length - 1 ? trimmed[(eqIndex + 1)..] : string.Empty;
-                return true;
-            }
+            key = trimmed[..delimiterIndex].Trim();
+            value = trimmed[(delimiterIndex + 1)..];
+            return true;
         }
+
         return false;
     }
 

@@ -69,12 +69,13 @@ public class TelemetryRepositoryMetricRepeatsBenchmarks
                     SELECT value + 1 FROM samples WHERE value + 1 < @PointCount
                 )
                 INSERT INTO telemetry_metric_points(
-                    dimension_id, point_type, start_time_unix_nano, end_time_unix_nano,
-                    repeat_count, integer_value, flags, end_time_bucket)
+                    dimension_id, point_type, start_time_unix_nano, first_end_time_unix_nano, end_time_unix_nano,
+                    repeat_count, integer_value, increase, flags, end_time_bucket)
                 SELECT d.dimension_id, 1,
                     @StartTime + (samples.value - 1) * @Interval,
                     @StartTime + samples.value * @Interval,
-                    1, samples.value, 0, (@StartTime + samples.value * @Interval) / @TimeBucketWidth
+                    @StartTime + samples.value * @Interval,
+                    1, samples.value, 1, 0, (@StartTime + samples.value * @Interval) / @TimeBucketWidth
                 FROM samples
                 CROSS JOIN telemetry_metric_dimensions d
                 ORDER BY samples.value, d.dimension_id;

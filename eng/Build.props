@@ -35,6 +35,10 @@
     <ProjectToBuild Remove="$(RepoRoot)src\Aspire.Cli\Aspire.Cli.csproj" Condition="'$(SkipBundleDeps)' == 'true'" />
     <ProjectToBuild Remove="$(RepoRoot)src\Aspire.Dashboard\Aspire.Dashboard.csproj" Condition="'$(SkipBundleDeps)' == 'true'" />
     <ProjectToBuild Remove="$(RepoRoot)src\Aspire.TerminalHost\Aspire.TerminalHost.csproj" Condition="'$(SkipBundleDeps)' == 'true'" />
+    <!-- A report-mode build with SkipBundleDeps still needs to analyze the bundle components.
+         src/AspireHardcodedTextReport.targets keeps any package output unchanged. -->
+    <ProjectToBuild Include="$(RepoRoot)src\Aspire.Cli\Aspire.Cli.csproj;$(RepoRoot)src\Aspire.Dashboard\Aspire.Dashboard.csproj;$(RepoRoot)src\Aspire.TerminalHost\Aspire.TerminalHost.csproj"
+                    Condition="'$(SkipBundleDeps)' == 'true' and '$(AspireHardcodedTextReportDir)' != ''" />
     <ProjectToBuild Include="$(RepoRoot)eng\dcppack\**\*.csproj" Condition="'$(SkipBundleDeps)' != 'true'" />
     <ProjectToBuild Include="$(RepoRoot)eng\dashboardpack\**\*.csproj" Condition="'$(SkipBundleDeps)' != 'true'" />
 
@@ -93,9 +97,4 @@
 
     <ProjectToBuild Include="@(OverrideProjectToBuild)" />
   </ItemGroup>
-
-  <!-- When building from source, we want to use the live repo contents as opposed to cloning the repo. -->
-  <PropertyGroup Condition="'$(ArcadeBuildFromSource)' == 'true' or '$(DotNetBuildRepo)' == 'true'">
-    <CopySrcInsteadOfClone>true</CopySrcInsteadOfClone>
-  </PropertyGroup>
 </Project>

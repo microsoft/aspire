@@ -43,6 +43,8 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
     private List<OtlpResource> _resources = default!;
     private List<SelectViewModel<ResourceTypeDetails>> _resourceViewModels = default!;
     private List<SelectViewModel<LogLevel?>> _logLevels = default!;
+    private List<SelectViewModel<LogLevel?>> _logLevelsWithCustom = default!;
+    private SelectViewModel<LogLevel?> _customLogLevel = default!;
     private readonly CancellationTokenSource _cts = new();
     private Subscription? _resourcesSubscription;
     private Subscription? _logsSubscription;
@@ -52,6 +54,7 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
     private AspirePageContentLayout? _contentLayout;
     private string _filter = string.Empty;
     private AspireFluentDataGrid<LogSummary>? _dataGrid;
+    private readonly GridLiveRefresh _liveRefresh = new();
     private GridColumnManager _manager = null!;
     private IList<GridColumn> _gridColumns = null!;
 
@@ -142,6 +145,8 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
 
     private async ValueTask<GridItemsProviderResult<LogSummary>> GetData(GridItemsProviderRequest<LogSummary> request)
     {
+        using var load = _liveRefresh.BeginLoad();
+
         // While the page is being replaced, the resource list's selection is the destination page's (see
         // IsLeavingPage). Keep querying the keys the page was showing rather than the destination's.
         if (!IsLeavingPage)
@@ -216,21 +221,6 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
             new GridColumn(Name: ActionsColumn, DesktopWidth: "1fr", MobileWidth: "0.8fr")
         ];
 
-        if (!string.IsNullOrEmpty(TraceId))
-        {
-            ViewModel.AddFilter(new FieldTelemetryFilter
-            {
-                Field = KnownStructuredLogFields.TraceIdField, Condition = FilterCondition.Equals, Value = TraceId
-            });
-        }
-        if (!string.IsNullOrEmpty(SpanId))
-        {
-            ViewModel.AddFilter(new FieldTelemetryFilter
-            {
-                Field = KnownStructuredLogFields.SpanIdField, Condition = FilterCondition.Equals, Value = SpanId
-            });
-        }
-
         _allResource = new()
         {
             Id = null,
@@ -247,6 +237,11 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
             new() { Id = LogLevel.Error, Name = "Error" },
             new() { Id = LogLevel.Critical, Name = "Critical" },
         ];
+
+        // Options are compared by ID, so this needs an ID that no preset uses. A null ID would make it equal to (All).
+        // It's only displayed and never applied as a minimum log level.
+        _customLogLevel = new() { Id = LogLevel.None, Name = ControlsStringsLoc[nameof(ControlsStrings.LabelCustom)] };
+        _logLevelsWithCustom = [_customLogLevel, .. _logLevels];
 
         PageViewModel = new StructuredLogsPageViewModel
         {
@@ -378,11 +373,37 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
         return this.AfterViewModelChangedAsync(_contentLayout, waitToApplyMobileChange: true);
     }
 
+    // The column header only adds level filters when a minimum log level can't express the selected levels, so with any
+    // enabled level filter the level select shows (Custom) instead of a preset.
+    private bool HasActiveLogLevelFilters => ViewModel.Filters.Any(StructuredLogsViewModel.IsActiveLogLevelFilter);
+
+    private void HandleLogLevelPresetSelected(SelectViewModel<LogLevel?> logLevel)
+    {
+        if (logLevel == _customLogLevel)
+        {
+            // (Custom) describes the current filters, so there is nothing to apply.
+            return;
+        }
+
+        PageViewModel.SelectedLogLevel = logLevel;
+        ViewModel.ClearLogLevelFilters();
+    }
+
     private async Task HandleSelectedLogLevelChangedAsync()
     {
         await ClearSelectedLogEntryIfExcludedAsync(_filter, ViewModel.Filters);
 
         await this.AfterViewModelChangedAsync(_contentLayout, waitToApplyMobileChange: true);
+    }
+
+    private async Task HandleSelectedLogLevelsChangedAsync(IReadOnlySet<LogLevel> selectedLogLevels)
+    {
+        var (minimumLogLevel, exclusions) = StructuredLogsViewModel.CreateLogLevelFilters(selectedLogLevels);
+        PageViewModel.SelectedLogLevel = _logLevels.Single(level => level.Id == minimumLogLevel);
+
+        ViewModel.ReplaceActiveLogLevelFilters(exclusions);
+
+        await HandleSelectedLogLevelChangedAsync();
     }
 
     private void UpdateSubscription()
@@ -423,12 +444,20 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
         if (_logsSubscription is null || _logsSubscription.ResourceKey != resourceKey || _logsSubscription.SubscriptionType != subscriptionType)
         {
             _logsSubscription?.Dispose();
-            _logsSubscription = TelemetryRepository.OnNewLogs(resourceKey, subscriptionType, async () =>
-            {
-                ViewModel.ClearData();
-                await InvokeAsync(_dataGrid.SafeRefreshDataAsync);
-            });
+            _logsSubscription = TelemetryRepository.OnNewLogs(resourceKey, subscriptionType,
+                () => InvokeAsync(() => _liveRefresh.RequestRefreshAsync(RefreshLogsAsync)));
         }
+    }
+
+    private Task RefreshLogsAsync()
+    {
+        if (_cts.IsCancellationRequested || IsLeavingPage)
+        {
+            return Task.CompletedTask;
+        }
+
+        ViewModel.ClearData();
+        return _dataGrid.SafeRefreshDataAsync();
     }
 
     private async Task OnShowPropertiesAsync(OtlpLogEntry entry, string? focusElementId)
@@ -646,18 +675,33 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
 
         ViewModel.LogLevel = PageViewModel.SelectedLogLevel.Id;
 
-        if (SerializedFilters is not null)
+        // A history entry without filters must not inherit exclusions from the previous URL. Trace and span links
+        // can specify their filters separately; a nonempty serialized filter list still takes precedence.
+        List<FieldTelemetryFilter> filters = SerializedFilters is not null
+            ? TelemetryFilterFormatter.DeserializeFiltersFromString(SerializedFilters)
+            : [];
+        if (filters.Count == 0)
         {
-            var filters = TelemetryFilterFormatter.DeserializeFiltersFromString(SerializedFilters);
-
-            if (filters.Count > 0)
+            if (!string.IsNullOrEmpty(TraceId))
             {
-                ViewModel.ClearFilters();
-                foreach (var filter in filters)
+                filters.Add(new FieldTelemetryFilter
                 {
-                    ViewModel.AddFilter(filter);
-                }
+                    Field = KnownStructuredLogFields.TraceIdField, Condition = FilterCondition.Equals, Value = TraceId
+                });
             }
+            if (!string.IsNullOrEmpty(SpanId))
+            {
+                filters.Add(new FieldTelemetryFilter
+                {
+                    Field = KnownStructuredLogFields.SpanIdField, Condition = FilterCondition.Equals, Value = SpanId
+                });
+            }
+        }
+
+        ViewModel.ClearFilters();
+        foreach (var filter in filters)
+        {
+            ViewModel.AddFilter(filter);
         }
 
         await InvokeAsync(_dataGrid.SafeRefreshDataAsync);

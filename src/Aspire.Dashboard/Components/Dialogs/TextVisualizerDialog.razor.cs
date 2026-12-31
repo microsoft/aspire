@@ -36,7 +36,7 @@ public partial class TextVisualizerDialog : ComponentBase
     public required TextVisualizerDialogViewModel Content { get; set; }
 
     [Inject]
-    public required ILocalStorage LocalStorage { get; init; }
+    public required IDashboardSettingsRepository Settings { get; init; }
 
     [Inject]
     public required IJSRuntime JS { get; init; }
@@ -47,7 +47,7 @@ public partial class TextVisualizerDialog : ComponentBase
         // We do this by making them agree to a warning in the text visualizer dialog.
         if (Content.ContainsSecret)
         {
-            var settingsResult = await LocalStorage.GetUnprotectedAsync<TextVisualizerDialogSettings>(BrowserStorageKeys.TextVisualizerDialogSettings);
+            var settingsResult = await Settings.GetUnprotectedAsync<TextVisualizerDialogSettings>(BrowserStorageKeys.TextVisualizerDialogSettings);
             ShowSecretsWarning = settingsResult.Value is not { SecretsWarningAcknowledged: true };
         }
 
@@ -163,7 +163,7 @@ public partial class TextVisualizerDialog : ComponentBase
 
     private async Task UnmaskContentAsync()
     {
-        await LocalStorage.SetUnprotectedAsync(BrowserStorageKeys.TextVisualizerDialogSettings, new TextVisualizerDialogSettings(SecretsWarningAcknowledged: true));
+        await Settings.SetUnprotectedAsync(BrowserStorageKeys.TextVisualizerDialogSettings, new TextVisualizerDialogSettings(SecretsWarningAcknowledged: true));
         ShowSecretsWarning = false;
     }
 }

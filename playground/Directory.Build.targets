@@ -20,11 +20,12 @@
   </ItemGroup>
 
   <ItemGroup Condition="'$(IsAspireHost)' == 'true' and '$(RepoRoot)' != '' and '$(SkipAspireHostingAnalyzersReference)' != 'true'">
+    <!-- Let MSBuild resolve the analyzer's single target framework. Setting it as a global property
+         here would create a second build of the analyzer alongside the Aspire.Hosting.AppHost reference. -->
     <ProjectReference Include="$(MSBuildThisFileDirectory)..\src\Aspire.Hosting.Analyzers\Aspire.Hosting.Analyzers.csproj" IsAspireProjectResource="false"
                       PrivateAssets="all"
                       ReferenceOutputAssembly="false"
                       OutputItemType="Analyzer"
-                      SetTargetFramework="TargetFramework=netstandard2.0"
                       GlobalPropertiesToRemove="RuntimeIdentifier;PlatformTarget;SelfContained" />
   </ItemGroup>
 

@@ -3,13 +3,14 @@
 
 using System.Threading.Channels;
 using Aspire.Hosting.Health;
+using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Logging.Testing;
-using Microsoft.Extensions.Time.Testing;
 
 namespace Aspire.Hosting.Tests.Health;
 
@@ -242,26 +243,45 @@ public class ResourceHealthCheckServiceTests(ITestOutputHelper testOutputHelper)
         await app.StopAsync(abortTokenSource.Token).TimeoutAfter(TestConstants.LongTimeoutTimeSpan);
     }
 
-    [Fact]
-    public async Task HealthCheckIntervalIncreasesAfterNonHealthyState()
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(3, 1)]
+    [InlineData(6, 2)]
+    [InlineData(12, 4)]
+    [InlineData(15, 5)]
+    [InlineData(600, 5)]
+    public void NonHealthyDelay_IsThirdOfNonHealthyDurationWithinLimits(double nonHealthySeconds, double expectedSeconds)
     {
-        var testSink = new TestSink();
-
         using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
-        builder.Services.AddLogging(logging => logging.AddProvider(new TestLoggerProvider(testSink)));
+        using var app = builder.Build();
+        var rhcs = app.Services.GetRequiredService<ResourceHealthCheckService>();
 
-        builder.Services.AddHealthChecks().AddCheck("resource_check", () =>
+        Assert.Equal(TimeSpan.FromSeconds(expectedSeconds), rhcs.GetNonHealthyDelay(TimeSpan.FromSeconds(nonHealthySeconds)));
+    }
+
+    [Fact]
+    public async Task HealthCheckIntervalIncreasesWithNonHealthyDurationAndResetsWhenHealthy()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+
+        var timeProvider = new RecordingFakeTimeProvider();
+        var checks = Channel.CreateUnbounded<TaskCompletionSource<HealthCheckResult>>();
+        builder.Services.AddSingleton<TimeProvider>(timeProvider);
+        builder.Services.AddHealthChecks().AddAsyncCheck("resource_check", async cancellationToken =>
         {
-            return HealthCheckResult.Unhealthy();
+            var result = new TaskCompletionSource<HealthCheckResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+            await checks.Writer.WriteAsync(result, cancellationToken);
+            return await result.Task.WaitAsync(cancellationToken);
         });
 
         var resource = builder.AddResource(new ParentResource("resource"))
                               .WithHealthCheck("resource_check");
 
         using var app = builder.Build();
-        var logger = app.Services.GetRequiredService<ILogger<ResourceHealthCheckServiceTests>>();
         var rhcs = app.Services.GetRequiredService<ResourceHealthCheckService>();
-        rhcs.NonHealthyHealthCheckStepInterval = TimeSpan.FromMilliseconds(10);
+        rhcs.HealthyHealthCheckInterval = TimeSpan.FromMilliseconds(5);
+        rhcs.MinNonHealthyHealthCheckInterval = TimeSpan.FromMilliseconds(10);
+        rhcs.MaxNonHealthyHealthCheckInterval = TimeSpan.FromMilliseconds(50);
 
         var abortTokenSource = AsyncTestHelpers.CreateDefaultTimeoutTokenSource(TestConstants.LongTimeoutDuration);
 
@@ -272,17 +292,42 @@ public class ResourceHealthCheckServiceTests(ITestOutputHelper testOutputHelper)
             State = KnownResourceStates.Running
         }).DefaultTimeout();
 
-        for (var i = 1; i <= 5; i++)
-        {
-            await AsyncTestHelpers.AssertIsTrueRetryAsync(
-                () =>
-                {
-                    return testSink.Writes.Any(w => w.Message?.Contains($"Resource 'resource' health check monitoring loop starting delay of {(rhcs.NonHealthyHealthCheckStepInterval * i)}.") ?? false);
-                },
-                "Wait for nonhealthy delay.", logger);
-        }
+        var minimum = rhcs.MinNonHealthyHealthCheckInterval;
+        var check = await ReadCheckAsync();
+        check.SetResult(HealthCheckResult.Unhealthy());
+
+        check = await AdvanceToNextCheckAsync(minimum);
+        // Advance while a check is in progress to exercise the backoff without running extra checks.
+        timeProvider.Advance(TimeSpan.FromMilliseconds(80));
+        check.SetResult(HealthCheckResult.Unhealthy());
+
+        check = await AdvanceToNextCheckAsync(TimeSpan.FromMilliseconds(30));
+        timeProvider.Advance(TimeSpan.FromMilliseconds(100));
+        check.SetResult(HealthCheckResult.Unhealthy());
+
+        check = await AdvanceToNextCheckAsync(rhcs.MaxNonHealthyHealthCheckInterval);
+        check.SetResult(HealthCheckResult.Healthy());
+
+        check = await AdvanceToNextCheckAsync(rhcs.HealthyHealthCheckInterval);
+        check.SetResult(HealthCheckResult.Unhealthy());
+
+        await AdvanceToNextCheckAsync(minimum);
 
         await app.StopAsync(abortTokenSource.Token).DefaultTimeout();
+
+        Task<TaskCompletionSource<HealthCheckResult>> ReadCheckAsync() =>
+            checks.Reader.ReadAsync(abortTokenSource.Token).DefaultTimeout();
+
+        async Task<TaskCompletionSource<HealthCheckResult>> AdvanceToNextCheckAsync(TimeSpan interval)
+        {
+            var dueTime = await timeProvider.ScheduledDelays.ReadAsync(abortTokenSource.Token).DefaultTimeout();
+            Assert.Equal(interval, dueTime);
+            var finalStep = TimeSpan.FromMilliseconds(1);
+            timeProvider.Advance(interval - finalStep);
+            Assert.False(checks.Reader.TryRead(out _));
+            timeProvider.Advance(finalStep);
+            return await ReadCheckAsync();
+        }
     }
 
     [Fact]
@@ -292,7 +337,7 @@ public class ResourceHealthCheckServiceTests(ITestOutputHelper testOutputHelper)
 
         var channel = Channel.CreateUnbounded<DateTimeOffset>();
 
-        var timeProvider = new FakeTimeProvider(DateTimeOffset.Now);
+        var timeProvider = new RecordingFakeTimeProvider();
 
         builder.Services.AddSingleton<TimeProvider>(timeProvider);
         builder.Services.AddHealthChecks().AddAsyncCheck("resource_check", async () =>
@@ -317,9 +362,11 @@ public class ResourceHealthCheckServiceTests(ITestOutputHelper testOutputHelper)
         await app.ResourceNotifications.WaitForResourceAsync(resource.Resource.Name, KnownResourceStates.Running, abortTokenSource.Token).DefaultTimeout();
 
         var firstCheck = await channel.Reader.ReadAsync(abortTokenSource.Token).DefaultTimeout();
+        await timeProvider.ScheduledDelays.ReadAsync(abortTokenSource.Token).DefaultTimeout();
         timeProvider.Advance(TimeSpan.FromSeconds(5));
 
         var secondCheck = await channel.Reader.ReadAsync(abortTokenSource.Token).DefaultTimeout();
+        await timeProvider.ScheduledDelays.ReadAsync(abortTokenSource.Token).DefaultTimeout();
         timeProvider.Advance(TimeSpan.FromSeconds(5));
 
         var thirdCheck = await channel.Reader.ReadAsync(abortTokenSource.Token).DefaultTimeout();
@@ -328,6 +375,67 @@ public class ResourceHealthCheckServiceTests(ITestOutputHelper testOutputHelper)
 
         var duration = thirdCheck - firstCheck;
         Assert.Equal(TimeSpan.FromSeconds(10), duration);
+    }
+
+    [Fact]
+    public async Task StateChangeAfterProbeBeforeSnapshotReadTriggersAnotherHealthCheck()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        using var resumeMonitor = new ManualResetEventSlim();
+        var probeFinished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var testSink = new TestSink();
+        builder.Services.AddLogging(logging => logging.AddProvider(new TestLoggerProvider(testSink)));
+
+        // The report log runs after the probe returns, before the monitor reads the snapshot for reporting.
+        testSink.MessageLogged += context =>
+        {
+            if (TestSink.EnableWithTypeName<ResourceHealthCheckService>(context) &&
+                context.State is IReadOnlyList<KeyValuePair<string, object?>> properties &&
+                properties.Any(p => p is { Key: "HealthReportStatus", Value: HealthStatus.Healthy }) &&
+                probeFinished.TrySetResult() &&
+                !resumeMonitor.Wait(TestConstants.LongTimeoutTimeSpan))
+            {
+                throw new TimeoutException("Timed out waiting to resume the health monitor.");
+            }
+        };
+
+        var timeProvider = new RecordingFakeTimeProvider();
+        var checks = Channel.CreateUnbounded<DateTimeOffset>();
+        builder.Services.AddSingleton<TimeProvider>(timeProvider);
+        builder.Services.AddHealthChecks().AddAsyncCheck("resource_check", async cancellationToken =>
+        {
+            await checks.Writer.WriteAsync(timeProvider.GetUtcNow(), cancellationToken);
+            return HealthCheckResult.Healthy();
+        });
+        var resource = builder.AddResource(new ParentResource("resource")).WithHealthCheck("resource_check").Resource;
+
+        await using var app = await builder.BuildAsync().DefaultTimeout();
+        var healthService = app.Services.GetRequiredService<ResourceHealthCheckService>();
+        await app.StartAsync().DefaultTimeout();
+
+        try
+        {
+            await app.ResourceNotifications.PublishUpdateAsync(resource, s => s with { State = KnownResourceStates.Running }).DefaultTimeout();
+            await probeFinished.Task.DefaultTimeout();
+
+            await app.ResourceNotifications.PublishUpdateAsync(resource, s => s with { State = KnownResourceStates.Starting }).DefaultTimeout();
+            await AsyncTestHelpers.AssertIsTrueRetryAsync(
+                () => healthService.GetResourceMonitorState(resource.Name)?.LatestEvent.Snapshot.State?.Text == KnownResourceStates.Starting,
+                "Wait for the health monitor to receive the state change.");
+        }
+        finally
+        {
+            resumeMonitor.Set();
+        }
+
+        var firstCheck = await checks.Reader.ReadAsync().DefaultTimeout();
+        var delay = await timeProvider.ScheduledDelays.ReadAsync().DefaultTimeout();
+        Assert.Equal(TimeSpan.FromSeconds(1), delay);
+        timeProvider.Advance(delay);
+        var secondCheck = await checks.Reader.ReadAsync().DefaultTimeout();
+        Assert.Equal(delay, secondCheck - firstCheck);
+
+        await app.StopAsync().DefaultTimeout();
     }
 
     [Fact]
@@ -681,6 +789,48 @@ public class ResourceHealthCheckServiceTests(ITestOutputHelper testOutputHelper)
         }
 
         await app.StopAsync().TimeoutAfter(TestConstants.LongTimeoutTimeSpan);
+    }
+
+    [Theory]
+    [InlineData("Running", true)]
+    [InlineData("Starting", false)]
+    public async Task DelayAsync_EventReceivedBeforeDelayStarts_InterruptsOnlyWhenStateChanged(string newState, bool expectedInterrupted)
+    {
+        var timeProvider = new RecordingFakeTimeProvider();
+        var resource = new ParentResource("resource");
+        var checkedEvent = new ResourceEvent(resource, "resource", new CustomResourceSnapshot
+        {
+            ResourceType = "Custom",
+            Properties = [],
+            State = KnownResourceStates.Starting,
+            Version = 1
+        });
+        var newerEvent = new ResourceEvent(resource, "resource", checkedEvent.Snapshot with
+        {
+            State = newState,
+            Version = 2
+        });
+
+        var state = new ResourceHealthCheckService.ResourceMonitorState(NullLogger.Instance, checkedEvent, timeProvider, CancellationToken.None);
+
+        // The monitor loop has checked health against checkedEvent, and a newer event arrives before the delay starts.
+        state.SetLatestEvent(newerEvent);
+
+        var delay = TimeSpan.FromSeconds(30);
+        var delayTask = state.DelayAsync(checkedEvent, delay, CancellationToken.None);
+
+        if (expectedInterrupted)
+        {
+            Assert.True(delayTask.IsCompleted);
+        }
+        else
+        {
+            Assert.Equal(delay, await timeProvider.ScheduledDelays.ReadAsync().AsTask().DefaultTimeout());
+            Assert.False(delayTask.IsCompleted);
+            timeProvider.Advance(delay);
+        }
+
+        Assert.Equal(expectedInterrupted, await delayTask.DefaultTimeout());
     }
 
     private sealed class ParentResource(string name) : Resource(name)

@@ -1002,7 +1002,9 @@ public class AzureBicepProvisionerTests(ITestOutputHelper testOutputHelper)
         var expectedDeploymentId = "/subscriptions/12345678-1234-1234-1234-123456789012/providers/Microsoft.Resources/deployments/subscriptionDeployment";
         Assert.Equal("87654321-4321-4321-4321-210987654321", resourceEvent.Snapshot.Properties.Single(p => p.Name == "azure.tenant.id").Value?.ToString());
         Assert.Equal(expectedDeploymentId, resourceEvent.Snapshot.Properties.Single(p => p.Name == CustomResourceKnownProperties.Source).Value?.ToString());
-        Assert.Equal(BicepProvisioner.GetDeploymentUrl(new ResourceIdentifier(expectedDeploymentId)), resourceEvent.Snapshot.Urls.Single(u => u.Name == "deployment").Url);
+        Assert.Equal(
+            $"https://portal.azure.com/#@87654321-4321-4321-4321-210987654321/view/HubsExtension/DeploymentDetailsBlade/~/overview/id/{Uri.EscapeDataString(expectedDeploymentId)}",
+            resourceEvent.Snapshot.Urls.Single(u => u.Name == "deployment").Url);
     }
 
     [Fact]
@@ -1071,8 +1073,11 @@ public class AzureBicepProvisionerTests(ITestOutputHelper testOutputHelper)
         Assert.Empty(resource.Outputs);
     }
 
-    [Fact]
-    public async Task ConfigureResourceAsync_PublishesAzureIdentityPropertiesFromDeploymentState()
+    [Theory]
+    [InlineData("87654321-4321-4321-4321-210987654321", "#@87654321-4321-4321-4321-210987654321/")]
+    [InlineData(null, "#")]
+    [InlineData("invalid-tenant-id", "#")]
+    public async Task ConfigureResourceAsync_PublishesAzureIdentityPropertiesFromDeploymentState(string? tenantId, string expectedPortalFragmentPrefix)
     {
         using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         builder.Services.AddSingleton<IDeploymentStateManager>(ProvisioningTestHelpers.CreateUserSecretsManager());
@@ -1086,13 +1091,14 @@ public class AzureBicepProvisionerTests(ITestOutputHelper testOutputHelper)
         var azureSection = await deploymentStateManager.AcquireSectionAsync("Azure", CancellationToken.None);
         azureSection.Data["SubscriptionId"] = "12345678-1234-1234-1234-123456789012";
         azureSection.Data["ResourceGroup"] = "test-rg";
-        azureSection.Data["TenantId"] = "87654321-4321-4321-4321-210987654321";
+        azureSection.Data["TenantId"] = tenantId;
         azureSection.Data["Tenant"] = "microsoft.onmicrosoft.com";
         azureSection.Data["Location"] = "westus2";
         await deploymentStateManager.SaveSectionAsync(azureSection, CancellationToken.None);
 
         var section = await deploymentStateManager.AcquireSectionAsync("Azure:Deployments:storage2", CancellationToken.None);
-        section.Data["Id"] = "/subscriptions/12345678-1234-1234-1234-123456789012/resourceGroups/test-rg/providers/Microsoft.Resources/deployments/storage2";
+        const string deploymentId = "/subscriptions/12345678-1234-1234-1234-123456789012/resourceGroups/test-rg/providers/Microsoft.Resources/deployments/storage2";
+        section.Data["Id"] = deploymentId;
         section.Data["Parameters"] = parameters.ToJsonString();
         section.Data["Outputs"] = """{"name":{"value":"storage2"}}""";
         section.Data["CheckSum"] = checksum;
@@ -1116,10 +1122,13 @@ public class AzureBicepProvisionerTests(ITestOutputHelper testOutputHelper)
         Assert.True(notifications.TryGetCurrentState(resource.Name, out var resourceEvent));
         Assert.Equal("12345678-1234-1234-1234-123456789012", resourceEvent.Snapshot.Properties.Single(p => p.Name == "azure.subscription.id").Value?.ToString());
         Assert.Equal("test-rg", resourceEvent.Snapshot.Properties.Single(p => p.Name == "azure.resource.group").Value?.ToString());
-        Assert.Equal("87654321-4321-4321-4321-210987654321", resourceEvent.Snapshot.Properties.Single(p => p.Name == "azure.tenant.id").Value?.ToString());
+        Assert.Equal(tenantId, resourceEvent.Snapshot.Properties.Single(p => p.Name == "azure.tenant.id").Value?.ToString());
         Assert.Equal("microsoft.onmicrosoft.com", resourceEvent.Snapshot.Properties.Single(p => p.Name == "azure.tenant.domain").Value?.ToString());
         Assert.Equal("westus2", resourceEvent.Snapshot.Properties.Single(p => p.Name == "azure.location").Value?.ToString());
-        Assert.Equal("/subscriptions/12345678-1234-1234-1234-123456789012/resourceGroups/test-rg/providers/Microsoft.Resources/deployments/storage2", resourceEvent.Snapshot.Properties.Single(p => p.Name == CustomResourceKnownProperties.Source).Value?.ToString());
+        Assert.Equal(deploymentId, resourceEvent.Snapshot.Properties.Single(p => p.Name == CustomResourceKnownProperties.Source).Value?.ToString());
+        Assert.Equal(
+            $"https://portal.azure.com/{expectedPortalFragmentPrefix}view/HubsExtension/DeploymentDetailsBlade/~/overview/id/{Uri.EscapeDataString(deploymentId)}",
+            resourceEvent.Snapshot.Urls.Single(u => u.Name == "deployment").Url);
     }
 
     [Fact]
@@ -1882,6 +1891,12 @@ public class AzureBicepProvisionerTests(ITestOutputHelper testOutputHelper)
         Assert.False(result);
         Assert.Equal(2, armClient.GetDeploymentCallCount);
         Assert.False(resource.Outputs.ContainsKey("blobEndpoint"));
+
+        var notifications = services.GetRequiredService<ResourceNotificationService>();
+        Assert.True(notifications.TryGetCurrentState(resource.Name, out var resourceEvent));
+        Assert.Equal(
+            $"https://portal.azure.com/#@87654321-4321-4321-4321-210987654321/view/HubsExtension/DeploymentDetailsBlade/~/overview/id/{Uri.EscapeDataString(deploymentId)}",
+            resourceEvent.Snapshot.Urls.Single(u => u.Name == "deployment").Url);
 
         var section = await deploymentStateManager.AcquireSectionAsync($"Azure:Deployments:{resource.Name}");
         Assert.Equal(BicepProvisioner.DeploymentStateProvisioningStateRunning, section.Data[BicepProvisioner.DeploymentStateProvisioningStateKey]?.GetValue<string>());

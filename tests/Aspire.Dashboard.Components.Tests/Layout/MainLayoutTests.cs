@@ -219,53 +219,21 @@ public partial class MainLayoutTests : DashboardTestContext
     }
 
     [Fact]
-    public async Task OnInitialize_UnsecuredOtlp_NotDismissed_DisplayMessageBar()
+    public async Task FirstRender_UnsecuredOtlpWithFileSettings_DisplaysDismissibleMessageBar()
     {
-        // Arrange
-        var testLocalStorage = new TestLocalStorage();
-        SetupMainLayoutServices(localStorage: testLocalStorage);
-
-        testLocalStorage.OnGetUnprotectedAsync = key =>
-        {
-            switch (key)
-            {
-                case BrowserStorageKeys.UnsecuredTelemetryMessageDismissedKey:
-                case BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey:
-                    return (false, false);
-                // The view preferences are read with the layout. None are stored here.
-                case BrowserStorageKeys.ResourceListDensity:
-                case BrowserStorageKeys.GroupOverview:
-                    return (false, null);
-                default:
-                    throw new InvalidOperationException("Unexpected key.");
-            }
-        };
-
-        var dismissedSettingSetTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        testLocalStorage.OnSetUnprotectedAsync = (key, value) =>
-        {
-            switch (key)
-            {
-                case BrowserStorageKeys.UnsecuredTelemetryMessageDismissedKey:
-                case BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey:
-                    dismissedSettingSetTcs.TrySetResult((bool)value!);
-                    break;
-                default:
-                    throw new InvalidOperationException("Unexpected key.");
-            }
-        };
-
-        // Act
+        SetupMainLayoutServices(useFileSettings: true, renderMessageBarProvider: false);
         var cut = Render<MainLayout>(builder =>
         {
             builder.Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
         });
 
-        // Assert
-        var dismissButton = _messageBarProvider!.WaitForElement($"fluent-button[aria-label='{Aspire.Dashboard.Resources.Dialogs.NotificationEntryDismiss}']");
-        dismissButton.Click();
+        var dismissButton = cut.WaitForElement($"fluent-button[aria-label='{Aspire.Dashboard.Resources.Dialogs.NotificationEntryDismiss}']");
+        await dismissButton.ClickAsync(new());
 
-        Assert.True(await dismissedSettingSetTcs.Task.DefaultTimeout());
+        var settings = Services.GetRequiredService<IDashboardSettingsRepository>();
+        await AsyncTestHelpers.AssertIsTrueRetryAsync(
+            async () => (await settings.GetUnprotectedAsync<bool>(BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey)).Value,
+            "The warning dismissal was saved to the application's settings.");
     }
 
     [Theory]
@@ -288,6 +256,7 @@ public partial class MainLayoutTests : DashboardTestContext
                 // The view preferences are read with the layout. None are stored here.
                 case BrowserStorageKeys.ResourceListDensity:
                 case BrowserStorageKeys.GroupOverview:
+                case BrowserStorageKeys.HideEmptyPanels:
                     return (false, null);
                 default:
                     throw new InvalidOperationException("Unexpected key.");
@@ -326,6 +295,7 @@ public partial class MainLayoutTests : DashboardTestContext
                 // The view preferences are read with the layout. None are stored here.
                 case BrowserStorageKeys.ResourceListDensity:
                 case BrowserStorageKeys.GroupOverview:
+                case BrowserStorageKeys.HideEmptyPanels:
                     return (false, null);
                 default:
                     throw new InvalidOperationException("Unexpected key.");
@@ -365,7 +335,7 @@ public partial class MainLayoutTests : DashboardTestContext
             OnGetUnprotectedAsync = key =>
             {
                 // The view preferences are read with the layout too, and aren't what this test is about.
-                if (key is BrowserStorageKeys.ResourceListDensity or BrowserStorageKeys.GroupOverview)
+                if (key is BrowserStorageKeys.ResourceListDensity or BrowserStorageKeys.GroupOverview or BrowserStorageKeys.HideEmptyPanels)
                 {
                     return (false, null);
                 }
@@ -395,6 +365,7 @@ public partial class MainLayoutTests : DashboardTestContext
         {
             BrowserStorageKeys.ResourceListDensity,
             BrowserStorageKeys.GroupOverview,
+            BrowserStorageKeys.HideEmptyPanels,
             BrowserStorageKeys.TimeFormat,
             BrowserStorageKeys.SelectedDashboardRunId,
             BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey,
@@ -429,6 +400,7 @@ public partial class MainLayoutTests : DashboardTestContext
             {
                 BrowserStorageKeys.ResourceListDensity => (true, nameof(ResourceListDensity.Comfortable)),
                 BrowserStorageKeys.GroupOverview => (true, nameof(GroupOverview.Graph)),
+                BrowserStorageKeys.HideEmptyPanels => (false, null),
                 BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey => (true, true),
                 BrowserStorageKeys.UnsecuredTelemetryMessageDismissedKey => (true, true),
                 _ => (false, null)
@@ -1317,7 +1289,9 @@ public partial class MainLayoutTests : DashboardTestContext
         IDashboardRunStore? dashboardRunStore = null,
         ISessionStorage? sessionStorage = null,
         TestDashboardClient? dashboardClient = null,
-        IThemeResolver? themeResolver = null)
+        IThemeResolver? themeResolver = null,
+        bool useFileSettings = false,
+        bool renderMessageBarProvider = true)
     {
         var themeManager = themeResolver is not null ? new ThemeManager(themeResolver) : null;
         FluentUISetupHelpers.AddCommonDashboardServices(
@@ -1327,6 +1301,11 @@ public partial class MainLayoutTests : DashboardTestContext
             dashboardRunStore: dashboardRunStore,
             sessionStorage: sessionStorage,
             themeManager: themeManager);
+
+        if (useFileSettings)
+        {
+            FluentUISetupHelpers.AddFileDashboardSettings(Services);
+        }
 
         if (dialogService is not null)
         {
@@ -1358,10 +1337,13 @@ public partial class MainLayoutTests : DashboardTestContext
         FluentUISetupHelpers.SetupFluentDivider(this);
         FluentUISetupHelpers.SetupFluentKeyCode(this);
 
-        _messageBarProvider = Render<FluentMessageBarProvider>(builder =>
+        if (renderMessageBarProvider)
         {
-            builder.Add(p => p.Section, DashboardUIHelpers.MessageBarSection);
-        });
+            _messageBarProvider = Render<FluentMessageBarProvider>(builder =>
+            {
+                builder.Add(p => p.Section, DashboardUIHelpers.MessageBarSection);
+            });
+        }
         FluentUISetupHelpers.SetupFluentInputLabel(this);
         FluentUISetupHelpers.SetupFluentList(this);
         FluentUISetupHelpers.SetupFluentCombobox(this);

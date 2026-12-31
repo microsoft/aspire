@@ -63,6 +63,7 @@ internal static class FluentUISetupHelpers
 
     public static void SetupFluentAnchoredRegion(BunitContext context)
     {
+        context.JSInterop.SetupVoid("focusElement", _ => true).SetVoidResult();
         var module = context.JSInterop.SetupModule(GetFluentFile("./_content/Microsoft.FluentUI.AspNetCore.Components/Components/AnchoredRegion/FluentAnchoredRegion.razor.js"));
         module.SetupVoid("goToNextFocusableElement", _ => true).SetVoidResult();
         module.SetupVoid("initializeKeyboardNavigation", _ => true).SetVoidResult();
@@ -196,7 +197,7 @@ internal static class FluentUISetupHelpers
         BrowserTimeProvider? browserTimeProvider = null,
         IDashboardRunStore? dashboardRunStore = null)
     {
-        context.Services.AddFluentUIComponents();
+        context.Services.AddDashboardFluentUIComponents();
         context.JSInterop.SetupVoid("Microsoft.FluentUI.Blazor.Utilities.DomFunctions.focus", _ => true).SetVoidResult();
         context.JSInterop.SetupVoid("Microsoft.FluentUI.Blazor.Utilities.Attributes.observeAttributeChange", _ => true).SetVoidResult();
         context.JSInterop.SetupVoid("Microsoft.FluentUI.Blazor.Components.TextInput.attachImmediateEvent", _ => true).SetVoidResult();
@@ -242,6 +243,7 @@ internal static class FluentUISetupHelpers
         context.Services.AddScoped<NavigationDialogService>();
         context.Services.AddScoped<IDialogService>(services => services.GetRequiredService<NavigationDialogService>());
         context.Services.AddSingleton<ILocalStorage>(localStorage ?? new TestLocalStorage());
+        context.Services.AddScoped<IDashboardSettingsRepository, BrowserDashboardSettingsRepository>();
         context.Services.AddSingleton<ISessionStorage>(sessionStorage ?? new TestSessionStorage());
         context.Services.AddSingleton<IDashboardRunStore>(services =>
         {
@@ -382,7 +384,7 @@ internal static class FluentUISetupHelpers
 
     public static void SetupFluentUIComponents(BunitContext context, bool setupAspireMenuButtonModule = true)
     {
-        context.Services.AddFluentUIComponents();
+        context.Services.AddDashboardFluentUIComponents();
         context.Services.AddScoped<NavigationDialogService>();
         context.Services.AddScoped<IDialogService>(services => services.GetRequiredService<NavigationDialogService>());
 
@@ -412,6 +414,13 @@ internal static class FluentUISetupHelpers
         AddCommonDashboardServices(context, localStorage: localStorage, themeManager: themeManager);
         SetupFluentUIComponents(context);
         SetupFluentDialogProvider(context);
+    }
+
+    public static void AddFileDashboardSettings(IServiceCollection services)
+    {
+        services.AddSingleton<IDashboardSettingsRepository>(services => new FileDashboardSettingsRepository(
+            FileDashboardSettingsRepository.GetSettingsPath(services.GetRequiredService<TemporaryWorkspace>().Path, "test"),
+            services.GetRequiredService<ILogger<FileDashboardSettingsRepository>>()));
     }
 
     public static IRenderedComponent<IComponent> RenderDialogProvider(BunitContext context)

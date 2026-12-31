@@ -10,7 +10,6 @@ using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Foundry;
 using Aspire.Hosting.Pipelines;
 using Aspire.Hosting.Utils;
-using Aspire.TestUtilities;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -256,6 +255,45 @@ public class AzureAppServiceTests(ITestOutputHelper outputHelper)
         using var app = builder.Build();
 
         // Get reference to the reporter before running the app (to avoid disposed ServiceProvider)
+        var reporter = app.Services.GetRequiredService<IPipelineActivityReporter>() as TestPipelineActivityReporter;
+        Assert.NotNull(reporter);
+
+        await app.RunAsync().DefaultTimeout();
+
+        Assert.Contains(reporter.CompletedSteps, step =>
+            step.StepTitle == "validate-appservice-config-env" &&
+            step.CompletionState == CompletionState.Completed);
+
+        var target = project.Resource.GetDeploymentTargetAnnotation();
+        Assert.NotNull(target);
+        var website = Assert.IsAssignableFrom<AzureProvisioningResource>(target.DeploymentTarget);
+        var (_, bicep) = await GetManifestWithBicep(website);
+
+        await Verify(bicep, "bicep");
+    }
+
+    [Fact]
+    public async Task PublishToAppService_WithDashedContainerRegistryReference_UsesPortableAlias()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputHelper, workspace.Path, step: "validate-appservice-config-env");
+
+        builder.Services.AddSingleton(outputHelper);
+        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+
+        builder.AddAzureAppServiceEnvironment("env");
+
+        var registry = builder.AddAzureContainerRegistry("my-registry");
+
+        var project = builder.AddProject<Project>("api", launchProfileName: null)
+            .WithHttpEndpoint()
+            .WithExternalHttpEndpoints()
+            .WithReference(registry)
+            .PublishAsAzureAppServiceWebsite(configure: (_, _) => { });
+
+        using var app = builder.Build();
+
         var reporter = app.Services.GetRequiredService<IPipelineActivityReporter>() as TestPipelineActivityReporter;
         Assert.NotNull(reporter);
 
@@ -821,7 +859,6 @@ public class AzureAppServiceTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    [ActiveIssue("https://github.com/microsoft/aspire/issues/11818", typeof(PlatformDetection), nameof(PlatformDetection.IsRunningFromAzdo))]
     public async Task PublishAsAzureAppServiceWebsite_ThrowsIfNoEnvironment()
     {
         async Task RunTest(Action<IDistributedApplicationBuilder> action)
@@ -839,7 +876,7 @@ public class AzureAppServiceTests(ITestOutputHelper outputHelper)
         }
 
         await RunTest(builder =>
-            builder.AddProject<Projects.ServiceA>("ServiceA")
+            builder.AddProject<TestWebProjectMetadata>("ServiceA")
                 .PublishAsAzureAppServiceWebsite((_, _) => { }));
 
         await RunTest(builder =>
@@ -873,7 +910,6 @@ public class AzureAppServiceTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    [ActiveIssue("https://github.com/microsoft/aspire/issues/11818", typeof(PlatformDetection), nameof(PlatformDetection.IsRunningFromAzdo))]
     public async Task MultipleAzureAppServiceEnvironmentsSupported()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
@@ -883,11 +919,11 @@ public class AzureAppServiceTests(ITestOutputHelper outputHelper)
         var env1 = builder.AddAzureAppServiceEnvironment("env1");
         var env2 = builder.AddAzureAppServiceEnvironment("env2");
 
-        builder.AddProject<Projects.ServiceA>("ServiceA")
+        builder.AddProject<TestWebProjectMetadata>("ServiceA")
             .WithExternalHttpEndpoints()
             .WithComputeEnvironment(env1);
 
-        builder.AddProject<Projects.ServiceB>("ServiceB")
+        builder.AddProject<TestWebProjectMetadata>("ServiceB")
             .WithExternalHttpEndpoints()
             .WithComputeEnvironment(env2);
 
@@ -1425,6 +1461,48 @@ public class AzureAppServiceTests(ITestOutputHelper outputHelper)
         // For project resources without explicit target port, should use container port reference
         await Verify(manifest.ToString(), "json")
               .AppendContentAsFile(bicep, "bicep");
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task DeployedEndpointUrlAnnotationAddsUrlOutput(bool withDeploymentSlot, bool preserveHttp)
+    {
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputHelper);
+
+        var env = builder.AddAzureAppServiceEnvironment("env");
+        if (withDeploymentSlot)
+        {
+            env.WithDeploymentSlot("stage");
+        }
+        if (preserveHttp)
+        {
+            env.WithHttpsUpgrade(false);
+        }
+
+        var project = builder.AddProject<Project>("project1", launchProfileName: null)
+            .WithHttpEndpoint(targetPort: 8000)
+            .WithExternalHttpEndpoints()
+            .WithAnnotation(new AzureDeployedEndpointUrlAnnotation("http"));
+
+        using var app = builder.Build();
+
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        project.Resource.TryGetLastAnnotation<DeploymentTargetAnnotation>(out var target);
+        var resource = target?.DeploymentTarget as AzureProvisioningResource;
+        Assert.NotNull(resource);
+
+        var annotation = Assert.Single(project.Resource.Annotations.OfType<AzureDeployedEndpointUrlAnnotation>());
+        Assert.NotNull(annotation.Url);
+        Assert.Same(resource, annotation.Url.Resource);
+        Assert.Equal("http_url", annotation.Url.Name);
+
+        var (_, bicep) = await GetManifestWithBicep(resource);
+
+        await Verify(bicep, "bicep")
+            .UseParameters(withDeploymentSlot, preserveHttp);
     }
 
     [Fact]

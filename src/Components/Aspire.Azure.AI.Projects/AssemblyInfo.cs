@@ -7,4 +7,6 @@ using Azure.AI.Projects;
 
 [assembly: ConfigurationSchema("Aspire:Azure:AI:Projects", typeof(AzureAIProjectsSettings))]
 [assembly: ConfigurationSchema("Aspire:Azure:AI:Projects:ClientOptions", typeof(AIProjectClientOptions))]
+[assembly: ConfigurationSchema("Aspire:Azure:AI:Projects:*", typeof(AzureAIProjectsSettings))]
+[assembly: ConfigurationSchema("Aspire:Azure:AI:Projects:*:ClientOptions", typeof(AIProjectClientOptions))]
 [assembly: LoggingCategories("Azure", "Azure.Core", "Azure.Identity")]

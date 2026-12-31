@@ -130,7 +130,7 @@ public class TelemetryRepositoryMetricsBenchmarks
             var latestValue = dimension.Values[^1];
             return new MetricDimensionCursor
             {
-                Attributes = dimension.Attributes,
+                DimensionId = dimension.DimensionId,
                 StartTime = latestValue.End.Subtract(s_metricDataPointInterval)
             };
         }).ToArray();

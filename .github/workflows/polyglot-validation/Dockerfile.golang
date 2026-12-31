@@ -19,7 +19,11 @@ FROM mcr.microsoft.com/mirror/docker/library/ubuntu:24.04
 COPY --from=go /usr/local/go /usr/local/go
 
 # Keep the C toolchain and OpenSSL dependencies needed by Microsoft Go's system crypto.
-RUN apt-get update && apt-get install -y \
+# Skip recommended packages: build-essential otherwise pulls in libc-devtools, whose
+# libgd3 dependency drags image libraries (libheif, libtiff, X11, ...) into the image.
+# Validation only needs the explicit packages, and the docker CLI talks to the host
+# daemon through the mounted socket, so docker.io's daemon-side recommends are unused.
+RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     git \
     build-essential \

@@ -19,7 +19,8 @@ internal sealed class CommonCommandServices(
     ILoggerFactory loggerFactory,
     ICliHostEnvironment hostEnvironment,
     ConfigSourceService configSources,
-    LauncherWatchdog launcherWatchdog)
+    LauncherWatchdog launcherWatchdog,
+    TimeProvider timeProvider)
 {
     public IFeatures Features { get; } = features;
     public ICliUpdateNotifier UpdateNotifier { get; } = updateNotifier;
@@ -31,4 +32,5 @@ internal sealed class CommonCommandServices(
     public ICliHostEnvironment HostEnvironment { get; } = hostEnvironment;
     public ConfigSourceService ConfigSources { get; } = configSources;
     public LauncherWatchdog LauncherWatchdog { get; } = launcherWatchdog;
+    public TimeProvider TimeProvider { get; } = timeProvider;
 }

@@ -349,25 +349,66 @@
     column-gap: 0.25em;
 }
 
+/* Segments are taller than the line they draw, so the thin line is easy to point at. The negative margin keeps that
+   extra height from moving the headline and legend apart. */
 .home-health-bar {
     display: flex;
-    gap: 2px;
-    height: 8px;
-    overflow: hidden;
-    border-radius: var(--aspire-radius-small);
-    background: var(--colorNeutralBackground3);
+    height: 20px;
+    margin: -6px 0;
 }
 
 .home-health-segment {
+    display: flex;
+    align-items: center;
     min-width: 6px;
     height: 100%;
+}
+
+/* Neutral statuses come last and share a color, so with no gap between them they read as one stretch of the line while
+   staying separate targets. */
+.home-health-segment:not(.state-neutral) + .home-health-segment {
+    margin-inline-start: 3px;
+}
+
+.home-health-segment::before {
+    content: "";
+    width: 100%;
+    height: 8px;
     background: var(--home-state-color);
+}
+
+.home-health-segment:first-child::before {
+    border-start-start-radius: var(--aspire-radius-small);
+    border-end-start-radius: var(--aspire-radius-small);
+}
+
+.home-health-segment:last-child::before {
+    border-start-end-radius: var(--aspire-radius-small);
+    border-end-end-radius: var(--aspire-radius-small);
+}
+
+.home-health-button {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+}
+
+.home-health-button:hover::before {
+    height: 12px;
+    background: color-mix(in srgb, var(--home-state-color) 80%, var(--colorNeutralForeground1));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .home-health-button::before {
+        transition: height 120ms ease, background-color 120ms ease;
+    }
 }
 
 .home-legend {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--aspire-space-1) var(--aspire-space-5);
+    gap: var(--aspire-space-1);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -375,10 +416,49 @@
     font-size: var(--aspire-font-size-body);
 }
 
-.home-legend-item {
+.home-legend-entry {
     display: inline-flex;
     align-items: center;
     gap: var(--aspire-space-1);
+    padding: var(--aspire-space-1) var(--aspire-space-2);
+}
+
+.home-legend-button {
+    font: inherit;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+}
+
+.home-legend-button,
+.home-activity-totals a {
+    padding: var(--aspire-space-1);
+    border-radius: var(--aspire-control-radius);
+    color: var(--colorNeutralForeground2);
+    font-size: var(--aspire-font-size-secondary);
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.home-legend-button:is(:hover, :focus-visible),
+.home-activity-totals a:is(:hover, :focus-visible) {
+    background-color: var(--colorNeutralBackground3);
+}
+
+.home-legend-button:focus-visible,
+.home-activity-totals a:focus-visible {
+    outline-offset: -2px;
+}
+
+.home-legend-button[aria-pressed="true"] {
+    background-color: var(--colorBrandBackground2);
+    box-shadow: inset 0 0 0 1px var(--colorBrandStroke1);
+}
+
+@media (forced-colors: active) {
+    .home-legend-button[aria-pressed="true"] {
+        text-decoration: underline;
+    }
 }
 
 .home-legend-swatch {
@@ -388,7 +468,8 @@
     background: var(--home-state-color);
 }
 
-.home-legend-value {
+.home-legend-value,
+.home-activity-totals strong {
     color: var(--colorNeutralForeground1);
     font-weight: var(--aspire-font-weight-semibold);
     font-variant-numeric: tabular-nums;
@@ -396,16 +477,11 @@
 
 .home-activity {
     margin-bottom: 14px;
-    padding: 14px 16px 12px;
-    border: 1px solid var(--colorNeutralStroke3);
-    border-radius: var(--aspire-radius-large);
-    background: var(--aspire-control-background);
+    padding-bottom: 12px;
 }
 
 .home-activity-header {
-    display: flex;
     flex-wrap: wrap;
-    align-items: center;
     justify-content: space-between;
     gap: var(--aspire-space-2) var(--aspire-space-4);
     margin-bottom: 12px;
@@ -415,13 +491,6 @@
     display: flex;
     align-items: center;
     gap: var(--aspire-space-2);
-}
-
-.home-activity-title h2 {
-    margin: 0;
-    font-size: var(--aspire-font-size-body);
-    font-weight: var(--aspire-font-weight-semibold);
-    line-height: 20px;
 }
 
 .home-activity-window {
@@ -479,29 +548,6 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--aspire-space-1) var(--aspire-space-2);
-    font-size: var(--aspire-font-size-secondary);
-}
-
-.home-activity-totals a {
-    padding: var(--aspire-space-1);
-    border-radius: var(--aspire-control-radius);
-    color: var(--colorNeutralForeground2);
-    text-decoration: none;
-    white-space: nowrap;
-}
-
-.home-activity-totals a:is(:hover, :focus-visible) {
-    background-color: var(--colorNeutralBackground3);
-}
-
-.home-activity-totals a:focus-visible {
-    outline-offset: -2px;
-}
-
-.home-activity-totals strong {
-    color: var(--colorNeutralForeground1);
-    font-weight: var(--aspire-font-weight-semibold);
-    font-variant-numeric: tabular-nums;
 }
 
 .home-activity-body {
@@ -634,26 +680,8 @@
     margin-bottom: 14px;
 }
 
-.home-insight {
-    min-width: 0;
-    padding: 14px 16px;
-    border: 1px solid var(--colorNeutralStroke3);
-    border-radius: var(--aspire-radius-large);
-    background: var(--aspire-control-background);
-}
-
 .home-insight-header {
-    display: flex;
-    align-items: center;
-    gap: var(--aspire-space-2);
     margin-bottom: 8px;
-}
-
-.home-insight-header h2 {
-    margin: 0;
-    font-size: var(--aspire-font-size-body);
-    font-weight: var(--aspire-font-weight-semibold);
-    line-height: 20px;
 }
 
 .home-insight-hint {
@@ -785,41 +813,6 @@
     .home-insights {
         grid-auto-flow: row;
     }
-}
-
-.home-section {
-    min-width: 0;
-    padding: 14px 16px;
-    border: 1px solid var(--colorNeutralStroke3);
-    border-radius: var(--aspire-radius-large);
-    background: var(--aspire-control-background);
-}
-
-.home-section-header {
-    display: flex;
-    min-height: 20px;
-    align-items: center;
-    gap: var(--aspire-space-2);
-    margin-bottom: 10px;
-}
-
-.home-section-header h2 {
-    margin: 0;
-    font-size: var(--aspire-font-size-body);
-    font-weight: var(--aspire-font-weight-semibold);
-    /* Headings inherit a 40px line height from the global styles, which is too tall for a card header. */
-    line-height: 20px;
-}
-
-.home-section-link {
-    margin-inline-start: auto;
-    color: var(--colorBrandForegroundLink);
-    font-size: var(--aspire-font-size-body);
-    text-decoration: none;
-}
-
-.home-section-link:hover {
-    text-decoration: underline;
 }
 
 .home-empty {

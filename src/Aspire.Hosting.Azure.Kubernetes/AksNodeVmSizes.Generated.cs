@@ -9625,7 +9625,7 @@ public static partial class AksNodeVmSizes
     public static class StandardMDSMediumMemoryv4
     {
         /// <summary>
-        /// Standard_M128lds_v4 — 128 vCPUs — 1946 GB RAM — Premium SSD
+        /// Standard_M128lds_v4 — 128 vCPUs — 1944 GB RAM — Premium SSD
         /// </summary>
         [AspireValue("AksNodeVmSizes")]
         public const string StandardM128ldsV4 = "Standard_M128lds_v4";
@@ -9649,7 +9649,7 @@ public static partial class AksNodeVmSizes
         public const string StandardM256ldsV4 = "Standard_M256lds_v4";
 
         /// <summary>
-        /// Standard_M32lds_v4 — 32 vCPUs — 480 GB RAM — Premium SSD
+        /// Standard_M32lds_v4 — 32 vCPUs — 512 GB RAM — Premium SSD
         /// </summary>
         [AspireValue("AksNodeVmSizes")]
         public const string StandardM32ldsV4 = "Standard_M32lds_v4";
@@ -9661,7 +9661,7 @@ public static partial class AksNodeVmSizes
         public const string StandardM48ldsV4 = "Standard_M48lds_v4";
 
         /// <summary>
-        /// Standard_M64lds_v4 — 64 vCPUs — 974 GB RAM — Premium SSD
+        /// Standard_M64lds_v4 — 64 vCPUs — 1024 GB RAM — Premium SSD
         /// </summary>
         [AspireValue("AksNodeVmSizes")]
         public const string StandardM64ldsV4 = "Standard_M64lds_v4";
@@ -10153,7 +10153,7 @@ public static partial class AksNodeVmSizes
     public static class StandardMSMediumMemoryv4
     {
         /// <summary>
-        /// Standard_M128ls_v4 — 128 vCPUs — 1946 GB RAM — Premium SSD
+        /// Standard_M128ls_v4 — 128 vCPUs — 1944 GB RAM — Premium SSD
         /// </summary>
         [AspireValue("AksNodeVmSizes")]
         public const string StandardM128lsV4 = "Standard_M128ls_v4";
@@ -10177,7 +10177,7 @@ public static partial class AksNodeVmSizes
         public const string StandardM256lsV4 = "Standard_M256ls_v4";
 
         /// <summary>
-        /// Standard_M32ls_v4 — 32 vCPUs — 480 GB RAM — Premium SSD
+        /// Standard_M32ls_v4 — 32 vCPUs — 512 GB RAM — Premium SSD
         /// </summary>
         [AspireValue("AksNodeVmSizes")]
         public const string StandardM32lsV4 = "Standard_M32ls_v4";
@@ -10189,7 +10189,7 @@ public static partial class AksNodeVmSizes
         public const string StandardM48lsV4 = "Standard_M48ls_v4";
 
         /// <summary>
-        /// Standard_M64ls_v4 — 64 vCPUs — 974 GB RAM — Premium SSD
+        /// Standard_M64ls_v4 — 64 vCPUs — 1024 GB RAM — Premium SSD
         /// </summary>
         [AspireValue("AksNodeVmSizes")]
         public const string StandardM64lsV4 = "Standard_M64ls_v4";
