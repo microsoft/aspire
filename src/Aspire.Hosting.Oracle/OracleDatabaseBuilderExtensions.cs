@@ -142,8 +142,11 @@ public static class OracleDatabaseBuilderExtensions
     }
 
     /// <summary>
-    /// Copies init files into a Oracle Database server container resource.
+    /// Places initialization scripts in the Oracle Database container's startup script directory.
     /// </summary>
+    /// <remarks>
+    /// Scripts are copied in run mode and mounted read-only in publish mode.
+    /// </remarks>
     /// <param name="builder">The resource builder.</param>
     /// <param name="source">The source file or directory on the host to copy into the container.</param>
     /// <returns>The <see cref="IResourceBuilder{T}"/>.</returns>
@@ -154,11 +157,16 @@ public static class OracleDatabaseBuilderExtensions
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrEmpty(source);
 
-        const string initPath = "/docker-entrypoint-initdb.d";
-
+        // Oracle runs scripts in this directory after the database starts.
+        // See https://container-registry.oracle.com/ords/ocr/ba/database/free
+        const string startupScriptsPath = "/opt/oracle/scripts/startup";
         var importFullPath = Path.GetFullPath(source, builder.ApplicationBuilder.AppHostDirectory);
+        // Publishing bind-mounts the source itself, so a single script needs a file target.
+        var destinationPath = builder.ApplicationBuilder.ExecutionContext.IsPublishMode && File.Exists(importFullPath)
+            ? $"{startupScriptsPath}/{Path.GetFileName(importFullPath)}"
+            : startupScriptsPath;
 
-        return builder.WithContainerFiles(initPath, importFullPath);
+        return builder.WithContainerFiles(destinationPath, importFullPath);
     }
 
     /// <summary>
