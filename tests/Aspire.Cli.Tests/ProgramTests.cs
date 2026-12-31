@@ -400,4 +400,63 @@ public class ProgramTests(ITestOutputHelper outputHelper)
         Assert.Empty(errorWriter.Lines);
         Assert.Empty(errorWriter.MarkupLines);
     }
+
+    [Fact]
+    public async Task ExportProfileCaptureAsync_UsesUncancelledTokenAndPreservesCommandExitCode()
+    {
+        var flushed = false;
+        var exportTokenCancelled = true;
+        var errorWriter = new TestStartupErrorWriter();
+
+        var exitCode = await Program.ExportProfileCaptureAsync(
+            () =>
+            {
+                flushed = true;
+                return Task.CompletedTask;
+            },
+            token =>
+            {
+                exportTokenCancelled = token.IsCancellationRequested;
+                return Task.FromResult(CliExitCodes.Success);
+            },
+            CliExitCodes.Success,
+            NullLogger.Instance,
+            errorWriter);
+
+        Assert.True(flushed);
+        Assert.False(exportTokenCancelled);
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Empty(errorWriter.Lines);
+    }
+
+    [Fact]
+    public async Task ExportProfileCaptureAsync_ReturnsExportExitCode_WhenCommandSucceededAndExportFailed()
+    {
+        var errorWriter = new TestStartupErrorWriter();
+
+        var exitCode = await Program.ExportProfileCaptureAsync(
+            () => Task.CompletedTask,
+            _ => Task.FromResult(CliExitCodes.DashboardFailure),
+            CliExitCodes.Success,
+            NullLogger.Instance,
+            errorWriter);
+
+        Assert.Equal(CliExitCodes.DashboardFailure, exitCode);
+    }
+
+    [Fact]
+    public async Task ExportProfileCaptureAsync_PreservesNonZeroCommandExitCode_WhenExportThrows()
+    {
+        var errorWriter = new TestStartupErrorWriter();
+
+        var exitCode = await Program.ExportProfileCaptureAsync(
+            () => Task.CompletedTask,
+            _ => throw new InvalidOperationException("export failed"),
+            CliExitCodes.Cancelled,
+            NullLogger.Instance,
+            errorWriter);
+
+        Assert.Equal(CliExitCodes.Cancelled, exitCode);
+        Assert.Contains("export failed", Assert.Single(errorWriter.Lines), StringComparison.Ordinal);
+    }
 }
