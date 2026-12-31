@@ -6,6 +6,7 @@ import { WebTerminal, MIN_FONT_SIZE, MAX_FONT_SIZE, InputRoute, createDefaultScr
 const terminals = new Map();
 const rememberedFontSizes = new Map();
 let nextId = 1;
+let paletteRevision = 0;
 const DEFAULT_FONT_SIZE = 13;
 // Hex1b's producer cell metrics are measured at 16px. Followers/fixed grids can scale
 // independently of the requested font; report the public layout's actual CSS-pixel size.
@@ -100,36 +101,38 @@ function scrollbarConfiguration(state) {
     }
 }
 
-export function getTerminalPalette() {
-    try {
-        const stored = localStorage.getItem(TERMINAL_PALETTE_STORAGE_KEY);
-        if (stored === null) {
-            return "dark";
-        }
-        // This non-sensitive browser preference is stored as JSON, e.g. "dark".
-        const value = JSON.parse(stored);
-        if (value === "dark" || value === "light") {
-            return value;
-        }
-        // The former theme-following preference now resolves to the default explicit palette.
-        if (value === "dashboard") {
-            return "dark";
-        }
-        console.warn("Invalid Dashboard terminal palette preference; using Dark.");
-    } catch (error) {
-        console.warn("Could not read Dashboard terminal palette preference; using Dark.", error);
+export function publishPalette(value, sourceId) {
+    paletteRevision++;
+    for (const state of terminals.values()) {
+        state.palette = value;
+        updateAppearance(state);
     }
-    return "dark";
+    refreshToolbarState(sourceId);
 }
 
-export function setTerminalPalette(value) {
-    if (value !== "dark" && value !== "light") {
-        throw new TypeError("Invalid terminal palette preference.");
-    }
-    // Persist before applying so a failed write can be reported without a false success.
-    localStorage.setItem(TERMINAL_PALETTE_STORAGE_KEY, JSON.stringify(value));
-    for (const state of terminals.values()) {
-        updateAppearance(state);
+async function refreshPalette() {
+    // A delayed read from a storage event must not overwrite a newer save or refresh.
+    const revision = ++paletteRevision;
+    while (revision === paletteRevision) {
+        const reader = terminals.values().next().value;
+        if (!reader) {
+            return;
+        }
+        let value;
+        try {
+            value = await reader.dotNetRef.invokeMethodAsync("GetTerminalPaletteAsync");
+        } catch (error) {
+            if (reader.disposed) {
+                // A closed view can lose its .NET reference before the read starts. Try a surviving view.
+                continue;
+            }
+            console.warn("Could not refresh the dashboard terminal palette.", error);
+            return;
+        }
+        if (revision === paletteRevision) {
+            publishPalette(value);
+        }
+        return;
     }
 }
 
@@ -137,9 +140,7 @@ function updateAppearance(state) {
     if (state.disposed) {
         return;
     }
-    const preference = getTerminalPalette();
-    state.palette = preference;
-    state.colorMode = preference;
+    state.colorMode = state.palette;
     const palette = state.colorMode === "light" ? lightPalette : darkPalette;
     state.viewElement.style.setProperty("--terminal-background", palette.background);
     state.viewElement.style.setProperty("--terminal-foreground", palette.foreground);
@@ -150,28 +151,6 @@ function updateAppearance(state) {
     state.client?.setScrollbar(state.scrollbar);
     state.retainedClient?.client.setScrollbar(state.scrollbar);
     notifyToolbar(state);
-}
-
-export function setPaletteFromHost(id, value) {
-    const state = terminals.get(id);
-    if (!state || state.disposed) {
-        return false;
-    }
-    let saved = false;
-    try {
-        // Palette is a local presentation preference, even for read-only or disconnected terminals.
-        setTerminalPalette(value);
-        saved = true;
-        if (state.error === "palette-failed") {
-            state.error = null;
-        }
-    } catch (error) {
-        console.warn("Dashboard terminal palette save failed.", error);
-        state.error = "palette-failed";
-    }
-    // Restore the authoritative selection after a failed save, even if the rest of the state is unchanged.
-    refreshToolbarState(id);
-    return saved;
 }
 
 function isCurrent(state, generation) {
@@ -887,6 +866,9 @@ export function initTerminal(element, wsUrl, dotNetRef, options, selectionTempla
     const state = {
         id, element, wsUrl, dotNetRef, options, selectionTemplate, footer,
         viewElement: element.closest(".terminal-view"),
+        // A concurrent save can make the initial read stale. Keep it until the next palette update
+        // rather than synchronizing the read with mounting.
+        palette: options.initialPalette ?? "dark",
         readOnly: !!options.readOnly,
         autoFit: !!options.autoFit,
         embedded: !!options.embedded,
@@ -940,10 +922,11 @@ export function initTerminal(element, wsUrl, dotNetRef, options, selectionTempla
     state.footerObserver = new MutationObserver(labelPaletteControl);
     state.footerObserver.observe(footer, { childList: true, subtree: true });
     labelPaletteControl();
-    // Other windows (including detached terminals) receive storage events; the writer updates its views above.
+    // A browser save notifies other windows. Read through the repository once per window rather than using the event's value.
     window.addEventListener("storage", event => {
-        if (event.storageArea === localStorage && (event.key === TERMINAL_PALETTE_STORAGE_KEY || event.key === null)) {
-            updateAppearance(state);
+        if (id === terminals.keys().next().value && event.storageArea === localStorage &&
+            (event.key === TERMINAL_PALETTE_STORAGE_KEY || event.key === null)) {
+            void refreshPalette();
         }
     }, { signal: state.listeners.signal });
     for (const media of [state.forcedColors, state.moreContrast]) {
@@ -1086,10 +1069,10 @@ export function setAutoFit(id, autoFit) {
 
 export function dismissError(id) {
     const state = terminals.get(id);
-    if (!state || !["input-failed", "sizing-failed", "palette-failed"].includes(state.error)) {
+    if (!state || !["input-failed", "sizing-failed"].includes(state.error)) {
         return;
     }
-    // Clipboard/input, sizing and palette failures are local actions, not transport failures.
+    // Clipboard/input and sizing failures are local actions, not transport failures.
     state.error = null;
     requestFocus(state);
     applyPendingFocus(state);

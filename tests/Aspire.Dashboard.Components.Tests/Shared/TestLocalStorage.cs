@@ -13,6 +13,7 @@ public sealed class TestLocalStorage : ILocalStorage
     public Func<string, Task>? OnBeforeGetAsync { get; set; }
     public Func<string, Task>? OnBeforeGetUnprotectedAsync { get; set; }
     public Func<string, (bool Success, object? Value)>? OnGetUnprotectedAsync { get; set; }
+    public Func<string, Task>? OnBeforeSetUnprotectedAsync { get; set; }
     public Action<string, object?>? OnSetUnprotectedAsync { get; set; }
     public Func<string, (bool Success, object? Value)>? OnGetAsync { get; set; }
     public Action<string, object?>? OnSetAsync { get; set; }
@@ -128,8 +129,13 @@ public sealed class TestLocalStorage : ILocalStorage
         return Task.CompletedTask;
     }
 
-    public Task SetUnprotectedAsync<T>(string key, T value)
+    public async Task SetUnprotectedAsync<T>(string key, T value)
     {
+        if (OnBeforeSetUnprotectedAsync is { } beforeCallback)
+        {
+            await beforeCallback(key);
+        }
+
         lock (_unprotectedValues)
         {
             _unprotectedValues[key] = value;
@@ -139,7 +145,6 @@ public sealed class TestLocalStorage : ILocalStorage
         {
             callback(key, value);
         }
-        return Task.CompletedTask;
     }
 
     private readonly record struct StoredItem(bool ReadFailed, bool HasValue, object? Value);

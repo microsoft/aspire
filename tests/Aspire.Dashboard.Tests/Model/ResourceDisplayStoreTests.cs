@@ -283,7 +283,7 @@ public sealed class ResourceDisplayStoreTests
         _browser.FailReads = true;
         var reloaded = await CreateLoadedStoreAsync();
         var cache = CreateResource("cache");
-        Assert.Equal(ResourceOrderMoveResult.NotSaved, await reloaded.MoveResourceAsync(cache, api, after: false, [api, cache, worker]));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => reloaded.MoveResourceAsync(cache, api, after: false, [api, cache, worker]));
 
         Assert.Equal(["api", "cache", "worker"], GetNames(reloaded, api, cache, worker));
         Assert.Equal(saved, _browser.Items[s_resourceKey]);
@@ -337,12 +337,12 @@ public sealed class ResourceDisplayStoreTests
         var changedCount = 0;
         store.Changed += () => changedCount++;
 
-        Assert.True(await store.SetResourcesCollapsedAsync(["api_0", "worker_0"], collapsed: true));
-        Assert.True(await store.SetResourcesCollapsedAsync(["api_0"], collapsed: false));
-        Assert.True(await store.ToggleGroupCollapsedAsync("section", "telemetry"));
-        Assert.True(await store.ToggleGroupCollapsedAsync("Tags", ""));
-        Assert.True(await store.ToggleGroupCollapsedAsync("State", "Running"));
-        Assert.True(await store.ToggleGroupCollapsedAsync("State", "Running"));
+        await store.SetResourcesCollapsedAsync(["api_0", "worker_0"], collapsed: true);
+        await store.SetResourcesCollapsedAsync(["api_0"], collapsed: false);
+        await store.ToggleGroupCollapsedAsync("section", "telemetry");
+        await store.ToggleGroupCollapsedAsync("Tags", "");
+        await store.ToggleGroupCollapsedAsync("State", "Running");
+        await store.ToggleGroupCollapsedAsync("State", "Running");
 
         Assert.Equal(6, changedCount);
         Assert.Equal(["worker_0"], (await _browser.Storage.GetAsync<List<string>>(BrowserStorageKeys.CollapsedResourceNamesKey("ClientApp"))).Value);
@@ -380,12 +380,12 @@ public sealed class ResourceDisplayStoreTests
         store.Changed += () => changedCount++;
         _browser.FailWrites = true;
 
-        Assert.False(await store.SetResourcesCollapsedAsync(["api_0"], collapsed: true));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.SetResourcesCollapsedAsync(["api_0"], collapsed: true));
         Assert.True(store.IsResourceCollapsed("api_0"));
         // The unsaved collapse never reached storage, so expanding it again matches the stored state.
-        Assert.True(await store.ToggleResourceCollapsedAsync("api_0"));
+        await store.ToggleResourceCollapsedAsync("api_0");
         Assert.False(store.IsResourceCollapsed("api_0"));
-        Assert.False(await store.ToggleGroupCollapsedAsync("Tags", "web"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.ToggleGroupCollapsedAsync("Tags", "web"));
         Assert.True(store.IsGroupCollapsed("Tags", "web"));
 
         Assert.Equal(3, changedCount);
@@ -397,13 +397,13 @@ public sealed class ResourceDisplayStoreTests
     {
         var store = await CreateLoadedStoreAsync();
         var otherTab = await CreateLoadedStoreAsync();
-        Assert.True(await otherTab.ToggleResourceCollapsedAsync("api_0"));
-        Assert.True(await otherTab.ToggleGroupCollapsedAsync("Tags", "web"));
+        await otherTab.ToggleResourceCollapsedAsync("api_0");
+        await otherTab.ToggleGroupCollapsedAsync("Tags", "web");
         Assert.False(store.IsResourceCollapsed("api_0"));
         Assert.False(store.IsGroupCollapsed("Tags", "web"));
 
-        Assert.True(await store.ToggleResourceCollapsedAsync("api_0"));
-        Assert.True(await store.ToggleGroupCollapsedAsync("Tags", "web"));
+        await store.ToggleResourceCollapsedAsync("api_0");
+        await store.ToggleGroupCollapsedAsync("Tags", "web");
 
         Assert.True(store.IsResourceCollapsed("api_0"));
         Assert.True(store.IsGroupCollapsed("Tags", "web"));
@@ -445,7 +445,7 @@ public sealed class ResourceDisplayStoreTests
     }
 
     // Starts the second change while the first change's write is still pending, then lets the first write finish.
-    private async Task RunWhileFirstWriteIsPendingAsync(Func<Task<bool>> first, Func<Task<bool>> second)
+    private async Task RunWhileFirstWriteIsPendingAsync(Func<Task> first, Func<Task> second)
     {
         var firstWriteStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var releaseFirstWrite = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -465,8 +465,8 @@ public sealed class ResourceDisplayStoreTests
         await firstWriteStarted.Task.DefaultTimeout();
         var secondTask = second();
         releaseFirstWrite.SetResult();
-        Assert.True(await firstTask.DefaultTimeout());
-        Assert.True(await secondTask.DefaultTimeout());
+        await firstTask.DefaultTimeout();
+        await secondTask.DefaultTimeout();
         _browser.OnAfterWriteAsync = null;
     }
 
@@ -495,7 +495,7 @@ public sealed class ResourceDisplayStoreTests
 
     private async Task<ResourceDisplayStore> CreateLoadedStoreAsync(string clientApplicationName = "ClientApp")
     {
-        var store = new ResourceDisplayStore(_browser.Storage, _locks,
+        var store = new ResourceDisplayStore(new BrowserDashboardSettingsRepository(_browser.Storage, _locks),
             new TestDashboardClient(isEnabled: true, applicationName: clientApplicationName),
             Options.Create(new DashboardOptions { ApplicationName = "TestApp" }), NullLogger<ResourceDisplayStore>.Instance);
         await store.EnsureLoadedAsync().DefaultTimeout();

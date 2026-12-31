@@ -43,10 +43,10 @@ public enum GroupOverview
 }
 
 /// <summary>
-/// The view preferences chosen in the settings. They're kept in the browser's local storage, and shared by the
+/// The view preferences chosen in the settings. They're persisted by the settings repository and shared by the
 /// settings panel and the views that apply them, which update as soon as a preference changes.
 /// </summary>
-public sealed class DashboardViewPreferences(ILocalStorage localStorage, IOptionsMonitor<DashboardOptions> options)
+public sealed class DashboardViewPreferences(IDashboardSettingsRepository settings, IOptionsMonitor<DashboardOptions> options)
 {
     private Task? _loadTask;
     private GroupOverview _groupOverview = GroupOverview.Summary;
@@ -100,7 +100,7 @@ public sealed class DashboardViewPreferences(ILocalStorage localStorage, IOption
 
         Density = density;
         Changed?.Invoke();
-        await localStorage.SetUnprotectedAsync(BrowserStorageKeys.ResourceListDensity, density.ToString()).ConfigureAwait(false);
+        await settings.SetUnprotectedAsync(BrowserStorageKeys.ResourceListDensity, density.ToString()).ConfigureAwait(false);
     }
 
     public async Task SetGroupOverviewAsync(GroupOverview groupOverview)
@@ -113,7 +113,7 @@ public sealed class DashboardViewPreferences(ILocalStorage localStorage, IOption
 
         GroupOverview = groupOverview;
         Changed?.Invoke();
-        await localStorage.SetUnprotectedAsync(BrowserStorageKeys.GroupOverview, groupOverview.ToString()).ConfigureAwait(false);
+        await settings.SetUnprotectedAsync(BrowserStorageKeys.GroupOverview, groupOverview.ToString()).ConfigureAwait(false);
     }
 
     public async Task SetHideEmptyPanelsAsync(bool hideEmptyPanels)
@@ -125,14 +125,14 @@ public sealed class DashboardViewPreferences(ILocalStorage localStorage, IOption
 
         HideEmptyPanels = hideEmptyPanels;
         Changed?.Invoke();
-        await localStorage.SetUnprotectedAsync(BrowserStorageKeys.HideEmptyPanels, hideEmptyPanels).ConfigureAwait(false);
+        await settings.SetUnprotectedAsync(BrowserStorageKeys.HideEmptyPanels, hideEmptyPanels).ConfigureAwait(false);
     }
 
     private async Task LoadAsync()
     {
         try
         {
-            var snapshot = await localStorage.ReadSnapshotAsync([
+            var snapshot = await settings.ReadSnapshotAsync([
                 BrowserStorageKeys.ResourceListDensity,
                 BrowserStorageKeys.GroupOverview,
                 BrowserStorageKeys.HideEmptyPanels
@@ -167,7 +167,7 @@ public sealed class DashboardViewPreferences(ILocalStorage localStorage, IOption
         // Rewrite the removed "Spacious" choice once so later loads don't need to migrate it again.
         if (result.Success && result.Value is "Spacious")
         {
-            await localStorage.SetUnprotectedAsync(BrowserStorageKeys.ResourceListDensity, nameof(ResourceListDensity.Comfortable)).ConfigureAwait(false);
+            await settings.SetUnprotectedAsync(BrowserStorageKeys.ResourceListDensity, nameof(ResourceListDensity.Comfortable)).ConfigureAwait(false);
             return ResourceListDensity.Comfortable;
         }
 
@@ -181,7 +181,7 @@ public sealed class DashboardViewPreferences(ILocalStorage localStorage, IOption
         // so another opening cannot attempt to restore a layout that no longer exists.
         if (result.Success && result.Value is "Cards" or "Resources")
         {
-            await localStorage.SetUnprotectedAsync(BrowserStorageKeys.GroupOverview, nameof(GroupOverview.Summary)).ConfigureAwait(false);
+            await settings.SetUnprotectedAsync(BrowserStorageKeys.GroupOverview, nameof(GroupOverview.Summary)).ConfigureAwait(false);
             return GroupOverview.Summary;
         }
 

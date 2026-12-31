@@ -411,22 +411,12 @@ internal static partial class ConfigurationHelper
                 cancellationToken.ThrowIfCancellationRequested();
             }
 
-            if (OperatingSystem.IsWindows() && destinationExists)
-            {
-                // Replace preserves the destination DACL and other Windows file metadata.
-                await RetryOnTransientFileLockAsync(
-                    ValidateBeforePublishAsync,
-                    () => File.Replace(temporaryPath, filePath, destinationBackupFileName: null), cancellationToken);
-            }
-            else
-            {
-                // A tracked edit must not overwrite a new file created after validation.
-                // Untracked workspace writes retain their existing overwrite behavior.
-                var overwrite = destinationExists || beforeReplace is null;
-                await RetryOnTransientFileLockAsync(
-                    ValidateBeforePublishAsync,
-                    () => File.Move(temporaryPath, filePath, overwrite), cancellationToken);
-            }
+            // A tracked edit must not overwrite a new file created after validation.
+            // Untracked workspace writes retain their existing overwrite behavior.
+            var overwrite = destinationExists || beforeReplace is null;
+            await RetryOnTransientFileLockAsync(
+                ValidateBeforePublishAsync,
+                () => FileReplacement.MoveIntoPlace(temporaryPath, filePath, overwrite, destinationExists), cancellationToken);
             published = true;
         }
         finally

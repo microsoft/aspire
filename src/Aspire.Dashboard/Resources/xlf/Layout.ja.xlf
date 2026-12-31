@@ -2,10 +2,10 @@
 <xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="1.2" xsi:schemaLocation="urn:oasis:names:tc:xliff:document:1.2 xliff-core-1.2-transitional.xsd">
   <file datatype="xml" source-language="en" target-language="ja" original="../Layout.resx">
     <body>
-      <trans-unit id="BrowserStorageSaveFailed">
-        <source>Couldn't save the change. Check that browser storage is available and try again.</source>
-        <target state="translated">変更を保存できませんでした。ブラウザーのストレージが使用可能であることを確認してから、もう一度お試しください。</target>
-        <note>Warning toast when the dashboard can't save a change such as a resource tag, resource order, collapsed group, or metric pin in browser storage.</note>
+      <trans-unit id="DashboardPreferenceSaveFailed">
+        <source>Couldn't save the change. Try again.</source>
+        <target state="new">Couldn't save the change. Try again.</target>
+        <note>Warning toast when the dashboard can't save a preference such as a resource tag, resource order, collapsed group, or metric pin. Applies to both file and browser storage.</note>
       </trans-unit>
       <trans-unit id="DashboardRunMenuAccessibleLabel">
         <source>Select run: {0}</source>

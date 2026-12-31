@@ -3,7 +3,6 @@
 
 using Aspire.Dashboard.Components.Layout;
 using Aspire.Dashboard.Components.Pages;
-using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Utils;
 using Xunit;
 using NavSection = Aspire.Dashboard.Components.Layout.DesktopNavMenu.NavSection;
@@ -20,9 +19,8 @@ public class ResourcesNavigationTests
     [InlineData("resources/frontend", nameof(NavSection.Resources))]
     [InlineData("consolelogs/resource/frontend", nameof(NavSection.Resources))]
     [InlineData("consolelogs", nameof(NavSection.Resources))]
-    [InlineData("consolelogs?pane=resources#logs", nameof(NavSection.Resources))]
+    [InlineData("consolelogs?filter=initial#logs", nameof(NavSection.Resources))]
     [InlineData("consolelogs?resource=api&resource=worker", nameof(NavSection.Resources))]
-    [InlineData("consolelogs?pane=telemetry", nameof(NavSection.Resources))]
     [InlineData("structuredlogs?logLevel=error", nameof(NavSection.Resources))]
     [InlineData("traces/detail/abc", nameof(NavSection.Resources))]
     [InlineData("metrics/resource/frontend", nameof(NavSection.Resources))]
@@ -48,20 +46,6 @@ public class ResourcesNavigationTests
     public void GetSection_WithoutResourceService(string path, string expectedSection)
     {
         Assert.Equal(Enum.Parse<NavSection>(expectedSection), DesktopNavMenu.GetSection(path, hasResourceService: false));
-    }
-
-    [Theory]
-    [InlineData("resources?pane=tags", ResourcePaneMode.Tags)]
-    [InlineData("resources?pane=TAGS", ResourcePaneMode.Tags)]
-    [InlineData("structuredlogs?pane=telemetry", null)]
-    [InlineData("resources?resource=api&pane=resources", ResourcePaneMode.Resources)]
-    [InlineData("consolelogs/resource/api?pane=tags#end", ResourcePaneMode.Tags)]
-    [InlineData("resources", null)]
-    [InlineData("resources?resource=api", null)]
-    [InlineData("resources?pane=unknown", null)]
-    public void ParsePaneMode_ReturnsModeFromQuery(string path, ResourcePaneMode? expectedMode)
-    {
-        Assert.Equal(expectedMode, ResourcesLayout.ParsePaneMode(path));
     }
 
     [Theory]

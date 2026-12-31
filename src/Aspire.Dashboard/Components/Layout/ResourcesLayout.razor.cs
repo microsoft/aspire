@@ -127,7 +127,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     // The name telemetry sources are stored under in BrowserStorageKeys.ResourcePaneKinds.
     private const string TelemetrySourcesKind = "TelemetrySources";
     private bool _pendingLandingRedirect;
-    private string? _persistedPaneMode;
     private bool _hasLocation;
     private string? _lastLocation;
     // Set when the sidebar should scroll to the selection the next time it can.
@@ -160,7 +159,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     public required NavigationManager NavigationManager { get; init; }
 
     [Inject]
-    public required ILocalStorage LocalStorage { get; init; }
+    public required IDashboardSettingsRepository Settings { get; init; }
 
     [Inject]
     public required ISessionStorage SessionStorage { get; init; }
@@ -378,7 +377,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         _unviewedErrorCounts = TelemetryRepository.GetResourceUnviewedErrorLogsCount();
         UpdateTelemetryOnlyResources();
 
-        // Pane keys share one local-storage snapshot. Start the other independent reads first so they
+        // Pane settings share one snapshot. Start the other independent reads first so they
         // overlap that snapshot instead of waiting until each pane key has been applied.
         var viewPreferencesTask = ViewPreferences.EnsureLoadedAsync();
         var showHiddenResourcesTask = SessionStorage.GetAsync<bool>(BrowserStorageKeys.ResourcesShowHiddenResources);
@@ -389,10 +388,9 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             ? Task.WhenAll(TagStore.EnsureLoadedAsync(), DisplayStore.EnsureLoadedAsync())
             : DisplayStore.EnsureLoadedAsync();
 
-        var panePreferences = await LocalStorage.ReadSnapshotAsync([
+        var panePreferences = await Settings.ReadSnapshotAsync([
             BrowserStorageKeys.ResourcePaneCollapsed,
             BrowserStorageKeys.ResourcePaneWidth,
-            BrowserStorageKeys.ResourcePaneMode,
             BrowserStorageKeys.ResourcePaneGrouping,
             BrowserStorageKeys.ResourcePaneKinds
         ]);
@@ -414,27 +412,10 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
                 Logger.LogDebug("Ignoring invalid saved resource pane width fraction {Fraction}.", paneWidthResult.Value);
             }
         }
-        // The URL selects the mode when navigating from the main navigation. Other resource URLs, such as a row's
-        // link, don't include it, so the last mode is remembered.
-        var paneModeResult = panePreferences.GetUnprotected<string>(BrowserStorageKeys.ResourcePaneMode);
-        if (paneModeResult.Success)
-        {
-            _persistedPaneMode = paneModeResult.Value;
-        }
-        if (DashboardClient.IsEnabled && paneModeResult.Success && Enum.TryParse<ResourcePaneMode>(paneModeResult.Value, ignoreCase: true, out var storedPaneMode))
-        {
-            // Migrate the former Tags navigation view to the resource pane's grouping preference.
-            _grouping = storedPaneMode == ResourcePaneMode.Tags ? ResourcePaneGrouping.Tags : ResourcePaneGrouping.None;
-            PaneState.SetMode(ResourcePaneMode.Resources);
-        }
         var groupingResult = panePreferences.GetUnprotected<string>(BrowserStorageKeys.ResourcePaneGrouping);
         if (groupingResult.Success && Enum.TryParse<ResourcePaneGrouping>(groupingResult.Value, out var grouping) && Enum.IsDefined(grouping))
         {
             _grouping = grouping;
-        }
-        else if (_grouping == ResourcePaneGrouping.Tags)
-        {
-            await LocalStorage.SetUnprotectedAsync(BrowserStorageKeys.ResourcePaneGrouping, _grouping.ToString());
         }
         await viewPreferencesTask;
         // A comma-separated list of the kinds of items the pane lists, such as "Resources,Parameters,TelemetrySources".
@@ -447,7 +428,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
                 storedKinds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                     .Contains(TelemetrySourcesKind, StringComparer.Ordinal);
         }
-        await ApplyPaneModeFromLocationAsync(_lastLocation);
         if (cancellationToken.IsCancellationRequested)
         {
             return;
@@ -683,7 +663,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         {
             await menu.CloseAsync();
         }
-        await ApplyPaneModeFromLocationAsync(location);
         await TryRedirectLandingAsync();
         await PersistSelectedResourcesAsync();
 
@@ -866,7 +845,10 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     /// Called by the pane resizer after the user resizes the resource list.
     /// </summary>
     [JSInvokable]
-    public async Task SetPaneWidthFractionAsync(double fraction)
+    public Task SetPaneWidthFractionAsync(double fraction) =>
+        DashboardUIHelpers.DispatchCallbackErrorsAsync(SetPaneWidthCoreAsync(fraction), DispatchExceptionAsync);
+
+    private async Task SetPaneWidthCoreAsync(double fraction)
     {
         if (!IsPaneWidthFraction(fraction))
         {
@@ -877,7 +859,9 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         _animatePaneTransition = false;
         CancelPaneSelectionReveal();
         _paneWidthPreference = fraction;
-        await LocalStorage.SetUnprotectedAsync(BrowserStorageKeys.ResourcePaneWidth, fraction);
+        // Keep small positive fractions valid when the preference is loaded again.
+        var savedFraction = Math.Max(0.001, DashboardUIHelpers.RoundPaneFractionForStorage(fraction));
+        await Settings.SetUnprotectedAsync(BrowserStorageKeys.ResourcePaneWidth, savedFraction);
         StateHasChanged();
     }
 
@@ -1074,12 +1058,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             var path = NavigationManager.ToBaseRelativePath(uri.GetLeftPart(UriPartial.Path));
             var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
             var query = HttpUtility.ParseQueryString(uri.Query);
-            // "pane=tags" is a legacy grouping shortcut, not a pane mode. Replaying it on
-            // parent navigation would overwrite grouping changes made in the current list.
-            if (string.Equals(query["pane"], "tags", StringComparisons.UrlPath))
-            {
-                query.Remove("pane");
-            }
             string parentUrl;
             if (CurrentTab == ResourceTab.Traces && segments.Length == 3 &&
                 string.Equals(segments[1], "detail", StringComparisons.UrlPath))
@@ -1155,68 +1133,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         }
 
         return url;
-    }
-
-    private async Task ApplyPaneModeFromLocationAsync(string location)
-    {
-        if (!DashboardClient.IsEnabled)
-        {
-            return;
-        }
-
-        var mode = ParsePaneMode(NavigationManager.ToBaseRelativePath(location)) ?? PaneState.Mode;
-        if (mode == ResourcePaneMode.Tags)
-        {
-            await SetGroupingAsync(ResourcePaneGrouping.Tags);
-            mode = ResourcePaneMode.Resources;
-        }
-        PaneState.SetMode(mode);
-        var modeValue = mode.ToString();
-        if (string.Equals(_persistedPaneMode, modeValue, StringComparison.Ordinal))
-        {
-            return;
-        }
-        try
-        {
-            await LocalStorage.SetUnprotectedAsync(BrowserStorageKeys.ResourcePaneMode, modeValue);
-            _persistedPaneMode = modeValue;
-        }
-        catch (JSDisconnectedException)
-        {
-            // The circuit disconnected while navigating. There is nothing to persist to.
-        }
-    }
-
-    /// <summary>
-    /// Gets the resource list mode from a URL such as <c>/resources?pane=tags</c>, or <c>null</c> when the URL
-    /// doesn't specify one.
-    /// </summary>
-    internal static ResourcePaneMode? ParsePaneMode(string baseRelativePath)
-    {
-        var queryIndex = baseRelativePath.IndexOf('?');
-        if (queryIndex < 0)
-        {
-            return null;
-        }
-
-        var query = baseRelativePath[queryIndex..];
-        var fragmentIndex = query.IndexOf('#');
-        if (fragmentIndex >= 0)
-        {
-            query = query[..fragmentIndex];
-        }
-
-        if (!QueryHelpers.ParseQuery(query).TryGetValue(DashboardUrls.ResourcePaneQueryName, out var values))
-        {
-            return null;
-        }
-
-        return values.ToString().ToLowerInvariant() switch
-        {
-            DashboardUrls.ResourcePaneResourcesValue => ResourcePaneMode.Resources,
-            DashboardUrls.ResourcePaneTagsValue => ResourcePaneMode.Tags,
-            _ => null
-        };
     }
 
     internal static ResourceLocation ParseLocation(string baseRelativePath)
@@ -1723,13 +1639,8 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         });
     }
 
-    private async Task SetNestedResourcesCollapsedAsync(List<string> parentKeys, bool collapsed)
-    {
-        if (!await DisplayStore.SetResourcesCollapsedAsync(parentKeys, collapsed))
-        {
-            await ToastService.ShowWarningToastAsync(Loc[nameof(Resources.Layout.BrowserStorageSaveFailed)]);
-        }
-    }
+    private Task SetNestedResourcesCollapsedAsync(List<string> parentKeys, bool collapsed) =>
+        DisplayStore.SetResourcesCollapsedAsync(parentKeys, collapsed);
 
     private async Task SetGroupingAsync(ResourcePaneGrouping grouping)
     {
@@ -1737,11 +1648,10 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         StateHasChanged();
         try
         {
-            await LocalStorage.SetUnprotectedAsync(BrowserStorageKeys.ResourcePaneGrouping, grouping.ToString());
+            await Settings.SetUnprotectedAsync(BrowserStorageKeys.ResourcePaneGrouping, grouping.ToString());
         }
         catch (JSDisconnectedException ex)
         {
-            // Legacy Tags navigation also persists grouping while the circuit is initializing.
             Logger.LogDebug(ex, "Resource pane grouping persistence stopped because the circuit disconnected.");
         }
     }
@@ -1796,10 +1706,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     private async Task ToggleCollapsedGroupAsync(string paneKey)
     {
         var (grouping, key) = SplitPaneKey(paneKey);
-        if (!await DisplayStore.ToggleGroupCollapsedAsync(grouping, key))
-        {
-            await ToastService.ShowWarningToastAsync(Loc[nameof(Resources.Layout.BrowserStorageSaveFailed)]);
-        }
+        await DisplayStore.ToggleGroupCollapsedAsync(grouping, key);
     }
 
     private string GetGroupKey(ResourceGroup group) => $"{_grouping}:{group.Value}";
@@ -1921,7 +1828,10 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     }
 
     [JSInvokable]
-    public async Task<bool> ReorderResourceAsync(string resourceName, string targetName, bool after)
+    public Task<bool> ReorderResourceAsync(string resourceName, string targetName, bool after) =>
+        DashboardUIHelpers.DispatchCallbackErrorsAsync(ReorderResourceCoreAsync(resourceName, targetName, after), DispatchExceptionAsync);
+
+    private async Task<bool> ReorderResourceCoreAsync(string resourceName, string targetName, bool after)
     {
         // Revalidate on the server: filters, grouping, or the resource tree can change during a drag.
         if (CanReorderResources &&
@@ -1932,9 +1842,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             switch (await DisplayStore.MoveResourceAsync(resource, target, after, GetOrderableResources()))
             {
                 case ResourceOrderMoveResult.Unchanged:
-                    return false;
-                case ResourceOrderMoveResult.NotSaved:
-                    await ToastService.ShowWarningToastAsync(Loc[nameof(Resources.Layout.BrowserStorageSaveFailed)]);
                     return false;
                 case ResourceOrderMoveResult.Moved:
                     _orderStatus = string.Format(CultureInfo.CurrentCulture,
@@ -1962,7 +1869,10 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     });
 
     [JSInvokable]
-    public async Task<bool> ReorderGroupAsync(string grouping, string groupKey, string targetKey, bool after)
+    public Task<bool> ReorderGroupAsync(string grouping, string groupKey, string targetKey, bool after) =>
+        DashboardUIHelpers.DispatchCallbackErrorsAsync(ReorderGroupCoreAsync(grouping, groupKey, targetKey, after), DispatchExceptionAsync);
+
+    private async Task<bool> ReorderGroupCoreAsync(string grouping, string groupKey, string targetKey, bool after)
     {
         var groups = CanReorderGroups && string.Equals(grouping, _grouping.ToString(), StringComparison.Ordinal)
             ? GetResourceGroups() : [];
@@ -1973,9 +1883,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             switch (await DisplayStore.MoveGroupAsync(grouping, GetGroupOrderKey(group), GetGroupOrderKey(target), after, groups.Select(GetGroupOrderKey)))
             {
                 case ResourceOrderMoveResult.Unchanged:
-                    return false;
-                case ResourceOrderMoveResult.NotSaved:
-                    await ToastService.ShowWarningToastAsync(Loc[nameof(Resources.Layout.BrowserStorageSaveFailed)]);
                     return false;
                 case ResourceOrderMoveResult.Moved:
                     _orderStatus = string.Format(CultureInfo.CurrentCulture,
@@ -1998,10 +1905,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             return;
         }
 
-        if (!await DisplayStore.ToggleResourceCollapsedAsync(resource.PersistentKey))
-        {
-            await ToastService.ShowWarningToastAsync(Loc[nameof(Resources.Layout.BrowserStorageSaveFailed)]);
-        }
+        await DisplayStore.ToggleResourceCollapsedAsync(resource.PersistentKey);
     }
 
     private async Task TogglePaneCollapsedAsync()
@@ -2013,7 +1917,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         _isPaneCollapsed = _isPaneFullCanvas || !_isPaneCollapsed;
         _isPaneFullCanvas = false;
         ClearPaneActivity();
-        await LocalStorage.SetUnprotectedAsync(BrowserStorageKeys.ResourcePaneCollapsed, _isPaneCollapsed);
+        await Settings.SetUnprotectedAsync(BrowserStorageKeys.ResourcePaneCollapsed, _isPaneCollapsed);
     }
 
     private void OpenDrawer() => _isDrawerOpen = true;
@@ -2701,7 +2605,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         _showTelemetryOnlyResources = shown;
         // Remembered in the browser, as the toggle this option replaced was. The value lists the kinds shown, and
         // telemetry sources is the only one that can still be hidden (see where it's read).
-        await LocalStorage.SetUnprotectedAsync(BrowserStorageKeys.ResourcePaneKinds, shown ? TelemetrySourcesKind : string.Empty);
+        await Settings.SetUnprotectedAsync(BrowserStorageKeys.ResourcePaneKinds, shown ? TelemetrySourcesKind : string.Empty);
 
         // "All resources" covers telemetry sources only while they're listed, so pages showing all resources refresh.
         ResourcesChanged?.Invoke();

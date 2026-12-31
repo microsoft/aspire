@@ -56,7 +56,7 @@ The **...** menu on a group header lists commands for that group's resources. Te
 have an actions menu. Parameter commands are available on individual parameter rows, not as bulk actions.
 
 When search and filters are clear, drag a group's header handle to move the entire group, or focus its
-handle and press **Alt+Up** or **Alt+Down**. Group moves are saved per grouping mode in protected browser local storage.
+handle and press **Alt+Up** or **Alt+Down**. Group moves are saved per grouping mode in [dashboard preferences](#dashboard-preferences).
 New groups follow the default sort. A saved move places the group on the chosen side of the original drop
 target, using the other neighbor from the drop position if the target is missing.
 
@@ -65,11 +65,12 @@ before or after a sibling. Alternatively, focus the handle and press **Alt+Up** 
 Children stay under their parent. The ungrouped pane uses AppHost display priority for its default sort,
 including for resources discovered after the dashboard opens. Resources with a priority of zero or no
 priority are sorted by type and name. Grouped views do not use display priority.
-Only custom moves are saved in protected browser local storage. The dashboard applies them to the current default order,
+Only custom moves are saved. The dashboard applies them to the current default order,
 so new resources are still sorted normally. A move places the resource on the chosen side of the original
 drop target. If the target is missing or no longer a sibling, the move falls back to the other neighbor
-from the drop position. If the dashboard can no longer decrypt saved moves, it uses the default order.
-Routine key rotation does not reset saved moves as long as the keys that protected them remain available.
+from the drop position. In `File` mode, moves are stored as plain JSON in the application's settings file.
+In `Browser` mode, moves are stored in protected browser local storage. If the dashboard can no longer decrypt them,
+it uses the default order. Routine key rotation does not reset saved moves as long as the keys that protected them remain available.
 Persistent containers show a pin after their state and resource type.
 
 Resource rows are muted when they do not apply to the current tab or have not sent that type of
@@ -171,6 +172,20 @@ the Fluent option's pointer-selection behavior.
 ### Aspire AppHost
 
 The AppHost automatically configures the dashboard, but you can override values if needed. The recommended way to configure the dashboard from the Aspire AppHost is by adding environment variables to the _launchSettings.json_ file. The `:` delimiter must be replaced with double underscore (`__`) in environment variable names. For example, `Dashboard:TelemetryLimits:MaxLogCount` is `DASHBOARD__TELEMETRYLIMITS__MAXLOGCOUNT` as an environment variable.
+
+### Dashboard preferences
+
+The local dashboard saves preferences as plain JSON in `$ASPIRE_HOME/dashboard/settings/<appname-hash>/settings.json`.
+If `ASPIRE_HOME` is unset, it uses `~/.aspire`. Dashboard instances with the same application name share preferences
+across ports and restarts. Different application names have separate files. Existing browser preferences aren't migrated.
+
+Set `Dashboard:UI:SettingsStorage` (`DASHBOARD__UI__SETTINGSSTORAGE`) to `File` or `Browser` at startup to override the
+default. The official container image defaults to `Browser` through `DOTNET_RUNNING_IN_CONTAINER=true`. Use `Browser`
+on shared dashboards to keep preferences in each user's browser instead of sharing the server's settings file. Browser
+storage is isolated by origin. Session state and the resource graph game's high score and sound setting stay in the
+browser in both modes. In file mode, unsecured endpoint warning dismissals and text visualizer acknowledgments are
+shared across browser sessions for the same application in the same Aspire profile (`ASPIRE_HOME`). The text
+visualizer acknowledgment is a preference, not an access check.
 
 ### Standalone dashboard
 

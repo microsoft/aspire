@@ -47,9 +47,6 @@ public sealed partial class ResourceTagEditor : ComponentBase, IDisposable
     public required IStringLocalizer<Resources.Resources> Loc { get; init; }
 
     [Inject]
-    public required IStringLocalizer<Resources.Layout> LayoutLoc { get; init; }
-
-    [Inject]
     public required ToastNotificationService ToastService { get; init; }
 
     private string ListboxId => $"{_id}-listbox";
@@ -198,14 +195,10 @@ public sealed partial class ResourceTagEditor : ComponentBase, IDisposable
             _addingTag = true;
             try
             {
-                switch (await TagStore.AddTagAsync(resourceName, tag))
+                if (await TagStore.AddTagAsync(resourceName, tag) == SettingUpdateResult.LimitReached)
                 {
-                    case SettingUpdateResult.LimitReached:
-                        await ToastService.ShowWarningToastAsync(Loc[nameof(Resources.Resources.ResourceTagsLimitReached), ResourceTagStore.MaxSavedTagAssignments]);
-                        return;
-                    case SettingUpdateResult.NotSaved:
-                        await ToastService.ShowWarningToastAsync(LayoutLoc[nameof(Resources.Layout.BrowserStorageSaveFailed)]);
-                        return;
+                    await ToastService.ShowWarningToastAsync(Loc[nameof(Resources.Resources.ResourceTagsLimitReached), ResourceTagStore.MaxSavedTagAssignments]);
+                    return;
                 }
             }
             finally
@@ -230,10 +223,7 @@ public sealed partial class ResourceTagEditor : ComponentBase, IDisposable
         {
             return;
         }
-        if (await TagStore.RemoveTagAsync(ResourceName, tag) == SettingUpdateResult.NotSaved)
-        {
-            await ToastService.ShowWarningToastAsync(LayoutLoc[nameof(Resources.Layout.BrowserStorageSaveFailed)]);
-        }
+        await TagStore.RemoveTagAsync(ResourceName, tag);
     }
 
     private bool IsAppHostTag(string tag) => AppHostTags.Contains(tag, StringComparer.OrdinalIgnoreCase);

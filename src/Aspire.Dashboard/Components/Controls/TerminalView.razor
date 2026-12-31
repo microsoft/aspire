@@ -51,7 +51,7 @@
                     {
                         <div class="terminal-error">
                             <span role="alert">@GetErrorMessage(_terminalError)</span>
-                            @if (_terminalError is "input-failed" or "sizing-failed" or "palette-failed")
+                            @if (_terminalError is "input-failed" or "sizing-failed")
                             {
                                 <FluentButton Appearance="ButtonAppearance.Default" OnClick="DismissErrorAsync">@Loc[nameof(Resources.TerminalStrings.TerminalDismissError)]</FluentButton>
                             }

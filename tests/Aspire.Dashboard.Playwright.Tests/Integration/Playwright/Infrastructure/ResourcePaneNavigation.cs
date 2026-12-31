@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Text.RegularExpressions;
+using Aspire.Dashboard.Components.Layout;
+using Aspire.Dashboard.Utils;
 using Microsoft.Playwright;
 
 namespace Aspire.Dashboard.Tests.Integration.Playwright.Infrastructure;
@@ -12,6 +14,13 @@ internal static class ResourcePaneNavigation
     /// Matches the dashboard's home URL, "/", where the resource list fills the page as a table.
     /// </summary>
     public static readonly Regex HomeUrl = new(@"^https?://[^/]+/$");
+
+    public static Task SeedTagGroupingAsync(IPage page) =>
+        page.AddInitScriptAsync($$"""
+            if (localStorage.getItem('{{BrowserStorageKeys.ResourcePaneGrouping}}') === null) {
+                localStorage.setItem('{{BrowserStorageKeys.ResourcePaneGrouping}}', '"{{nameof(ResourcePaneGrouping.Tags)}}"');
+            }
+            """);
 
     /// <summary>
     /// The brand in the header, which is the home button on desktop.

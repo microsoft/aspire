@@ -145,10 +145,6 @@
     <value>Size</value>
     <comment>Visible label for the terminal footer's dimensions selector; refers to rows and columns, not font size.</comment>
   </data>
-  <data name="TerminalPaletteSaveFailed" xml:space="preserve">
-    <value>Unable to save the terminal palette. Check that browser storage is available and try again.</value>
-    <comment>Error in the terminal view when the chosen color scheme cannot be saved to browser storage.</comment>
-  </data>
   <data name="TerminalCopyWorkingDirectory" xml:space="preserve">
     <value>Copy working directory: {0}</value>
     <comment>{0} is the working directory path.</comment>
