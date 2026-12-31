@@ -4,7 +4,6 @@
 using Aspire.Hosting.Testing.Tests;
 using Aspire.Hosting.Tests.Helpers;
 using Aspire.Hosting.Utils;
-using Aspire.TestUtilities;
 using Microsoft.AspNetCore.InternalTesting;
 
 namespace Aspire.Hosting.Tests;
@@ -21,7 +20,6 @@ public class SlimTestProgramTests
     }
 
     [Fact]
-    [QuarantinedTest("https://github.com/microsoft/aspire/issues/9672")]
     public async Task TestProjectStartsAndStopsCleanly()
     {
         var testProgram = _slimTestProgramFixture.TestProgram;
@@ -46,7 +44,6 @@ public class SlimTestProgramTests
     }
 
     [Fact]
-    [QuarantinedTest("https://github.com/microsoft/aspire/issues/9671")]
     public async Task TestPortOnEndpointAnnotationAndAllocatedEndpointAnnotationMatch()
     {
         var testProgram = _slimTestProgramFixture.TestProgram;
@@ -81,19 +78,17 @@ public class SlimTestProgramReplicatedTests(ITestOutputHelper testOutputHelper)
         testProgram.AppBuilder.WithTestAndResourceLogging(testOutputHelper);
 
         var projects = testProgram.ServiceProjectBuilders;
-        HashSet<int> requestedPorts = [];
+        // Use disjoint ranges outside DCP's default range (10000-32767) so the
+        // port probes cannot select the same fixed public port for two projects.
+        const int firstPort = 8000;
+        const int lastPort = 9999;
+        var portsPerProject = (lastPort - firstPort + 1) / projects.Count;
+        var minPort = firstPort;
         foreach (var project in projects)
         {
-            int port;
-            do
-            {
-                // Stay outside DCP's default allocation range (10000-32767) because
-                // the test needs to request fixed public ports.
-                port = await Network.GetAvailablePortAsync(minPort: 8000, maxPort: 9999);
-            }
-            while (!requestedPorts.Add(port));
-
+            var port = await Network.GetAvailablePortAsync(minPort, minPort + portsPerProject - 1);
             project.WithReplicas(replicaCount).WithEndpoint("http", endpoint => endpoint.Port = port);
+            minPort += portsPerProject;
         }
 
         await using var app = testProgram.Build();
