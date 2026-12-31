@@ -19,9 +19,11 @@ internal sealed class NativeRpcPeerFactory(NativeServerOptions options, ILogger 
 /// <summary>Multiplexes bounded requests and responses over one caller-owned duplex stream.</summary>
 internal sealed class NativeRpcPeer(Stream stream, NativeServerOptions options, ILogger logger) : INativeRpcPeer
 {
-    // HRESULT_FROM_WIN32(ERROR_BROKEN_PIPE / ERROR_NO_DATA), reported by Windows pipe writes.
+    // HRESULT_FROM_WIN32(ERROR_BROKEN_PIPE / ERROR_NO_DATA / ERROR_PIPE_NOT_CONNECTED).
     private const int BrokenPipeHResult = unchecked((int)0x8007006D);
     private const int PipeClosingHResult = unchecked((int)0x800700E8);
+    private const int PipeNotConnectedHResult = unchecked((int)0x800700E9);
+    private const int IoHResult = unchecked((int)0x80131620);
 
     private readonly CancellationTokenSource _closed = new();
     private readonly SemaphoreSlim _writes = new(1);
@@ -49,7 +51,7 @@ internal sealed class NativeRpcPeer(Stream stream, NativeServerOptions options, 
                     {
                         throw new OperationCanceledException(_closed.Token);
                     }
-                    if (_closeCause is StopCause.ProtocolFailure or StopCause.WriteFailure)
+                    if (_closeCause != StopCause.None)
                     {
                         throw RpcFault.ProviderFailed("The peer cannot complete the release request.");
                     }
@@ -80,7 +82,7 @@ internal sealed class NativeRpcPeer(Stream stream, NativeServerOptions options, 
             var payload = CreateRequestPayload(id, method, arguments);
             try
             {
-                await WriteAsync(payload, null, lifetime.Token).ConfigureAwait(false);
+                await WriteAsync(payload, null, isResponse: false, lifetime.Token).ConfigureAwait(false);
                 return await completion.Task.WaitAsync(lifetime.Token).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (deadline.IsCancellationRequested && !cancellationToken.IsCancellationRequested && !_closed.IsCancellationRequested)
@@ -102,6 +104,7 @@ internal sealed class NativeRpcPeer(Stream stream, NativeServerOptions options, 
         {
             using var lifetime = new CancellationTokenSource();
             var writeFinished = false;
+            var writeStopCause = StopCause.None;
             Task? cancelWrite = null;
             using var callerStopped = cancellationToken.Register(() => Stop(StopCause.CallerCanceled));
             using var peerStopped = _closed.Token.Register(() => Stop(StopCause.Disconnected));
@@ -112,18 +115,20 @@ internal sealed class NativeRpcPeer(Stream stream, NativeServerOptions options, 
             try
             {
                 // The deadline covers both a blocked write and the provider reply.
-                await WriteAsync(payload, pending, lifetime.Token).ConfigureAwait(false);
+                await WriteAsync(payload, pending, isResponse: false, lifetime.Token).ConfigureAwait(false);
             }
             catch (Exception error) when (error is OperationCanceledException or IOException or SocketException or ObjectDisposedException)
             {
                 lock (_outcomeGate)
                 {
-                    // A reply may arrive during the payload write, but cannot
-                    // turn a failed frame write into a successful release.
-                    if (!completion.Task.IsCompleted ||
-                        pending.ReleaseAcknowledged && (!pending.PayloadWritten || pending.LocalWriteFailed))
+                    var cause = writeStopCause != StopCause.None
+                        ? writeStopCause
+                        : GetStopCause(pending.StartedAt, StopCause.None);
+                    // Acknowledgment of a complete frame can survive a disconnect
+                    // during flush, but not a deadline canceling the unfinished write.
+                    if (!completion.Task.IsCompleted || pending.ReleaseAcknowledged &&
+                        (!pending.PayloadWritten || cause is not (StopCause.None or StopCause.Disconnected)))
                     {
-                        var cause = GetStopCause(pending.StartedAt, StopCause.None);
                         if (cause == StopCause.None)
                         {
                             throw;
@@ -147,11 +152,26 @@ internal sealed class NativeRpcPeer(Stream stream, NativeServerOptions options, 
             }
 
             var outcome = writeFailure ?? await completion.Task.ConfigureAwait(false);
+            var flushStopCause = writeStopCause == StopCause.None && pending.FlushTimedOut ? StopCause.TimedOut : writeStopCause;
+            if (pending.ReleaseAcknowledged && outcome.Cause == StopCause.None &&
+                flushStopCause is not (StopCause.None or StopCause.Disconnected))
+            {
+                outcome = new(Cause: flushStopCause);
+            }
+            // EOF can arrive before a local write or flush reports failure,
+            // with or without a buffered acknowledgment.
+            if (pending.LocalWriteFailed && (outcome.Cause == StopCause.Disconnected ||
+                outcome.Cause == StopCause.None && pending.ReleaseAcknowledged))
+            {
+                outcome = new(Cause: StopCause.WriteFailure);
+            }
             return outcome.Cause switch
             {
                 StopCause.CallerCanceled => throw new OperationCanceledException(cancellationToken),
                 StopCause.ProtocolFailure => throw RpcFault.ProviderFailed("The peer sent an invalid RPC message."),
-                StopCause.WriteFailure => throw RpcFault.ProviderFailed("The peer could not write the release request."),
+                StopCause.ReadFailure => throw RpcFault.ProviderFailed("The peer could not read from the connection."),
+                StopCause.WriteFailure => throw RpcFault.ProviderFailed("A local failure interrupted the release request."),
+                StopCause.LocalShutdown => throw RpcFault.ProviderFailed("The peer closed locally before the release completed."),
                 StopCause.Disconnected => throw new OperationCanceledException(_closed.Token),
                 StopCause.TimedOut => throw RpcFault.ProviderTimeout("The provider invocation deadline was reached."),
                 _ => outcome.Fault is { } fault ? throw fault : outcome.Result
@@ -163,12 +183,14 @@ internal sealed class NativeRpcPeer(Stream stream, NativeServerOptions options, 
                 // deadline firing during that fan-out cannot replace it.
                 lock (_outcomeGate)
                 {
-                    completion.TrySetResult(new(Cause: GetStopCause(pending.StartedAt, cause)));
-                    if (!writeFinished)
+                    var stopCause = GetStopCause(pending.StartedAt, cause);
+                    completion.TrySetResult(new(Cause: stopCause));
+                    if (!writeFinished && !pending.FrameFlushed && cancelWrite is null)
                     {
                         // Keep the write CTS alive until its callbacks finish,
                         // even if the request outcome was already available.
-                        cancelWrite ??= lifetime.CancelAsync();
+                        writeStopCause = stopCause;
+                        cancelWrite = lifetime.CancelAsync();
                     }
                 }
             }
@@ -244,6 +266,7 @@ internal sealed class NativeRpcPeer(Stream stream, NativeServerOptions options, 
                     document?.Dispose();
                 }
             }
+            Close(StopCause.Disconnected);
         }
         catch (Exception exception) when (exception is InvalidDataException or JsonException or RpcFault)
         {
@@ -252,11 +275,16 @@ internal sealed class NativeRpcPeer(Stream stream, NativeServerOptions options, 
         }
         catch (Exception exception) when (exception is IOException or SocketException)
         {
-            Close(StopCause.Disconnected);
+            Close(IsTransportLoss(exception) ? StopCause.Disconnected : StopCause.ReadFailure);
             logger.LogWarning("Native connection closed: {ErrorType}.", exception.GetType().Name);
         }
-        catch (OperationCanceledException) when (lifetime.IsCancellationRequested)
+        catch (OperationCanceledException canceled) when (IsCancellationFrom(canceled, lifetime.Token))
         {
+        }
+        catch (OperationCanceledException)
+        {
+            Close(StopCause.ReadFailure);
+            throw;
         }
         finally
         {
@@ -274,11 +302,15 @@ internal sealed class NativeRpcPeer(Stream stream, NativeServerOptions options, 
                 {
                     return;
                 }
-                await WriteAsync(response, null, lifetime.Token).ConfigureAwait(false);
+                await WriteAsync(response, null, isResponse: true, lifetime.Token).ConfigureAwait(false);
             }
             catch (Exception exception) when (exception is IOException or SocketException or OperationCanceledException or ObjectDisposedException)
             {
-                Dispose();
+                // The writer already classified transport errors. Local
+                // cancellation or dispatch failure is not a remote disconnect.
+                Close(exception is OperationCanceledException canceled && IsCancellationFrom(canceled, lifetime.Token)
+                    ? StopCause.LocalShutdown
+                    : StopCause.WriteFailure);
             }
         }
     }
@@ -365,9 +397,9 @@ internal sealed class NativeRpcPeer(Stream stream, NativeServerOptions options, 
         return _closeCause == StopCause.None ? cause : _closeCause;
     }
 
-    public Task SendAsync(byte[] payload, CancellationToken cancellationToken) => WriteAsync(payload, null, cancellationToken);
+    public Task SendAsync(byte[] payload, CancellationToken cancellationToken) => WriteAsync(payload, null, isResponse: false, cancellationToken);
 
-    private async Task WriteAsync(byte[] payload, PendingRelease? pending, CancellationToken cancellationToken)
+    private async Task WriteAsync(byte[] payload, PendingRelease? pending, bool isResponse, CancellationToken cancellationToken)
     {
         await _writes.WaitAsync(cancellationToken).ConfigureAwait(false);
         var notifyClosed = false;
@@ -403,22 +435,33 @@ internal sealed class NativeRpcPeer(Stream stream, NativeServerOptions options, 
                     cancellationToken).ConfigureAwait(false);
                 pending.PayloadWritten = true;
                 await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+                lock (_outcomeGate)
+                {
+                    pending.FrameFlushed = true;
+                    // The timer callback can be delayed past the actual deadline.
+                    if (GetStopCause(pending.StartedAt, StopCause.None) == StopCause.TimedOut)
+                    {
+                        pending.FlushTimedOut = true;
+                        pending.Completion.TrySetResult(new(Cause: StopCause.TimedOut));
+                    }
+                }
             }
         }
-        catch (Exception error) when (pending is not null && error is IOException or SocketException or ObjectDisposedException)
+        catch (Exception error) when ((pending is not null || isResponse) &&
+            (error is IOException or SocketException or ObjectDisposedException ||
+             error is OperationCanceledException canceled && !IsCancellationFrom(canceled, cancellationToken)))
         {
             // Record the loss before a deadline or the next writer can observe
             // a still-open peer. Notify callbacks outside the write slot.
-            pending.LocalWriteFailed = !IsTransportLoss(error);
-            RecordClose(pending.LocalWriteFailed ? StopCause.WriteFailure : StopCause.Disconnected);
-            notifyClosed = true;
+            var disconnected = IsTransportLoss(error);
+            pending?.LocalWriteFailed = !disconnected;
+            notifyClosed = RecordClose(disconnected ? StopCause.Disconnected : StopCause.WriteFailure);
             throw;
         }
         catch (OperationCanceledException) when (pending is { PayloadWritten: false })
         {
             // A canceled frame may already have written a header or partial payload.
-            RecordClose(StopCause.WriteFailure);
-            notifyClosed = true;
+            notifyClosed = RecordClose(StopCause.WriteFailure);
             throw;
         }
         finally
@@ -431,19 +474,27 @@ internal sealed class NativeRpcPeer(Stream stream, NativeServerOptions options, 
         }
     }
 
-    public void Dispose() => Close(StopCause.Disconnected);
+    public void Dispose() => Close(StopCause.LocalShutdown);
+
+    // A concurrent close can cancel our token without causing the I/O failure.
+    private static bool IsCancellationFrom(OperationCanceledException error, CancellationToken token) =>
+        error.CancellationToken == token && token.IsCancellationRequested;
 
     private void Close(StopCause cause)
     {
-        RecordClose(cause);
-        NotifyClosed();
+        if (RecordClose(cause))
+        {
+            NotifyClosed();
+        }
     }
 
-    // NetworkStream can wrap the socket error in IOException.
     private bool IsTransportLoss(Exception error) =>
         error is ObjectDisposedException or EndOfStreamException ||
-        error is IOException { HResult: BrokenPipeHResult or PipeClosingHResult } ||
-        error is IOException && stream is PipeStream { IsConnected: false } ||
+        error is IOException { HResult: BrokenPipeHResult or PipeClosingHResult or PipeNotConnectedHResult } ||
+        // The built-in named pipe can throw a plain IOException from its broken-state guard,
+        // while native I/O errors carry their Win32 HRESULT or wrap a SocketException.
+        (stream is NamedPipeServerStream { IsConnected: false } or NamedPipeClientStream { IsConnected: false } &&
+            error is IOException { HResult: IoHResult, InnerException: null }) ||
         (error is IOException ? error.InnerException : error) is SocketException
         {
             SocketErrorCode: SocketError.ConnectionReset or SocketError.ConnectionAborted or
@@ -452,26 +503,36 @@ internal sealed class NativeRpcPeer(Stream stream, NativeServerOptions options, 
 
     private void NotifyClosed()
     {
-        _closed.Cancel();
-        foreach (var (id, completion) in _pending)
+        try
         {
-            if (_pending.TryRemove(id, out _))
+            _closed.Cancel();
+        }
+        finally
+        {
+            foreach (var (id, completion) in _pending)
             {
-                completion.TrySetCanceled(_closed.Token);
+                if (_pending.TryRemove(id, out _))
+                {
+                    completion.TrySetCanceled(_closed.Token);
+                }
             }
         }
     }
 
-    private void RecordClose(StopCause cause)
+    private bool RecordClose(StopCause cause)
     {
         lock (_outcomeGate)
         {
+            // Only the caller that records the cause can notify and drain.
+            // Another close must not drain requests during its callbacks.
             if (_closeCause != StopCause.None)
             {
-                return;
+                return false;
             }
             _closedAt = options.TimeProvider.GetTimestamp();
             _closeCause = cause;
+
+            return true;
         }
     }
 
@@ -482,6 +543,8 @@ internal sealed class NativeRpcPeer(Stream stream, NativeServerOptions options, 
         public string Id { get; } = id;
         public long StartedAt { get; } = startedAt;
         public bool PayloadWritten { get; set; }
+        public bool FrameFlushed { get; set; }
+        public bool FlushTimedOut { get; set; }
         public bool LocalWriteFailed { get; set; }
         public bool ReleaseAcknowledged { get; set; }
         public TaskCompletionSource<RequestOutcome> Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -493,7 +556,9 @@ internal sealed class NativeRpcPeer(Stream stream, NativeServerOptions options, 
         CallerCanceled,
         Disconnected,
         ProtocolFailure,
+        ReadFailure,
         WriteFailure,
+        LocalShutdown,
         TimedOut
     }
 }

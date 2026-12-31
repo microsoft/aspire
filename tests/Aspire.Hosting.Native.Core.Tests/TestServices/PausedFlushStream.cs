@@ -10,7 +10,8 @@ internal sealed class PausedFlushStream(byte[] incoming, bool observesCancellati
     public TaskCompletionSource Flushing { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public TaskCompletionSource ResumeFlush { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public Func<int, CancellationToken, ValueTask>? BeforeWrite { get; init; }
-    public IOException? FlushFailure { get; init; }
+    public Exception? FlushFailure { get; init; }
+    public Exception? ReadFailure { get; init; }
     public bool KeepReadOpen { get; init; }
     public int Writes => Volatile.Read(ref _writes);
 
@@ -24,9 +25,16 @@ internal sealed class PausedFlushStream(byte[] incoming, bool observesCancellati
     public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
     {
         var count = await base.ReadAsync(buffer, cancellationToken);
-        if (count == 0 && KeepReadOpen)
+        if (count == 0)
         {
-            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            if (ReadFailure is { } failure)
+            {
+                throw failure;
+            }
+            if (KeepReadOpen)
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            }
         }
 
         return count;

@@ -56,6 +56,76 @@ public class NativeFramingTests
     }
 
     [Theory]
+    [InlineData(false, false, true, false)]
+    [InlineData(false, true, true, false)]
+    [InlineData(false, false, false, false)]
+    [InlineData(false, false, true, true)]
+    [InlineData(true, false, true, false)]
+    public async Task ReplyDoesNotMaskCancellationOfAnUnfinishedFlush(
+        bool callerCanceled, bool transportFailure, bool observesCancellation, bool delayedTimer)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var wait = TimeSpan.FromSeconds(5);
+        using var caller = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var clock = new AdjustableFakeTimeProvider();
+        using var incoming = new MemoryStream();
+        await NativeRpcFraming.WriteAsync(incoming, """{"jsonrpc":"2.0","id":"native:1","result":true}"""u8.ToArray(), token);
+        await NativeRpcFraming.WriteAsync(incoming, """{"jsonrpc":"2.0","method":"readBarrier"}"""u8.ToArray(), token);
+        using var stream = new PausedFlushStream(incoming.ToArray(), observesCancellation)
+        {
+            KeepReadOpen = true,
+            FlushFailure = transportFailure ? new SocketException((int)SocketError.ConnectionReset) : null
+        };
+        using var peer = new NativeRpcPeer(stream, new NativeServerOptions
+        {
+            TimeProvider = clock,
+            ProviderInvocationTimeout = wait
+        }, NullLogger.Instance);
+        var release = peer.RequestAsync("releaseIntegrationResource", [], caller.Token);
+        await stream.Flushing.Task.WaitAsync(wait, token);
+        var replyRead = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var run = peer.RunAsync(_ =>
+        {
+            replyRead.SetResult();
+            return Task.FromResult<byte[]?>(null);
+        }, token);
+        try
+        {
+            await replyRead.Task.WaitAsync(wait, token);
+            if (callerCanceled)
+            {
+                caller.Cancel();
+            }
+            else if (delayedTimer)
+            {
+                clock.TimestampOffset = 6 * clock.TimestampFrequency;
+            }
+            else
+            {
+                clock.Advance(wait);
+            }
+            stream.ResumeFlush.SetResult();
+            if (callerCanceled)
+            {
+                var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => release.WaitAsync(wait, token));
+                Assert.Equal(caller.Token, error.CancellationToken);
+            }
+            else
+            {
+                var fault = await Assert.ThrowsAsync<RpcFault>(() => release.WaitAsync(wait, token));
+                Assert.Equal(RpcFault.ProviderTimeoutCode, fault.FaultCode);
+            }
+            Assert.Equal(transportFailure, peer.Closed.IsCancellationRequested);
+        }
+        finally
+        {
+            stream.ResumeFlush.TrySetResult();
+            peer.Dispose();
+            await run.WaitAsync(wait, token);
+        }
+    }
+
+    [Theory]
     [InlineData(1)]
     [InlineData(2)]
     [InlineData(3)]
@@ -120,21 +190,31 @@ public class NativeFramingTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task PeerKeepsSuccessfulReplyAcrossDisconnectButNotLocalFlushFailure(bool flushFails)
+    [InlineData(null, true, true)]
+    [InlineData(typeof(IOException), false, true)]
+    [InlineData(typeof(IOException), true, true)]
+    [InlineData(typeof(IOException), true, false)]
+    [InlineData(typeof(OperationCanceledException), false, true)]
+    [InlineData(typeof(OperationCanceledException), true, true)]
+    [InlineData(typeof(OperationCanceledException), true, false)]
+    public async Task PeerKeepsSuccessfulReplyAcrossDisconnectButNotLocalFlushFailure(Type? flushError, bool reachesEof, bool acknowledged)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         using var incoming = new MemoryStream();
-        await NativeRpcFraming.WriteAsync(incoming, """{"jsonrpc":"2.0","id":"native:1","result":true}"""u8.ToArray(), cancellationToken);
-        if (flushFails)
+        if (acknowledged)
+        {
+            await NativeRpcFraming.WriteAsync(incoming, """{"jsonrpc":"2.0","id":"native:1","result":true}"""u8.ToArray(), cancellationToken);
+        }
+        if (!reachesEof)
         {
             await NativeRpcFraming.WriteAsync(incoming, """{"jsonrpc":"2.0","method":"readBarrier"}"""u8.ToArray(), cancellationToken);
         }
         using var stream = new PausedFlushStream(incoming.ToArray())
         {
-            KeepReadOpen = flushFails,
-            FlushFailure = flushFails ? new IOException("Local flush failed.") : null
+            KeepReadOpen = !reachesEof,
+            FlushFailure = flushError is null ? null : flushError == typeof(IOException)
+                ? new IOException("Local flush failed.")
+                : new OperationCanceledException("The flush failed independently of the write token.", new CancellationToken(canceled: true))
         };
         using var peer = new NativeRpcPeer(stream, new NativeServerOptions(), NullLogger.Instance);
         var replyRead = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -145,18 +225,18 @@ public class NativeFramingTests
             await stream.Flushing.Task.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
             run = peer.RunAsync(_ =>
             {
-                Assert.True(flushFails);
+                Assert.False(reachesEof);
                 replyRead.SetResult();
                 return Task.FromResult<byte[]?>(null);
             }, cancellationToken);
-            await (flushFails ? replyRead.Task : run).WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
+            await (reachesEof ? run : replyRead.Task).WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
         }
         finally
         {
             stream.ResumeFlush.TrySetResult();
         }
 
-        if (flushFails)
+        if (flushError is not null)
         {
             var fault = await Assert.ThrowsAsync<RpcFault>(() => request.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken));
             Assert.Equal("PROVIDER_FAILED", fault.FaultCode);
@@ -223,7 +303,139 @@ public class NativeFramingTests
     }
 
     [Fact]
-    public async Task SaturatedPeerRejectsReleaseAsBusyOnlyWhileOpen()
+    public async Task ConcurrentCloseDoesNotDrainPendingOrdinaryRequestWhileFirstCloseNotifies()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var timeout = TimeSpan.FromSeconds(5);
+        using var incoming = new MemoryStream();
+        await NativeRpcFraming.WriteAsync(incoming, """{"jsonrpc":"2.0","method":"readBarrier"}"""u8.ToArray(), token);
+        await NativeRpcFraming.WriteAsync(incoming, """{"jsonrpc":"2.0","id":"native:1","result":true}"""u8.ToArray(), token);
+        using var stream = new PausedFlushStream(incoming.ToArray(), observesCancellation: false);
+        using var peer = new NativeRpcPeer(stream, new NativeServerOptions(), NullLogger.Instance);
+        using var resumeReader = new ManualResetEventSlim();
+        using var resumeClose = new ManualResetEventSlim();
+        var readerPaused = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var closeStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var closeRegistration = peer.Closed.Register(() =>
+        {
+            closeStarted.SetResult();
+            resumeClose.Wait(token);
+        });
+        var ordinary = peer.RequestAsync("handleExternalCapability", [], token);
+        await stream.Flushing.Task.WaitAsync(timeout, token);
+        var run = Task.Run(() => peer.RunAsync(_ =>
+        {
+            readerPaused.SetResult();
+            resumeReader.Wait(token);
+            return Task.FromResult<byte[]?>(null);
+        }, token), token);
+        Task? firstClose = null;
+        try
+        {
+            await readerPaused.Task.WaitAsync(timeout, token);
+            firstClose = Task.Run(peer.Dispose, token);
+            await closeStarted.Task.WaitAsync(timeout, token);
+            await Task.Run(peer.Dispose, token).WaitAsync(timeout, token);
+            resumeReader.Set();
+            await run.WaitAsync(timeout, token);
+            stream.ResumeFlush.SetResult();
+            Assert.True((await ordinary.WaitAsync(timeout, token))!.GetValue<bool>());
+        }
+        finally
+        {
+            resumeReader.Set();
+            resumeClose.Set();
+            stream.ResumeFlush.TrySetResult();
+            await run.WaitAsync(timeout, token);
+            if (firstClose is not null)
+            {
+                await firstClose.WaitAsync(timeout, token);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PeerDistinguishesLocalResponseWriteFailureFromDisconnectDuringRelease(bool disconnected)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var timeout = TimeSpan.FromSeconds(5);
+        using var incoming = new MemoryStream();
+        await NativeRpcFraming.WriteAsync(incoming, """{"jsonrpc":"2.0","id":1,"method":"providerCall"}"""u8.ToArray(), token);
+        using var stream = new PausedFlushStream(incoming.ToArray())
+        {
+            KeepReadOpen = true,
+            BeforeWrite = (write, _) => write == 3
+                ? ValueTask.FromException(disconnected
+                    ? new SocketException((int)SocketError.ConnectionReset)
+                    : new IOException("Local response write failed."))
+                : ValueTask.CompletedTask
+        };
+        using var peer = new NativeRpcPeer(stream, new NativeServerOptions(), NullLogger.Instance);
+        var release = peer.RequestAsync("releaseIntegrationResource", [], token);
+        stream.ResumeFlush.SetResult();
+        await stream.Flushing.Task.WaitAsync(timeout, token);
+        await peer.RunAsync(_ => Task.FromResult<byte[]?>("""{"jsonrpc":"2.0","id":1,"result":true}"""u8.ToArray()), token)
+            .WaitAsync(timeout, token);
+
+        Assert.Equal(3, stream.Writes);
+        if (disconnected)
+        {
+            var canceled = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => release.WaitAsync(timeout, token));
+            Assert.Equal(peer.Closed, canceled.CancellationToken);
+        }
+        else
+        {
+            var failure = await Assert.ThrowsAsync<RpcFault>(() => release.WaitAsync(timeout, token));
+            Assert.Equal("PROVIDER_FAILED", failure.FaultCode);
+        }
+    }
+
+    [Theory]
+    [InlineData(SocketError.ConnectionReset)]
+    [InlineData(SocketError.NoBufferSpaceAvailable)]
+    [InlineData(null)]
+    public async Task PeerDistinguishesLocalReadFailureFromDisconnectDuringRelease(SocketError? readError)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var timeout = TimeSpan.FromSeconds(5);
+        using var stream = new PausedFlushStream([])
+        {
+            ReadFailure = readError is { } socketError
+                ? new SocketException((int)socketError)
+                : new OperationCanceledException("The read failed independently of the receive token.")
+        };
+        using var peer = new NativeRpcPeer(stream, new NativeServerOptions(), NullLogger.Instance);
+        var release = peer.RequestAsync("releaseIntegrationResource", [], token);
+        stream.ResumeFlush.SetResult();
+        await stream.Flushing.Task.WaitAsync(timeout, token);
+        var run = peer.RunAsync(_ => throw new InvalidOperationException("Expected a read failure, not a request."), token);
+        if (readError is null)
+        {
+            await Assert.ThrowsAsync<OperationCanceledException>(() => run.WaitAsync(timeout, token));
+        }
+        else
+        {
+            await run.WaitAsync(timeout, token);
+        }
+
+        if (readError == SocketError.ConnectionReset)
+        {
+            var canceled = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => release.WaitAsync(timeout, token));
+            Assert.Equal(peer.Closed, canceled.CancellationToken);
+        }
+        else
+        {
+            var failure = await Assert.ThrowsAsync<RpcFault>(() => release.WaitAsync(timeout, token));
+            Assert.Equal("PROVIDER_FAILED", failure.FaultCode);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SaturatedPeerRejectsReleaseAsBusyOnlyWhileOpen(bool remoteClosed)
     {
         var token = TestContext.Current.CancellationToken;
         using var stream = new PausedFlushStream([]);
@@ -234,21 +446,43 @@ public class NativeFramingTests
             await stream.Flushing.Task.WaitAsync(TimeSpan.FromSeconds(5), token);
             var busy = await Assert.ThrowsAsync<RpcFault>(() => peer.RequestAsync("releaseIntegrationResource", [], token));
             Assert.Equal("RPC_BUSY", busy.FaultCode);
-            peer.Dispose();
-            var disconnected = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => peer.RequestAsync("releaseIntegrationResource", [], token));
-            Assert.Equal(peer.Closed, disconnected.CancellationToken);
+            if (remoteClosed)
+            {
+                await peer.RunAsync(_ => throw new InvalidOperationException("Expected end of stream."), token)
+                    .WaitAsync(TimeSpan.FromSeconds(5), token);
+            }
+            else
+            {
+                peer.Dispose();
+            }
+            await AssertStoppedAsync(peer.RequestAsync("releaseIntegrationResource", [], token));
         }
         finally
         {
             stream.ResumeFlush.TrySetResult();
         }
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => request.WaitAsync(TimeSpan.FromSeconds(5), token));
+        await AssertStoppedAsync(request);
+
+        async Task AssertStoppedAsync(Task<JsonNode?> release)
+        {
+            if (remoteClosed)
+            {
+                var disconnected = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => release.WaitAsync(TimeSpan.FromSeconds(5), token));
+                Assert.Equal(peer.Closed, disconnected.CancellationToken);
+            }
+            else
+            {
+                var fault = await Assert.ThrowsAsync<RpcFault>(() => release.WaitAsync(TimeSpan.FromSeconds(5), token));
+                Assert.Equal("PROVIDER_FAILED", fault.FaultCode);
+            }
+        }
     }
 
     [Theory]
     [InlineData(unchecked((int)0x8007006D), true)] // ERROR_BROKEN_PIPE
     [InlineData(unchecked((int)0x800700E8), true)] // ERROR_NO_DATA
+    [InlineData(unchecked((int)0x800700E9), true)] // ERROR_PIPE_NOT_CONNECTED
     [InlineData(unchecked((int)0x80070005), false)] // ERROR_ACCESS_DENIED
     [InlineData(0, false)] // Cancellation of the partial frame on deadline.
     public async Task PeerDoesNotWriteQueuedCallsAfterFailedRelease(int writeHResult, bool disconnected)
@@ -317,22 +551,54 @@ public class NativeFramingTests
     public async Task PeerRecognizesBrokenNamedPipeBeforeReceiveLoopRecordsClosure()
     {
         var token = TestContext.Current.CancellationToken;
-        var pipeName = $"aspire-native-{Guid.NewGuid():N}";
+        var pipeName = $"v2-{Guid.NewGuid():N}"[..19];
         using var pipe = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
         using (var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous))
         {
             var connecting = pipe.WaitForConnectionAsync(token);
             await client.ConnectAsync(5000, token);
             await connecting.WaitAsync(TimeSpan.FromSeconds(5), token);
+            Assert.True(pipe.IsConnected);
         }
 
         using var peer = new NativeRpcPeer(pipe, new NativeServerOptions(), NullLogger.Instance);
         // Let the pipe observe EOF without running the peer's receive loop.
-        Assert.Equal(0, await pipe.ReadAsync(new byte[1], token));
+        Assert.Equal(0, await pipe.ReadAsync(new byte[1].AsMemory(), token).AsTask().WaitAsync(TimeSpan.FromSeconds(5), token));
         Assert.False(peer.Closed.IsCancellationRequested);
         var disconnected = await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             peer.RequestAsync("releaseIntegrationResource", [], token).WaitAsync(TimeSpan.FromSeconds(5), token));
         Assert.Equal(peer.Closed, disconnected.CancellationToken);
+    }
+
+    [Fact]
+    public async Task PeerPreservesLocalFlushFailureAfterNamedPipeEof()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var wait = TimeSpan.FromSeconds(5);
+        var pipeName = $"v2-{Guid.NewGuid():N}"[..19];
+        using var pipe = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+        using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+        var connecting = pipe.WaitForConnectionAsync(token);
+        await client.ConnectAsync(5000, token);
+        await connecting.WaitAsync(wait, token);
+
+        using var stream = new PipeWithLocalFlushFailure(pipe);
+        using var peer = new NativeRpcPeer(stream, new NativeServerOptions(), NullLogger.Instance);
+        var request = peer.RequestAsync("releaseIntegrationResource", [], token);
+        try
+        {
+            await stream.Flushing.Task.WaitAsync(wait, token);
+            Assert.NotNull(await new NativeRpcFraming(client).ReadAsync(token).WaitAsync(wait, token));
+            await client.DisposeAsync();
+            await peer.RunAsync(_ => throw new InvalidOperationException("Expected end of stream."), token).WaitAsync(wait, token);
+            Assert.False(stream.IsConnected);
+        }
+        finally
+        {
+            stream.ResumeFlush.TrySetResult();
+        }
+        var failure = await Assert.ThrowsAsync<RpcFault>(() => request.WaitAsync(wait, token));
+        Assert.Equal("PROVIDER_FAILED", failure.FaultCode);
     }
 
     [Theory]
