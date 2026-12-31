@@ -6,6 +6,7 @@ using System.IO.Pipes;
 using System.Reflection;
 using Aspire.Cli.DotNet;
 using Aspire.Cli.Tests.TestServices;
+using Aspire.Cli.Utils;
 using Aspire.Cli.Utils.EnvironmentChecker;
 using Aspire.Shared;
 using Aspire.Shared.Tests;
@@ -108,6 +109,7 @@ public class DcpConnectionLifetimeTests(ITestOutputHelper outputHelper)
         using var storage = new PrivateTemporaryStorage(Path.Combine(workspace.Path, ".aspire"), new ConfigurationBuilder().Build());
         var factory = new CliChildProcessFactory(new HostEnvironment(), storage, NullLogger<CliChildProcessFactory>.Instance);
         var logger = new CapturingLogger<DcpConnectionChecker>();
+        var dcpOutput = new OutputCollector();
         ProcessTestIdentity? identity = null;
         string? sessionDirectory = null;
         TimeSpan? elapsedAtProcessStart = null;
@@ -116,7 +118,11 @@ public class DcpConnectionLifetimeTests(ITestOutputHelper outputHelper)
         {
             CreateExecutionWithFileNameCallback = (fileName, arguments, environment, directory, options) =>
             {
-                var execution = factory.Create(fileName, arguments, environment, directory, options);
+                var execution = factory.Create(fileName, arguments, environment, directory, options with
+                {
+                    StandardOutputCallback = options.StandardOutputCallback + dcpOutput.AppendOutput,
+                    StandardErrorCallback = options.StandardErrorCallback + dcpOutput.AppendError
+                });
                 return new DcpConnectionTestProcess.StartNotifyingProcess(execution, (process, _) =>
                 {
                     elapsedAtProcessStart = elapsed.Elapsed;
@@ -148,6 +154,13 @@ public class DcpConnectionLifetimeTests(ITestOutputHelper outputHelper)
                 foreach (var entry in logger.Entries)
                 {
                     outputHelper.WriteLine(entry.Message);
+                }
+
+                var recentOutput = dcpOutput.GetLines().TakeLast(20).ToArray();
+                outputHelper.WriteLine(recentOutput.Length == 0 ? "DCP emitted no stdout or stderr lines." : "Recent DCP output:");
+                foreach (var (stream, line) in recentOutput)
+                {
+                    outputHelper.WriteLine($"{stream}: {line}");
                 }
             }
 
