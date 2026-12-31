@@ -108,17 +108,4 @@
     <EmbeddedResource Include="..\..\src\Aspire.Cli\Resources\StopCommandStrings.resx" Link="Resources\StopCommandStrings.resx" LogicalName="Aspire.Cli.Resources.StopCommandStrings.resources" />
   </ItemGroup>
 
-  <!-- Reproduction only: build the archive before the iteration's test timeout starts. -->
-  <Target Name="BuildProjectReferenceReproCliArchive"
-          AfterTargets="Build"
-          Condition="'$(REPRODUCE_RUNNER_OS)' == 'ubuntu-latest' and
-                     '$(TEST_FILTER)' == '--filter-method &quot;*.TypeScriptAppHostWithProjectReferenceIntegration&quot;' and
-                     '$(DesignTimeBuild)' != 'true'">
-    <!-- The nested build classifies its own diagnostics; rely on its exit code. -->
-    <Exec WorkingDirectory="$(MSBuildProjectDirectory)/../.."
-          EnvironmentVariables="REPRODUCE_RUNNER_OS="
-          IgnoreStandardErrorWarningFormat="true"
-          Command="bash ./localhive.sh -c Release -r linux-x64 --archive -o &quot;$(TargetDir)project-reference-repro-cli&quot;" />
-  </Target>
-
 </Project>

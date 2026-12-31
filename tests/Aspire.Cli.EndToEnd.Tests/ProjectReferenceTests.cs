@@ -219,11 +219,7 @@ public sealed class ProjectReferenceTests(ITestOutputHelper output)
     public async Task TypeScriptAppHostWithProjectReferenceIntegration()
     {
         var repoRoot = CliE2ETestHelpers.GetRepoRoot();
-        var isLinuxReproduction = Environment.GetEnvironmentVariable("REPRODUCE_RUNNER_OS") == "ubuntu-latest" &&
-            Environment.GetEnvironmentVariable("TEST_FILTER") == $"--filter-method \"*.{nameof(TypeScriptAppHostWithProjectReferenceIntegration)}\"";
-        var strategy = isLinuxReproduction
-            ? CliInstallStrategy.FromLocalHive(Path.Combine(AppContext.BaseDirectory, "project-reference-repro-cli.tar.gz"))
-            : CliInstallStrategy.Detect(output.WriteLine);
+        var strategy = CliInstallStrategy.Detect(output.WriteLine);
         var workspace = TemporaryWorkspace.Create(output);
 
         using var terminal = CliE2ETestHelpers.CreateDockerTestTerminal(repoRoot, strategy, output, mountDockerSocket: true, workspace: workspace);
@@ -231,7 +227,7 @@ public sealed class ProjectReferenceTests(ITestOutputHelper output)
         var auto = new Hex1bTerminalAutomator(terminal, defaultTimeout: TimeSpan.FromSeconds(500));
         await using var terminalRun = CliE2ETestHelpers.StartRun(terminal, workspace, auto, counter, output, TestContext.Current.CancellationToken);
 
-        await auto.PrepareDockerEnvironmentAsync(counter, workspace, enableDcpDiagnostics: isLinuxReproduction);
+        await auto.PrepareDockerEnvironmentAsync(counter, workspace);
 
         await auto.InstallAspireCliAsync(strategy, counter);
 
@@ -366,11 +362,7 @@ public sealed class ProjectReferenceTests(ITestOutputHelper output)
         await auto.WaitForSuccessPromptAsync(counter);
 
         // Step 5: Wait for the custom resource to be up
-        var diagnosticsDirectory = CliE2EAutomatorHelpers.DiagnosticsDirectoryName;
-        // Collect the resource state before teardown without replacing the original exit status.
-        await auto.TypeAsync($"""
-            aspire wait my-svc --timeout 60; status=$?; if [ "$status" -ne 0 ]; then mkdir -p "{diagnosticsDirectory}"; timeout 5s aspire describe my-svc --format json > "{diagnosticsDirectory}/my-svc-describe.json" 2>&1; timeout 5s aspire logs my-svc --format json > "{diagnosticsDirectory}/my-svc-logs.json" 2>&1; fi; (exit "$status")
-            """);
+        await auto.TypeAsync("aspire wait my-svc --timeout 60");
         await auto.EnterAsync();
         await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromSeconds(90));
 
