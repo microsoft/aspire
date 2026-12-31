@@ -1,0 +1,9 @@
+{
+  "author": "spboyer",
+  "comment": "Fixes health monitor missing state changes",
+  "mergedAt": "2026-12-31T06:18:11Z",
+  "number": 23682,
+  "runDate": "2026-12-31T12:06:00Z",
+  "status": "included",
+  "title": "Fix health monitor missing state changes before its delay starts"
+}

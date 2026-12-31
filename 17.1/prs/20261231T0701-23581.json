@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "Internal CI diagnostic logging only",
+  "mergedAt": "2026-12-31T07:01:48Z",
+  "number": 23581,
+  "runDate": "2026-12-31T12:06:00Z",
+  "status": "excluded",
+  "title": "[automated] Capture DCP state when the kubeconfig wait times out"
+}

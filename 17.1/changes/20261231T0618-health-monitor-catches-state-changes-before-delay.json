@@ -1,0 +1,19 @@
+{
+  "area": "AppHost",
+  "areaEmoji": "🏠",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "Resource health monitoring no longer misses state changes that arrive after a health check but before its delay starts, so health status updates promptly.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🩺",
+  "firstMergedAt": "2026-12-31T06:18:11Z",
+  "lastMergedAt": "2026-12-31T06:18:11Z",
+  "name": "Health monitor catches state changes before delay",
+  "owner": "spboyer",
+  "prs": [
+    23682
+  ]
+}
