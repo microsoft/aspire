@@ -462,6 +462,18 @@ public sealed class DashboardWebApplication : IAsyncDisposable
         builder.Services.AddScoped<BrowserTimeProvider>();
         builder.Services.AddScoped<ILocalStorage, LocalBrowserStorage>();
         builder.Services.AddScoped<ISessionStorage, SessionBrowserStorage>();
+        if (dashboardOptions.UI.ResolvedSettingsStorage == DashboardSettingsStorage.Browser)
+        {
+            builder.Services.AddScoped<IDashboardSettingsRepository, BrowserDashboardSettingsRepository>();
+        }
+        else
+        {
+            var aspireHome = AspireHomeDirectory.GetDefault(builder.Configuration[KnownConfigNames.AspireHome],
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+            var settingsPath = FileDashboardSettingsRepository.GetSettingsPath(aspireHome, dashboardOptions.GetApplicationNameOrDefault());
+            builder.Services.AddSingleton<IDashboardSettingsRepository>(services => new FileDashboardSettingsRepository(
+                settingsPath, services.GetRequiredService<ILogger<FileDashboardSettingsRepository>>()));
+        }
 
         builder.Services.AddSingleton<IKnownPropertyLookup, KnownPropertyLookup>();
 

@@ -32,8 +32,8 @@ public partial class Metrics : IAsyncDisposable, IComponentWithTelemetry, IPageW
     private bool _isDisposed;
     private DotNetObjectReference<Metrics>? _selfRef;
     private string? _registeredMetricsSplitterElementId;
-    private string _metricGroupsPaneSize = "20%";
-    private string _metricsContentPaneSize = "80%";
+    private string _metricGroupsPaneSize = "calc(20% + 30px)";
+    private string _metricsContentPaneSize = "calc(80% - 30px)";
     private readonly string _selectDurationId = $"select-duration-{Guid.NewGuid():N}";
 
     private List<OtlpResource> _resources = default!;
@@ -42,6 +42,7 @@ public partial class Metrics : IAsyncDisposable, IComponentWithTelemetry, IPageW
     private Subscription? _resourcesSubscription;
     private Subscription? _metricsSubscription;
     private MetricsPageState? _linkedMetricsState;
+    private DisplayedContent? _lastRenderedContent;
 
     public string BasePath => DashboardUrls.MetricsBasePath;
     public string SessionStorageKey => BrowserStorageKeys.MetricsPageState;
@@ -76,6 +77,10 @@ public partial class Metrics : IAsyncDisposable, IComponentWithTelemetry, IPageW
     [Parameter]
     [SupplyParameterFromQuery(Name = "total")]
     public bool? ShowRunningTotal { get; set; }
+
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "split")]
+    public string? SplitTag { get; set; }
 
     [Parameter]
     [SupplyParameterFromQuery(Name = "duration")]
@@ -129,6 +134,8 @@ public partial class Metrics : IAsyncDisposable, IComponentWithTelemetry, IPageW
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        await ScrollToTopOnContentChangeAsync(firstRender);
+
         if (_isDisposed || !ViewportInformation.IsDesktop || PageViewModel.Instruments is not { Count: > 0 } ||
             _registeredMetricsSplitterElementId == _metricsSplitterElement.Id)
         {
@@ -162,6 +169,23 @@ public partial class Metrics : IAsyncDisposable, IComponentWithTelemetry, IPageW
         }
         catch (JSDisconnectedException) when (_isDisposed)
         {
+        }
+    }
+
+    private async Task ScrollToTopOnContentChangeAsync(bool firstRender)
+    {
+        var content = new DisplayedContent(
+            PageViewModel.SelectedMeter, PageViewModel.SelectedInstrument?.Name,
+            PageViewModel.ShowPinned, PageViewModel.ShowAll, PageViewModel.ShowFilterResults);
+        var contentChanged = content != _lastRenderedContent;
+        _lastRenderedContent = content;
+
+        // The splitter pane that scrolls the content is reused when the selection changes, so the browser keeps the
+        // previous content's scroll position. Other renders, such as new metrics or a different duration or view of
+        // the same instrument, must leave the position alone.
+        if (contentChanged && !firstRender && !_isDisposed)
+        {
+            await JS.InvokeVoidAsync("scrollToTop", ".fluent-multi-splitter-pane:has(> .metrics-content)");
         }
     }
 
@@ -262,6 +286,7 @@ public partial class Metrics : IAsyncDisposable, IComponentWithTelemetry, IPageW
             InstrumentName = PageViewModel.SelectedInstrument?.Name,
             Pinned = PageViewModel.ShowPinned,
             ShowRunningTotal = PageViewModel.ShowRunningTotal,
+            SplitTag = PageViewModel.SplitTag,
             DurationMinutes = (int)PageViewModel.SelectedDuration.Id.TotalMinutes,
             ViewKind = PageViewModel.SelectedViewKind?.ToString()
         };
@@ -290,6 +315,7 @@ public partial class Metrics : IAsyncDisposable, IComponentWithTelemetry, IPageW
         viewModel.ShowAll = false;
         viewModel.SelectedViewKind = Enum.TryParse(typeof(MetricViewKind), ViewKindName, out var view) && view is MetricViewKind vk ? vk : null;
         viewModel.ShowRunningTotal = ShowRunningTotal is true;
+        viewModel.SplitTag = SplitTag;
 
         if (Pinned is true)
         {
@@ -411,7 +437,7 @@ public partial class Metrics : IAsyncDisposable, IComponentWithTelemetry, IPageW
         var scopeResourceName = resourceNames.Count == 1 ? resourceName : null;
         return DashboardUrls.MetricsUrl(
             scopeResourceName, state.MeterName, state.InstrumentName, state.DurationMinutes, state.ViewKind,
-            pinned: state.Pinned, total: state.ShowRunningTotal, chartResource: scopeResourceName is null ? state.ChartResourceName : null);
+            pinned: state.Pinned, total: state.ShowRunningTotal, chartResource: scopeResourceName is null ? state.ChartResourceName : null, splitTag: state.SplitTag);
     }
 
     private void UpdateInstruments(MetricsViewModel viewModel)
@@ -792,9 +818,10 @@ public partial class Metrics : IAsyncDisposable, IComponentWithTelemetry, IPageW
         public bool ShowFilterResults { get; set; }
 
         /// <summary>
-        /// Gets or sets whether a counter's chart shows its running total instead of its change per interval.
+        /// Gets or sets whether a counter or histogram graph shows its total. Also controls the counter table's total.
         /// </summary>
         public bool ShowRunningTotal { get; set; }
+        public string? SplitTag { get; set; }
         public OtlpInstrumentSummary? SelectedInstrument { get; set; }
         public required SelectViewModel<ResourceTypeDetails> SelectedResource { get; set; }
         public SelectViewModel<TimeSpan> SelectedDuration { get; set; } = null!;
@@ -810,9 +837,12 @@ public partial class Metrics : IAsyncDisposable, IComponentWithTelemetry, IPageW
         public string? InstrumentName { get; set; }
         public bool Pinned { get; set; }
         public bool ShowRunningTotal { get; set; }
+        public string? SplitTag { get; set; }
         public int DurationMinutes { get; set; }
         public required string? ViewKind { get; set; }
     }
+
+    private sealed record DisplayedContent(string? MeterName, string? InstrumentName, bool ShowPinned, bool ShowAll, bool ShowFilterResults);
 
     public enum MetricViewKind
     {
@@ -853,7 +883,8 @@ public partial class Metrics : IAsyncDisposable, IComponentWithTelemetry, IPageW
             view: serializable.ViewKind,
             pinned: serializable.Pinned,
             total: serializable.ShowRunningTotal,
-            chartResource: resourceName is null ? serializable.ChartResourceName : null);
+            chartResource: resourceName is null ? serializable.ChartResourceName : null,
+            splitTag: serializable.SplitTag);
 
         return ResourcesLayout?.AddSelectionToUrl(url) ?? url;
     }
@@ -862,6 +893,12 @@ public partial class Metrics : IAsyncDisposable, IComponentWithTelemetry, IPageW
     {
         PageViewModel.ShowRunningTotal = showRunningTotal;
         await this.AfterViewModelChangedAsync(_contentLayout, waitToApplyMobileChange: false);
+    }
+
+    private Task OnSplitTagChangedAsync(string? splitTag)
+    {
+        PageViewModel.SplitTag = splitTag;
+        return this.AfterViewModelChangedAsync(_contentLayout, waitToApplyMobileChange: false);
     }
 
     private async Task OnViewChangedAsync(MetricViewKind newView)

@@ -554,7 +554,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
         var firstStart = pauseManager.ConsoleLogPauseIntervals[^1].Start;
         await workerLogs.Writer.WriteAsync([new ResourceLogLine(1, $"{firstStart:O} First hidden", IsErrorMessage: false)]);
         console.WaitForAssertion(() => Assert.Equal(1, Assert.Single(console.Instance._logEntries.GetEntries(), e => e.Pause?.SourceResourceName == "worker").Pause!.FilteredCount));
-        cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").Click();
+        await cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").ClickAsync(new());
         var firstEnd = pauseManager.ConsoleLogPauseIntervals[^1].End!.Value;
         await cacheLogs.Writer.WriteAsync([new ResourceLogLine(1, $"{firstStart:O} Cached hidden", IsErrorMessage: false)]);
         console.WaitForAssertion(() => Assert.Equal(1, Assert.Single(console.Instance._logEntries.GetEntries(), e => e.Pause?.SourceResourceName == "cache").Pause!.FilteredCount));
@@ -565,7 +565,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
         await apiLogs.Writer.WriteAsync(Enumerable.Range(1, 3)
             .Select(i => new ResourceLogLine(i, $"{start:O} Hidden {i}", IsErrorMessage: false)).ToArray());
         console.WaitForAssertion(() => Assert.Equal(3, Assert.Single(console.Instance._logEntries.GetEntries(), e => e.Pause?.SourceResourceName == "api" && e.Pause.StartTime == start).Pause!.FilteredCount));
-        cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").Click();
+        await cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").ClickAsync(new());
         var end = pauseManager.ConsoleLogPauseIntervals[^1].End!.Value;
 
         await workerLogs.Writer.WriteAsync([new ResourceLogLine(2, $"{end.AddSeconds(1):yyyy-MM-ddTHH:mm:ss.fffK} Worker after", IsErrorMessage: false)]);
@@ -823,7 +823,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
             Assert.Equal(["Original output"], GetLogText());
         }
 
-        cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").Click();
+        await cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").ClickAsync(new());
         var start = Services.GetRequiredService<PauseManager>().ConsoleLogPauseIntervals[^1].Start;
 
         // A snapshot follows a reconnect, which can be a restarted AppHost. The logs reload from empty, whether or not
@@ -894,14 +894,14 @@ public partial class ConsoleLogsTests : DashboardTestContext
         console.WaitForAssertion(() => Assert.Equal(["API before"], GetLogText()));
 
         var pauseManager = Services.GetRequiredService<PauseManager>();
-        cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").Click();
+        await cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").ClickAsync(new());
         var start = pauseManager.ConsoleLogPauseIntervals[^1].Start;
         var hidden = new ResourceLogLine(2, $"{start:O} API hidden", IsErrorMessage: false);
         await initialApiLogs.Writer.WriteAsync([hidden]);
         console.WaitForAssertion(() => Assert.Equal(1, GetApiPause().FilteredCount));
         if (!deleteDuringPause)
         {
-            cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").Click();
+            await cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").ClickAsync(new());
         }
 
         cut.WaitForState(() => resources.Count >= 2);
@@ -986,7 +986,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
         ]);
         console.WaitForAssertion(() => Assert.Equal(3, Assert.Single(GetEntries(), e => e.ResourcePrefix == "api-one").Pause!.FilteredCount));
 
-        cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").Click();
+        await cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").ClickAsync(new());
         var end = Services.GetRequiredService<PauseManager>().ConsoleLogPauseIntervals[^1].End!.Value;
         if (narrowBeforeResumedOutput)
         {
@@ -1033,7 +1033,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
         initial.Writer.Complete(new IOException("Disconnected"));
         console.WaitForState(() => console.Instance.PageViewModel.Status == Resources.ConsoleLogs.ConsoleLogsErrorWatchingLogs);
 
-        cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").Click();
+        await cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").ClickAsync(new());
         var start = Services.GetRequiredService<PauseManager>().ConsoleLogPauseIntervals[^1].Start;
         console.WaitForAssertion(() => Assert.Single(console.Instance._logEntries.GetEntries(), e => e.Pause is not null));
 

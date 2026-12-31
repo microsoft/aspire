@@ -119,6 +119,7 @@ public class BundleServiceIntegrationTests(ITestOutputHelper outputHelper)
     [InlineData("runs", true)]
     [InlineData("resumes", true)]
     [InlineData("apps", true)]
+    [InlineData("settings", true)]
     public async Task ExtractAsync_PreservesDashboardDataInLayoutRoot(string dataDirectoryName, bool includeLegacyDashboardExecutable)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);

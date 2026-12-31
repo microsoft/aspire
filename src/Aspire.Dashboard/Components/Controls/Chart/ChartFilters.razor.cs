@@ -2,8 +2,10 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
+using Aspire.Dashboard.Components.Controls.Chart;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Otlp.Model;
+using Aspire.Dashboard.Otlp.Storage;
 using Microsoft.AspNetCore.Components;
 
 namespace Aspire.Dashboard.Components;
@@ -14,31 +16,25 @@ public partial class ChartFilters
     private readonly HashSet<string> _openFilterNames = [];
 
     [Parameter, EditorRequired]
-    public required OtlpInstrumentType InstrumentType { get; set; }
+    public required OtlpInstrumentSummary Instrument { get; set; }
 
     [Parameter, EditorRequired]
-    public required bool ShowCount { get; set; }
-
-    [Parameter]
-    public EventCallback<bool> ShowCountChanged { get; set; }
-
-    /// <summary>
-    /// Gets or sets whether the instrument is a counter, which can show its change per interval or its running total.
-    /// </summary>
-    [Parameter, EditorRequired]
-    public required bool IsCounter { get; set; }
+    public required ResourceKey ResourceKey { get; set; }
 
     [Parameter, EditorRequired]
-    public required bool ShowChangePerInterval { get; set; }
-
-    [Parameter]
-    public EventCallback<bool> ShowChangePerIntervalChanged { get; set; }
+    public required TimeSpan Duration { get; set; }
 
     [Parameter, EditorRequired]
     public required ImmutableList<DimensionFilterViewModel> DimensionFilters { get; set; }
 
     [Parameter]
     public EventCallback<DimensionFilterViewModel> OnDimensionValuesChanged { get; set; }
+
+    [Parameter, EditorRequired]
+    public required Func<string, MetricFilterReadings?, CancellationToken, Task<MetricFilterReadings>> GetReadingsAsync { get; set; }
+
+    [Parameter]
+    public string? Class { get; set; }
 
     private string GetFilterButtonId(DimensionFilterViewModel filter) => $"typeFilterButton-{filter.SanitizedHtmlId}-{filter.NameHash}-{_idSuffix}";
 
@@ -60,9 +56,7 @@ public partial class ChartFilters
         }
     }
 
+    // Handling the popover's event here, instead of passing the parent's callback to it, makes Blazor render this component.
+    // That updates the filter button's highlight.
     private Task OnFilterSelectionChangedAsync(DimensionFilterViewModel filter) => OnDimensionValuesChanged.InvokeAsync(filter);
-
-    private Task OnShowCountChangedAsync(bool value) => ShowCountChanged.InvokeAsync(value);
-
-    private Task OnShowChangePerIntervalChangedAsync(bool value) => ShowChangePerIntervalChanged.InvokeAsync(value);
 }

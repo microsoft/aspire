@@ -105,14 +105,12 @@ internal sealed class OtlpSpanJson
     /// The start time of the span. Serialized as string per protojson spec for fixed64.
     /// </summary>
     [JsonPropertyName("startTimeUnixNano")]
-    [JsonNumberHandling(JsonNumberHandling.WriteAsString | JsonNumberHandling.AllowReadingFromString)]
     public ulong? StartTimeUnixNano { get; set; }
 
     /// <summary>
     /// The end time of the span. Serialized as string per protojson spec for fixed64.
     /// </summary>
     [JsonPropertyName("endTimeUnixNano")]
-    [JsonNumberHandling(JsonNumberHandling.WriteAsString | JsonNumberHandling.AllowReadingFromString)]
     public ulong? EndTimeUnixNano { get; set; }
 
     /// <summary>
@@ -125,8 +123,7 @@ internal sealed class OtlpSpanJson
     /// The number of attributes that were discarded.
     /// </summary>
     [JsonPropertyName("droppedAttributesCount")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public uint DroppedAttributesCount { get; set; }
+    public uint? DroppedAttributesCount { get; set; }
 
     /// <summary>
     /// A collection of Event items.
@@ -138,8 +135,7 @@ internal sealed class OtlpSpanJson
     /// The number of dropped events.
     /// </summary>
     [JsonPropertyName("droppedEventsCount")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public uint DroppedEventsCount { get; set; }
+    public uint? DroppedEventsCount { get; set; }
 
     /// <summary>
     /// A collection of Links.
@@ -151,8 +147,7 @@ internal sealed class OtlpSpanJson
     /// The number of dropped links.
     /// </summary>
     [JsonPropertyName("droppedLinksCount")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public uint DroppedLinksCount { get; set; }
+    public uint? DroppedLinksCount { get; set; }
 
     /// <summary>
     /// An optional final status for this span.
@@ -170,7 +165,6 @@ internal sealed class OtlpSpanEventJson
     /// The time the event occurred. Serialized as string per protojson spec for fixed64.
     /// </summary>
     [JsonPropertyName("timeUnixNano")]
-    [JsonNumberHandling(JsonNumberHandling.WriteAsString | JsonNumberHandling.AllowReadingFromString)]
     public ulong? TimeUnixNano { get; set; }
 
     /// <summary>
@@ -189,8 +183,7 @@ internal sealed class OtlpSpanEventJson
     /// The number of dropped attributes.
     /// </summary>
     [JsonPropertyName("droppedAttributesCount")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public uint DroppedAttributesCount { get; set; }
+    public uint? DroppedAttributesCount { get; set; }
 }
 
 /// <summary>
@@ -226,8 +219,7 @@ internal sealed class OtlpSpanLinkJson
     /// The number of dropped attributes.
     /// </summary>
     [JsonPropertyName("droppedAttributesCount")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public uint DroppedAttributesCount { get; set; }
+    public uint? DroppedAttributesCount { get; set; }
 
     /// <summary>
     /// Flags, a bit field (fixed32 per protobuf).

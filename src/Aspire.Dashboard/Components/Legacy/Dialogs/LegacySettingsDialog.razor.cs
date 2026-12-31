@@ -37,7 +37,7 @@ public partial class LegacySettingsDialog : IDisposable
     public required BrowserTimeProvider TimeProvider { get; init; }
 
     [Inject]
-    public required ILocalStorage LocalStorage { get; init; }
+    public required IDashboardSettingsRepository Settings { get; init; }
 
     [Inject]
     public required IJSRuntime JS { get; init; }
@@ -97,7 +97,7 @@ public partial class LegacySettingsDialog : IDisposable
     private async Task OnTimeFormatChanged()
     {
         TimeProvider.SetConfiguredTimeFormat(_timeFormat);
-        await LocalStorage.SetAsync(BrowserStorageKeys.TimeFormat, _timeFormat);
+        await Settings.SetAsync(BrowserStorageKeys.TimeFormat, _timeFormat);
         var uri = new Uri(NavigationManager.Uri).GetComponents(UriComponents.PathAndQuery, UriFormat.Unescaped);
         NavigationManager.NavigateTo(uri, forceLoad: true);
     }

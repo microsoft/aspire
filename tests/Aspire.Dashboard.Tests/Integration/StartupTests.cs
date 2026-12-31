@@ -9,6 +9,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aspire.Dashboard.Configuration;
 using Aspire.Dashboard.Model;
+using Aspire.Dashboard.Model.BrowserStorage;
 using Aspire.Dashboard.Otlp.Http;
 using Aspire.Dashboard.Otlp.Storage;
 using Aspire.Dashboard.Telemetry;
@@ -1174,6 +1175,43 @@ public class StartupTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
+    public async Task SettingsRepository_TwoDashboardPortsSharePreferencesForTheSameApplication()
+    {
+        using var workspace = TemporaryWorkspace.Create(testOutputHelper);
+        await using var first = CreateDashboard("test");
+        await using var second = CreateDashboard("test");
+        await using var otherApplication = CreateDashboard("other");
+        await using var container = CreateDashboard("test", isContainer: true);
+
+        await first.StartAsync();
+        await second.StartAsync();
+        Assert.NotEqual(first.FrontendSingleEndPointAccessor().EndPoint.Port, second.FrontendSingleEndPointAccessor().EndPoint.Port);
+
+        const string key = "test-preference";
+        await first.Services.GetRequiredService<IDashboardSettingsRepository>().SetUnprotectedAsync(key, "saved");
+        Assert.Equal("saved", (await second.Services.GetRequiredService<IDashboardSettingsRepository>().GetUnprotectedAsync<string>(key)).Value);
+        Assert.False((await otherApplication.Services.GetRequiredService<IDashboardSettingsRepository>().GetUnprotectedAsync<string>(key)).Success);
+        Assert.False(File.Exists(FileDashboardSettingsRepository.GetSettingsPath(workspace.Path, "other")));
+
+        using var scope = container.Services.CreateScope();
+        Assert.IsType<BrowserDashboardSettingsRepository>(scope.ServiceProvider.GetRequiredService<IDashboardSettingsRepository>());
+
+        DashboardWebApplication CreateDashboard(string applicationName, bool isContainer = false) => new(preConfigureBuilder: builder =>
+        {
+            RemoveEnvironmentVariableSources(builder);
+            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                [KnownConfigNames.AspireHome] = workspace.Path,
+                [KnownConfigNames.DotnetRunningInContainer] = isContainer ? "true" : "false",
+                [KnownConfigNames.DashboardTelemetryOptOut] = "true",
+                [DashboardConfigNames.DashboardApplicationName.ConfigKey] = applicationName,
+                [DashboardConfigNames.DashboardFrontendUrlName.ConfigKey] = "http://127.0.0.1:0",
+                [DashboardConfigNames.DashboardFrontendAuthModeName.ConfigKey] = nameof(FrontendAuthMode.Unsecured),
+            });
+        });
+    }
+
+    [Fact]
     public async Task Run_AddressAlreadyInUse_ReturnsExitCodeAddressInUse()
     {
         // Bind a port so the dashboard can't use it.
@@ -1335,6 +1373,22 @@ public class StartupTests(ITestOutputHelper testOutputHelper)
         var exitCode = app.Run();
 
         Assert.Equal(DashboardWebApplication.ExitCodeValidationFailure, exitCode);
+    }
+
+    [Theory]
+    [InlineData("Browsr")]
+    [InlineData("1")]
+    [InlineData("File, Browser")]
+    public async Task Run_InvalidSettingsStorage_ReportsAllowedValues(string settingsStorage)
+    {
+        await using var app = IntegrationTestHelpers.CreateDashboardWebApplication(testOutputHelper,
+            additionalConfiguration: data => data["Dashboard:UI:SettingsStorage"] = settingsStorage);
+
+        const string expectedError = "Dashboard:UI:SettingsStorage must be File or Browser.";
+        Assert.Equal(expectedError, Assert.Single(app.ValidationFailures));
+        var exception = Assert.Throws<OptionsValidationException>(() => app.DashboardOptionsMonitor.CurrentValue);
+        Assert.Equal(expectedError, Assert.Single(exception.Failures));
+        Assert.Equal(DashboardWebApplication.ExitCodeValidationFailure, app.Run());
     }
 
     [Fact]

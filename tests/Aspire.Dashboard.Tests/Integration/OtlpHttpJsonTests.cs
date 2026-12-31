@@ -820,6 +820,168 @@ public class OtlpHttpJsonTests
     }
 
     [Fact]
+    public async Task CallService_Logs_ProtoJsonValueForms_StoresValues()
+    {
+        await using var app = IntegrationTestHelpers.CreateDashboardWebApplication(_testOutputHelper);
+        await app.StartAsync().DefaultTimeout();
+
+        using var httpClient = IntegrationTestHelpers.CreateHttpClient($"http://{app.OtlpServiceHttpEndPointAccessor().EndPoint}");
+
+        // Each value uses a form that ProtoJSON allows but that differs from the form in the OTLP examples.
+        var content = new StringContent("""
+            {
+              "resourceLogs": [
+                {
+                  "resource": {
+                    "attributes": [{ "key": "service.name", "value": { "stringValue": "my.service" } }]
+                  },
+                  "scopeLogs": [
+                    {
+                      "logRecords": [
+                        {
+                          "timeUnixNano": 1544712660300000000.0,
+                          "severityNumber": "10",
+                          "flags": "1",
+                          "body": { "stringValue": "Example log record" },
+                          "attributes": [
+                            { "key": "int.exponent", "value": { "intValue": 1e2 } },
+                            { "key": "int.max", "value": { "intValue": 9223372036854775807 } },
+                            { "key": "double.quoted", "value": { "doubleValue": "637.704" } },
+                            { "key": "double.nan", "value": { "doubleValue": "NaN" } },
+                            { "key": "double.positiveInfinity", "value": { "doubleValue": "Infinity" } },
+                            { "key": "double.negativeInfinity", "value": { "doubleValue": "-Infinity" } },
+                            { "key": "bytes.urlSafeUnpadded", "value": { "bytesValue": "-_8" } },
+                            { "key": "map.nullValue", "value": { "kvlistValue": { "values": [{ "key": "missing", "value": null }] } } },
+                            { "key": "array.nonFinite", "value": { "arrayValue": { "values": [{ "doubleValue": "NaN" }, { "doubleValue": "Infinity" }, { "doubleValue": "-Infinity" }, { "doubleValue": 1.5 }] } } },
+                            { "key": "map.nonFinite", "value": { "kvlistValue": { "values": [{ "key": "nested", "value": { "doubleValue": "NaN" } }] } } }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+            """, Encoding.UTF8, OtlpHttpEndpointsBuilder.JsonContentType);
+
+        var responseMessage = await httpClient.PostAsync("/v1/logs", content).DefaultTimeout();
+        responseMessage.EnsureSuccessStatusCode();
+
+        var telemetryRepository = app.Services.GetRequiredService<ITelemetryRepository>();
+        var resource = AssertMyServiceResource(telemetryRepository);
+        var logs = await telemetryRepository.GetLogsAsync(new GetLogsContext
+        {
+            ResourceKeys = [resource.ResourceKey],
+            StartIndex = 0,
+            Count = 10,
+            Filters = []
+        }, cancellationToken: CancellationToken.None);
+
+        var log = Assert.Single(logs.Items);
+        Assert.Equal(new DateTime(2018, 12, 13, 14, 51, 0, 300, DateTimeKind.Utc), log.TimeStamp);
+        Assert.Equal(10, log.SeverityNumber);
+        Assert.Equal(1u, log.Flags);
+        Assert.Equal(
+            [
+                KeyValuePair.Create("int.exponent", "100"),
+                KeyValuePair.Create("int.max", "9223372036854775807"),
+                KeyValuePair.Create("double.quoted", "637.704"),
+                KeyValuePair.Create("double.nan", "NaN"),
+                KeyValuePair.Create("double.positiveInfinity", "Infinity"),
+                KeyValuePair.Create("double.negativeInfinity", "-Infinity"),
+                KeyValuePair.Create("bytes.urlSafeUnpadded", "fbff"),
+                KeyValuePair.Create("map.nullValue", """{"missing":null}"""),
+                KeyValuePair.Create("array.nonFinite", """["NaN","Infinity","-Infinity",1.5]"""),
+                KeyValuePair.Create("map.nonFinite", """{"nested":"NaN"}""")
+            ],
+            log.Attributes);
+    }
+
+    [Fact]
+    public async Task CallService_Metrics_ProtoJsonValueForms_StoresValues()
+    {
+        await using var app = IntegrationTestHelpers.CreateDashboardWebApplication(_testOutputHelper);
+        await app.StartAsync().DefaultTimeout();
+
+        using var httpClient = IntegrationTestHelpers.CreateHttpClient($"http://{app.OtlpServiceHttpEndPointAccessor().EndPoint}");
+
+        var content = new StringContent("""
+            {
+              "resourceMetrics": [
+                {
+                  "resource": {
+                    "attributes": [{ "key": "service.name", "value": { "stringValue": "my.service" } }]
+                  },
+                  "scopeMetrics": [
+                    {
+                      "scope": { "name": "my.library" },
+                      "metrics": [
+                        {
+                          "name": "my.counter",
+                          "sum": {
+                            "aggregationTemporality": "1",
+                            "isMonotonic": null,
+                            "dataPoints": [
+                              { "asDouble": "5.5", "startTimeUnixNano": 1544712660300000000, "timeUnixNano": "1544712660300000000", "flags": null }
+                            ]
+                          }
+                        },
+                        {
+                          "name": "my.histogram",
+                          "histogram": {
+                            "aggregationTemporality": 1.0,
+                            "dataPoints": [
+                              {
+                                "startTimeUnixNano": "1544712660300000000",
+                                "timeUnixNano": "1544712660300000000",
+                                "count": 3e0,
+                                "sum": "2.5",
+                                "bucketCounts": ["1", 2e0],
+                                "explicitBounds": ["1.5"]
+                              }
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+            """, Encoding.UTF8, OtlpHttpEndpointsBuilder.JsonContentType);
+
+        var responseMessage = await httpClient.PostAsync("/v1/metrics", content).DefaultTimeout();
+        responseMessage.EnsureSuccessStatusCode();
+
+        var telemetryRepository = app.Services.GetRequiredService<ITelemetryRepository>();
+        var resource = AssertMyServiceResource(telemetryRepository);
+
+        var counterValue = Assert.IsType<MetricValue<double>>(await GetSingleValueAsync("my.counter"));
+        Assert.Equal(5.5, counterValue.Value);
+
+        var histogramValue = Assert.IsType<HistogramValue>(await GetSingleValueAsync("my.histogram"));
+        Assert.Equal(3UL, histogramValue.Count);
+        Assert.Equal(2.5, histogramValue.Sum);
+        Assert.Equal([1UL, 2UL], histogramValue.Values);
+        Assert.Equal([1.5], histogramValue.ExplicitBounds);
+
+        async Task<MetricValueBase> GetSingleValueAsync(string instrumentName)
+        {
+            var instrument = await telemetryRepository.GetInstrumentAsync(new GetInstrumentRequest
+            {
+                ResourceKey = resource.ResourceKey,
+                InstrumentName = instrumentName,
+                MeterName = "my.library",
+                StartTime = DateTime.MinValue,
+                EndTime = DateTime.MaxValue
+            }, cancellationToken: CancellationToken.None);
+
+            Assert.NotNull(instrument);
+            return Assert.Single(Assert.Single(instrument.Dimensions).Values);
+        }
+    }
+
+    [Fact]
     public async Task CallService_JsonContentType_WithApiKey_Success()
     {
         // Arrange

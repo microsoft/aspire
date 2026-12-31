@@ -843,7 +843,7 @@ internal sealed class BundleService(
     // $ASPIRE_HOME/dashboard is also the dashboard's default persistent data root (see
     // DashboardRunStore), so only treat it as a legacy layout directory when it contains the
     // dashboard executable and none of the dashboard's persisted data directories.
-    private static readonly string[] s_dashboardDataDirectoryNames = ["runs", "resumes", "apps"];
+    private static readonly string[] s_dashboardDataDirectoryNames = ["runs", "resumes", "apps", "settings"];
 
     private static bool IsLegacyDashboardLayoutDirectory(string dashboardPath)
     {

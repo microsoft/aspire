@@ -45,7 +45,7 @@ public partial class SummaryDetailsView<T> : IGlobalKeydownListener, IDisposable
     public T? SelectedValue { get; set; }
 
     /// <summary>
-    /// Overrides the default key used to store the splitter size and orientation in local storage.
+    /// Overrides the default key used to store the splitter size and orientation in dashboard settings.
     /// By default, the key is based on the current URL. If you have multiple instances of this control
     /// on a page or want to share the same settings across multiple pages, you can set this property
     /// </summary>
@@ -56,7 +56,7 @@ public partial class SummaryDetailsView<T> : IGlobalKeydownListener, IDisposable
     public RenderFragment<T>? DetailsTitleTemplate { get; set; }
 
     [Inject]
-    public required ILocalStorage LocalStore { get; init; }
+    public required IDashboardSettingsRepository Settings { get; init; }
 
     [Inject]
     public required NavigationManager NavigationManager { get; init; }
@@ -113,7 +113,7 @@ public partial class SummaryDetailsView<T> : IGlobalKeydownListener, IDisposable
                     _ => [BrowserStorageKeys.SplitterSizeKey(viewKey, Orientation)]
                 };
 
-                var snapshot = await LocalStore.ReadSnapshotAsync(keys);
+                var snapshot = await Settings.ReadSnapshotAsync(keys);
                 if (rememberOrientation)
                 {
                     var orientationResult = snapshot.GetUnprotected<Orientation>(orientationKey);
@@ -128,7 +128,7 @@ public partial class SummaryDetailsView<T> : IGlobalKeydownListener, IDisposable
                     var sizeKey = BrowserStorageKeys.SplitterSizeKey(viewKey, Orientation);
                     var panel1FractionResult = keys.Contains(sizeKey, StringComparer.Ordinal)
                         ? snapshot.GetUnprotected<float>(sizeKey)
-                        : await LocalStore.GetUnprotectedAsync<float>(sizeKey);
+                        : await Settings.GetUnprotectedAsync<float>(sizeKey);
                     if (panel1FractionResult.Success)
                     {
                         var fraction = Math.Clamp(panel1FractionResult.Value, 0, 1);
@@ -140,7 +140,7 @@ public partial class SummaryDetailsView<T> : IGlobalKeydownListener, IDisposable
             await RaiseOnResizeAsync();
         }
 
-        // Bind visibility to internal bool that is set after reading from local store.
+        // Bind visibility to internal bool that is set after reading from settings.
         // This is required because we only want to show details after resolving size and orientation
         // to avoid a flash of content in the wrong location.
         _internalShowDetails = ShowDetails;
@@ -169,12 +169,12 @@ public partial class SummaryDetailsView<T> : IGlobalKeydownListener, IDisposable
 
         if (RememberOrientation)
         {
-            await LocalStore.SetUnprotectedAsync(GetOrientationStorageKey(), Orientation);
+            await Settings.SetUnprotectedAsync(GetOrientationStorageKey(), Orientation);
         }
 
         if (RememberSize)
         {
-            var panel1FractionResult = await LocalStore.GetUnprotectedAsync<float>(GetSizeStorageKey());
+            var panel1FractionResult = await Settings.GetUnprotectedAsync<float>(GetSizeStorageKey());
             if (panel1FractionResult.Success)
             {
                 var fraction = Math.Clamp(panel1FractionResult.Value, 0, 1);
@@ -218,7 +218,7 @@ public partial class SummaryDetailsView<T> : IGlobalKeydownListener, IDisposable
 
     private async Task SaveSizeToStorage(float panel1Fraction)
     {
-        await LocalStore.SetUnprotectedAsync(GetSizeStorageKey(), Math.Round(panel1Fraction, 3));
+        await Settings.SetUnprotectedAsync(GetSizeStorageKey(), DashboardUIHelpers.RoundPaneFractionForStorage(panel1Fraction));
     }
 
     private void ResetPanelSizes()
@@ -246,7 +246,10 @@ public partial class SummaryDetailsView<T> : IGlobalKeydownListener, IDisposable
         AspireKeyboardShortcut.DecreasePanelSize
     };
 
-    public async Task OnPageKeyDownAsync(AspireKeyboardShortcut shortcut)
+    public Task OnPageKeyDownAsync(AspireKeyboardShortcut shortcut) =>
+        DashboardUIHelpers.DispatchCallbackErrorsAsync(HandleShortcutAsync(shortcut), DispatchExceptionAsync);
+
+    private async Task HandleShortcutAsync(AspireKeyboardShortcut shortcut)
     {
         if (_splitterRef is null)
         {

@@ -40,7 +40,7 @@ public partial class MainLayoutTests
     [InlineData("/legacy/resources")]
     [InlineData("/resources")]
     [InlineData("/resources/api")]
-    [InlineData("/RESOURCES/frontend%20web?pane=telemetry#details")]
+    [InlineData("/RESOURCES/frontend%20web?filter=initial#details")]
     public void LegacyStandalone_ResourcePagesNavigateToLegacyStructuredLogs(string url)
     {
         SetupMainLayoutServices(dashboardClient: new TestDashboardClient(isEnabled: false));

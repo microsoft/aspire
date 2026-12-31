@@ -26,6 +26,9 @@ namespace Aspire.Dashboard.Serialization;
 [JsonSerializable(typeof(KeyCode[]))]
 [JsonSerializable(typeof(ConsoleLogsFilters))]
 [JsonSerializable(typeof(ConsoleLogs.ConsoleLogConsoleSettings))]
+#if ASPIRE_LEGACY_DASHBOARD
+[JsonSerializable(typeof(Components.Legacy.Pages.ConsoleLogs.ConsoleLogConsoleSettings), TypeInfoPropertyName = "LegacyConsoleLogConsoleSettings")]
+#endif
 [JsonSerializable(typeof(ConsoleLogs.ConsoleLogsPageState))]
 [JsonSerializable(typeof(Terminals.TerminalsPageState))]
 [JsonSerializable(typeof(Metrics.MetricsPageState))]
@@ -44,7 +47,9 @@ namespace Aspire.Dashboard.Serialization;
 [JsonSerializable(typeof(StatusResponse))]
 [JsonSerializable(typeof(ValidateTokenRequest))]
 [JsonSerializable(typeof(bool))]
+[JsonSerializable(typeof(double))]
 [JsonSerializable(typeof(float))]
+[JsonSerializable(typeof(Dictionary<string, JsonElement>))]
 [JsonSerializable(typeof(Orientation))]
 [JsonSerializable(typeof(PlotlyTrace[]))]
 [JsonSerializable(typeof(PlotlyTrace))]

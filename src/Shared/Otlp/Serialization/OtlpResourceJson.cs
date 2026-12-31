@@ -20,8 +20,7 @@ internal sealed class OtlpResourceJson
     /// The number of dropped attributes.
     /// </summary>
     [JsonPropertyName("droppedAttributesCount")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public uint DroppedAttributesCount { get; set; }
+    public uint? DroppedAttributesCount { get; set; }
 
     /// <summary>
     /// Set of entities that participate in this resource.

@@ -41,36 +41,84 @@ public partial class PlotlyChart : ChartBase
     private DotNetObjectReference<ChartInterop>? _chartInteropReference;
     private IJSObjectReference? _jsModule;
 
-    private string FormatTooltip(string title, double yValue, DateTimeOffset xValue)
+    private PlotlyTooltip FormatExemplarTooltip(string title, double yValue, DateTimeOffset xValue)
     {
         var formattedValue = FormatHelpers.FormatNumberWithOptionalDecimalPlaces(yValue, maxDecimalPlaces: 3, CultureInfo.CurrentCulture);
-        if (InstrumentViewModel?.Instrument is { } instrument)
+        if (InstrumentViewModel?.Instrument is { } instrument && View != MetricChartView.Count)
         {
             formattedValue = InstrumentUnitResolver.ResolveValueFormat(instrument, yValue).FormatText(formattedValue);
         }
-        return $"""
-                <b>{HttpUtility.HtmlEncode(title)}</b><br />
-                {FormatTooltipField(Loc[nameof(ControlsStrings.PlotlyChartValue)], formattedValue)}<br />
-                {FormatTooltipTime(xValue)}
-                """;
+
+        return new PlotlyTooltip(title, [new(Loc[nameof(ControlsStrings.PlotlyChartValue)], formattedValue), FormatTooltipTime(xValue)]);
     }
 
-    protected override async Task OnChartUpdatedAsync(List<ChartTrace> traces, List<DateTimeOffset> xValues, List<ChartExemplar> exemplars, bool tickUpdate, DateTimeOffset inProgressDataTime, CancellationToken cancellationToken)
+    private PlotlyTooltipRow FormatTooltipTime(DateTimeOffset time) =>
+        new(Loc[nameof(ControlsStrings.PlotlyChartTime)], FormatHelpers.FormatTime(TimeProvider, time));
+
+    private static PlotlyTooltipRow FormatTooltipValue(string label, double value) =>
+        new(label, FormatHelpers.FormatNumberWithOptionalDecimalPlaces(value, maxDecimalPlaces: 3, CultureInfo.CurrentCulture));
+
+    private List<PlotlyTooltip?> CreateTooltips(ChartTrace trace, List<ChartTrace> traces, List<DateTimeOffset> xValues, string unit, string? splitTag)
+    {
+        var tooltips = new List<PlotlyTooltip?>(xValues.Count);
+        for (var i = 0; i < xValues.Count; i++)
+        {
+            if (trace.Values[i] is not { } value)
+            {
+                tooltips.Add(null);
+                continue;
+            }
+
+            var timeRow = FormatTooltipTime(xValues[i]);
+            if (trace.Percentile is not null)
+            {
+                // Group coincident lines by their actual readings, not their rounded tooltip text.
+                var rows = new List<PlotlyTooltipRow>(traces.Count + 1);
+                foreach (var percentileTrace in traces)
+                {
+                    if (percentileTrace.Values[i] == value)
+                    {
+                        rows.Add(FormatTooltipValue(percentileTrace.Name, value));
+                    }
+                }
+
+                rows.Add(timeRow);
+                tooltips.Add(new PlotlyTooltip(Title: null, [.. rows]));
+                continue;
+            }
+
+            var valueRow = FormatTooltipValue(splitTag is null ? trace.Name : unit, value);
+            tooltips.Add(new PlotlyTooltip(Title: null, splitTag is not null
+                ? [new PlotlyTooltipRow(splitTag, trace.Name), valueRow, timeRow]
+                : [valueRow, timeRow]));
+        }
+
+        return tooltips;
+    }
+
+    private protected override async Task OnChartUpdatedAsync(ChartData data, string unit, string? splitTag, bool tickUpdate, DateTimeOffset inProgressDataTime, CancellationToken cancellationToken)
     {
         Debug.Assert(_jsModule != null, "The module should be initialized before chart data is sent to control.");
 
-        // Plotly renders HTML in legend text, so encode names here. The traces themselves keep plain text
-        // because the metrics table shows the same names as Blazor text.
-        var traceDtos = traces.Select(t => new PlotlyTrace
+        var graphEnd = TimeProvider.ToLocalDateTimeOffset(inProgressDataTime);
+        var traces = data.Traces;
+        var traceDtos = traces.Select((t, i) =>
         {
-            Name = HttpUtility.HtmlEncode(t.Name),
-            Y = t.DiffValues,
-            X = xValues,
-            Tooltips = t.Tooltips,
-            TraceData = []
+            var traceXValues = GetTraceXValues(t, data.XValues, graphEnd);
+            return new PlotlyTrace
+            {
+                // Plotly renders HTML in legend text, so encode names here. The traces themselves keep plain text
+                // because the metrics table shows the same names as Blazor text.
+                Name = HttpUtility.HtmlEncode(t.Name),
+                SplitSeriesIndex = t.SplitSeriesIndex,
+                Y = GetStackedValues(t, i > 0 ? traces[i - 1] : null),
+                X = traceXValues,
+                Tooltips = CreateTooltips(t, traces, traceXValues, unit, splitTag),
+                TraceData = []
+            };
         }).ToArray();
 
-        var exemplarTraceDto = CalculateExemplarsTrace(xValues, exemplars);
+        var exemplarTraceDto = CalculateExemplarsTrace(data.XValues, data.Exemplars);
 
         if (!tickUpdate)
         {
@@ -117,6 +165,25 @@ public partial class PlotlyChart : ChartBase
         }
     }
 
+    // Points are at the end of their interval, so the unfinished interval's point is past the end of the graph. Usually the
+    // line leading to it is still visible. A split series has no line across a gap, so nothing shows that it has started
+    // reporting until the interval finishes, which takes 24 minutes in a 12 hour graph. Show the point at the end of the graph
+    // instead. It isn't moved when there is a line to it, because that would make the drop to its partial value steeper.
+    //
+    // A rate has no partial value. Its last point is the rate up to the end of the graph, so that's always where it's shown.
+    private List<DateTimeOffset> GetTraceXValues(ChartTrace trace, List<DateTimeOffset> xValues, DateTimeOffset graphEnd) =>
+        xValues[^1] > graphEnd &&
+        (View == MetricChartView.Rate ? trace.Values[^1] is not null : trace.SplitSeriesIndex is not null && trace.Values is [.., null, not null])
+            ? [.. xValues[..^1], graphEnd]
+            : xValues;
+
+    // Percentiles are drawn as stacked areas, so each one is sent as its distance above the percentile below it.
+    // The lifted operator gives null when either value is missing, which keeps the gap in the graph.
+    internal static List<double?> GetStackedValues(ChartTrace trace, ChartTrace? previousTrace) =>
+        trace.Percentile is not null && previousTrace is not null
+            ? [.. trace.Values.Select((value, i) => value - previousTrace.Values[i])]
+            : trace.Values;
+
     private PlotlyTrace CalculateExemplarsTrace(List<DateTimeOffset> xValues, List<ChartExemplar> exemplars)
     {
         // In local development there is no sampling of traces. There could be a very high number.
@@ -160,7 +227,7 @@ public partial class PlotlyChart : ChartBase
             Name = HttpUtility.HtmlEncode(Loc[nameof(ControlsStrings.PlotlyChartExemplars)]),
             Y = new List<double?>(),
             X = new List<DateTimeOffset>(),
-            Tooltips = new List<string?>(),
+            Tooltips = [],
             TraceData = []
         };
 
@@ -182,7 +249,7 @@ public partial class PlotlyChart : ChartBase
                 title = Loc[nameof(ControlsStrings.PlotlyChartExemplar)];
             }
 
-            var tooltip = FormatTooltip(title, exemplar.Value, exemplar.Start);
+            var tooltip = FormatExemplarTooltip(title, exemplar.Value, exemplar.Start);
 
             exemplarTraceDto.X.Add(TimeProvider.ToLocalDateTimeOffset(exemplar.Start));
             exemplarTraceDto.Y.Add(exemplar.Value);

@@ -88,7 +88,7 @@ public partial class LegacyMainLayout : IGlobalKeydownListener, IAsyncDisposable
     public required IOptionsMonitor<DashboardOptions> Options { get; init; }
 
     [Inject]
-    public required ILocalStorage LocalStorage { get; init; }
+    public required IDashboardSettingsRepository Settings { get; init; }
 
     [Inject]
     public required ISessionStorage SessionStorage { get; init; }
@@ -190,20 +190,18 @@ public partial class LegacyMainLayout : IGlobalKeydownListener, IAsyncDisposable
             TimeProvider.SetBrowserTimeFormat(result.Is24HourTime ? TimeFormat.TwentyFourHour : TimeFormat.TwelveHour);
             TelemetryContextProvider.SetBrowserUserAgent(result.UserAgent);
 
-            var timeFormatResult = await LocalStorage.GetAsync<TimeFormat>(BrowserStorageKeys.TimeFormat);
+            var timeFormatResult = await Settings.GetAsync<TimeFormat>(BrowserStorageKeys.TimeFormat);
             if (timeFormatResult.Success)
             {
                 TimeProvider.SetConfiguredTimeFormat(timeFormatResult.Value);
             }
 
             // Restore the persisted desktop nav rail layout (collapsed to icons vs. expanded with labels).
-            var navExpandedResult = await LocalStorage.GetUnprotectedAsync<bool>(BrowserStorageKeys.NavMenuExpanded);
+            var navExpandedResult = await Settings.GetUnprotectedAsync<bool>(BrowserStorageKeys.NavMenuExpanded);
             if (navExpandedResult.Success)
             {
                 _isNavMenuExpanded = navExpandedResult.Value;
             }
-
-            await DisplayUnsecuredEndpointsMessageAsync();
         }
         catch (JSDisconnectedException ex)
         {
@@ -230,10 +228,10 @@ public partial class LegacyMainLayout : IGlobalKeydownListener, IAsyncDisposable
         if (unsecuredEndpointsMessage.Length > 0)
         {
             // Check UnsecuredTelemetryMessageDismissedKey for backwards compatibility.
-            var skipMessage = (await ShouldSkipMessageAsync(LocalStorage, BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey) ||
-                await ShouldSkipMessageAsync(LocalStorage, BrowserStorageKeys.UnsecuredTelemetryMessageDismissedKey));
+            var skipMessage = (await ShouldSkipMessageAsync(Settings, BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey) ||
+                await ShouldSkipMessageAsync(Settings, BrowserStorageKeys.UnsecuredTelemetryMessageDismissedKey));
 
-            if (!skipMessage)
+            if (!_isDisposing && !skipMessage)
             {
                 await MessageService.ShowAsync(
                     new DashboardMessageBarContent
@@ -245,13 +243,14 @@ public partial class LegacyMainLayout : IGlobalKeydownListener, IAsyncDisposable
                     },
                     MessageBarIntent.Warning,
                     DashboardUIHelpers.MessageBarSection,
-                    _ => LocalStorage.SetUnprotectedAsync(BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey, true));
+                    _ => DashboardUIHelpers.DispatchCallbackErrorsAsync(
+                        Settings.SetUnprotectedAsync(BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey, true), DispatchExceptionAsync));
             }
         }
 
-        static async Task<bool> ShouldSkipMessageAsync(ILocalStorage localStorage, string storageKey)
+        static async Task<bool> ShouldSkipMessageAsync(IDashboardSettingsRepository settings, string storageKey)
         {
-            var dismissedResult = await localStorage.GetUnprotectedAsync<bool>(storageKey);
+            var dismissedResult = await settings.GetUnprotectedAsync<bool>(storageKey);
             return dismissedResult.Success && dismissedResult.Value;
         }
     }
@@ -302,6 +301,9 @@ public partial class LegacyMainLayout : IGlobalKeydownListener, IAsyncDisposable
                 _layoutReference = DotNetObjectReference.Create(this);
                 _keyboardHandlers = await JS.InvokeAsync<IJSObjectReference>("window.registerGlobalKeydownListener", _shortcutManagerReference);
                 ShortcutManager.AddGlobalKeydownListener(this);
+
+                // The message bar provider is not available until the layout renders.
+                await DisplayUnsecuredEndpointsMessageAsync();
             }
 
             if (_pendingReturnFocusElementId is { } elementId && _openPageDialog is null)
@@ -587,7 +589,7 @@ public partial class LegacyMainLayout : IGlobalKeydownListener, IAsyncDisposable
     private async Task ToggleNavMenuExpandedAsync()
     {
         _isNavMenuExpanded = !_isNavMenuExpanded;
-        await LocalStorage.SetUnprotectedAsync(BrowserStorageKeys.NavMenuExpanded, _isNavMenuExpanded);
+        await Settings.SetUnprotectedAsync(BrowserStorageKeys.NavMenuExpanded, _isNavMenuExpanded);
     }
 
     public async ValueTask DisposeAsync()

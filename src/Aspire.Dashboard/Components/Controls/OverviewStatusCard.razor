@@ -1,7 +1,7 @@
 @using Aspire.Dashboard.Components.Controls.PropertyValues
 
-<section class="overview-card overview-status-card" style="@Style" aria-labelledby="overview-status-title">
-    <div class="overview-status-header">
+<section class="aspire-card overview-card overview-status-card" style="@Style" aria-labelledby="overview-status-title">
+    <div class="aspire-card-header">
         <span class="card-header-icon" aria-hidden="true">
             <FluentIcon Value="@(new Icons.Regular.Size16.Info())" Width="16px" Color="Color.Custom" CustomColor="currentColor" />
         </span>
@@ -15,7 +15,7 @@
                 }
                 else
                 {
-                    @(layout.RenderResourceActions(resource, showLabels: true, row: null))
+                    @(layout.RenderResourceActions(resource, showLabels: true, Layout.ResourcesLayout.GetHighlightedCommands(resource)))
                 }
             </div>
         }

@@ -3,11 +3,9 @@
 
 using Aspire.Dashboard.Components.Dialogs;
 using Aspire.Dashboard.Components.Tests.Shared;
-using Aspire.Dashboard.Configuration;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Otlp.Model;
 using Bunit;
-using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Controls;
@@ -21,23 +19,11 @@ public class ExemplarsDialogTests : DashboardTestContext
         FluentUISetupHelpers.SetupDialogInfrastructure(this);
         FluentUISetupHelpers.SetupFluentDataGrid(this);
 
-        var context = new OtlpContext { Options = new TelemetryLimitOptions(), Logger = NullLogger.Instance };
-        var resource = new OtlpResource("app", instanceId: null, uninstrumentedPeer: false, context);
         var content = new ExemplarsDialogViewModel
         {
             Exemplars = [],
             Resources = [],
-            Instrument = new OtlpInstrumentSummary
-            {
-                Name = "histogram",
-                Description = string.Empty,
-                Unit = string.Empty,
-                Type = OtlpInstrumentType.Histogram,
-                AggregationTemporality = OtlpAggregationTemporality.Cumulative,
-                IsMonotonic = false,
-                Parent = new OtlpScope("meter", version: string.Empty, attributes: []),
-                ResourceView = new OtlpResourceView(resource, Array.Empty<KeyValuePair<string, string>>())
-            }
+            Instrument = MetricsSetupHelpers.CreateInstrumentSummary("histogram", string.Empty, OtlpInstrumentType.Histogram, OtlpAggregationTemporality.Cumulative)
         };
 
         var cut = Render<ExemplarsDialog>(builder => builder.Add(p => p.Content, content));

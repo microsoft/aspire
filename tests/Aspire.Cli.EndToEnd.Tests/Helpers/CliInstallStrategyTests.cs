@@ -9,6 +9,7 @@ using Xunit;
 namespace Aspire.Cli.EndToEnd.Tests.Helpers;
 
 [Collection(CliInstallEnvironmentCollection.Name)]
+[NoPrebuiltCliE2EImages]
 public class CliInstallStrategyTests(ITestOutputHelper output)
 {
     [Theory]
@@ -422,6 +423,39 @@ public class CliInstallStrategyTests(ITestOutputHelper output)
             CliE2ETestHelpers.ConfigureDockerContainerSource(options, "/repo", CliE2ETestHelpers.DockerfileVariant.PolyglotGo));
 
         Assert.Contains(CliE2ETestHelpers.PolyglotGoImageEnvironmentVariableName, exception.Message);
+    }
+
+    [Fact]
+    public void ConfigureDockerContainerSource_FailsInsteadOfBuildingWhenPrebuiltImagesAreRequired()
+    {
+        using var environment = WithCleanCliE2ETestEnvironment(
+            (CliE2ETestHelpers.DotNetImageEnvironmentVariableName, "aspire-cli-e2e-dotnet:prebuilt"),
+            (CliE2ETestHelpers.RequireDotNetImageEnvironmentVariableName, "true"),
+            (CliE2ETestHelpers.RequirePolyglotImageEnvironmentVariableName, "false"),
+            (CliE2ETestHelpers.RequirePrebuiltImagesEnvironmentVariableName, "true"),
+            ("GITHUB_ACTIONS", "true"));
+        var options = new DockerContainerOptions();
+
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            CliE2ETestHelpers.ConfigureDockerContainerSource(options, "/repo", CliE2ETestHelpers.DockerfileVariant.Polyglot));
+
+        Assert.Contains("DockerfileVariant.Polyglot", exception.Message);
+        Assert.True(string.IsNullOrEmpty(options.DockerfilePath));
+    }
+
+    [Fact]
+    public void ConfigureDockerContainerSource_UsesLoadedImageWhenPrebuiltImagesAreRequired()
+    {
+        using var environment = WithCleanCliE2ETestEnvironment(
+            (CliE2ETestHelpers.PolyglotGoImageEnvironmentVariableName, "aspire-cli-e2e-polyglot-go:prebuilt"),
+            (CliE2ETestHelpers.RequirePolyglotGoImageEnvironmentVariableName, "true"),
+            (CliE2ETestHelpers.RequirePrebuiltImagesEnvironmentVariableName, "true"),
+            ("GITHUB_ACTIONS", "true"));
+        var options = new DockerContainerOptions();
+
+        CliE2ETestHelpers.ConfigureDockerContainerSource(options, "/repo", CliE2ETestHelpers.DockerfileVariant.PolyglotGo);
+
+        Assert.Equal("aspire-cli-e2e-polyglot-go:prebuilt", options.Image);
     }
 
     [Fact]
@@ -1145,6 +1179,7 @@ public class CliInstallStrategyTests(ITestOutputHelper output)
             (CliE2ETestHelpers.RequirePolyglotJavaImageEnvironmentVariableName, null),
             (CliE2ETestHelpers.PolyglotGoImageEnvironmentVariableName, null),
             (CliE2ETestHelpers.RequirePolyglotGoImageEnvironmentVariableName, null),
+            (CliE2ETestHelpers.RequirePrebuiltImagesEnvironmentVariableName, null),
             ("GITHUB_ACTIONS", null),
         ];
 

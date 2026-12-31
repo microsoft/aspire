@@ -13,6 +13,13 @@
     background: var(--colorNeutralBackground2);
 }
 
+.icon-toggle-group:not(.labeled, .selected-labeled, .prominent) .icon-toggle-buttons {
+    box-sizing: border-box;
+    height: 32px;
+    align-items: center;
+    padding-block: 0;
+}
+
 .icon-toggle-label {
     color: var(--colorNeutralForeground2);
     font-size: var(--aspire-font-size-body);

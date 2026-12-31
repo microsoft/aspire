@@ -34,6 +34,22 @@ public class FormatHelpersTests
     }
 
     [Theory]
+    [InlineData("0", -0d)]
+    [InlineData("0.0001235", 0.000123456d)]
+    [InlineData("-1.335", -1.33472d)]
+    [InlineData("133.5", 133.472303d)]
+    [InlineData("10", 9.99996d)]
+    [InlineData("2.5", 2.5d)]
+    [InlineData("133,472", 133472.303d)]
+    [InlineData("0", 1e-20d)]
+    [InlineData("0", -1e-20d)]
+    [InlineData("NaN", double.NaN)]
+    public void FormatNumberWithSignificantDigits_LimitsDecimalPlaces(string expected, double value)
+    {
+        Assert.Equal(expected, FormatHelpers.FormatNumberWithSignificantDigits(value, significantDigits: 4, CultureInfo.InvariantCulture));
+    }
+
+    [Theory]
     [InlineData("06/15/2009 13:45:30.000", MillisecondsDisplay.Truncated, "2009-06-15T13:45:30.0000000Z", TimeFormat.TwentyFourHour)]
     [InlineData("06/15/2009 13:45:30.123", MillisecondsDisplay.Truncated, "2009-06-15T13:45:30.1234567Z", TimeFormat.TwentyFourHour)]
     [InlineData("06/15/2009 13:45:30.1234567", MillisecondsDisplay.Full, "2009-06-15T13:45:30.1234567Z", TimeFormat.TwentyFourHour)]

@@ -264,7 +264,7 @@ public sealed class TelemetryExportService
             ]),
             TraceId = string.IsNullOrEmpty(log.TraceId) ? null : log.TraceId,
             SpanId = string.IsNullOrEmpty(log.SpanId) ? null : log.SpanId,
-            Flags = log.Flags,
+            Flags = log.Flags != 0 ? log.Flags : null,
             EventName = log.EventName
         };
     }
@@ -503,14 +503,15 @@ public sealed class TelemetryExportService
             case OtlpInstrumentType.Gauge:
                 metric.Gauge = new OtlpGaugeJson
                 {
-                    DataPoints = ConvertNumberDataPoints(instrumentData.Dimensions)
+                    DataPoints = ConvertNumberDataPoints(instrumentData)
                 };
                 break;
             case OtlpInstrumentType.Sum:
                 metric.Sum = new OtlpSumJson
                 {
-                    DataPoints = ConvertNumberDataPoints(instrumentData.Dimensions),
-                    AggregationTemporality = (int)summary.AggregationTemporality
+                    DataPoints = ConvertNumberDataPoints(instrumentData),
+                    AggregationTemporality = (int)summary.AggregationTemporality,
+                    IsMonotonic = summary.IsMonotonic
                 };
                 break;
             case OtlpInstrumentType.Histogram:
@@ -525,37 +526,86 @@ public sealed class TelemetryExportService
         return metric;
     }
 
-    private static OtlpNumberDataPointJson[] ConvertNumberDataPoints(List<DimensionScope> dimensions)
+    private static OtlpNumberDataPointJson[] ConvertNumberDataPoints(OtlpInstrumentData instrumentData)
     {
+        var isCumulative = instrumentData.Summary.AggregationTemporality == OtlpAggregationTemporality.Cumulative;
         var dataPoints = new List<OtlpNumberDataPointJson>();
 
-        foreach (var dimension in dimensions)
+        foreach (var dimension in instrumentData.Dimensions)
         {
+            var seriesPoints = new List<OtlpNumberDataPointJson>();
+            MetricValueBase? previousTotal = null;
+            var aggregationStartUnixNano = 0UL;
+
             foreach (var value in dimension.Values)
             {
-                var dataPoint = new OtlpNumberDataPointJson
+                // A stored total starts at the end of the one before it, but OpenTelemetry expects a cumulative series to keep
+                // the same start until it resets. For example, totals of 100 at 10s and 120 at 20s that both count from 0s are
+                // stored as 0s-10s and 10s-20s. Exported like that, other tools could treat 120 as a reset and add all of it.
+                // See https://opentelemetry.io/docs/specs/otel/metrics/data-model/#resets-and-gaps
+                //
+                // The series resets when a counter's total drops, or when a total starts after the end of the one before it,
+                // which is how a detected restart is stored.
+                //
+                // Values are ordered by start. A total that arrived late is stored with no duration, so it comes after the total
+                // that covers its time and has the same start. It isn't compared, because it can be lower without a reset.
+                //
+                // Known limitation: the start is later than the real one after the oldest values are removed to stay within the
+                // metrics limit. This isn't addressed because the start stays the same for the values that are left, so they
+                // don't look like resets. A fix would have to store the original start.
+                //
+                // Known limitation: a drop isn't found when the total changes between an integer and a double, such as from 100
+                // to 5.5, so the new total keeps the old start. It could happen when an app is redeployed with a different
+                // number type for the same counter and doesn't send a start time after the last total. This isn't addressed
+                // because it's very unlikely: an instrument has one number type, and OpenTelemetry SDKs send a start time.
+                if (isCumulative && (previousTotal is null || value.StartTimeUnixNano < value.EndTimeUnixNano))
                 {
-                    Attributes = ConvertAttributes(dimension.Attributes),
-                    StartTimeUnixNano = value.StartTimeUnixNano,
-                    TimeUnixNano = value.EndTimeUnixNano,
-                    Exemplars = value.HasExemplars ? ConvertExemplars(value.Exemplars) : null
-                };
-
-                // Set the value based on the metric value type
-                if (value is MetricValue<long> longValue)
-                {
-                    dataPoint.AsInt = longValue.Value;
+                    if (previousTotal is null ||
+                        value.StartTimeUnixNano > previousTotal.EndTimeUnixNano ||
+                        (instrumentData.Summary.IsMonotonic && previousTotal.TryCompare(value, out var comparison) && comparison > 0))
+                    {
+                        aggregationStartUnixNano = value.StartTimeUnixNano;
+                    }
+                    previousTotal = value;
                 }
-                else if (value is MetricValue<double> doubleValue)
-                {
-                    dataPoint.AsDouble = doubleValue.Value;
-                }
+                var startTimeUnixNano = isCumulative ? aggregationStartUnixNano : value.StartTimeUnixNano;
 
-                dataPoints.Add(dataPoint);
+                // Exports of the same number are stored as one value. Write the first and last of them, because a counter's
+                // increase was all in the first one. For example, 10 from 0s that's first exported at 10s and last at 60s
+                // becomes 10 at 10s and 10 at 60s. Only 10 at 60s would spread the increase over the idle time.
+                if (value.FirstEndTimeUnixNano < value.EndTimeUnixNano)
+                {
+                    // An exemplar belongs to the point whose interval it was measured in.
+                    var exemplars = value.HasExemplars ? value.Exemplars.ToLookup(exemplar => exemplar.TimeUnixNano <= value.FirstEndTimeUnixNano) : null;
+                    seriesPoints.Add(ConvertNumberDataPoint(dimension, value, startTimeUnixNano, value.FirstEndTimeUnixNano, exemplars?[true]));
+                    seriesPoints.Add(ConvertNumberDataPoint(dimension, value, isCumulative ? startTimeUnixNano : value.FirstEndTimeUnixNano, value.EndTimeUnixNano, exemplars?[false]));
+                }
+                else
+                {
+                    seriesPoints.Add(ConvertNumberDataPoint(dimension, value, startTimeUnixNano, value.EndTimeUnixNano, value.HasExemplars ? value.Exemplars : null));
+                }
             }
+
+            // Other tools compare each total with the one before it. In stored order, a late 110 at 20s comes after 120 at 30s,
+            // which would look like a reset.
+            dataPoints.AddRange(seriesPoints.OrderBy(point => point.TimeUnixNano));
         }
 
         return dataPoints.ToArray();
+    }
+
+    private static OtlpNumberDataPointJson ConvertNumberDataPoint(
+        DimensionScope dimension, MetricValueBase value, ulong startTimeUnixNano, ulong endTimeUnixNano, IEnumerable<MetricsExemplar>? exemplars)
+    {
+        return new OtlpNumberDataPointJson
+        {
+            Attributes = ConvertAttributes(dimension.Attributes),
+            StartTimeUnixNano = startTimeUnixNano,
+            TimeUnixNano = endTimeUnixNano,
+            AsInt = (value as MetricValue<long>)?.Value,
+            AsDouble = (value as MetricValue<double>)?.Value,
+            Exemplars = exemplars?.Any() is true ? ConvertExemplars(exemplars) : null
+        };
     }
 
     private static OtlpHistogramDataPointJson[] ConvertHistogramDataPoints(List<DimensionScope> dimensions)
@@ -590,7 +640,7 @@ public sealed class TelemetryExportService
         return dataPoints.ToArray();
     }
 
-    private static OtlpExemplarJson[] ConvertExemplars(List<MetricsExemplar> exemplars)
+    private static OtlpExemplarJson[] ConvertExemplars(IEnumerable<MetricsExemplar> exemplars)
     {
         return exemplars.Select(e => new OtlpExemplarJson
         {

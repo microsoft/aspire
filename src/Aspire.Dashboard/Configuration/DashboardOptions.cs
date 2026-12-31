@@ -340,10 +340,19 @@ public sealed class TelemetryLimitOptions
 
 public sealed class UIOptions
 {
+    // Bind as text so invalid values reach dashboard options validation instead of throwing in the binder.
+    public string? SettingsStorage { get; set; }
+    internal DashboardSettingsStorage? ResolvedSettingsStorage { get; set; } = DashboardSettingsStorage.File;
     public bool? DisableModernDashboard { get; set; }
     public bool? DisableResourceGraph { get; set; }
     public bool? DisableImport { get; set; }
     public bool? DisableAgentHelp { get; set; }
+}
+
+public enum DashboardSettingsStorage
+{
+    File,
+    Browser
 }
 
 // Don't set values after validating/parsing options.

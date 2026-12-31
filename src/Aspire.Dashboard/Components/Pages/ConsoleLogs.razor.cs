@@ -97,7 +97,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
     public required IDashboardClient DashboardClient { get; init; }
 
     [Inject]
-    public required ILocalStorage LocalStorage { get; init; }
+    public required IDashboardSettingsRepository Settings { get; init; }
 
     [Inject]
     public required ISessionStorage SessionStorage { get; init; }
@@ -244,7 +244,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
 
         _consoleLogsFiltersChangedSubscription = ConsoleLogsManager.OnFiltersChanged(() => InvokeAsync(ReloadLogsAsync));
 
-        var consoleSettingsTask = LocalStorage.GetUnprotectedAsync<ConsoleLogConsoleSettings>(BrowserStorageKeys.ConsoleLogConsoleSettings);
+        var consoleSettingsTask = Settings.GetUnprotectedAsync<ConsoleLogConsoleSettings>(BrowserStorageKeys.ConsoleLogConsoleSettings);
         var showHiddenResourcesTask = SessionStorage.GetAsync<bool>(BrowserStorageKeys.ResourcesShowHiddenResources);
         var consoleLogsManagerTask = ConsoleLogsManager.EnsureInitializedAsync();
 
@@ -851,7 +851,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
 
     private async Task UpdateConsoleLogSettingsAsync()
     {
-        await LocalStorage.SetUnprotectedAsync(BrowserStorageKeys.ConsoleLogConsoleSettings, new ConsoleLogConsoleSettings(_showTimestamp, _isTimestampUtc, _noWrapLogs));
+        await Settings.SetUnprotectedAsync(BrowserStorageKeys.ConsoleLogConsoleSettings, new ConsoleLogConsoleSettings(_showTimestamp, _isTimestampUtc, _noWrapLogs));
         UpdateMenuButtons();
         StateHasChanged();
         await this.RefreshIfMobileAsync(_contentLayout);

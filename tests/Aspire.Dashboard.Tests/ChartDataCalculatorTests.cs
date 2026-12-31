@@ -24,10 +24,8 @@ public class ChartDataCalculatorTests
     // Identity function for time conversion — tests use UTC directly.
     private static DateTimeOffset ToLocal(DateTimeOffset dt) => dt;
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void AddExemplars_SubTickTimestamps_PreserveDistinctSamplesAndDeduplicateRetries(bool histogram)
+    [Fact]
+    public void CalculateHistogramValues_SubTickExemplars_PreservesDistinctSamplesWithoutDuplicates()
     {
         var context = CreateContext();
         var dimension = new DimensionScope(capacity: 100, []);
@@ -36,36 +34,19 @@ public class ChartDataCalculatorTests
         first.TimeUnixNano += 10;
         var second = first.Clone();
         second.TimeUnixNano += 10;
-        if (histogram)
+        var point = HistogramTestHelpers.CreatePoint(sampleTime, sampleTime.AddSeconds(1), [3, 0], [100]);
+        point.Exemplars.AddRange([first, second, first.Clone()]);
+        dimension.AddHistogramValue(point, OtlpAggregationTemporality.Cumulative, context);
+
+        var calculator = new ChartDataCalculator(pointCount: 5, duration: TimeSpan.FromSeconds(5));
+        var data = calculator.CalculateHistogramValues([dimension], s_startTime, time => time.ToOffset(TimeSpan.FromHours(2)), "ms");
+
+        Assert.Equal([first.TimeUnixNano, second.TimeUnixNano], data.Exemplars.Select(exemplar => exemplar.TimeUnixNano));
+        Assert.All(data.Exemplars, exemplar =>
         {
-            var point = HistogramTestHelpers.CreatePoint(sampleTime, sampleTime.AddSeconds(1), [3, 0], [100]);
-            point.Exemplars.AddRange([first, second, first.Clone()]);
-            dimension.AddHistogramValue(point, OtlpAggregationTemporality.Cumulative, context);
-            dimension.AddHistogramValue(point, OtlpAggregationTemporality.Cumulative, context);
-            var calculator = new ChartDataCalculator(pointCount: 5, duration: TimeSpan.FromSeconds(5));
-            var data = calculator.CalculateHistogramValues([dimension], s_startTime, time => time.ToOffset(TimeSpan.FromHours(2)), "ms");
-            Assert.Equal([first.TimeUnixNano, second.TimeUnixNano], data.Exemplars.Select(exemplar => exemplar.TimeUnixNano));
-            Assert.All(data.Exemplars, exemplar =>
-            {
-                Assert.Equal(s_startTime, exemplar.Start);
-                Assert.Equal(TimeSpan.Zero, exemplar.Start.Offset);
-            });
-        }
-        else
-        {
-            var point = new NumberDataPoint
-            {
-                StartTimeUnixNano = first.TimeUnixNano - 10,
-                TimeUnixNano = first.TimeUnixNano + 1_000_000_000,
-                AsInt = 1
-            };
-            point.Exemplars.AddRange([first, second, first.Clone()]);
-            dimension.AddPointValue(point, context);
-            dimension.AddPointValue(point, context);
-        }
-        var value = Assert.Single(dimension.Values);
-        Assert.Equal([first.TimeUnixNano, second.TimeUnixNano], value.Exemplars.Select(exemplar => exemplar.TimeUnixNano));
-        Assert.All(value.Exemplars, exemplar => Assert.Equal(sampleTime, exemplar.Start));
+            Assert.Equal(s_startTime, exemplar.Start);
+            Assert.Equal(TimeSpan.Zero, exemplar.Start.Offset);
+        });
     }
 
     [Fact]
@@ -276,6 +257,102 @@ public class ChartDataCalculatorTests
     }
 
     [Fact]
+    public void FindLatestLevel_UsesLatestValueOfEachReportingSeries()
+    {
+        // A late export is after the latest value in the list, because it starts at its own end.
+        var withLateExport = CreateLevels((80, -20, -4, 16), (3d, -4, -1, 3), (70, -2, -2, 1));
+        var stopped = CreateLevels((5, -290, -100, 190));
+        // Exports every 60 seconds, so its last one being 40 seconds ago doesn't mean it stopped.
+        var infrequent = CreateLevels((7, -280, -40, 4));
+
+        Assert.Equal(10, FindLatestLevel(withLateExport, stopped, infrequent));
+    }
+
+    [Theory]
+    // Exported once, after the end of the range.
+    [InlineData(1, 3d)]
+    // Repeated every second since before the end of the range.
+    [InlineData(10, 80d)]
+    public void FindLatestLevel_ValueEndsAfterRange_IsUsedWhenExportedInRange(int exportCount, double expected)
+    {
+        Assert.Equal(expected, FindLatestLevel(CreateLevels((3, -10, -5, 5), (80, -5, 5, exportCount))));
+    }
+
+    [Fact]
+    public void FindLatestLevel_RepeatedPastRange_DoesNotMakeOtherSeriesLookStopped()
+    {
+        var repeated = CreateLevels((4, -60, 600, 660));
+        var ended = CreateLevels((6, -60, 0, 60));
+
+        Assert.Equal(10, FindLatestLevel(repeated, ended));
+    }
+
+    [Fact]
+    public void FindLatestLevel_ValuesOutsideRange_ReturnsNull()
+    {
+        Assert.Null(FindLatestLevel(CreateLevels((1, -400, -300, 100), (2, 1, 2, 1))));
+    }
+
+    [Theory]
+    // Exported every second for a minute, then stopped. The next export is overdue after 1 second, plus 10 seconds of tolerance.
+    [InlineData(59, 60, 5, 47d)]
+    [InlineData(59, 60, 15, 40d)]
+    // Exported once, so how often it's exported is unknown.
+    [InlineData(0, 1, 65, 47d)]
+    [InlineData(0, 1, 75, 40d)]
+    // Imported after repeating for two hours, which only has the first and last exports.
+    [InlineData(7200, 2, 65, 47d)]
+    [InlineData(7200, 2, 75, 40d)]
+    // Exported every 100 seconds.
+    [InlineData(200, 3, 105, 47d)]
+    [InlineData(200, 3, 115, 40d)]
+    public void FindLatestLevel_SeriesFirstSeenLongAfterItsStart_IsLeftOutOnceStopped(int firstToLastSeconds, int exportCount, int stoppedSecondsAgo, double expected)
+    {
+        var last = s_startTime.AddSeconds(-stoppedSecondsAgo);
+        var first = last.AddSeconds(-firstToLastSeconds);
+        var appStart = first.AddHours(-8).UtcDateTime;
+        var number = new MetricValue<long>(7, appStart, last.UtcDateTime)
+        {
+            FirstEndTimeUnixNano = ToNanos(first),
+            Count = (ulong)exportCount
+        };
+        // The number of observations isn't the number of exports.
+        var histogram = new HistogramValue([7], sum: 7, count: 7, ToNanos(new DateTimeOffset(appStart)), ToNanos(last), explicitBounds: [],
+            aggregationStartUnixNano: ToNanos(new DateTimeOffset(appStart)), aggregationId: 1, OtlpAggregationTemporality.Cumulative)
+        {
+            FirstEndTimeUnixNano = ToNanos(first),
+            ExportCount = (ulong)exportCount
+        };
+
+        Assert.All(new MetricValueBase[] { number, histogram }, value =>
+        {
+            var stopped = new DimensionScope(capacity: 100, []);
+            stopped.Values.Add(value);
+
+            Assert.Equal(expected, FindLatestLevel(stopped, CreateLevels((40, -100, 0, 100))));
+        });
+    }
+
+    private static double? FindLatestLevel(params DimensionScope[] dimensions)
+        => new ChartDataCalculator(pointCount: 30, duration: TimeSpan.FromMinutes(5)).FindLatestLevel([.. dimensions], s_startTime);
+
+    // Start and end are in seconds from the end of the range.
+    private static DimensionScope CreateLevels(params (object Value, int Start, int End, int ExportCount)[] levels)
+    {
+        var dimension = new DimensionScope(capacity: 100, []);
+        foreach (var (value, startSeconds, endSeconds, exportCount) in levels)
+        {
+            var start = s_startTime.AddSeconds(startSeconds).UtcDateTime;
+            var end = s_startTime.AddSeconds(endSeconds).UtcDateTime;
+            MetricValueBase level = value is int integer ? new MetricValue<long>(integer, start, end) : new MetricValue<double>((double)value, start, end);
+            level.Count = (ulong)exportCount;
+            level.FirstEndTimeUnixNano = level.StartTimeUnixNano + (level.EndTimeUnixNano - level.StartTimeUnixNano) / level.Count;
+            dimension.Values.Add(level);
+        }
+        return dimension;
+    }
+
+    [Fact]
     public void CalculateChartValues_ProducesCorrectStructure()
     {
         var context = CreateContext();
@@ -285,7 +362,7 @@ public class ChartDataCalculatorTests
         dimension.AddPointValue(new NumberDataPoint
         {
             AsInt = 100,
-            StartTimeUnixNano = 0,
+            StartTimeUnixNano = ToNanos(s_startTime.AddHours(-1)),
             TimeUnixNano = long.MaxValue
         }, context);
 
@@ -299,10 +376,6 @@ public class ChartDataCalculatorTests
         var trace = data.Traces[0];
         Assert.Equal("Bytes", trace.Name);
         Assert.Equal(32, trace.Values.Count);
-        Assert.Equal(32, trace.DiffValues.Count);
-
-        // No tooltips are generated by the calculator.
-        Assert.Empty(trace.Tooltips);
 
         // Non-histogram charts produce no exemplars.
         Assert.Empty(data.Exemplars);
@@ -316,7 +389,7 @@ public class ChartDataCalculatorTests
         dimension.AddPointValue(new NumberDataPoint
         {
             AsInt = 1,
-            StartTimeUnixNano = 0,
+            StartTimeUnixNano = ToNanos(s_startTime.AddHours(-1)),
             TimeUnixNano = long.MaxValue
         }, context);
 
@@ -331,7 +404,7 @@ public class ChartDataCalculatorTests
     }
 
     [Fact]
-    public void CalculateCounterIncreaseValues_DimensionMissingFromInterval_NotTreatedAsReset()
+    public void CalculateCumulativeRates_DimensionMissingFromInterval_NotTreatedAsReset()
     {
         var context = CreateContext();
         var frequentDimension = new DimensionScope(capacity: 100, []);
@@ -360,13 +433,129 @@ public class ChartDataCalculatorTests
         }
 
         var calculator = new ChartDataCalculator(pointCount: 3, duration: TimeSpan.FromSeconds(30));
-        var increases = calculator.CalculateCounterIncreaseValues([frequentDimension, stoppedDimension], s_startTime, OtlpAggregationTemporality.Cumulative);
+        var rates = calculator.CalculateCumulativeRates([frequentDimension, stoppedDimension], s_startTime);
 
-        Assert.Equal([null, 1, 1, 0, null], increases);
+        // Each dimension increases by 1 every 10 seconds while it's reporting.
+        Assert.Equal([0.2, 0.2, 0.1, 0.1, null], rates.Select(rate => rate is { } value ? Math.Round(value, 6) : (double?)null));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(7)]
+    [InlineData(15)]
+    [InlineData(60)]
+    public void CalculateCounterSeries_CumulativeExportInterval_DoesNotChangeRate(int exportSeconds)
+    {
+        // The latest export is 3 seconds before the end, so it covers only part of the newest interval (-10s to 0s).
+        var exports = Enumerable.Range(0, 240 / exportSeconds)
+            .Select(i => -3 - i * exportSeconds)
+            .Reverse()
+            .Select(seconds => (seconds, 1000 + seconds * 2));
+
+        var rates = CalculateCumulativeRates(pointCount: 6, exports);
+
+        Assert.Equal([2, 2, 2, 2, 2, 2, 2, null], rates);
     }
 
     [Fact]
-    public void CalculateCounterIncreaseValues_DeltaExportsInSameInterval_AreSummed()
+    public void CalculateCounterSeries_CumulativeIncreaseAfterIdle_IsNotSpreadOverIdleTime()
+    {
+        // Exports with the same total are merged. The increase of 30 was between -25s and -15s.
+        var rates = CalculateCumulativeRates(pointCount: 6,
+            [(-65, 100), (-55, 100), (-45, 100), (-35, 100), (-25, 100), (-15, 130), (-5, 130)]);
+
+        Assert.Equal([0, 0, 0, 0, 1.5, 1.5, 0, null], rates);
+    }
+
+    [Fact]
+    public void CalculateCounterSeries_CumulativeReset_UsesNewTotalAsIncrease()
+    {
+        // The rate is 1 from -25s to -15s, then 2 until -5s.
+        var rates = CalculateCumulativeRates(pointCount: 3, [(-25, 100), (-15, 110), (-5, 20)]);
+
+        Assert.Equal([null, 1, 1.5, 2, null], rates);
+    }
+
+    [Fact]
+    public void CalculateCounterSeries_SingleCumulativeExport_HasNoRate()
+    {
+        var rates = CalculateCumulativeRates(pointCount: 3, [(-5, 100)]);
+
+        Assert.Equal([null, null, null, null, null], rates);
+    }
+
+    private static List<double?> CalculateCumulativeRates(int pointCount, IEnumerable<(int Seconds, int Total)> exports)
+    {
+        var context = CreateContext();
+        var dimension = new DimensionScope(capacity: 1000, []);
+        foreach (var (seconds, total) in exports)
+        {
+            dimension.AddPointValue(new NumberDataPoint
+            {
+                AsInt = total,
+                StartTimeUnixNano = ToNanos(s_startTime.AddSeconds(seconds - 10)),
+                TimeUnixNano = ToNanos(s_startTime.AddSeconds(seconds))
+            }, context);
+        }
+
+        var calculator = new ChartDataCalculator(pointCount, duration: TimeSpan.FromSeconds(pointCount * 10));
+        var (_, rates) = calculator.CalculateCounterSeries([dimension], s_startTime, OtlpAggregationTemporality.Cumulative, cumulativeTotals: []);
+
+        // Spreading an increase over intervals leaves rounding errors.
+        return [.. rates.Select(rate => rate is { } value ? Math.Round(value, 6) : (double?)null)];
+    }
+
+    [Theory]
+    [InlineData(OtlpAggregationTemporality.Cumulative)]
+    [InlineData(OtlpAggregationTemporality.Delta)]
+    public void CalculateLatestRate_UnevenExports_CoversFullIntervalLength(OtlpAggregationTemporality temporality)
+    {
+        // 2 per second, except for 20 in the first second after the last finished interval.
+        var context = CreateContext();
+        var dimension = new DimensionScope(capacity: 100, []);
+        var total = 0;
+        for (var second = -30; second <= 12; second++)
+        {
+            var increase = second == 1 ? 20 : 2;
+            total += increase;
+            var end = s_startTime.AddSeconds(second);
+            if (temporality == OtlpAggregationTemporality.Delta)
+            {
+                dimension.Values.Add(new MetricValue<long>(increase, end.AddSeconds(-1).UtcDateTime, end.UtcDateTime));
+            }
+            else
+            {
+                dimension.AddPointValue(new NumberDataPoint { AsInt = total, StartTimeUnixNano = ToNanos(end.AddSeconds(-1)), TimeUnixNano = ToNanos(end) }, context);
+            }
+        }
+
+        var calculator = new ChartDataCalculator(pointCount: 3, duration: TimeSpan.FromSeconds(30));
+
+        // The increase of 20 counts until it's 10 seconds old.
+        Assert.Equal([2, 3.8, 3.8, 2], new[] { 0, 1, 10, 11 }.Select(second =>
+            Math.Round(calculator.CalculateLatestRate([dimension], s_startTime.AddSeconds(second), temporality)!.Value, 6)));
+    }
+
+    [Fact]
+    public void CalculateLatestRate_GroupedDeltaExports_AlwaysCoversSameNumberOfGroups()
+    {
+        // A 12 hour chart has 24 minute intervals, and its exports are added up in groups of 2 minutes. The last group is
+        // still being added to, and ends at the latest export.
+        var dimension = new DimensionScope(capacity: 100, []);
+        for (var minute = -60; minute <= 4; minute += 2)
+        {
+            dimension.Values.Add(new MetricValue<long>(120, s_startTime.AddMinutes(minute - 2).UtcDateTime, s_startTime.AddMinutes(minute).UtcDateTime));
+        }
+        dimension.Values.Add(new MetricValue<long>(60, s_startTime.AddMinutes(4).UtcDateTime, s_startTime.AddMinutes(5).UtcDateTime));
+
+        var calculator = new ChartDataCalculator(pointCount: 30, duration: TimeSpan.FromHours(12));
+
+        Assert.All([4, 4.99, 5, 5.99], minute =>
+            Assert.Equal(1, calculator.CalculateLatestRate([dimension], s_startTime.AddMinutes(minute), OtlpAggregationTemporality.Delta)));
+    }
+
+    [Fact]
+    public void CalculateDeltaIncreases_ExportsInSameInterval_AreSummed()
     {
         var context = CreateContext();
         var dimension = new DimensionScope(capacity: 100, []);
@@ -383,49 +572,19 @@ public class ChartDataCalculatorTests
         }
 
         var calculator = new ChartDataCalculator(pointCount: 3, duration: TimeSpan.FromSeconds(30));
-        var increases = calculator.CalculateCounterIncreaseValues([dimension], s_startTime, OtlpAggregationTemporality.Delta);
+        var increases = calculator.CalculateDeltaIncreases([dimension], s_startTime);
 
         Assert.Equal([null, null, 3, 10, null], increases);
     }
 
     [Fact]
-    public void CalculateCounterIncreaseValues_DeltaValueWithCount_CountsEachExport()
+    public void TryCalculatePoints_LateExport_FindsValueBeforeIt()
     {
-        var context = CreateContext();
-        var dimension = new DimensionScope(capacity: 100, []);
-
-        // An older dashboard stored exports with the same value as one value with a count.
-        foreach (var end in new[] { -25, -15, -5 })
-        {
-            dimension.AddPointValue(new NumberDataPoint
-            {
-                AsInt = 5,
-                StartTimeUnixNano = ToNanos(s_startTime.AddSeconds(end - 10)),
-                TimeUnixNano = ToNanos(s_startTime.AddSeconds(end))
-            }, context);
-        }
-        Assert.Single(dimension.Values);
-
-        var calculator = new ChartDataCalculator(pointCount: 3, duration: TimeSpan.FromSeconds(30));
-        var increases = calculator.CalculateCounterIncreaseValues([dimension], s_startTime, OtlpAggregationTemporality.Delta);
-
-        Assert.Equal(15, increases.Sum());
-
-        // Refreshing a chart clones its values through the instrument cache, which must keep the count.
-        var cached = CreateInstrumentData([dimension], OtlpInstrumentType.Sum, OtlpAggregationTemporality.Delta);
-        var merged = MetricInstrumentDataCache.Merge(cached, cached, [], s_startTime.AddHours(-1).UtcDateTime);
-        Assert.Equal(15, calculator.CalculateCounterIncreaseValues(merged.Dimensions, s_startTime, OtlpAggregationTemporality.Delta).Sum());
-    }
-
-    [Fact]
-    public void TryCalculatePoints_IntegerAndDoubleRollupsWithEndsOutOfOrder_FindBothRows()
-    {
-        // Values are ordered by start. An instrument's integer and double values are rolled up separately, so a later
-        // row can end before an earlier one.
+        // Values are ordered by start, so a late export comes after a value that ends later.
         var dimension = new DimensionScope(capacity: 100, []);
         var start = s_startTime.UtcDateTime;
         dimension.Values.Add(new MetricValue<long>(10, start, start.AddSeconds(11)));
-        dimension.Values.Add(new MetricValue<double>(5, start.AddSeconds(1), start.AddSeconds(9)));
+        dimension.Values.Add(new MetricValue<long>(5, start.AddSeconds(9), start.AddSeconds(9)));
         var bucketStart = s_startTime.AddSeconds(10);
         var bucketEnd = s_startTime.AddSeconds(20);
 
@@ -538,15 +697,7 @@ public class ChartDataCalculatorTests
     }
 
     [Fact]
-    public void CalculateCounterIncreases_DifferenceOverflows_StaysFinite()
-    {
-        var increases = ChartDataCalculator.CalculateCounterIncreases([double.MinValue, double.MaxValue], OtlpAggregationTemporality.Cumulative);
-
-        Assert.Equal([null, double.MaxValue], increases);
-    }
-
-    [Fact]
-    public void CalculateCounterIncreaseValues_DimensionTotalOverflows_StaysFinite()
+    public void CalculateCumulativeRates_Overflows_StaysFinite()
     {
         var calculator = new ChartDataCalculator(pointCount: 2, duration: TimeSpan.FromSeconds(20));
         var dimensions = new List<DimensionScope>();
@@ -554,25 +705,27 @@ public class ChartDataCalculatorTests
         {
             var dimension = new DimensionScope(capacity: 100, []);
             var start = s_startTime.UtcDateTime;
-            dimension.Values.Add(new MetricValue<double>(0, start.AddSeconds(-25), start.AddSeconds(-25)));
-            dimension.Values.Add(new MetricValue<double>(double.MaxValue, start.AddSeconds(-5), start.AddSeconds(-5)));
+            dimension.Values.Add(new MetricValue<double>(double.MaxValue, start.AddSeconds(-5.5), start.AddSeconds(-5))
+            {
+                Increase = new MetricIncrease(double.MaxValue, ToNanos(s_startTime.AddSeconds(-5.5)))
+            });
             dimensions.Add(dimension);
         }
 
-        var increases = calculator.CalculateCounterIncreaseValues(dimensions, s_startTime, OtlpAggregationTemporality.Cumulative);
+        var rates = calculator.CalculateCumulativeRates(dimensions, s_startTime);
 
-        // Each dimension increases by the largest finite value in the third interval, and their total overflows.
-        Assert.Equal([null, null, double.MaxValue, null], increases);
+        // The rate of each dimension over half a second and the total of the dimensions overflow.
+        Assert.Equal([null, null, double.MaxValue, null], rates);
     }
 
     [Fact]
-    public void CalculateCounterIncreaseValues_NoDimensions_AllNullValues()
+    public void CalculateCumulativeRates_NoDimensions_AllNullValues()
     {
         var calculator = new ChartDataCalculator(pointCount: 3, duration: TimeSpan.FromSeconds(30));
 
-        var increases = calculator.CalculateCounterIncreaseValues([], s_startTime, OtlpAggregationTemporality.Cumulative);
+        var rates = calculator.CalculateCumulativeRates([], s_startTime);
 
-        Assert.Equal([null, null, null, null, null], increases);
+        Assert.Equal([null, null, null, null, null], rates);
     }
 
     [Fact]
@@ -617,14 +770,10 @@ public class ChartDataCalculatorTests
 
         // Each trace should have 7 values (5 + 2 extra points).
         Assert.All(data.Traces, t => Assert.Equal(7, t.Values.Count));
-        Assert.All(data.Traces, t => Assert.Equal(7, t.DiffValues.Count));
-
-        // No tooltips are generated by the calculator.
-        Assert.All(data.Traces, t => Assert.Empty(t.Tooltips));
     }
 
     [Fact]
-    public void CalculateHistogramValues_NoDimensions_AllNullValuesAndDifferences()
+    public void CalculateHistogramValues_NoDimensions_AllNullValues()
     {
         var calculator = new ChartDataCalculator(pointCount: 5, duration: TimeSpan.FromSeconds(10));
         var data = calculator.CalculateHistogramValues([], s_startTime, ToLocal, "ms");
@@ -634,7 +783,6 @@ public class ChartDataCalculatorTests
         Assert.All(data.Traces, trace =>
         {
             Assert.Equal([null, null, null, null, null, null, null], trace.Values);
-            Assert.Equal(trace.Values, trace.DiffValues);
         });
     }
 
@@ -654,17 +802,18 @@ public class ChartDataCalculatorTests
         var data = calculator.CalculateHistogramValues([dimension], s_startTime, ToLocal, "ms");
 
         Assert.False(data.HasIncompatibleHistogramBounds);
-        Assert.Collection(data.Traces,
-            trace => AssertTrace(trace, percentile: 50, value: 10, difference: 10),
-            trace => AssertTrace(trace, percentile: 90, value: sameBucket ? 10 : 50, difference: sameBucket ? 0 : 40),
-            trace => AssertTrace(trace, percentile: 99, value: sameBucket ? 10 : 100, difference: sameBucket ? 0 : 50));
+        Assert.Equal(3, data.Traces.Count);
+        AssertTrace(index: 0, percentile: 50, value: 10, difference: 10);
+        AssertTrace(index: 1, percentile: 90, value: sameBucket ? 10 : 50, difference: sameBucket ? 0 : 40);
+        AssertTrace(index: 2, percentile: 99, value: sameBucket ? 10 : 100, difference: sameBucket ? 0 : 50);
 
-        void AssertTrace(ChartTrace trace, int percentile, double value, double difference)
+        void AssertTrace(int index, int percentile, double value, double difference)
         {
+            var trace = data.Traces[index];
             var hasLastValue = temporality == OtlpAggregationTemporality.Cumulative;
             Assert.Equal(percentile, trace.Percentile);
             Assert.Equal([null, null, null, null, null, value, hasLastValue ? value : null], trace.Values);
-            Assert.Equal([null, null, null, null, null, difference, hasLastValue ? difference : null], trace.DiffValues);
+            Assert.Equal([null, null, null, null, null, difference, hasLastValue ? difference : null], PlotlyChart.GetStackedValues(trace, index > 0 ? data.Traces[index - 1] : null));
         }
     }
 
@@ -866,88 +1015,6 @@ public class ChartDataCalculatorTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void AddHistogramValue_InvalidPoint_RejectsBeforeExtendingSnapshot(bool nonFiniteSum)
-    {
-        var context = CreateContext();
-        var dimension = new DimensionScope(100, []);
-        var time = s_startTime.UtcDateTime;
-        var valid = HistogramTestHelpers.CreatePoint(time, time.AddMilliseconds(100), [10, 0], [100]);
-        dimension.AddHistogramValue(valid, OtlpAggregationTemporality.Cumulative, context);
-        var previous = Assert.IsType<HistogramValue>(Assert.Single(dimension.Values));
-        var invalid = nonFiniteSum
-            ? HistogramTestHelpers.CreatePoint(time, time.AddMilliseconds(200), [10, 0], [100])
-            : HistogramTestHelpers.CreatePoint(time, time.AddMilliseconds(200), [1], []);
-        if (nonFiniteSum)
-        {
-            invalid.Sum = double.NaN;
-        }
-
-        var exception = Assert.Throws<InvalidOperationException>(
-            () => dimension.AddHistogramValue(invalid, OtlpAggregationTemporality.Cumulative, context));
-
-        Assert.Equal(nonFiniteSum
-            ? "Histogram data point sum must be finite."
-            : "Histogram data point has bucket counts without any explicit bounds.", exception.Message);
-        Assert.Same(previous, Assert.Single(dimension.Values));
-        Assert.Equal(time.AddMilliseconds(100), previous.End);
-        Assert.Equal(10UL, previous.Count);
-        valid.TimeUnixNano = ToNanos(s_startTime.AddMilliseconds(300));
-        dimension.AddHistogramValue(valid, OtlpAggregationTemporality.Cumulative, context);
-        Assert.Same(previous, Assert.Single(dimension.Values));
-        Assert.Equal(time.AddMilliseconds(300), previous.End);
-    }
-
-    [Theory]
-    [InlineData(15ul, false)]
-    [InlineData(20ul, false)]
-    [InlineData(25ul, false)]
-    [InlineData(15ul, true)]
-    public void AddHistogramValue_StaleCumulativePoint_RejectsBeforeMutatingAggregation(ulong staleCount, bool changedStart)
-    {
-        var context = CreateContext();
-        var dimension = new DimensionScope(100, []);
-        var time = s_startTime.UtcDateTime;
-        dimension.AddHistogramValue(HistogramTestHelpers.CreatePoint(time, time.AddMilliseconds(100), [10, 0], [100]),
-            OtlpAggregationTemporality.Cumulative, context);
-        dimension.AddHistogramValue(HistogramTestHelpers.CreatePoint(time, time.AddMilliseconds(200), [20, 0], [100]),
-            OtlpAggregationTemporality.Cumulative, context);
-        var previous = Assert.IsType<HistogramValue>(dimension.Values[1]);
-        var stale = HistogramTestHelpers.CreatePoint(
-            changedStart ? time.AddSeconds(-1) : time, time.AddMilliseconds(150), [staleCount, 0], [100]);
-
-        var exception = Assert.Throws<InvalidOperationException>(
-            () => dimension.AddHistogramValue(stale, OtlpAggregationTemporality.Cumulative, context));
-
-        Assert.Equal("Cumulative histogram point timestamp is earlier than the previous point.", exception.Message);
-        Assert.Equal(2, dimension.Values.Count);
-        Assert.Equal(time.AddMilliseconds(200), previous.End);
-        Assert.Equal(20ul, previous.Count);
-        dimension.AddHistogramValue(HistogramTestHelpers.CreatePoint(time, time.AddMilliseconds(300), [25, 0], [100]),
-            OtlpAggregationTemporality.Cumulative, context);
-        Assert.Equal(
-            [(time, time.AddMilliseconds(100), 10ul),
-             (time.AddMilliseconds(100), time.AddMilliseconds(200), 20ul),
-             (time.AddMilliseconds(200), time.AddMilliseconds(300), 25ul)],
-            dimension.Values.Cast<HistogramValue>().Select(value => (value.Start, value.End, value.Count)));
-        Assert.All(dimension.Values.Cast<HistogramValue>(), value => Assert.Equal(previous.AggregationId, value.AggregationId));
-
-        var traces = new Dictionary<int, ChartTrace>
-        {
-            [50] = new() { Name = "P50", Percentile = 50 },
-            [90] = new() { Name = "P90", Percentile = 90 },
-            [99] = new() { Name = "P99", Percentile = 99 }
-        };
-        Assert.True(ChartDataCalculator.TryCalculateHistogramPoints([dimension], s_startTime, s_startTime.AddSeconds(1),
-            traces, [], out var incompatibleBounds));
-        Assert.False(incompatibleBounds);
-        Assert.All(traces.Values, trace => Assert.Equal([100d], trace.Values));
-        Assert.True(ChartDataCalculator.TryCalculatePoint([dimension], s_startTime, s_startTime.AddSeconds(1), out var count));
-        Assert.Equal(25, count);
-    }
-
-    [Theory]
     [InlineData(OtlpAggregationTemporality.Cumulative)]
     [InlineData(OtlpAggregationTemporality.Delta)]
     public void CalculateHistogramValues_NoSharedBounds_ReportsUnavailablePercentilesAndRetainsCount(OtlpAggregationTemporality temporality)
@@ -966,7 +1033,6 @@ public class ChartDataCalculatorTests
         Assert.All(data.Traces, trace =>
         {
             Assert.Equal([null, null, null, null, null, null, null], trace.Values);
-            Assert.Equal(trace.Values, trace.DiffValues);
         });
         Assert.True(ChartDataCalculator.TryCalculatePoint([first, second], time, time.AddSeconds(1), out var count));
         Assert.Equal(8, count);
@@ -1079,7 +1145,6 @@ public class ChartDataCalculatorTests
 
         var trace = Assert.Single(data.Traces);
         Assert.Equal([null, 100d, nextCount], trace.Values);
-        Assert.Equal(trace.Values, trace.DiffValues);
         Assert.Equal([s_startTime, s_startTime.AddSeconds(1), s_startTime.AddSeconds(2)], data.XValues);
     }
 
@@ -1091,7 +1156,7 @@ public class ChartDataCalculatorTests
         dimension.AddPointValue(new NumberDataPoint
         {
             AsInt = 1,
-            StartTimeUnixNano = 0,
+            StartTimeUnixNano = ToNanos(s_startTime.AddHours(-1)),
             TimeUnixNano = long.MaxValue
         }, context);
 
@@ -1111,22 +1176,22 @@ public class ChartDataCalculatorTests
         var start = s_startTime.UtcDateTime;
         KeyValuePair<string, string>[] firstAttributes = [KeyValuePair.Create("dimension", "first")];
         KeyValuePair<string, string>[] secondAttributes = [KeyValuePair.Create("dimension", "second")];
-        var cachedDimension = new DimensionScope(capacity: 100, firstAttributes);
+        var cachedDimension = new DimensionScope(capacity: 100, firstAttributes) { DimensionId = 1 };
         cachedDimension.Values.Add(new MetricValue<long>(1, start, start.AddSeconds(1)));
         cachedDimension.Values.Add(new MetricValue<long>(2, start.AddSeconds(1), start.AddSeconds(2)));
 
-        var refreshedDimension = new DimensionScope(capacity: 100, firstAttributes);
+        var refreshedDimension = new DimensionScope(capacity: 100, firstAttributes) { DimensionId = 1 };
         refreshedDimension.Values.Add(new MetricValue<long>(1, start, start.AddSeconds(1)));
         refreshedDimension.Values.Add(new MetricValue<long>(2, start.AddSeconds(1), start.AddSeconds(3)));
         refreshedDimension.Values.Add(new MetricValue<long>(3, start.AddSeconds(3), start.AddSeconds(4)));
-        var newDimension = new DimensionScope(capacity: 100, secondAttributes);
+        var newDimension = new DimensionScope(capacity: 100, secondAttributes) { DimensionId = 2 };
         newDimension.Values.Add(new MetricValue<long>(4, start.AddSeconds(3), start.AddSeconds(4)));
 
         var cached = CreateInstrumentData([cachedDimension], OtlpInstrumentType.Gauge, OtlpAggregationTemporality.Cumulative);
         var refreshed = CreateInstrumentData([refreshedDimension, newDimension], OtlpInstrumentType.Gauge, OtlpAggregationTemporality.Cumulative);
         var cursors = new List<MetricDimensionCursor>
         {
-            new() { Attributes = firstAttributes, StartTime = start.AddSeconds(1) }
+            new() { DimensionId = 1, StartTime = start.AddSeconds(1) }
         };
 
         var merged = MetricInstrumentDataCache.Merge(cached, refreshed, cursors, start);
@@ -1183,7 +1248,7 @@ public class ChartDataCalculatorTests
         var merged = MetricInstrumentDataCache.Merge(
             CreateInstrumentData([cachedDimension], OtlpInstrumentType.Sum, OtlpAggregationTemporality.Delta),
             CreateInstrumentData([refreshedDimension], OtlpInstrumentType.Sum, OtlpAggregationTemporality.Delta),
-            [new MetricDimensionCursor { Attributes = [], StartTime = start.AddSeconds(60) }],
+            [new MetricDimensionCursor { DimensionId = cachedDimension.DimensionId, StartTime = start.AddSeconds(60) }],
             start);
 
         Assert.Collection(

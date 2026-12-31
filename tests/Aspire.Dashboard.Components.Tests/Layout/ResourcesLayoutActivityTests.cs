@@ -7,6 +7,7 @@ using Aspire.Dashboard.Components.Resize;
 using Aspire.Dashboard.Components.Tests.Shared;
 using Aspire.Dashboard.Extensions;
 using Aspire.Dashboard.Model;
+using Aspire.Dashboard.Model.BrowserStorage;
 using Aspire.Dashboard.Model.Otlp;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Otlp.Storage;
@@ -176,7 +177,7 @@ public class ResourcesLayoutActivityTests : DashboardTestContext
                 }));
         var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
         await AddLogAsync(SeverityNumber.Info);
-        Services.GetRequiredService<NavigationManager>().NavigateTo("/resources?pane=tags");
+        await NavigateToTagGroupedResourcesAsync();
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
         cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
         ResourceSetupHelpers.ToggleResourceList(cut);
@@ -300,7 +301,7 @@ public class ResourcesLayoutActivityTests : DashboardTestContext
                 });
         }
         await SeedAsync("initial", names);
-        Services.GetRequiredService<NavigationManager>().NavigateTo("/resources?pane=tags");
+        await NavigateToTagGroupedResourcesAsync();
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
         cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
         ResourceSetupHelpers.ToggleResourceList(cut);
@@ -449,8 +450,8 @@ public class ResourcesLayoutActivityTests : DashboardTestContext
         var tags = Services.GetRequiredService<ResourceTagStore>();
         await tags.AddTagAsync("api-TestId", "Backend");
         await tags.AddTagAsync("api-TestId", "Shared");
+        await NavigateToTagGroupedResourcesAsync();
         var navigation = Services.GetRequiredService<NavigationManager>();
-        navigation.NavigateTo("/resources?pane=tags");
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
         cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
         Assert.Equal(0, Volatile.Read(ref calls));
@@ -538,7 +539,7 @@ public class ResourcesLayoutActivityTests : DashboardTestContext
                 } } }
             }
         });
-        Services.GetRequiredService<NavigationManager>().NavigateTo("/resources?pane=tags");
+        await NavigateToTagGroupedResourcesAsync();
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
         cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
         ResourceSetupHelpers.ToggleResourceList(cut);
@@ -611,7 +612,7 @@ public class ResourcesLayoutActivityTests : DashboardTestContext
         }
 
         await SeedAsync("1");
-        Services.GetRequiredService<NavigationManager>().NavigateTo("/resources?pane=tags");
+        await NavigateToTagGroupedResourcesAsync();
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
         cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
         ResourceSetupHelpers.ToggleResourceList(cut);
@@ -623,5 +624,12 @@ public class ResourcesLayoutActivityTests : DashboardTestContext
             Assert.Equal(2, Volatile.Read(ref calls));
             Assert.Empty(cut.FindAll(".resource-row-insight"));
         });
+    }
+
+    private async Task NavigateToTagGroupedResourcesAsync()
+    {
+        await Services.GetRequiredService<ILocalStorage>()
+            .SetUnprotectedAsync(BrowserStorageKeys.ResourcePaneGrouping, nameof(ResourcePaneGrouping.Tags));
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceListUrl());
     }
 }

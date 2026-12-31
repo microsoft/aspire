@@ -158,16 +158,7 @@ internal sealed class SecretsStore
                     writer.Write(json);
                 }
 
-                if (OperatingSystem.IsWindows() && File.Exists(filePath))
-                {
-                    // Replacement preserves the destination DACL; a move would inherit the
-                    // temporary file's permissions from a potentially broader-access directory.
-                    File.Replace(tempFilename, filePath, destinationBackupFileName: null);
-                }
-                else
-                {
-                    File.Move(tempFilename, filePath, overwrite: true);
-                }
+                FileReplacement.MoveIntoPlace(tempFilename, filePath, overwrite: true, destinationExists: null);
 
                 if (!OperatingSystem.IsWindows())
                 {

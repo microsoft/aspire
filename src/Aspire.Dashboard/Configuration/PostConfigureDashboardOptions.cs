@@ -26,6 +26,18 @@ public sealed class PostConfigureDashboardOptions : IPostConfigureOptions<Dashbo
     {
         _logger.LogDebug($"PostConfigure {nameof(DashboardOptions)} with name '{name}'.");
 
+        var settingsStorage = options.UI.SettingsStorage;
+        options.UI.ResolvedSettingsStorage = settingsStorage switch
+        {
+            // The dashboard image inherits this setting from the .NET runtime-deps image.
+            null or "" => _configuration.GetBool(KnownConfigNames.DotnetRunningInContainer) == true
+                ? DashboardSettingsStorage.Browser
+                : DashboardSettingsStorage.File,
+            _ when string.Equals(settingsStorage.Trim(), nameof(DashboardSettingsStorage.File), StringComparison.OrdinalIgnoreCase) => DashboardSettingsStorage.File,
+            _ when string.Equals(settingsStorage.Trim(), nameof(DashboardSettingsStorage.Browser), StringComparison.OrdinalIgnoreCase) => DashboardSettingsStorage.Browser,
+            _ => null
+        };
+
         if (_configuration[DashboardConfigNames.DashboardApplicationName.EnvVarName] is { Length: > 0 } applicationName)
         {
             options.ApplicationName = applicationName;

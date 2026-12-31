@@ -595,6 +595,7 @@ public sealed class TelemetryExportServiceTests(ITestOutputHelper testOutputHelp
         Assert.NotNull(metric.Sum);
         Assert.NotNull(metric.Sum.DataPoints);
         Assert.NotEmpty(metric.Sum.DataPoints);
+        Assert.True(metric.Sum.IsMonotonic);
     }
 
     [Fact]

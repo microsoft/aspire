@@ -33,6 +33,7 @@ on:
       - '.github/workflows/run-tests.yml'
       - '.github/workflows/parse-command-line.py'
       - '.github/workflows/build-cli-e2e-image.yml'
+      - 'eng/scripts/load-cli-e2e-images.sh'
       - 'eng/scripts/verify-nonblocking-test-results.ps1'
       - 'eng/testing/CITestsProperties.props'
 
@@ -47,6 +48,7 @@ jobs:
     permissions:
       actions: read
       contents: read
+      packages: write
     with:
       testRunnerName: "QuarantinedTestRunsheetBuilder"
       attributeName: "QuarantinedTest"

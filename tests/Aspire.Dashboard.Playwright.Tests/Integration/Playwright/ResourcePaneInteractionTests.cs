@@ -387,7 +387,7 @@ public sealed class ResourcePaneInteractionTests : PlaywrightTestsBase<Resources
 
             await resizer.FocusAsync();
             await page.Keyboard.PressAsync("ArrowLeft");
-            const double storedFraction = 550d / 1920;
+            const double storedFraction = 0.286;
             await AssertWidthAsync(550);
             await AssertStoredFractionAsync(storedFraction);
             await page.SetViewportSizeAsync(2560, 900);
@@ -419,7 +419,7 @@ public sealed class ResourcePaneInteractionTests : PlaywrightTestsBase<Resources
 
             await resizer.DblClickAsync();
             await AssertWidthAsync(ResourcesLayout.MinimumPaneWidthPx, maximumWidth: 500);
-            await AssertStoredFractionAsync(0.21875);
+            await AssertStoredFractionAsync(0.219);
             await page.SetViewportSizeAsync(1920, 900);
             await AssertWidthAsync(420);
 

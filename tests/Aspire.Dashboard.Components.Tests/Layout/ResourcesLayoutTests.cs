@@ -345,8 +345,9 @@ public class ResourcesLayoutTests : DashboardTestContext
     public async Task CollapsedPane_ModifierSelectionKeepsPickerOpen(bool appHostEnabled, string modifier)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        var api = ModelTestHelpers.CreateResource("api-instance", displayName: "api");
         ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: appHostEnabled,
-            initialResources: [ModelTestHelpers.CreateResource("api"), ModelTestHelpers.CreateResource("cache"), ModelTestHelpers.CreateResource("worker")],
+            initialResources: [api, ModelTestHelpers.CreateResource("cache"), ModelTestHelpers.CreateResource("worker")],
             resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
         var storage = Assert.IsType<TestLocalStorage>(Services.GetRequiredService<ILocalStorage>());
         storage.OnGetUnprotectedAsync = key => key == BrowserStorageKeys.ResourcePaneCollapsed ? (true, true) : (false, null);
@@ -357,7 +358,7 @@ public class ResourcesLayoutTests : DashboardTestContext
             await AddTelemetryAsync("worker");
         }
         var navigation = Services.GetRequiredService<NavigationManager>();
-        navigation.NavigateTo(appHostEnabled ? DashboardUrls.ResourceOverviewUrl("api") : DashboardUrls.StructuredLogsUrl("api"));
+        navigation.NavigateTo(appHostEnabled ? DashboardUrls.ResourceOverviewUrl(api.Name) : DashboardUrls.StructuredLogsUrl("api"));
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
         cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
         await cut.Find("#resourcePanePickerButton").ClickAsync(new MouseEventArgs());
@@ -1129,13 +1130,16 @@ public class ResourcesLayoutTests : DashboardTestContext
     }
 
     [Theory]
-    [InlineData(420d, "21.875vw")]
-    [InlineData(1.01d, "21.875vw")]
-    [InlineData(0d, "21.875vw")]
-    [InlineData(-0.25d, "21.875vw")]
-    [InlineData(0.25d, "25vw")]
-    [InlineData(1d, "100vw")]
-    public async Task PaneWidth_UsesOnlyValidFractions(double width, string expectedWidth)
+    [InlineData(420d, "21.875vw", null)]
+    [InlineData(1.01d, "21.875vw", null)]
+    [InlineData(0d, "21.875vw", null)]
+    [InlineData(-0.25d, "21.875vw", null)]
+    [InlineData(0.25d, "25vw", 0.25d)]
+    [InlineData(1d, "100vw", 1d)]
+    [InlineData(0.234375d, "23.4375vw", 0.234d)]
+    [InlineData(0.21875d, "21.875vw", 0.219d)]
+    [InlineData(0.00025d, "0.025vw", 0.001d)]
+    public async Task PaneWidth_RoundsValidFractionsOnlyWhenSaving(double width, string expectedWidth, double? savedWidth)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
         ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
@@ -1164,9 +1168,51 @@ public class ResourcesLayoutTests : DashboardTestContext
         await cut.InvokeAsync(() => cut.Instance.SetPaneWidthFractionAsync(0.5));
         await cut.InvokeAsync(() => cut.Instance.SetPaneWidthFractionAsync(width));
 
-        var isValid = width is > 0 and <= 1;
-        Assert.Equal(isValid ? [0.5, width] : [0.5], savedWidths);
-        Assert.Equal(GetExpectedLayoutStyle(isValid ? expectedWidth : "50vw"), cut.Find(".resources-layout").GetAttribute("style"));
+        Assert.Equal(savedWidth is { } saved ? [0.5, saved] : [0.5], savedWidths);
+        Assert.Equal(GetExpectedLayoutStyle(savedWidth.HasValue ? expectedWidth : "50vw"), cut.Find(".resources-layout").GetAttribute("style"));
+    }
+
+    [Theory]
+    [InlineData("unexpected", true)]
+    [InlineData("canceled", false)]
+    [InlineData("disposed", false)]
+    public async Task PaneWidth_DispatchesUnexpectedCallbackFailures(string failureKind, bool dispatch)
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("api")],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        Exception failure = failureKind switch
+        {
+            "unexpected" => new InvalidOperationException("Unexpected resize failure."),
+            "canceled" => new OperationCanceledException(),
+            "disposed" => new ObjectDisposedException("browser storage"),
+            _ => throw new ArgumentOutOfRangeException(nameof(failureKind))
+        };
+        var storage = Assert.IsType<TestLocalStorage>(Services.GetRequiredService<ILocalStorage>());
+        storage.OnSetUnprotectedAsync = (key, _) =>
+        {
+            if (key == BrowserStorageKeys.ResourcePaneWidth)
+            {
+                throw failure;
+            }
+        };
+
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+
+        if (dispatch)
+        {
+            await ResizeAsync();
+            Assert.Same(failure, await Renderer.UnhandledException.DefaultTimeout());
+        }
+        else
+        {
+            Assert.IsAssignableFrom(failure.GetType(), await Record.ExceptionAsync(ResizeAsync));
+            Assert.False(Renderer.UnhandledException.IsCompleted);
+        }
+
+        Task ResizeAsync() => cut.InvokeAsync(() => cut.Instance.SetPaneWidthFractionAsync(0.5));
     }
 
     private static string GetExpectedLayoutStyle(string expandedWidth) =>
@@ -1650,8 +1696,8 @@ public class ResourcesLayoutTests : DashboardTestContext
         var cut = await RenderTagGroupsAsync(selected: "tag-c",
             ("tag-a", "Alpha"), ("tag-c", "Alpha"), ("tag-b", "Beta"), ("tag-c", "Beta"));
         var navigation = Services.GetRequiredService<NavigationManager>();
-        // The same selection at another location, like a pane or tab change in the query.
-        var start = navigation.Uri + "?pane=tags";
+        // The same selection at another location, like a filter change in the query.
+        var start = navigation.Uri + "?filter=initial";
         await cut.InvokeAsync(() => navigation.NavigateTo(start));
         cut.Render();
 
@@ -1815,7 +1861,7 @@ public class ResourcesLayoutTests : DashboardTestContext
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task AppHost_ReorderReadFailureWarnsAndPreservesOrderAndAnnouncement(bool groupReorder)
+    public async Task AppHost_ReorderReadFailureReachesTheRenderer(bool groupReorder)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
         ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
@@ -1830,7 +1876,6 @@ public class ResourcesLayoutTests : DashboardTestContext
         var appName = Services.GetRequiredService<IOptions<DashboardOptions>>().Value.GetApplicationNameOrDefault();
         var storageKey = groupReorder ? BrowserStorageKeys.GroupOrderKey(appName) : BrowserStorageKeys.ResourceOrderKey(appName);
         Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceListUrl());
-        var toasts = Render<FluentToastProvider>();
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
         cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
         var originalOrder = GetOrder();
@@ -1845,9 +1890,7 @@ public class ResourcesLayoutTests : DashboardTestContext
 
         storage.IsReadFailed = key => key == storageKey;
         Assert.False(await ReorderAsync(after: true));
-        toasts.WaitForAssertion(() =>
-            Assert.Equal(Resources.Layout.BrowserStorageSaveFailed, Assert.Single(toasts.FindComponents<FluentToast>()).Instance.Title));
-        cut.Render();
+        Assert.IsType<InvalidOperationException>(await Renderer.UnhandledException.DefaultTimeout());
         Assert.Equal([source, target], GetOrder());
         Assert.Equal(announcement, GetAnnouncement());
 
@@ -2316,23 +2359,24 @@ public class ResourcesLayoutTests : DashboardTestContext
         var preferences = Services.GetRequiredService<DashboardViewPreferences>();
         await cut.InvokeAsync(() => preferences.SetDensityAsync(ResourceListDensity.Compact));
         cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".resource-pane-list.density-compact")));
-        AssertCompactRows();
+        // The badge on the icon marks the persistent container, so the sidebar's type text doesn't.
+        AssertCompactRows(cacheTypeText: "Container");
         Assert.Empty(cut.FindAll("[data-resource-name='api'] .persistent-container-badge"));
         Assert.Single(cut.FindAll("[data-resource-name='cache'] .persistent-container-badge"));
         Assert.Equal("Running; Project; Health state: Healthy", cut.Find("[data-resource-name='api'] .resource-row-link").GetAttribute("aria-description"));
 
         // The expanded resource list keeps the same single-line identity next to its metadata columns.
         ResourceSetupHelpers.ToggleResourceList(cut);
-        AssertCompactRows();
+        AssertCompactRows(cacheTypeText: "Container (persistent)");
 
         // One line per resource: the name, then the type and state columns, with no second line of state text.
-        void AssertCompactRows()
+        void AssertCompactRows(string cacheTypeText)
         {
             Assert.Empty(cut.FindAll("[data-resource-name] .resource-row-sub"));
             Assert.Equal("Project", Assert.Single(cut.FindAll("[data-resource-name='api'] .resource-row-meta .resource-row-type")).TextContent);
             var cacheType = Assert.Single(cut.FindAll("[data-resource-name='cache'] .resource-row-meta .resource-row-type"));
-            Assert.Equal("Container (persistent)", cacheType.TextContent);
-            Assert.True(cacheType.ClassList.Contains("resource-row-type-persistent"));
+            Assert.Equal(cacheTypeText, cacheType.TextContent);
+            Assert.Equal("Container (persistent)", cacheType.GetAttribute("data-tooltip"));
             Assert.Equal(["Running", "Running"],
                 cut.FindAll("[data-resource-name] .resource-row-meta-state").Select(state => state.GetAttribute("data-tooltip")));
         }
@@ -2392,15 +2436,15 @@ public class ResourcesLayoutTests : DashboardTestContext
             ],
             resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
         var navigation = Services.GetRequiredService<NavigationManager>();
-        navigation.NavigateTo("/resources/shell?pane=tags#output");
+        navigation.NavigateTo("/resources/shell?filter=initial#output");
         var header = Render<SectionOutlet>(p => p.Add(p => p.SectionName, MainLayout.HeaderContextSectionName));
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
         cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
         await header.Find("#tab-Terminal").ClickAsync(new MouseEventArgs());
-        Assert.Equal("http://localhost/terminals/resource/shell?pane=tags#output", navigation.Uri);
+        Assert.Equal("http://localhost/terminals/resource/shell?filter=initial#output", navigation.Uri);
         cut.Render();
         await header.Find("#tab-Overview").ClickAsync(new MouseEventArgs());
-        Assert.Equal("http://localhost/resources/shell?pane=tags#output", navigation.Uri);
+        Assert.Equal("http://localhost/resources/shell?filter=initial#output", navigation.Uri);
     }
 
     [Fact]
@@ -2554,7 +2598,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         Assert.Equal(originalStyle, preview.Find("svg").GetAttribute("style"));
 
         using var overview = Render<FluentStack>(builder => builder.AddChildContent(
-            cut.Instance.RenderResourceActions(resource, showLabels: true, row: null)));
+            cut.Instance.RenderResourceActions(resource, showLabels: true, ResourcesLayout.GetHighlightedCommands(resource))));
         preview.Render();
         Assert.Equal(originalStyle, preview.Find("svg").GetAttribute("style"));
 
@@ -2951,6 +2995,40 @@ public class ResourcesLayoutTests : DashboardTestContext
         Assert.Contains(menu.Instance.ItemsProvider(), item => item.Text == "stop");
     }
 
+    [Theory]
+    [InlineData(false, false, true, new[] { "deploy api", "inspect api", "Actions for api" })]
+    [InlineData(false, true, true, new[] { "https: https://localhost:5001", "deploy api", "Actions for api" })]
+    [InlineData(true, false, true, new[] { "deploy api", "Actions for api", "1 unviewed error logs" })]
+    [InlineData(true, true, true, new[] { "https: https://localhost:5001", "Actions for api", "1 unviewed error logs" })]
+    [InlineData(true, false, false, new[] { "stop api", "Actions for api", "1 unviewed error logs" })]
+    [InlineData(true, true, false, new[] { "https: https://localhost:5001", "Actions for api", "1 unviewed error logs" })]
+    public async Task Sidebar_ShowsAtMostThreeButtons(bool hasError, bool hasLink, bool hasCustomCommands, string[] expected)
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        static CommandViewModel Command(string name) =>
+            new(name, CommandViewModelState.Enabled, name, "", confirmationMessage: "", argumentInputs: [], isHighlighted: true, iconName: "", iconVariant: IconVariant.Regular);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources:
+            [
+                ModelTestHelpers.CreateResource("api", state: KnownResourceState.Running,
+                    urls: hasLink ? [new UrlViewModel("https", new Uri("https://localhost:5001"), false, false, UrlDisplayPropertiesViewModel.Empty)] : [],
+                    commands: hasCustomCommands
+                        ? [Command(CommandViewModel.StopCommand), Command("deploy"), Command("inspect")]
+                        : [Command(CommandViewModel.StopCommand)])
+            ], resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        if (hasError)
+        {
+            await AddTelemetryAsync("api", severity: SeverityNumber.Error);
+        }
+
+        // The docked list beside the overview of all resources. The default URL, "/", is the full-page table.
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceListUrl());
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
+
+        cut.WaitForAssertion(() => Assert.Equal(expected,
+            cut.FindAll("[data-resource-name='api'] :is(.resource-row-actions :is(a, fluent-button), .resource-row-error-link)").Select(button => button.GetAttribute("aria-label"))));
+    }
+
     [Fact]
     public void Relationships_KeepParentWaitAndReferenceMeaningInRepeatedTagMemberships()
     {
@@ -3059,8 +3137,8 @@ public class ResourcesLayoutTests : DashboardTestContext
             ],
             resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
         var navigation = Services.GetRequiredService<NavigationManager>();
-        const string initialUrl = "/resources?resource=api&resource=shell&pane=tags&filter=one&filter=two#output";
-        const string terminalUrl = "/terminals/resource/shell?pane=tags&filter=one&filter=two#output";
+        const string initialUrl = "/resources?resource=api&resource=shell&filter=one&filter=two#output";
+        const string terminalUrl = "/terminals/resource/shell?filter=one&filter=two#output";
         navigation.NavigateTo(initialUrl);
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
         cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
@@ -3544,8 +3622,8 @@ public class ResourcesLayoutTests : DashboardTestContext
         Assert.Equal(string.Empty, navigationManager.ToBaseRelativePath(navigationManager.Uri));
         var allRow = cut.Find(".resource-row-all");
         Assert.Equal("All resources", allRow.QuerySelector(".resource-row-name")!.TextContent.Trim());
-        Assert.True(allRow.ClassList.Contains("selected"));
-        Assert.Equal("page", allRow.QuerySelector(".resource-row-link")!.GetAttribute("aria-current"));
+        Assert.False(allRow.ClassList.Contains("selected"));
+        Assert.Null(allRow.QuerySelector(".resource-row-link")!.GetAttribute("aria-current"));
         Assert.Empty(cut.FindAll(".resource-row.selected[data-resource-name]"));
         // No tab is shown selected, but the overview is kept as the tab to open for a selection.
         Assert.Empty(header.FindAll(".resources-tab-header [aria-current]"));
@@ -3558,6 +3636,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         Assert.False(cut.Find(".resources-layout").ClassList.Contains("pane-full-canvas"));
         Assert.Equal("resources", navigationManager.ToBaseRelativePath(navigationManager.Uri));
         Assert.Equal(["tab-Overview"], header.FindAll(".resources-tab-header [aria-current='page']").Select(t => t.Id));
+        Assert.Equal("page", cut.Find(".resource-row-all.selected .resource-row-link").GetAttribute("aria-current"));
         Assert.Equal("All resources", cut.Find(".resource-header-title").TextContent.Trim());
     }
 
@@ -3837,7 +3916,7 @@ public class ResourcesLayoutTests : DashboardTestContext
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
         var channel = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
-        var api = ModelTestHelpers.CreateResource("api");
+        var api = ModelTestHelpers.CreateResource("api-instance", displayName: "api");
         ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
             initialResources: [ModelTestHelpers.CreateResource("cache")], resourceChannelProvider: () => channel));
         var navigation = Services.GetRequiredService<NavigationManager>();
@@ -3852,7 +3931,8 @@ public class ResourcesLayoutTests : DashboardTestContext
         await AsyncTestHelpers.AssertIsTrueRetryAsync(
             () => cut.InvokeAsync(() => JSInterop.Invocations["scrollSidebarToSelection"].Count == 1),
             "The sidebar didn't scroll after the selected resource arrived.");
-        Assert.Equal("page", cut.Find("[data-resource-name='api'] .resource-row-link").GetAttribute("aria-current"));
+        Assert.Equal(api.Name, cut.Instance.SelectedResource?.Name);
+        Assert.Equal("page", cut.Find("[data-resource-name='api-instance'] .resource-row-link").GetAttribute("aria-current"));
     }
 
     [Fact]
@@ -4026,8 +4106,9 @@ public class ResourcesLayoutTests : DashboardTestContext
 
         await cut.InvokeAsync(() => Services.GetRequiredService<DashboardViewPreferences>().SetDensityAsync(density));
 
-        // Only compact sidebar rows have a type column; the other densities show the start time instead.
-        Assert.Equal(density is ResourceListDensity.Compact ? [expectedType] : [],
+        // Only compact sidebar rows have a type column; the other densities show the start time instead. The column
+        // leaves the lifetime to the badge.
+        Assert.Equal(density is ResourceListDensity.Compact ? ["Container"] : [],
             cut.FindAll("[data-resource-name='cache'] .resource-row-type").Select(type => type.TextContent));
         Assert.Equal($"Running; {expectedType}; Health state: Healthy", cut.Find("[data-resource-name='cache'] .resource-row-link").GetAttribute("aria-description"));
         ResourceSetupHelpers.ToggleResourceList(cut);
@@ -4189,71 +4270,6 @@ public class ResourcesLayoutTests : DashboardTestContext
         Assert.Empty(cut.FindAll(".resource-tag-group"));
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task AppHost_LegacyTagsViewSelectsAndPersistsTagGrouping(bool fromStorage)
-    {
-        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
-        var channel = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
-        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
-            initialResources: [ModelTestHelpers.CreateResource("api")], resourceChannelProvider: () => channel));
-        var storage = Assert.IsType<TestLocalStorage>(Services.GetRequiredService<ILocalStorage>());
-        storage.OnGetUnprotectedAsync = key => fromStorage && key == BrowserStorageKeys.ResourcePaneMode ? (true, "Tags") : (false, null);
-        string? storedGrouping = null;
-        string? storedPaneMode = null;
-        storage.OnSetUnprotectedAsync = (key, value) =>
-        {
-            if (key == BrowserStorageKeys.ResourcePaneGrouping)
-            {
-                storedGrouping = Assert.IsType<string>(value);
-            }
-            else if (key == BrowserStorageKeys.ResourcePaneMode)
-            {
-                storedPaneMode = Assert.IsType<string>(value);
-            }
-        };
-        await Services.GetRequiredService<ResourceTagStore>().AddTagAsync("api", "Backend");
-        Services.GetRequiredService<NavigationManager>().NavigateTo(fromStorage ? DashboardUrls.ResourceListUrl() : DashboardUrls.TagsUrl());
-        var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() =>
-        {
-            Assert.Equal("Backend", Assert.Single(cut.FindAll(".resource-tag-group")).GetAttribute("aria-label"));
-            Assert.Equal(ResourcePaneMode.Resources, Services.GetRequiredService<ResourcePaneState>().Mode);
-            Assert.Equal("Tags", storedGrouping);
-            Assert.Equal(nameof(ResourcePaneMode.Resources), storedPaneMode);
-        });
-    }
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void AppHost_LegacyTagsNavigationHandlesDisconnectedPersistence(bool grouping)
-    {
-        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
-        var channel = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
-        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
-            initialResources: [ModelTestHelpers.CreateResource("api")], resourceChannelProvider: () => channel));
-        var storage = Assert.IsType<TestLocalStorage>(Services.GetRequiredService<ILocalStorage>());
-        var disconnectedKey = grouping ? BrowserStorageKeys.ResourcePaneGrouping : BrowserStorageKeys.ResourcePaneMode;
-        var attempted = false;
-        storage.OnSetUnprotectedAsync = (key, _) =>
-        {
-            if (key == disconnectedKey)
-            {
-                attempted = true;
-                throw new JSDisconnectedException("The circuit disconnected during navigation.");
-            }
-        };
-        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.TagsUrl());
-        var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() =>
-        {
-            Assert.True(attempted);
-            Assert.True(cut.Instance.IsLoaded);
-        });
-    }
-
     [Fact]
     public async Task AppHost_StateGroupingCombinesUnknownStatesAndTracksResourceUpdates()
     {
@@ -4321,7 +4337,6 @@ public class ResourcesLayoutTests : DashboardTestContext
         ResourceSetupHelpers.SetupResourcesLayout(this, viewport, client);
         await AddTelemetryAsync("api");
         await AddTelemetryAsync("worker");
-        Services.GetRequiredService<ResourcePaneState>().SetMode(ResourcePaneMode.Tags);
         Services.GetRequiredService<NavigationManager>().NavigateTo(path);
 
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
@@ -4652,7 +4667,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         });
 
         // Former telemetry pane links are ignored, so all resources still include the app's resources.
-        navigation.NavigateTo("/structuredlogs?pane=telemetry");
+        navigation.NavigateTo("/structuredlogs?logLevel=error");
         cut.Render();
         await AddTelemetryAsync("worker");
         cut.WaitForAssertion(() =>
@@ -4737,7 +4752,6 @@ public class ResourcesLayoutTests : DashboardTestContext
         {
             BrowserStorageKeys.ResourcePaneCollapsed,
             BrowserStorageKeys.ResourcePaneWidth,
-            BrowserStorageKeys.ResourcePaneMode,
             BrowserStorageKeys.ResourcePaneGrouping,
             BrowserStorageKeys.ResourcePaneKinds,
             BrowserStorageKeys.ResourcesShowHiddenResources,
@@ -4851,7 +4865,7 @@ public class ResourcesLayoutTests : DashboardTestContext
     }
 
     [Fact]
-    public void OnInitialize_WhenStoredPaneModeMatches_SkipsRedundantWrite()
+    public void OnInitialize_LoadsWithoutWritingWhenSettingsAreUnavailable()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
         var client = new TestDashboardClient(
@@ -4861,23 +4875,17 @@ public class ResourcesLayoutTests : DashboardTestContext
         ResourceSetupHelpers.SetupResourcesLayout(this, viewport, client);
 
         var localStorage = Assert.IsType<TestLocalStorage>(Services.GetRequiredService<ILocalStorage>());
-        localStorage.OnGetUnprotectedAsync = key => key == BrowserStorageKeys.ResourcePaneMode
-            ? (true, nameof(ResourcePaneMode.Resources))
-            : (false, null);
-        var paneModeWrites = 0;
-        localStorage.OnSetUnprotectedAsync = (key, _) =>
-        {
-            if (key == BrowserStorageKeys.ResourcePaneMode)
-            {
-                paneModeWrites++;
-            }
-        };
+        localStorage.IsUnprotectedReadFailed = _ => true;
+        localStorage.OnSetUnprotectedAsync = (key, _) => throw new JSException($"Cannot save '{key}'.");
 
-        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.StructuredLogsUrl("api"));
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceListUrl());
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
 
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
-        Assert.Equal(0, paneModeWrites);
+        cut.WaitForAssertion(() =>
+        {
+            Assert.True(cut.Instance.IsLoaded);
+            Assert.Equal(["api"], cut.Instance.GetAllResourceNames());
+        });
     }
 
     [Fact]
@@ -4991,7 +4999,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         });
     }
 
-    private Task AddTelemetryAsync(string name, string? instanceId = null)
+    private Task AddTelemetryAsync(string name, string? instanceId = null, SeverityNumber? severity = null)
     {
         var resource = CreateResource(name, instanceId);
         if (instanceId is null)
@@ -5004,7 +5012,7 @@ public class ResourcesLayoutTests : DashboardTestContext
             new ResourceLogs
             {
                 Resource = resource,
-                ScopeLogs = { new ScopeLogs { Scope = CreateScope(), LogRecords = { CreateLogRecord() } } }
+                ScopeLogs = { new ScopeLogs { Scope = CreateScope(), LogRecords = { CreateLogRecord(severity: severity) } } }
             }
         ]);
     }

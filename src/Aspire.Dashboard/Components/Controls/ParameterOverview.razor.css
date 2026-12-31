@@ -8,16 +8,6 @@
     gap: var(--aspire-space-3);
 }
 
-.parameter-card {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    padding: 14px 16px;
-    border: 1px solid var(--colorNeutralStroke3);
-    border-radius: var(--aspire-radius-large);
-    background: var(--aspire-control-background);
-}
-
 .parameter-overview-grid ::deep > .overview-status-card {
     grid-column: 1;
 }
@@ -25,20 +15,6 @@
 .parameter-value-card {
     grid-column: 2;
     min-height: 220px;
-}
-
-.parameter-card-header {
-    display: flex;
-    align-items: center;
-    gap: var(--aspire-space-2);
-    margin-bottom: 10px;
-}
-
-.parameter-card-header h2 {
-    margin: 0;
-    font-size: var(--aspire-font-size-body);
-    font-weight: var(--aspire-font-weight-semibold);
-    line-height: 20px;
 }
 
 .parameter-sensitive-badge {

@@ -3,6 +3,7 @@
 
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.JSInterop;
 
 namespace Aspire.Dashboard.Components;
 
@@ -14,6 +15,11 @@ namespace Aspire.Dashboard.Components;
 /// </remarks>
 public partial class FilterPopover
 {
+    private bool _wasOpened;
+
+    [Inject]
+    public required IJSRuntime JS { get; init; }
+
     /// <summary>
     /// Gets or sets the id of the button that opens the popover. The button's style must set
     /// <c>anchor-name: --{AnchorId}</c>.
@@ -33,6 +39,9 @@ public partial class FilterPopover
     [Parameter, EditorRequired]
     public required bool Opened { get; set; }
 
+    [Parameter]
+    public string? InitialFocusId { get; set; }
+
     [Parameter, EditorRequired]
     public required EventCallback<bool> OpenedChanged { get; set; }
 
@@ -45,21 +54,31 @@ public partial class FilterPopover
     [Parameter, EditorRequired]
     public required EventCallback OnReset { get; set; }
 
-    /// <summary>
-    /// Raised after Escape closes the popover, so the owner can return focus to its button.
-    /// </summary>
-    [Parameter]
-    public EventCallback OnEscape { get; set; }
-
     [Parameter, EditorRequired]
     public required RenderFragment ChildContent { get; set; }
 
-    private async Task OnKeyDownAsync(KeyboardEventArgs args)
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (args.Key == "Escape")
+        if (_wasOpened == Opened)
         {
-            await OpenedChanged.InvokeAsync(false);
-            await OnEscape.InvokeAsync();
+            return;
         }
+
+        _wasOpened = Opened;
+        if (Opened && InitialFocusId is { } id)
+        {
+            // Unlike Fluent's autofocus, this checks for the element in the browser after a rapid close can remove it.
+            await JS.InvokeVoidAsync("focusElement", id);
+        }
+    }
+
+    private Task OnKeyDownAsync(KeyboardEventArgs args) => args.Key == "Escape" ? CloseAsync() : Task.CompletedTask;
+
+    private async Task CloseAsync()
+    {
+        await OpenedChanged.InvokeAsync(false);
+        // Closing removes the focused element, which would leave keyboard users at the start of the page. Clicking outside
+        // the popover also closes it, but doesn't come through here because focus belongs on what was clicked.
+        await JS.InvokeVoidAsync("focusElement", AnchorId);
     }
 }

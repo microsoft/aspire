@@ -192,11 +192,6 @@
         <target state="translated">淺色</target>
         <note>Option in the terminal footer's palette selector for a light terminal color scheme.</note>
       </trans-unit>
-      <trans-unit id="TerminalPaletteSaveFailed">
-        <source>Unable to save the terminal palette. Check that browser storage is available and try again.</source>
-        <target state="translated">無法儲存終端機調色盤。檢查瀏覽器儲存體是否可用，然後再試一次。</target>
-        <note>Error in the terminal view when the chosen color scheme cannot be saved to browser storage.</note>
-      </trans-unit>
       <trans-unit id="TerminalProgress">
         <source>Terminal progress</source>
         <target state="translated">終端機進度</target>

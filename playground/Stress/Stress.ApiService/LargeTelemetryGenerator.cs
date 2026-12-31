@@ -223,7 +223,7 @@ public sealed class LargeTelemetryGenerator(ILogger<LargeTelemetryGenerator> log
         var histogram = new Metric
         {
             Name = "histogram.cumulative.resets",
-            Description = "Cumulative counts restart twice, with new aggregation start timestamps and bucket layouts. Percentiles use each aggregation independently; Show count displays three rising ramps.",
+            Description = "Cumulative counts restart twice, with new aggregation start timestamps and bucket layouts. Percentiles use each aggregation independently; Count displays three rising ramps.",
             Unit = "ms",
             Histogram = new Histogram { AggregationTemporality = AggregationTemporality.Cumulative }
         };

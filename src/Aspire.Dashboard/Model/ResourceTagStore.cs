@@ -13,15 +13,14 @@ namespace Aspire.Dashboard.Model;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Tags describe the application rather than a single run, so they're kept in protected browser local storage under a key
-/// scoped to the application name, and every run of the application shows them. They aren't shared between browsers.
+/// Tags describe the application rather than a single run, so every run of the same application can show them.
 /// Tags are keyed by the resource's display name because replica names have a random suffix that changes on every
 /// run; a tag therefore applies to every replica of a resource.
 /// </para>
 /// <para>
 /// The store is scoped to a circuit. Reads are synchronous and return nothing until <see cref="EnsureLoadedAsync"/>
 /// has read the stored tags, which raises <see cref="Changed"/> so views showing tags update. Changes are merged with
-/// tags saved by other tabs of the same browser rather than replacing them; see <see cref="LocalStorageSetting{TValue}"/>.
+/// tags already saved by other instances rather than replacing them; see <see cref="LocalStorageSetting{TValue}"/>.
 /// </para>
 /// </remarks>
 public sealed class ResourceTagStore
@@ -32,10 +31,10 @@ public sealed class ResourceTagStore
     private readonly LocalStorageSetting<Dictionary<string, List<string>>> _setting;
     private readonly ILogger<ResourceTagStore> _logger;
 
-    public ResourceTagStore(ILocalStorage localStorage, LocalStorageLocks locks, IOptions<DashboardOptions> options, ILogger<ResourceTagStore> logger)
+    public ResourceTagStore(IDashboardSettingsRepository settings, IOptions<DashboardOptions> options, ILogger<ResourceTagStore> logger)
     {
         _logger = logger;
-        _setting = new(localStorage, locks, BrowserStorageKeys.ResourceTagsKey(options.Value.GetApplicationNameOrDefault()), logger, protect: true,
+        _setting = new(settings, BrowserStorageKeys.ResourceTagsKey(options.Value.GetApplicationNameOrDefault()), logger, protect: true,
             NormalizeTags, TagsEqual, () => Changed?.Invoke());
     }
 

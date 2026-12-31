@@ -130,6 +130,9 @@ jobs:
     needs: setup
     if: ${{ github.repository == 'microsoft/aspire' && needs.setup.outputs.is_cli_e2e == 'true' }}
     uses: ./.github/workflows/build-cli-e2e-image.yml
+    permissions:
+      contents: read
+      packages: write
 
   reproduce:
     name: "${{ matrix.os }} #${{ matrix.index }}"
@@ -143,6 +146,10 @@ jobs:
       }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    permissions:
+      actions: read
+      contents: read
+      packages: read
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.setup.outputs.matrix) }}
@@ -207,28 +214,28 @@ jobs:
         run: docker info
 
       - name: Download prebuilt CLI E2E Docker image
-        if: ${{ needs.setup.outputs.is_cli_e2e == 'true' && runner.os == 'Linux' }}
+        if: ${{ needs.build_cli_e2e_image.outputs.registryTag == '' && needs.setup.outputs.is_cli_e2e == 'true' && runner.os == 'Linux' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: cli-e2e-dotnet-image
           path: ${{ github.workspace }}/cli-e2e-image
 
       - name: Download prebuilt CLI E2E Java Docker image
-        if: ${{ needs.setup.outputs.is_cli_e2e == 'true' && runner.os == 'Linux' }}
+        if: ${{ needs.build_cli_e2e_image.outputs.registryTag == '' && needs.setup.outputs.is_cli_e2e == 'true' && runner.os == 'Linux' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: cli-e2e-polyglot-java-image
           path: ${{ github.workspace }}/cli-e2e-image
 
       - name: Download prebuilt CLI E2E Go Docker image
-        if: ${{ needs.setup.outputs.is_cli_e2e == 'true' && runner.os == 'Linux' }}
+        if: ${{ needs.build_cli_e2e_image.outputs.registryTag == '' && needs.setup.outputs.is_cli_e2e == 'true' && runner.os == 'Linux' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: cli-e2e-polyglot-go-image
           path: ${{ github.workspace }}/cli-e2e-image
 
       - name: Download prebuilt CLI E2E polyglot Docker image
-        if: ${{ needs.setup.outputs.is_cli_e2e == 'true' && runner.os == 'Linux' }}
+        if: ${{ needs.build_cli_e2e_image.outputs.registryTag == '' && needs.setup.outputs.is_cli_e2e == 'true' && runner.os == 'Linux' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: cli-e2e-polyglot-image
@@ -236,7 +243,11 @@ jobs:
 
       - name: Load prebuilt CLI E2E Docker image
         if: ${{ needs.setup.outputs.is_cli_e2e == 'true' && runner.os == 'Linux' }}
+        timeout-minutes: 12
         shell: bash
+        env:
+          CLI_E2E_REGISTRY_TAG: ${{ needs.build_cli_e2e_image.outputs.registryTag }}
+          GHCR_TOKEN: ${{ needs.build_cli_e2e_image.outputs.registryTag != '' && github.token || '' }}
         run: |
           set -euo pipefail
           eng/scripts/load-cli-e2e-images.sh \

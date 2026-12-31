@@ -7,6 +7,7 @@ using Aspire.Dashboard.Components.Dialogs;
 using Aspire.Dashboard.Components.Resize;
 using Aspire.Dashboard.Components.Tests.Shared;
 using Aspire.Dashboard.Model;
+using Aspire.Dashboard.Model.BrowserStorage;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Otlp.Storage;
 using Aspire.Dashboard.Tests;
@@ -396,17 +397,7 @@ public class TextVisualizerDialogTests : DashboardTestContext
     {
         const string rawText = """my text with a secret""";
 
-        bool? secretsWarningAcknowledged = null;
-        var localStorage = new TestLocalStorage { OnSetUnprotectedAsync = (_, o) =>
-            {
-                if (o is TextVisualizerDialog.TextVisualizerDialogSettings s)
-                {
-                    secretsWarningAcknowledged = s.SecretsWarningAcknowledged;
-                }
-            }
-        };
-
-        var getCut = SetUpDialog(out var dialogService, localStorage: localStorage);
+        var getCut = SetUpDialog(out var dialogService, useFileSettings: true);
         await dialogService.ShowDialogAsync<TextVisualizerDialog>(new TextVisualizerDialogViewModel(rawText, string.Empty, ContainsSecret: true), new DialogParameters());
         var cut = getCut();
         cut.WaitForAssertion(() => Assert.True(cut.HasComponent<TextVisualizerDialog>()));
@@ -416,10 +407,17 @@ public class TextVisualizerDialogTests : DashboardTestContext
 
         cut.Find(".text-visualizer-unmask-content").Click();
 
-        cut.WaitForAssertion(() => Assert.False(cut.FindComponent<TextVisualizerDialog>().Instance.ShowSecretsWarning));
-        Assert.Empty(cut.FindAll(".block-warning"));
+        // Wait for the markup, not ShowSecretsWarning. The warning is rendered by a child component, and bUnit can check the wait
+        // after the dialog has rendered but before the child's markup is updated.
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".block-warning")));
         Assert.True(cut.HasComponent<Virtualize<StringLogLine>>());
-        Assert.True(secretsWarningAcknowledged);
+        var settings = Services.GetRequiredService<IDashboardSettingsRepository>();
+        var stored = await settings.GetUnprotectedAsync<TextVisualizerDialog.TextVisualizerDialogSettings>(BrowserStorageKeys.TextVisualizerDialogSettings);
+        Assert.Equal(new TextVisualizerDialog.TextVisualizerDialogSettings(SecretsWarningAcknowledged: true), stored.Value);
+
+        await dialogService.ShowDialogAsync<TextVisualizerDialog>(new TextVisualizerDialogViewModel(rawText, string.Empty, ContainsSecret: true), new DialogParameters());
+        var reopened = getCut();
+        reopened.WaitForAssertion(() => Assert.True(reopened.HasComponent<Virtualize<StringLogLine>>()));
     }
 
     [Fact]
@@ -694,9 +692,13 @@ public class TextVisualizerDialogTests : DashboardTestContext
         Assert.False(dialog.Instance.HasFixedFormat);
     }
 
-    private Func<IRenderedComponent<IComponent>> SetUpDialog(out DashboardDialogService dialogService, ThemeManager? themeManager = null, TestLocalStorage? localStorage = null)
+    private Func<IRenderedComponent<IComponent>> SetUpDialog(out DashboardDialogService dialogService, ThemeManager? themeManager = null, TestLocalStorage? localStorage = null, bool useFileSettings = false)
     {
         FluentUISetupHelpers.SetupDialogInfrastructure(this, themeManager: themeManager, localStorage: localStorage);
+        if (useFileSettings)
+        {
+            FluentUISetupHelpers.AddFileDashboardSettings(Services);
+        }
 
         var module = JSInterop.SetupModule("/Components/Controls/TextVisualizer.razor.js");
         module.SetupVoid().SetVoidResult();
