@@ -556,15 +556,15 @@ public sealed class ConfigMigrationTests(ITestOutputHelper output)
         await auto.EnterAsync();
         await auto.WaitForSuccessPromptAsync(counter);
 
-        // Step 3: Install the new CLI, overwriting the legacy CLI.
-        await auto.InstallAspireCliAsync(strategy, counter);
+        // Local hive setup sets the global channel explicitly, masking the migration result.
+        await auto.InstallAspireCliAsync(strategy, counter, configureLocalHive: false);
 
         // Step 4: Run the new CLI to trigger global migration.
         await auto.TypeAsync("aspire --version");
         await auto.EnterAsync();
         await auto.WaitForSuccessPromptAsync(counter);
 
-        // Step 5: The new CLI gets its channel from build metadata, not global config.
+        // Step 5: Global migration drops the channel from the legacy settings.
         var exportedConfigPath = await ExportGlobalConfigurationAsync(auto, counter, workspace);
         using var migratedConfig = JsonDocument.Parse(File.ReadAllText(exportedConfigPath));
         Assert.False(migratedConfig.RootElement.TryGetProperty("channel", out _));
