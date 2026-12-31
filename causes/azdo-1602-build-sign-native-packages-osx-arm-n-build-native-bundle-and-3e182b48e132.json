@@ -20,6 +20,13 @@
       "pr_number": 0
     },
     {
+      "run_id": 3174256,
+      "run_url": "https://dev.azure.com/dnceng/internal/_build/results?buildId=3174256",
+      "job": "Build+Sign native packages / osx_x64",
+      "observed_at": "2026-12-31T03:42:23Z",
+      "pr_number": 0
+    },
+    {
       "run_id": 3174396,
       "run_url": "https://dev.azure.com/dnceng/internal/_build/results?buildId=3174396",
       "job": "Build+Sign native packages / osx_arm64",
