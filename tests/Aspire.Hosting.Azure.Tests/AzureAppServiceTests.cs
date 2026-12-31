@@ -10,7 +10,6 @@ using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Foundry;
 using Aspire.Hosting.Pipelines;
 using Aspire.Hosting.Utils;
-using Aspire.TestUtilities;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -860,7 +859,6 @@ public class AzureAppServiceTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    [ActiveIssue("https://github.com/microsoft/aspire/issues/11818", typeof(PlatformDetection), nameof(PlatformDetection.IsRunningFromAzdo))]
     public async Task PublishAsAzureAppServiceWebsite_ThrowsIfNoEnvironment()
     {
         async Task RunTest(Action<IDistributedApplicationBuilder> action)
@@ -878,7 +876,7 @@ public class AzureAppServiceTests(ITestOutputHelper outputHelper)
         }
 
         await RunTest(builder =>
-            builder.AddProject<Projects.ServiceA>("ServiceA")
+            builder.AddProject<TestWebProjectMetadata>("ServiceA")
                 .PublishAsAzureAppServiceWebsite((_, _) => { }));
 
         await RunTest(builder =>
@@ -912,7 +910,6 @@ public class AzureAppServiceTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    [ActiveIssue("https://github.com/microsoft/aspire/issues/11818", typeof(PlatformDetection), nameof(PlatformDetection.IsRunningFromAzdo))]
     public async Task MultipleAzureAppServiceEnvironmentsSupported()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
@@ -922,11 +919,11 @@ public class AzureAppServiceTests(ITestOutputHelper outputHelper)
         var env1 = builder.AddAzureAppServiceEnvironment("env1");
         var env2 = builder.AddAzureAppServiceEnvironment("env2");
 
-        builder.AddProject<Projects.ServiceA>("ServiceA")
+        builder.AddProject<TestWebProjectMetadata>("ServiceA")
             .WithExternalHttpEndpoints()
             .WithComputeEnvironment(env1);
 
-        builder.AddProject<Projects.ServiceB>("ServiceB")
+        builder.AddProject<TestWebProjectMetadata>("ServiceB")
             .WithExternalHttpEndpoints()
             .WithComputeEnvironment(env2);
 
