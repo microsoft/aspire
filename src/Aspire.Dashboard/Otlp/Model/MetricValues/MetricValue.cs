@@ -30,7 +30,13 @@ public class MetricValue<T> : MetricValueBase where T : struct
 
     protected override MetricValueBase Clone()
     {
-        var value = new MetricValue<T>(Value, StartTimeUnixNano, EndTimeUnixNano) { Count = Count };
+        var value = new MetricValue<T>(Value, StartTimeUnixNano, EndTimeUnixNano)
+        {
+            Count = Count,
+            FirstEndTimeUnixNano = FirstEndTimeUnixNano,
+            Increase = Increase,
+            EarlierIncrease = EarlierIncrease
+        };
         if (HasExemplars)
         {
             value.Exemplars.AddRange(Exemplars);

@@ -218,6 +218,8 @@
     --colorNeutralStroke1: #d2d2d2;
     --colorNeutralStroke2: #d2d2d2;
     --colorNeutralStroke3: #e5e5e5;
+    --aspire-card-divider-color: var(--colorNeutralStroke3);
+    --aspire-card-button-active-background: var(--colorNeutralBackground3);
     --aspire-button-hover-border: #c2c2c2;
     --aspire-link-button-pressed-background: #efefef;
     --run-select-hover-background: color-mix(in srgb, var(--colorNeutralBackground3) 50%, var(--aspire-page-background));
@@ -421,7 +423,7 @@
     --colorNeutralBackgroundDisabled: var(--colorNeutralBackground1);
     --datagrid-hover-color: var(--colorNeutralBackground1);
     --property-grid-row-hover-color: var(--colorNeutralBackground3);
-    --property-grid-row-divider-color: #3f3c4a;
+    --property-grid-row-divider-color: var(--aspire-card-divider-color);
     --datagrid-border-color: #363241;
     --colorNeutralForeground1: #ffffff;
     --colorNeutralForeground3: #96929e;
@@ -429,6 +431,11 @@
     --colorNeutralStroke1: #494553;
     --colorNeutralStroke2: #494553;
     --colorNeutralStroke3: #312e3c;
+    /* Stroke3 is almost the same color as the card background, so a line inside a card would be lost. */
+    --aspire-card-divider-color: #3f3c4a;
+    /* The card is lighter than the page, so an active button in a card uses a lighter color than
+       Background3 to have the same contrast as it would on the page. */
+    --aspire-card-button-active-background: #3a3745;
     --aspire-button-hover-border: #5c5865;
     --aspire-link-button-pressed-background: #2d2937;
     --run-select-hover-background: var(--colorNeutralBackground3);

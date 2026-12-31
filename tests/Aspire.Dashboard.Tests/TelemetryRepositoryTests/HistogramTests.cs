@@ -83,7 +83,7 @@ public sealed class HistogramTests(ITestOutputHelper testOutputHelper) : Telemet
         var endTimeUnixNano = checked((long)last.TimeUnixNano);
         Assert.Equal(endTimeUnixNano, reader.GetInt64(0));
         Assert.Equal(endTimeUnixNano / SqliteTelemetryRepository.MetricTimeBucketWidthUnixNano, reader.GetInt64(1));
-        Assert.Equal(1, reader.GetInt64(2));
+        Assert.Equal(3, reader.GetInt64(2));
         Assert.False(reader.Read());
     }
 

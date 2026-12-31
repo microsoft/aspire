@@ -1,27 +1,3 @@
-.overview-status-card {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    padding: 14px 16px;
-    border: 1px solid var(--colorNeutralStroke3);
-    border-radius: var(--aspire-radius-large);
-    background: var(--aspire-control-background);
-}
-
-.overview-status-header {
-    display: flex;
-    align-items: center;
-    gap: var(--aspire-space-2);
-    margin-bottom: 10px;
-}
-
-.overview-status-header h2 {
-    margin: 0;
-    font-size: var(--aspire-font-size-body);
-    font-weight: var(--aspire-font-weight-semibold);
-    line-height: 20px;
-}
-
 .overview-status-actions {
     margin-inline-start: auto;
 }

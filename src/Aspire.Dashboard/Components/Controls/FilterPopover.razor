@@ -38,7 +38,7 @@
                     </FluentButton>
                     <FluentButton Appearance="ButtonAppearance.Primary"
                                   Class="filter-popover-done"
-                                  OnClick="@(() => OpenedChanged.InvokeAsync(false))">
+                                  OnClick="@CloseAsync">
                         @Loc[nameof(Aspire.Dashboard.Resources.Layout.ResourcePaneFilterDone)]
                     </FluentButton>
                 </div>

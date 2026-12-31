@@ -2,21 +2,22 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
-using System.Diagnostics;
-using System.Runtime.InteropServices;
+using Aspire.Dashboard.Components.Controls;
+using Aspire.Dashboard.Components.Controls.Chart;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Otlp.Storage;
 using Aspire.Dashboard.Resources;
 using Microsoft.AspNetCore.Components;
-using Microsoft.FluentUI.AspNetCore.Components;
+using Microsoft.Extensions.Localization;
+using Icons = Microsoft.FluentUI.AspNetCore.Components.Icons;
 
 namespace Aspire.Dashboard.Components;
 
 public partial class ChartContainer : ComponentBase, IAsyncDisposable
 {
     private static readonly TimeSpan s_chartUpdateInterval = TimeSpan.FromSeconds(0.2);
-    private static readonly TimeSpan s_dataFetchInterval = TimeSpan.FromSeconds(1);
+    internal static readonly TimeSpan s_dataFetchInterval = TimeSpan.FromSeconds(1);
 
     private readonly object _instrumentUpdateLock = new();
     private OtlpInstrumentData? _instrument;
@@ -56,6 +57,9 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
     [Parameter, EditorRequired]
     public required List<OtlpResource> Resources { get; set; }
 
+    [Parameter]
+    public bool ShowResourceLabel { get; set; }
+
     /// <summary>
     /// Gets or sets the names of the resources that pinning the instrument applies to: those of the current selection.
     /// </summary>
@@ -63,27 +67,34 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
     public required IReadOnlyList<string> PinResourceNames { get; set; }
 
     /// <summary>
-    /// Gets or sets whether a counter shows its running total instead of its change per interval.
+    /// Gets or sets whether a counter or histogram shows its total.
     /// </summary>
     [Parameter, EditorRequired]
     public required bool ShowRunningTotal { get; set; }
 
     /// <summary>
-    /// Raised when the user switches between a counter's change per interval and its running total,
-    /// so the page can keep the choice in the URL.
+    /// Raised when the user switches between the total and the alternative view, so the page can keep the choice in the URL.
     /// </summary>
     [Parameter, EditorRequired]
     public required Func<bool, Task> OnShowRunningTotalChangedAsync { get; set; }
 
+    [Parameter]
+    public string? SplitTag { get; set; }
+
+    [Parameter]
+    public EventCallback<string?> SplitTagChanged { get; set; }
+
     /// <summary>
-    /// Gets or sets whether a counter offers the choice between its change per interval and its running total.
-    /// The previous dashboard experience doesn't offer it and always shows the running total, as it did before.
+    /// Gets or sets whether the graph and table offer modern summaries and mode controls.
     /// </summary>
     [Parameter, EditorRequired]
-    public required bool ShowChangePerIntervalOption { get; set; }
+    public required bool UseModernMetricOptions { get; set; }
 
     [Inject]
     public required DashboardDataSource DataSource { get; init; }
+
+    [Inject]
+    public required IStringLocalizer<ControlsStrings> Loc { get; init; }
 
     public ITelemetryRepository TelemetryRepository => DataSource.TelemetryRepository;
 
@@ -104,6 +115,12 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
 
     public ImmutableList<DimensionFilterViewModel> DimensionFilters { get; set; } = [];
 
+    private IReadOnlyList<IconToggleOption<Pages.Metrics.MetricViewKind>> ViewOptions =>
+    [
+        new(Pages.Metrics.MetricViewKind.Graph, new Icons.Regular.Size24.DataArea(), Loc[nameof(ControlsStrings.ChartContainerGraphTab)]),
+        new(Pages.Metrics.MetricViewKind.Table, new Icons.Regular.Size24.Table(), Loc[nameof(ControlsStrings.ChartContainerTableTab)])
+    ];
+
     protected override async Task OnInitializedAsync()
     {
         await ThemeManager.EnsureInitializedAsync();
@@ -113,7 +130,10 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
             // Update the graph every 200ms. This displays the latest data and moves time forward.
             var cancellationToken = _disposeCts.Token;
             // Don't suppress the execution context because graph updates use the current culture for formatting.
-            _tickTask = Task.Run(() => UpdateDataAsync(cancellationToken));
+            // A chart opened while paused loads the data up to the pause itself. Get the pause before that load and before the
+            // task starts, so a later pause isn't missed.
+            PauseManager.AreMetricsPaused(out var initialPauseTime);
+            _tickTask = Task.Run(() => UpdateDataAsync(initialPauseTime, cancellationToken));
         }
         _themeChangedSubscription = ThemeManager.OnThemeChanged(async () =>
         {
@@ -148,7 +168,9 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
         _disposeCts.Dispose();
     }
 
-    private async Task UpdateDataAsync(CancellationToken cancellationToken)
+    /// <param name="shownPauseTime">The time of the pause that the chart already shows the final data of.</param>
+    /// <param name="cancellationToken">A token to stop updating.</param>
+    private async Task UpdateDataAsync(DateTime? shownPauseTime, CancellationToken cancellationToken)
     {
         using var timer = new PeriodicTimer(s_chartUpdateInterval, TimeProvider);
         try
@@ -157,6 +179,10 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
             {
                 var lastDataFetchTimestamp = Volatile.Read(ref _lastDataFetchTimestamp);
                 var isFetchDue = lastDataFetchTimestamp < 0 || TimeProvider.GetElapsedTime(lastDataFetchTimestamp) >= s_dataFetchInterval;
+
+                // Get the pause before fetching, so metrics that are paused during the fetch are fetched again.
+                PauseManager.AreMetricsPaused(out var fetchPauseTime);
+                var hasFetched = false;
 
                 // A tick's fetch would supersede a slow selection fetch and discard its result. Keep redrawing the
                 // current data and fetch again once the selection has loaded.
@@ -170,33 +196,41 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
                         continue;
                     }
 
+                    hasFetched = true;
+
                     // The tick usually only pushes new data points to the chart, which doesn't need a render.
                     // It must render when it publishes a different instrument than the markup was built from, such as
                     // an instrument that wasn't available when it was selected. Otherwise the component stays on the
                     // "unable to display" branch, because nothing else renders it.
                     var hasInstrumentIdentityChanged = !IsSameInstrument(previousInstrument, result.Instrument);
-                    var shouldUpdateDimensionFilters = result.Instrument is not null &&
-                        (hasInstrumentIdentityChanged || HaveDimensionFilterValuesChanged(result.Instrument));
-                    if (hasInstrumentIdentityChanged || shouldUpdateDimensionFilters)
+                    await InvokeAsync(() =>
                     {
-                        await InvokeAsync(() =>
+                        var hasFiltersChanged = UpdateDimensionFilters();
+                        if (hasInstrumentIdentityChanged || hasFiltersChanged)
                         {
-                            if (shouldUpdateDimensionFilters)
-                            {
-                                UpdateDimensionFilters();
-                            }
-
                             StateHasChanged();
-                        });
-                    }
+                        }
+                    });
                 }
 
-                if (_instrument == null || PauseManager.AreMetricsPaused(out _))
+                if (_instrument == null)
                 {
                     continue;
                 }
 
-                await UpdateInstrumentDataAsync(_instrument);
+                if (PauseManager.AreMetricsPaused(out var pauseTime))
+                {
+                    // Show the data up to the pause once. Without this the chart stays on data from before the last fetch,
+                    // while a filter that's opened later reads values up to the pause.
+                    if (!hasFetched || pauseTime != fetchPauseTime || pauseTime == shownPauseTime)
+                    {
+                        continue;
+                    }
+
+                    shownPauseTime = pauseTime;
+                }
+
+                await UpdateInstrumentDataAsync();
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -208,30 +242,46 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
         }
     }
 
-    public async Task DimensionValuesChangedAsync(DimensionFilterViewModel dimensionViewModel)
+    private Task UpdateInstrumentDataAsync()
     {
-        if (!await TryLoadSelectionAsync().ConfigureAwait(false))
-        {
-            return;
-        }
-
-        if (_instrument is null)
-        {
-            return;
-        }
-
-        await UpdateInstrumentDataAsync(_instrument);
+        // Keep data and the shared summary on the renderer, even when the background tick publishes an update.
+        return _instrument is { } instrument
+            ? InvokeAsync(() => _instrumentViewModel.UpdateDataAsync(instrument.Summary, instrument.Dimensions, instrument.HasOverflow))
+            : Task.CompletedTask;
     }
 
-    private async Task UpdateInstrumentDataAsync(OtlpInstrumentData instrument)
+    /// <param name="dimensionName">The name of the filter to get readings for. Its own selection is ignored.</param>
+    /// <param name="previous">The filter's previous readings for the same instrument, duration and other filters.</param>
+    /// <param name="cancellationToken">A token to cancel reading.</param>
+    private async Task<MetricFilterReadings> GetFilterReadingsAsync(string dimensionName, MetricFilterReadings? previous, CancellationToken cancellationToken)
     {
-        // Only update data in plotly
-        await _instrumentViewModel.UpdateDataAsync(instrument.Summary, instrument.Dimensions, instrument.HasOverflow);
+        var duration = Duration;
+        var time = GetMetricDataTime();
+
+        // The chart's data can't be used because it's missing the values that aren't selected in this filter.
+        var instrument = await ReadInstrumentAsync(time, excludedDimension: dimensionName, includeExemplars: false, previous?.Data, cancellationToken).ConfigureAwait(false);
+        var values = instrument is not null
+            ? new MetricChartBuilder(instrument.Summary, instrument.Dimensions, ChartBase.GraphPointCount, duration, ChartBase.GetGraphEnd(time, duration), time, static t => t).GetTagReadings(dimensionName)
+            : Enumerable.Empty<double>().ToLookup(_ => (string?)null);
+        return new MetricFilterReadings(values, instrument);
     }
 
-    private async Task ShowChangePerIntervalChangedAsync(bool showChangePerInterval)
+    private MetricDataTime GetMetricDataTime()
     {
-        var showRunningTotal = !showChangePerInterval;
+        var key = (ResourceKey, MeterName, InstrumentName);
+        if (TelemetryRepository.IsReadOnly && _dataEndTimeKey != key)
+        {
+            var latestEndTime = TelemetryRepository.GetInstrumentLatestEndTime(ResourceKey, MeterName, InstrumentName);
+            _dataEndTime = latestEndTime is not null ? new DateTimeOffset(latestEndTime.Value) : null;
+            _dataEndTimeKey = key;
+        }
+
+        // Keep data and filter readings in the paused window when metrics are paused.
+        return MetricDataTime.Get(_dataEndTime, PauseManager, TimeProvider);
+    }
+
+    private async Task ChangeTotalAsync(bool showRunningTotal)
+    {
         if (_instrumentViewModel.ShowRunningTotal == showRunningTotal)
         {
             return;
@@ -239,11 +289,7 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
 
         // Update the chart right away rather than waiting for the URL round trip through the page.
         _instrumentViewModel.ShowRunningTotal = showRunningTotal;
-        if (_instrument is not null)
-        {
-            await UpdateInstrumentDataAsync(_instrument);
-        }
-
+        await UpdateInstrumentDataAsync();
         await OnShowRunningTotalChangedAsync(showRunningTotal);
     }
 
@@ -255,10 +301,7 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
         }
 
         _instrumentViewModel.ShowCount = showCount;
-        if (_instrument is not null)
-        {
-            await UpdateInstrumentDataAsync(_instrument);
-        }
+        await UpdateInstrumentDataAsync();
     }
 
     protected override async Task OnParametersSetAsync()
@@ -269,10 +312,7 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
         if (_instrumentViewModel.ShowRunningTotal != ShowRunningTotal)
         {
             _instrumentViewModel.ShowRunningTotal = ShowRunningTotal;
-            if (_instrument is not null)
-            {
-                await UpdateInstrumentDataAsync(_instrument);
-            }
+            await UpdateInstrumentDataAsync();
         }
 
         var requestKey = (ResourceKey, MeterName, InstrumentName, Duration);
@@ -285,19 +325,12 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
 
     private async Task RefreshChartAsync()
     {
-        if (!await TryLoadSelectionAsync().ConfigureAwait(false))
+        // Stay on the renderer. A filter that's changed there while its values are updated on another thread could lose the change.
+        if (await TryLoadSelectionAsync())
         {
-            return;
+            UpdateDimensionFilters();
+            await UpdateInstrumentDataAsync();
         }
-
-        if (_instrument == null)
-        {
-            return;
-        }
-
-        UpdateDimensionFilters();
-
-        await UpdateInstrumentDataAsync(_instrument);
     }
 
     private async Task<bool> TryLoadSelectionAsync()
@@ -348,64 +381,12 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
 
     private async Task<(long UpdateVersion, OtlpInstrumentData? Instrument)> GetInstrumentAsync(long updateVersion, OtlpInstrumentData? baseInstrument, CancellationToken cancellationToken)
     {
-        var resourceKey = ResourceKey;
-        var meterName = MeterName;
-        var instrumentName = InstrumentName;
-        var duration = Duration;
-        var dimensionFilters = DimensionFilters
-            .Where(filter => filter.AreAllValuesSelected is not true)
-            .ToDictionary(
-                filter => filter.Name,
-                filter => (IReadOnlyList<string?>)filter.SelectedValues.Select(value => value.Value).ToArray());
-
-        var instrumentSummary = TelemetryRepository.GetInstrumentSummary(resourceKey, meterName, instrumentName);
-        if (instrumentSummary is null)
+        var time = GetMetricDataTime();
+        var instrument = await ReadInstrumentAsync(time, excludedDimension: null, includeExemplars: true, baseInstrument, cancellationToken).ConfigureAwait(false);
+        if (instrument is null)
         {
-            Logger.LogDebug(
-                "Unable to find instrument. ResourceKey: {ResourceKey}, MeterName: {MeterName}, InstrumentName: {InstrumentName}",
-                resourceKey,
-                meterName,
-                instrumentName);
             return (updateVersion, Instrument: null);
         }
-
-        DateTime endDate;
-        if (TelemetryRepository.IsReadOnly)
-        {
-            EnsureDataEndTime(resourceKey, meterName, instrumentName);
-            endDate = _dataEndTime?.UtcDateTime ?? DateTime.UtcNow;
-        }
-        else
-        {
-            // When paused, use the paused time to keep the data window stable.
-            // This ensures filter changes while paused still show the same data.
-            endDate = PauseManager.AreMetricsPaused(out var pausedAt) ? pausedAt.Value : DateTime.UtcNow;
-        }
-
-        var dataPointInterval = MetricDataPointInterval.Get(duration);
-        var includeExemplars = instrumentSummary.Type == OtlpInstrumentType.Histogram;
-
-        // Histogram graphs need one preceding rollup to calculate bucket count changes at the beginning of the chart.
-        var historyDuration = TimeSpan.FromTicks(Math.Max(TimeSpan.FromSeconds(30).Ticks, dataPointInterval.Ticks));
-        var startDate = endDate.Subtract(duration + historyDuration);
-        var cursors = baseInstrument is not null
-            ? MetricInstrumentDataCache.CreateCursors(baseInstrument, historyDuration, dataPointInterval)
-            : [];
-
-        var refreshedInstrument = await TelemetryRepository.GetInstrumentAsync(new GetInstrumentRequest
-        {
-            ResourceKey = resourceKey,
-            MeterName = meterName,
-            InstrumentName = instrumentName,
-            StartTime = startDate,
-            EndTime = endDate,
-            DataPointInterval = dataPointInterval,
-            IncludeExemplars = includeExemplars,
-            PopulateExemplarAttributes = false,
-            DimensionCursors = cursors,
-            DimensionFilters = dimensionFilters
-        }, cancellationToken).ConfigureAwait(false);
-        Debug.Assert(refreshedInstrument is not null);
 
         lock (_instrumentUpdateLock)
         {
@@ -417,10 +398,63 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
             Volatile.Write(ref _lastDataFetchTimestamp, TimeProvider.GetTimestamp());
         }
 
-        var instrument = baseInstrument is not null && cursors.Count > 0
-            ? MetricInstrumentDataCache.Merge(baseInstrument, refreshedInstrument, cursors, startDate)
-            : refreshedInstrument;
         return (updateVersion, instrument);
+    }
+
+    /// <summary>
+    /// Reads the instrument for the current parameters and filters. Only new data is read when <paramref name="baseInstrument"/>
+    /// has an earlier read.
+    /// </summary>
+    private async Task<OtlpInstrumentData?> ReadInstrumentAsync(
+        MetricDataTime time, string? excludedDimension, bool includeExemplars, OtlpInstrumentData? baseInstrument, CancellationToken cancellationToken)
+    {
+        var resourceKey = ResourceKey;
+        var meterName = MeterName;
+        var instrumentName = InstrumentName;
+        var duration = Duration;
+        ImmutableList<DimensionFilterViewModel> currentFilters;
+        lock (_instrumentUpdateLock)
+        {
+            // The filters aren't reset until a newly selected instrument has loaded. Until then they're the previous
+            // instrument's, and using them would leave out series that the new instrument's filters show as selected.
+            currentFilters = _dimensionFiltersKey == new OtlpInstrumentKey(meterName, instrumentName) ? DimensionFilters : [];
+        }
+        var dimensionFilters = MetricDimensionFilters.GetRequestFilters(currentFilters, excludedDimension);
+
+        var instrumentSummary = TelemetryRepository.GetInstrumentSummary(resourceKey, meterName, instrumentName);
+        if (instrumentSummary is null)
+        {
+            Logger.LogDebug(
+                "Unable to find instrument. ResourceKey: {ResourceKey}, MeterName: {MeterName}, InstrumentName: {InstrumentName}",
+                resourceKey,
+                meterName,
+                instrumentName);
+            return null;
+        }
+
+        var readRange = MetricReadRange.Create(ChartBase.GetGraphEnd(time, duration), time.Latest, duration);
+        var cursors = baseInstrument is not null
+            ? MetricInstrumentDataCache.CreateCursors(baseInstrument, readRange.HistoryDuration, readRange.DataPointInterval)
+            : [];
+
+        var refreshedInstrument = await TelemetryRepository.GetInstrumentAsync(new GetInstrumentRequest
+        {
+            ResourceKey = resourceKey,
+            MeterName = meterName,
+            InstrumentName = instrumentName,
+            StartTime = readRange.StartTime,
+            EndTime = readRange.EndTime,
+            DataPointInterval = readRange.DataPointInterval,
+            IncludeExemplars = includeExemplars && instrumentSummary.Type == OtlpInstrumentType.Histogram,
+            PopulateExemplarAttributes = false,
+            DimensionCursors = cursors,
+            DimensionFilters = dimensionFilters
+        }, cancellationToken).ConfigureAwait(false);
+
+        // The instrument can be cleared between finding it and reading it.
+        return refreshedInstrument is not null && baseInstrument is not null && cursors.Count > 0
+            ? MetricInstrumentDataCache.Merge(baseInstrument, refreshedInstrument, cursors, readRange.StartTime)
+            : refreshedInstrument;
     }
 
     private bool TryPublishInstrument((long UpdateVersion, OtlpInstrumentData? Instrument) result) =>
@@ -457,173 +491,36 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
             previous.Summary.ResourceView.ResourceKey == current.Summary.ResourceView.ResourceKey;
     }
 
-    private void EnsureDataEndTime(ResourceKey resourceKey, string meterName, string instrumentName)
-    {
-        var key = (resourceKey, meterName, instrumentName);
-        if (_dataEndTimeKey == key)
-        {
-            return;
-        }
-
-        var latestEndTime = TelemetryRepository.GetInstrumentLatestEndTime(resourceKey, meterName, instrumentName);
-        _dataEndTime = latestEndTime is not null ? new DateTimeOffset(latestEndTime.Value) : null;
-        _dataEndTimeKey = key;
-    }
-
-    private List<DimensionFilterViewModel> CreateUpdatedFilters(bool hasInstrumentChanged)
-    {
-        var filters = new List<DimensionFilterViewModel>();
-        if (_instrument != null)
-        {
-            foreach (var item in _instrument.KnownAttributeValues.OrderBy(kvp => kvp.Key))
-            {
-                var dimensionModel = new DimensionFilterViewModel
-                {
-                    Name = item.Key
-                };
-
-                dimensionModel.Values.AddRange(item.Value.Select(v =>
-                {
-                    var text = v switch
-                    {
-                        null => Loc[nameof(ControlsStrings.LabelValueUnset)],
-                        { Length: 0 } => Loc[nameof(ControlsStrings.LabelEmpty)],
-                        _ => v
-                    };
-                    return new DimensionValueViewModel
-                    {
-                        Text = text,
-                        Value = v,
-                    };
-                }));
-
-                filters.Add(dimensionModel);
-            }
-
-            foreach (var item in filters)
-            {
-                if (hasInstrumentChanged)
-                {
-                    // Select all by default.
-                    item.SetSelectedValues(item.Values);
-                }
-                else
-                {
-                    var existing = DimensionFilters.SingleOrDefault(m => m.Name == item.Name);
-                    if (existing != null)
-                    {
-                        // Select previously selected.
-                        // Automatically select new incoming values if existing values are all selected.
-                        var newSelectedValues = (existing.AreAllValuesSelected ?? false)
-                            ? item.Values
-                            : item.Values.Where(newValue => existing.SelectedValues.Any(existingValue => existingValue.Value == newValue.Value));
-
-                        item.SetSelectedValues(newSelectedValues);
-                    }
-                    else
-                    {
-                        // New filter. Select all by default.
-                        item.SetSelectedValues(item.Values);
-                    }
-                }
-            }
-        }
-
-        return filters;
-    }
-
+    /// <summary>
+    /// Updates the filters to the values of the current instrument. Returns whether the filters changed.
+    /// </summary>
     private bool UpdateDimensionFilters()
     {
         // A selection and a tick can update filters on different threads. Hold the publishing lock throughout so the key
         // and filters describe the same instrument, and an update for a replaced instrument can't overwrite a newer one.
         lock (_instrumentUpdateLock)
         {
+            if (_instrument is null)
+            {
+                return false;
+            }
+
             // Compare with the instrument the filters were built from, not the previous selection. A selection can be
             // replaced before it loads, and the one that loads must still reset the old instrument's filters.
-            var instrumentKey = _instrument?.Summary.GetKey();
+            var instrumentKey = _instrument.Summary.GetKey();
             var hasInstrumentChanged = _dimensionFiltersKey != instrumentKey;
             _dimensionFiltersKey = instrumentKey;
 
-            var updatedFilters = ImmutableList.Create(CollectionsMarshal.AsSpan(CreateUpdatedFilters(hasInstrumentChanged)));
-            if (HaveSameDimensionFilterContent(DimensionFilters, updatedFilters))
-            {
-                return false;
-            }
-
             // Filters can be accessed from a background task, so replace the immutable collection atomically.
-            DimensionFilters = updatedFilters;
-            return true;
+            var previousFilters = DimensionFilters;
+            DimensionFilters = MetricDimensionFilters.Update(previousFilters, _instrument.KnownAttributeValues, hasInstrumentChanged, Loc);
+            return DimensionFilters != previousFilters;
         }
     }
 
-    private bool HaveDimensionFilterValuesChanged(OtlpInstrumentData instrument)
+    private Task ChangeViewAsync(Pages.Metrics.MetricViewKind viewKind)
     {
-        if (instrument.KnownAttributeValues.Count != DimensionFilters.Count)
-        {
-            return true;
-        }
-
-        var index = 0;
-        foreach (var attribute in instrument.KnownAttributeValues.OrderBy(attribute => attribute.Key))
-        {
-            var filter = DimensionFilters[index++];
-            if (filter.Name != attribute.Key ||
-                !filter.Values.Select(value => value.Value).SequenceEqual(attribute.Value))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static bool HaveSameDimensionFilterContent(
-        ImmutableList<DimensionFilterViewModel> currentFilters,
-        ImmutableList<DimensionFilterViewModel> updatedFilters)
-    {
-        if (currentFilters.Count != updatedFilters.Count)
-        {
-            return false;
-        }
-
-        for (var filterIndex = 0; filterIndex < currentFilters.Count; filterIndex++)
-        {
-            var currentFilter = currentFilters[filterIndex];
-            var updatedFilter = updatedFilters[filterIndex];
-            if (currentFilter.Name != updatedFilter.Name || currentFilter.Values.Count != updatedFilter.Values.Count)
-            {
-                return false;
-            }
-
-            for (var valueIndex = 0; valueIndex < currentFilter.Values.Count; valueIndex++)
-            {
-                var currentValue = currentFilter.Values[valueIndex];
-                var updatedValue = updatedFilter.Values[valueIndex];
-                if (currentValue.Text != updatedValue.Text ||
-                    currentValue.Value != updatedValue.Value ||
-                    currentFilter.SelectedValues.Contains(currentValue) != updatedFilter.SelectedValues.Contains(updatedValue))
-                {
-                    return false;
-                }
-            }
-        }
-
-        return true;
-    }
-
-    private Task OnTabChangeAsync(FluentTab? newTab)
-    {
-        if (_isDisposing)
-        {
-            return Task.CompletedTask;
-        }
-
-        var id = newTab?.Id?.Substring("tab-".Length);
-
-        if (id is null
-            || !Enum.TryParse(typeof(Pages.Metrics.MetricViewKind), id, out var o)
-            || o is not Pages.Metrics.MetricViewKind viewKind
-            || _activeView == viewKind)
+        if (_isDisposing || _activeView == viewKind)
         {
             return Task.CompletedTask;
         }

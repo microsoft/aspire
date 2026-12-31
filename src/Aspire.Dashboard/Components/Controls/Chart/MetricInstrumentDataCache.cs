@@ -22,7 +22,9 @@ internal static class MetricInstrumentDataCache
                 continue;
             }
 
-            var latestValue = dimension.Values[^1];
+            // Values are ordered by start, and a late export's value can start after the latest one. The refresh has to
+            // include the latest one, because the next export extends it if the number is the same.
+            var latestValue = dimension.Values.MaxBy(value => value.EndTimeUnixNano)!;
             // Refresh recent complete buckets because data can arrive behind the latest displayed value. Starting from
             // the rolled value's start when it is earlier also retains source points that determine its representative.
             var refreshLookbackUnixNano = checked((ulong)refreshLookback.Ticks * (ulong)TimeSpan.NanosecondsPerTick);
@@ -31,7 +33,7 @@ internal static class MetricInstrumentDataCache
             var alignedLookbackStartUnixNano = lookbackStartUnixNano - (lookbackStartUnixNano % pointIntervalUnixNano);
             cursors.Add(new MetricDimensionCursor
             {
-                Attributes = dimension.Attributes,
+                DimensionId = dimension.DimensionId,
                 StartTime = OtlpHelpers.UnixNanoSecondsToDateTime(Math.Min(latestValue.StartTimeUnixNano, alignedLookbackStartUnixNano))
             });
         }
@@ -45,33 +47,39 @@ internal static class MetricInstrumentDataCache
         DateTime windowStart)
     {
         // A delta number is observed at its end, so the refreshed read starts after the cursor and a value ending exactly
-        // at the cursor is kept from the previous read. Other values overlapping the cursor are read again.
-        var isDeltaNumber = cached.Summary.AggregationTemporality == OtlpAggregationTemporality.Delta &&
-            cached.Summary.Type != OtlpInstrumentType.Histogram;
+        // at the cursor is kept from the previous read. Histograms overlapping the cursor are read again.
+        // A level, such as a counter's total, is in the rollup that it starts in. A rollup before the cursor can overlap it,
+        // but the refreshed read only has the overlapping values, without the rest of the rollup's increase. The previous
+        // read has the whole rollup, which can't have changed because only the latest value is ever extended.
+        var isNumber = cached.Summary.Type != OtlpInstrumentType.Histogram;
+        var isDeltaNumber = isNumber && cached.Summary.AggregationTemporality == OtlpAggregationTemporality.Delta;
+        var isLevel = isNumber && !isDeltaNumber;
         var dimensions = new List<DimensionScope>(refreshed.Dimensions.Count);
         foreach (var refreshedDimension in refreshed.Dimensions)
         {
-            var cachedDimension = cached.Dimensions.FirstOrDefault(dimension => AttributesEqual(dimension.Attributes, refreshedDimension.Attributes));
-            var cursor = cursors.FirstOrDefault(cursor => AttributesEqual(cursor.Attributes, refreshedDimension.Attributes));
+            var cachedDimension = cached.Dimensions.FirstOrDefault(dimension => dimension.DimensionId == refreshedDimension.DimensionId);
+            var cursor = cursors.FirstOrDefault(cursor => cursor.DimensionId == refreshedDimension.DimensionId);
             if (cachedDimension is null || cursor is null)
             {
                 dimensions.Add(CloneDimension(refreshedDimension, windowStart));
                 continue;
             }
 
-            var mergedDimension = new DimensionScope(refreshedDimension.Capacity, refreshedDimension.Attributes);
+            var mergedDimension = new DimensionScope(refreshedDimension.Capacity, refreshedDimension.Attributes) { DimensionId = refreshedDimension.DimensionId };
             var cursorUnixNano = OtlpHelpers.DateTimeToUnixNanoseconds(cursor.StartTime);
             foreach (var value in cachedDimension.Values)
             {
-                if (value.End >= windowStart &&
-                    (isDeltaNumber ? value.EndTimeUnixNano <= cursorUnixNano : value.End < cursor.StartTime))
+                var isBeforeCursor = isDeltaNumber ? value.EndTimeUnixNano <= cursorUnixNano
+                    : isLevel ? value.StartTimeUnixNano < cursorUnixNano
+                    : value.End < cursor.StartTime;
+                if (value.End >= windowStart && isBeforeCursor)
                 {
                     mergedDimension.Values.Add(MetricValueBase.Clone(value));
                 }
             }
             foreach (var value in refreshedDimension.Values)
             {
-                if (value.End >= windowStart)
+                if (value.End >= windowStart && (!isLevel || value.StartTimeUnixNano >= cursorUnixNano))
                 {
                     mergedDimension.Values.Add(MetricValueBase.Clone(value));
                 }
@@ -90,7 +98,7 @@ internal static class MetricInstrumentDataCache
 
     private static DimensionScope CloneDimension(DimensionScope dimension, DateTime windowStart)
     {
-        var clone = new DimensionScope(dimension.Capacity, dimension.Attributes);
+        var clone = new DimensionScope(dimension.Capacity, dimension.Attributes) { DimensionId = dimension.DimensionId };
         foreach (var value in dimension.Values)
         {
             if (value.End >= windowStart)

@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Aspire.Dashboard.Otlp.Model.MetricValues;
+
 namespace Aspire.Dashboard.Otlp.Storage;
 
 /// <summary>
@@ -35,6 +37,7 @@ public sealed class GetInstrumentRequest
 
     /// <summary>
     /// Gets the dimension values to retrieve, keyed by dimension name. An empty dictionary retrieves all dimensions.
+    /// Names that none of the instrument's dimensions have are ignored.
     /// </summary>
     public IReadOnlyDictionary<string, IReadOnlyList<string?>> DimensionFilters { get; init; } = new Dictionary<string, IReadOnlyList<string?>>();
 
@@ -65,9 +68,9 @@ public sealed class GetInstrumentRequest
 public sealed class MetricDimensionCursor
 {
     /// <summary>
-    /// Gets the attributes that identify the dimension.
+    /// Gets the <see cref="DimensionScope.DimensionId"/> of the dimension.
     /// </summary>
-    public required KeyValuePair<string, string>[] Attributes { get; init; }
+    public required long DimensionId { get; init; }
 
     /// <summary>
     /// Gets the inclusive beginning of the range to refresh.

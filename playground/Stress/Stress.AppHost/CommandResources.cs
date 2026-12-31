@@ -954,7 +954,7 @@ internal static class CommandResources
                 Method = HttpMethod.Post,
                 IconName = "ContentViewGalleryLightning",
                 ResultMode = HttpCommandResultMode.Text,
-                Description = "Send five minutes of histogram data with an unavailable middle interval. View histogram.unavailable.percentiles on unavailable-histogram-percentiles with both stress.layout dimensions selected, a five-minute duration, and Show count off to see the gap."
+                Description = "Send five minutes of histogram data with an unavailable middle interval. View histogram.unavailable.percentiles on unavailable-histogram-percentiles with both stress.layout dimensions selected, a five-minute duration, and Percentiles to see the gap."
             });
         serviceBuilder.WithHttpCommand(
             "/unavailable-histogram-exemplars",
@@ -965,7 +965,7 @@ internal static class CommandResources
                 Method = HttpMethod.Post,
                 IconName = "ContentViewGalleryLightning",
                 ResultMode = HttpCommandResultMode.Text,
-                Description = "Send five minutes of histogram data with exemplars and matching traces, including two samples in the percentile gap. View histogram.unavailable.exemplars on unavailable-histogram-exemplars with both stress.layout dimensions selected, a five-minute duration, and Show count off."
+                Description = "Send five minutes of histogram data with exemplars and matching traces, including two samples in the percentile gap. View histogram.unavailable.exemplars on unavailable-histogram-exemplars with both stress.layout dimensions selected, a five-minute duration, and Percentiles."
             });
         serviceBuilder.WithHttpCommand(
             "/delta-histogram-intervals",
@@ -976,7 +976,7 @@ internal static class CommandResources
                 Method = HttpMethod.Post,
                 IconName = "ContentViewGalleryLightning",
                 ResultMode = HttpCommandResultMode.Text,
-                Description = "Send five minutes of equal-count delta intervals with changing distributions. View histogram.delta.intervals on delta-histogram-intervals; Show count sums all observations."
+                Description = "Send five minutes of equal-count delta intervals with changing distributions. View histogram.delta.intervals on delta-histogram-intervals; Count shows a total that rises by 100 observations per second."
             });
         serviceBuilder.WithHttpCommand(
             "/cumulative-histogram-resets",
@@ -987,7 +987,7 @@ internal static class CommandResources
                 Method = HttpMethod.Post,
                 IconName = "ContentViewGalleryLightning",
                 ResultMode = HttpCommandResultMode.Text,
-                Description = "Send five minutes of cumulative data with two resets and changed bucket layouts. View histogram.cumulative.resets on cumulative-histogram-resets; Show count displays three rising ramps."
+                Description = "Send five minutes of cumulative data with two resets and changed bucket layouts. View histogram.cumulative.resets on cumulative-histogram-resets; Count displays three rising ramps."
             });
         serviceBuilder.WithHttpCommand(
             "/delta-histogram-without-start",

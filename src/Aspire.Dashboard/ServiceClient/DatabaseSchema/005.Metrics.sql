@@ -46,11 +46,16 @@ CREATE TABLE IF NOT EXISTS telemetry_metric_points (
     dimension_id INTEGER NOT NULL REFERENCES telemetry_metric_dimensions(dimension_id) ON DELETE CASCADE,
     point_type INTEGER NOT NULL,
     start_time_unix_nano INTEGER NOT NULL,
+    -- Repeated exports of the same number share a point. This is the end of the first one, and the end below is the last's.
+    first_end_time_unix_nano INTEGER NOT NULL,
     end_time_unix_nano INTEGER NOT NULL,
     end_time_bucket INTEGER NOT NULL,
     repeat_count INTEGER NOT NULL,
     integer_value INTEGER NULL,
     double_value REAL NULL,
+    -- How much a cumulative counter went up between the start and the first end. Totals of 100, 110, 5 and 120 have
+    -- increases of NULL, 10, 5 and 115: the first has nothing to compare with, and 5 is counted from zero after a restart.
+    increase REAL NULL,
     histogram_sum REAL NULL,
     histogram_count INTEGER NULL,
     histogram_aggregation_start_unix_nano INTEGER NULL,

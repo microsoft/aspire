@@ -30,6 +30,9 @@ public partial class AspireMenuButton : FluentComponentBase
     public string? Text { get; set; }
 
     [Parameter]
+    public MarkupString? TextMarkup { get; set; }
+
+    [Parameter]
     public Icon? IconStart { get; set; }
 
     [Parameter]

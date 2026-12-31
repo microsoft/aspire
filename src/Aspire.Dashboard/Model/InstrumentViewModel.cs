@@ -14,6 +14,7 @@ public class InstrumentViewModel
     public OtlpInstrumentSummary? Instrument { get; private set; }
     public List<DimensionScope>? MatchedDimensions { get; private set; }
     public bool HasOverflow { get; private set; }
+    internal (double? PrimaryValue, double? SecondaryValue) MetricSummary { get; set; }
 
     // Compatibility depends on the selected dimensions and chart windows, not the persisted instrument.
     public bool HasIncompatibleHistogramBounds { get; set; }
@@ -22,8 +23,8 @@ public class InstrumentViewModel
     public bool ShowCount { get; set; }
 
     /// <summary>
-    /// Gets or sets whether a counter shows its running total instead of its change per interval.
-    /// The change per interval is the default: it shows when activity happened, and matches the counter's card.
+    /// Gets or sets whether a counter or histogram shows its total.
+    /// By default, a counter shows its rate per second and a histogram shows its percentiles.
     /// </summary>
     public bool ShowRunningTotal { get; set; }
 
@@ -39,6 +40,12 @@ public class InstrumentViewModel
 
     public async Task UpdateDataAsync(OtlpInstrumentSummary instrument, List<DimensionScope> matchedDimensions, bool hasOverflow)
     {
+        if (Instrument is { } previous &&
+            (previous.GetKey() != instrument.GetKey() || previous.ResourceView.ResourceKey != instrument.ResourceView.ResourceKey))
+        {
+            MetricSummary = default;
+        }
+
         Instrument = instrument;
         MatchedDimensions = matchedDimensions;
         HasOverflow = hasOverflow;
