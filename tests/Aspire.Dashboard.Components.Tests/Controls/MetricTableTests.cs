@@ -259,7 +259,7 @@ public class MetricTableTests : DashboardTestContext
 
         var model = new InstrumentViewModel();
         var dimension = new DimensionScope(capacity: 100, []);
-        dimension.AddPointValue(new NumberDataPoint { AsInt = 1, StartTimeUnixNano = 0, TimeUnixNano = long.MaxValue }, context);
+        dimension.AddPointValue(new NumberDataPoint { AsInt = 1, StartTimeUnixNano = 1, TimeUnixNano = long.MaxValue }, context);
         await model.UpdateDataAsync(instrumentSummary, [dimension], hasOverflow: false);
 
         var cut = MetricsSetupHelpers.RenderChart<MetricTable>(this, model, TimeSpan.FromSeconds(1));

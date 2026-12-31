@@ -455,7 +455,9 @@ export async function updateChart(id, traces, exemplarTrace, rangeStartTime, ran
 async function moveTimeAxis(chartDiv) {
     const timeAxis = chartDiv.timeAxis;
     const timePerPixel = timeAxis.duration / chartDiv._fullLayout.width;
-    const timePerStep = Math.max(timePerPixel / 3, Math.min(timePerPixel, minSubpixelStepTime));
+    // The range is in local time, so its duration is zero or negative when the clock goes back within it. The step must still be
+    // positive, or the axis never counts as having reached its target and keeps redrawing.
+    const timePerStep = Math.max(1, timePerPixel / 3, Math.min(timePerPixel, minSubpixelStepTime));
 
     advanceTimeAxis(timeAxis);
     if (timeAxis.position - timeAxis.drawn >= timePerStep) {

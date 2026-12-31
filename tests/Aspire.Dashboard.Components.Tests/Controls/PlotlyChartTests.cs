@@ -297,7 +297,7 @@ public class PlotlyChartTests : DashboardTestContext
         dimension.AddPointValue(new NumberDataPoint
         {
             AsDouble = 1.23456,
-            StartTimeUnixNano = 0,
+            StartTimeUnixNano = 1,
             TimeUnixNano = long.MaxValue
         }, context);
 
@@ -350,7 +350,7 @@ public class PlotlyChartTests : DashboardTestContext
 
         var model = new InstrumentViewModel();
         var dimension = new DimensionScope(capacity: 100, []);
-        dimension.AddPointValue(new NumberDataPoint { AsInt = 1, StartTimeUnixNano = 0, TimeUnixNano = long.MaxValue }, context);
+        dimension.AddPointValue(new NumberDataPoint { AsInt = 1, StartTimeUnixNano = 1, TimeUnixNano = long.MaxValue }, context);
         await model.UpdateDataAsync(instrumentSummary, [dimension], hasOverflow: false);
 
         MetricsSetupHelpers.RenderChart<PlotlyChart>(this, model, TimeSpan.FromSeconds(1));
@@ -377,7 +377,7 @@ public class PlotlyChartTests : DashboardTestContext
 
         var model = new InstrumentViewModel();
         var dimension = new DimensionScope(capacity: 100, []);
-        dimension.AddPointValue(new NumberDataPoint { AsInt = 1, StartTimeUnixNano = 0, TimeUnixNano = long.MaxValue }, context);
+        dimension.AddPointValue(new NumberDataPoint { AsInt = 1, StartTimeUnixNano = 1, TimeUnixNano = long.MaxValue }, context);
         await model.UpdateDataAsync(instrumentSummary, [dimension], hasOverflow: false);
 
         MetricsSetupHelpers.RenderChart<PlotlyChart>(this, model, TimeSpan.FromSeconds(1));
@@ -768,7 +768,7 @@ public class PlotlyChartTests : DashboardTestContext
         DimensionScope CreateDimension(int value)
         {
             var dimension = new DimensionScope(capacity: 100, [KeyValuePair.Create("http.route", "/"), KeyValuePair.Create("http.response.status_code", "200")]);
-            dimension.AddPointValue(new NumberDataPoint { AsInt = value, StartTimeUnixNano = 0, TimeUnixNano = long.MaxValue }, context);
+            dimension.AddPointValue(new NumberDataPoint { AsInt = value, StartTimeUnixNano = 1, TimeUnixNano = long.MaxValue }, context);
             return dimension;
         }
 
@@ -802,7 +802,7 @@ public class PlotlyChartTests : DashboardTestContext
         DimensionScope CreateDimension()
         {
             var dimension = new DimensionScope(capacity: 100, [KeyValuePair.Create("http.route", "/")]);
-            dimension.AddPointValue(new NumberDataPoint { AsInt = 1, StartTimeUnixNano = 0, TimeUnixNano = long.MaxValue }, context);
+            dimension.AddPointValue(new NumberDataPoint { AsInt = 1, StartTimeUnixNano = 1, TimeUnixNano = long.MaxValue }, context);
             return dimension;
         }
 

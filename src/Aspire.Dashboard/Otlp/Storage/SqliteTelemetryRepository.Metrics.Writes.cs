@@ -230,6 +230,9 @@ public sealed partial class SqliteTelemetryRepository
             // Telemetry exported from older versions of the dashboard starts each total at the previous one's end, so a
             // different start isn't enough. A total that starts at its own end has an unknown start.
             //
+            // The total of an up/down counter starts again too. Keep its new start, because exported data would otherwise say
+            // that the new total continues the old one. A drop isn't a sign of a restart there, because it can go down.
+            //
             // Known limitation: a total with an unknown start is compared with the one before it, but OpenTelemetry says that it
             // adds nothing to the rate. 100 at 10s and then 150 at 30s, which also starts at 30s, is an increase of 50.
             //
@@ -240,7 +243,7 @@ public sealed partial class SqliteTelemetryRepository
             // - https://github.com/open-telemetry/opentelemetry-specification/blob/main/specification/metrics/data-model.md#cumulative-streams-handling-unknown-start-time
             // - https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/main/processor/metricstarttimeprocessor/README.md
             var startTimeUnixNano = checked((long)point.StartTimeUnixNano);
-            var isRestart = instrument.IsMonotonic && !isDelta && !isLate &&
+            var isRestart = instrument.AggregationTemporality == OtlpAggregationTemporality.Cumulative && !isLate &&
                 startTimeUnixNano > latestEndTimeUnixNano && startTimeUnixNano < endTimeUnixNano;
             // Merging repeated values suits a level, which stays the same until it changes. Each delta is a separate change
             // at its own time, which a merged value would lose: exports can omit their start time, so only the times of the

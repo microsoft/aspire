@@ -362,7 +362,7 @@ public class ChartDataCalculatorTests
         dimension.AddPointValue(new NumberDataPoint
         {
             AsInt = 100,
-            StartTimeUnixNano = 0,
+            StartTimeUnixNano = ToNanos(s_startTime.AddHours(-1)),
             TimeUnixNano = long.MaxValue
         }, context);
 
@@ -389,7 +389,7 @@ public class ChartDataCalculatorTests
         dimension.AddPointValue(new NumberDataPoint
         {
             AsInt = 1,
-            StartTimeUnixNano = 0,
+            StartTimeUnixNano = ToNanos(s_startTime.AddHours(-1)),
             TimeUnixNano = long.MaxValue
         }, context);
 
@@ -1156,7 +1156,7 @@ public class ChartDataCalculatorTests
         dimension.AddPointValue(new NumberDataPoint
         {
             AsInt = 1,
-            StartTimeUnixNano = 0,
+            StartTimeUnixNano = ToNanos(s_startTime.AddHours(-1)),
             TimeUnixNano = long.MaxValue
         }, context);
 

@@ -1348,7 +1348,7 @@ public partial class MetricsTests : DashboardTestContext
         var telemetryRepository = Services.GetRequiredService<SqliteTelemetryRepository>();
         var metric = CreateSumMetric(metricName: "test-instrument", startTime: DateTime.UtcNow);
         // End in the current SQLite query window while spanning the fixed browser time used by the rendered chart.
-        metric.Sum.DataPoints.Single().StartTimeUnixNano = 0;
+        metric.Sum.DataPoints.Single().StartTimeUnixNano = DateTimeToUnixNanoseconds(DateTime.UnixEpoch.AddDays(1));
         await telemetryRepository.AddMetricsAsync(new AddContext(), new RepeatedField<ResourceMetrics>
         {
             new ResourceMetrics

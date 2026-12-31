@@ -510,7 +510,11 @@ internal sealed class ChartDataCalculator
 
                 // Compare in nanoseconds: Start is truncated to 100ns ticks, which would move a start just past the
                 // interval end back onto it, and into this interval.
-                if (metric.StartTimeUnixNano <= endUnixNano)
+                //
+                // A start time is optional, and gauges often leave it out. A start of 0 means it's unknown, not 1970, so the
+                // value is only known from its first export.
+                var startUnixNano = metric.StartTimeUnixNano == 0 ? metric.FirstEndTimeUnixNano : metric.StartTimeUnixNano;
+                if (startUnixNano <= endUnixNano)
                 {
                     var value = GetNumber(metric);
                     dimensionValue = hasDimensionValue ? Math.Max(value, dimensionValue) : value;

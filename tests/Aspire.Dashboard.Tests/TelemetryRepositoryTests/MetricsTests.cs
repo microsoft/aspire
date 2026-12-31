@@ -3593,10 +3593,39 @@ public sealed class SqliteMetricsTests : MetricsTests
     }
 
     [Theory]
+    [InlineData(null)]
+    [InlineData(1)]
+    public async Task GetInstrumentAsync_GaugeWithoutStartTime_HasNoValueBeforeFirstExport(int? intervalSeconds)
+    {
+        using var context = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository();
+        for (var second = 3; second <= 5; second++)
+        {
+            var metric = new Metric
+            {
+                Name = "test",
+                Gauge = new Gauge
+                {
+                    DataPoints = { new NumberDataPoint { AsInt = 7, TimeUnixNano = DateTimeToUnixNanoseconds(s_queryTestTime.AddSeconds(second)) } }
+                }
+            };
+            await context.Repository.AddMetricsAsync(new AddContext(), [CreateResourceMetrics(metric)]);
+        }
+
+        var instrument = await GetTotalsAsync(context.Repository, endSecond: 5, intervalSeconds is { } seconds ? TimeSpan.FromSeconds(seconds) : null);
+
+        var values = Enumerable.Range(1, 5).Select(second =>
+        {
+            var end = new DateTimeOffset(s_queryTestTime.AddSeconds(second), TimeSpan.Zero);
+            return ChartDataCalculator.TryCalculatePoint(instrument.Dimensions, end.AddSeconds(-1), end, out var value) ? value : (double?)null;
+        });
+        Assert.Equal([null, null, 7, 7, 7], values);
+    }
+
+    [Theory]
     // The total drops at 30s, and the app restarts at 50s.
     [InlineData(true, new[] { 0, 0, 20, 20, 20, 20, 50, 50 })]
-    // A level can go down without a reset.
-    [InlineData(false, new[] { 0, 0, 0, 0, 0, 0, 0, 0 })]
+    // A level can go down without a reset, so only the app restarting at 50s is one.
+    [InlineData(false, new[] { 0, 0, 0, 0, 0, 0, 50, 50 })]
     public async Task Export_CumulativeTotals_KeepStartUntilReset(bool isMonotonic, int[] expectedStartSeconds)
     {
         using var context = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository();
