@@ -17,6 +17,7 @@ public sealed class TestWebProjectMetadata : IProjectMetadata
     {
         Profiles = new()
         {
+            // A profile URL enables the default HTTP and HTTPS publishing bindings.
             ["http"] = new() { CommandName = "Project", ApplicationUrl = "http://localhost:5000" }
         }
     };
