@@ -474,6 +474,48 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
         Assert.False(string.IsNullOrEmpty(capturedEnv["DASHBOARD__API__PRIMARYAPIKEY"]));
     }
 
+    [Theory]
+    [InlineData("ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS=false")]
+    [InlineData("/ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS=false")]
+    [InlineData("/ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS false")]
+    public async Task DashboardRunCommand_TypedTrueThenAlternateFormUnmatchedFalse_StillGeneratesCredentials(string unmatchedArgs)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+
+        IDictionary<string, string>? capturedEnv = null;
+        var (services, _, executionFactory) = CreateServicesWithLayout(workspace);
+        executionFactory.AssertionCallback = (_, env, _, _) => { capturedEnv = env; };
+
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse($"dashboard run --allow-anonymous {unmatchedArgs}");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.NotNull(capturedEnv);
+        Assert.True(capturedEnv.ContainsKey("DASHBOARD__FRONTEND__BROWSERTOKEN"));
+        Assert.False(string.IsNullOrEmpty(capturedEnv["DASHBOARD__FRONTEND__BROWSERTOKEN"]));
+        Assert.True(capturedEnv.ContainsKey("DASHBOARD__API__PRIMARYAPIKEY"));
+        Assert.False(string.IsNullOrEmpty(capturedEnv["DASHBOARD__API__PRIMARYAPIKEY"]));
+    }
+
+    [Theory]
+    [InlineData("ASPNETCORE_URLS=http://override:9001", "http://override:9001")]
+    [InlineData("/ASPNETCORE_URLS=http://override:9002", "http://override:9002")]
+    [InlineData("/ASPNETCORE_URLS http://override:9003", "http://override:9003")]
+    public void ResolveDashboardInfo_AlternateFormArgs_OverrideEarlierDoubleDashArg(string overrideArgs, string expectedDashboardUrl)
+    {
+        var environment = CreateEnvironment([]);
+
+        var args = new List<string> { "dashboard", "--ASPNETCORE_URLS=http://initial:9000" };
+        args.AddRange(overrideArgs.Split(' '));
+
+        var info = DashboardRunCommand.ResolveDashboardInfo(args, environment, browserToken: null);
+
+        Assert.Equal(expectedDashboardUrl, info.DashboardUrl);
+    }
+
     [Fact]
     public async Task DashboardRunCommand_TrailingBareAllowAnonymousKey_IgnoredAndStillGeneratesCredentials()
     {

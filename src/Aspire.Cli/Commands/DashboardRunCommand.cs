@@ -11,6 +11,7 @@ using Aspire.Cli.Resources;
 using Aspire.Cli.Utils;
 using Aspire.Hosting;
 using Aspire.Shared;
+using Microsoft.Extensions.Configuration.CommandLine;
 using Microsoft.Extensions.Logging;
 using Spectre.Console;
 
@@ -273,7 +274,8 @@ internal sealed class DashboardRunCommand : BaseCommand
 
     /// <summary>
     /// Resolves a setting value from the finalized forwarded command-line arguments
-    /// (last-wins, mirroring <c>CommandLineConfigurationProvider</c>), falling back to environment variables.
+    /// using <see cref="CommandLineConfigurationProvider"/> so parsing matches the
+    /// dashboard child process, falling back to environment variables.
     /// </summary>
     internal static string? ResolveSettingValue(IReadOnlyList<string> args, IEnvironment environment, string key)
     {
@@ -282,44 +284,9 @@ internal sealed class DashboardRunCommand : BaseCommand
 
     private static string? ResolveArgsSettingValue(IReadOnlyList<string> args, string key)
     {
-        string? result = null;
-        for (var i = 0; i < args.Count; i++)
-        {
-            var arg = args[i];
-            if (!arg.StartsWith("--", StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            string parsedKey;
-            string parsedValue;
-            var separator = arg.IndexOf('=');
-            if (separator < 0)
-            {
-                // Mirror CommandLineConfigurationProvider: a bare "--KEY" always consumes the
-                // next token as its value (even if it starts with "--"), and a trailing bare
-                // key with no following token is silently ignored.
-                if (i + 1 >= args.Count)
-                {
-                    break;
-                }
-
-                parsedKey = arg[2..];
-                parsedValue = args[++i];
-            }
-            else
-            {
-                parsedKey = arg[2..separator];
-                parsedValue = arg[(separator + 1)..];
-            }
-
-            if (parsedKey.Equals(key, StringComparison.OrdinalIgnoreCase))
-            {
-                result = parsedValue;
-            }
-        }
-
-        return result;
+        var provider = new CommandLineConfigurationProvider(args);
+        provider.Load();
+        return provider.TryGet(key, out var value) ? value : null;
     }
 
     internal sealed record DashboardInfo(string DashboardUrl, string OtlpGrpcUrl, string OtlpHttpUrl);
