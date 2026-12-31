@@ -278,7 +278,9 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
             {
                 AppHostPath = Path.Combine(workspace.WorkspaceRoot.FullName, "App1", "App1.AppHost.csproj"),
                 ProcessId = 1234,
-                CliProcessId = 5678
+                // `ps` stops AppHosts whose launching CLI is gone, using the real process stopper. Use a live CLI PID
+                // so it never kills whatever process happens to own the fake AppHost PID.
+                CliProcessId = Environment.ProcessId
             },
             DashboardUrlsState = new DashboardUrlsState
             {
@@ -322,7 +324,7 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
             {
                 Assert.EndsWith("App1.AppHost.csproj", first.AppHostPath);
                 Assert.Equal(1234, first.AppHostPid);
-                Assert.Equal(5678, first.CliPid);
+                Assert.Equal(Environment.ProcessId, first.CliPid);
                 Assert.Equal("http://localhost:18888/login?t=abc123", first.DashboardUrl);
             },
             second =>
@@ -512,7 +514,9 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
             {
                 AppHostPath = Path.Combine(workspace.WorkspaceRoot.FullName, "App1", "App1.AppHost.csproj"),
                 ProcessId = 1234,
-                CliProcessId = 5678
+                // `ps` stops AppHosts whose launching CLI is gone, using the real process stopper. Use a live CLI PID
+                // so it never kills whatever process happens to own the fake AppHost PID.
+                CliProcessId = Environment.ProcessId
             },
             DashboardUrlsState = new DashboardUrlsState
             {
