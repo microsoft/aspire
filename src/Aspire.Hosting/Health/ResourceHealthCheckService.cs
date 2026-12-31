@@ -138,10 +138,10 @@ internal class ResourceHealthCheckService(ILogger<ResourceHealthCheckService> lo
         var lastDelayInterrupted = false;
         var resourceReadyEventFired = false;
         long? nonHealthyStartTimestamp = null;
-        ResourceEvent? currentEvent = null;
 
         while (!cancellationToken.IsCancellationRequested)
         {
+            ResourceEvent? delayBaseline = null;
             try
             {
                 // If the delay was interrupted after less than a second then delay again.
@@ -151,6 +151,9 @@ internal class ResourceHealthCheckService(ILogger<ResourceHealthCheckService> lo
                     await state.DelayAsync(currentEvent: null, delay, cancellationToken).ConfigureAwait(false);
                     continue;
                 }
+
+                // A state change during the probe must still interrupt the delay, even if the latest snapshot already reflects it.
+                delayBaseline = state.LatestEvent;
 
                 HealthReport report;
                 try
@@ -187,9 +190,9 @@ internal class ResourceHealthCheckService(ILogger<ResourceHealthCheckService> lo
                     nonHealthyStartTimestamp ??= timeProvider.GetTimestamp();
                 }
 
-                currentEvent = state.LatestEvent;
+                var reportSnapshot = state.LatestEvent;
 
-                if (ContainsAnyHealthReportChange(report, currentEvent.Snapshot.HealthReports))
+                if (ContainsAnyHealthReportChange(report, reportSnapshot.Snapshot.HealthReports))
                 {
                     logger.LogTrace("Health reports for '{ResourceName}' have changed.", resource.Name);
                 }
@@ -228,7 +231,7 @@ internal class ResourceHealthCheckService(ILogger<ResourceHealthCheckService> lo
 
             logger.LogTrace("Resource '{ResourceName}' health check monitoring loop starting delay of {DelayInterval}.", resource.Name, delayInterval);
 
-            lastDelayInterrupted = await state.DelayAsync(currentEvent, delayInterval, cancellationToken).ConfigureAwait(false);
+            lastDelayInterrupted = await state.DelayAsync(delayBaseline, delayInterval, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -437,7 +440,7 @@ internal class ResourceHealthCheckService(ILogger<ResourceHealthCheckService> lo
             lock (_lock)
             {
                 // The event might have changed before delay was called. Interrupt immediately if required.
-                if (currentEvent != null && ShouldInterrupt(currentEvent, LatestEvent))
+                if (currentEvent != null && ShouldInterrupt(LatestEvent, currentEvent))
                 {
                     _logger.LogTrace("Health monitoring delay interrupted for resource '{ResourceName}'.", _resourceName);
                     return true;
