@@ -1,0 +1,9 @@
+{
+  "author": "sebastienros",
+  "comment": "CI infrastructure change",
+  "mergedAt": "2026-12-30T20:37:04Z",
+  "number": 23658,
+  "runDate": "2026-12-31T00:10:00Z",
+  "status": "excluded",
+  "title": "Pull CLI E2E Docker images from GHCR in CI"
+}

@@ -1,0 +1,19 @@
+{
+  "area": "Dashboard",
+  "areaEmoji": "📊",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "The expanded resource table now opens with nothing selected, and Ctrl/Cmd+clicking a group header opens Overview for just that group's resources.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🗂️",
+  "firstMergedAt": "2026-12-30T23:17:25Z",
+  "lastMergedAt": "2026-12-30T23:17:25Z",
+  "name": "Fix resource group selection on dashboard home",
+  "owner": "JamesNK",
+  "prs": [
+    23643
+  ]
+}

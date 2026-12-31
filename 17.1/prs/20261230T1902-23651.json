@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "CI workflow schedule change",
+  "mergedAt": "2026-12-30T19:02:14Z",
+  "number": 23651,
+  "runDate": "2026-12-31T00:10:00Z",
+  "status": "excluded",
+  "title": "Refresh the CI health seed every hour instead of every 3 hours"
+}

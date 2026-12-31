@@ -1,0 +1,19 @@
+{
+  "area": "Dashboard",
+  "areaEmoji": "📊",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "Structured log and span resource links now use the short name for singleton resources, and the resource selector highlights the resource even when the URL uses an instance-qualified name.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🔗",
+  "firstMergedAt": "2026-12-30T23:16:42Z",
+  "lastMergedAt": "2026-12-30T23:16:42Z",
+  "name": "Fix resource links and overview selection",
+  "owner": "JamesNK",
+  "prs": [
+    23552
+  ]
+}

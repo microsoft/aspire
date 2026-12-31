@@ -1,0 +1,9 @@
+{
+  "author": "sebastienros",
+  "comment": "CI test Docker image change",
+  "mergedAt": "2026-12-30T20:35:57Z",
+  "number": 23659,
+  "runDate": "2026-12-31T00:10:00Z",
+  "status": "excluded",
+  "title": "Shrink the CLI E2E .NET Docker image"
+}

@@ -1,0 +1,9 @@
+{
+  "author": "JamesNK",
+  "comment": "The dashboard OTLP/HTTP JSON endpoint now accepts all valid ProtoJSON forms of integers, doubles and bytes, so payloads from other exporters no longer fail with a 400.",
+  "mergedAt": "2026-12-30T23:21:50Z",
+  "number": 23560,
+  "runDate": "2026-12-31T00:10:00Z",
+  "status": "included",
+  "title": "Accept all ProtoJSON number and bytes forms in OTLP JSON"
+}

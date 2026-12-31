@@ -1,0 +1,19 @@
+{
+  "area": "Dashboard",
+  "areaEmoji": "📊",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [],
+  "description": "The dashboard OTLP/HTTP JSON endpoint now accepts all valid ProtoJSON forms of integers, doubles and bytes, so payloads from other exporters no longer fail with a 400.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "📡",
+  "firstMergedAt": "2026-12-30T23:21:50Z",
+  "lastMergedAt": "2026-12-30T23:21:50Z",
+  "name": "Accept all ProtoJSON number and bytes forms in OTLP JSON",
+  "owner": "JamesNK",
+  "prs": [
+    23560
+  ]
+}

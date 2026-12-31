@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "Test unquarantine",
+  "mergedAt": "2026-12-30T19:02:52Z",
+  "number": 23678,
+  "runDate": "2026-12-31T00:10:00Z",
+  "status": "excluded",
+  "title": "[automated] Unquarantine SlimTestProgramTests.TestProjectStartsAndStopsCleanly"
+}

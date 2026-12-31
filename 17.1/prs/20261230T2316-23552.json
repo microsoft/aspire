@@ -1,0 +1,9 @@
+{
+  "author": "JamesNK",
+  "comment": "Structured log and span resource links now use the short name for singleton resources, and the resource selector highlights the resource even when the URL uses an instance-qualified name.",
+  "mergedAt": "2026-12-30T23:16:42Z",
+  "number": 23552,
+  "runDate": "2026-12-31T00:10:00Z",
+  "status": "included",
+  "title": "Fix dashboard resource links and overview selection"
+}

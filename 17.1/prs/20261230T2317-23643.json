@@ -1,0 +1,9 @@
+{
+  "author": "JamesNK",
+  "comment": "The expanded resource table now opens with nothing selected, and Ctrl/Cmd+clicking a group header opens Overview for just that group's resources.",
+  "mergedAt": "2026-12-30T23:17:25Z",
+  "number": 23643,
+  "runDate": "2026-12-31T00:10:00Z",
+  "status": "included",
+  "title": "Fix resource group selection from the dashboard home table"
+}
