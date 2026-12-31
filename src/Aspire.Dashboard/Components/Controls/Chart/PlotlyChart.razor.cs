@@ -44,7 +44,7 @@ public partial class PlotlyChart : ChartBase
     private PlotlyTooltip FormatExemplarTooltip(string title, double yValue, DateTimeOffset xValue)
     {
         var formattedValue = FormatHelpers.FormatNumberWithOptionalDecimalPlaces(yValue, maxDecimalPlaces: 3, CultureInfo.CurrentCulture);
-        if (InstrumentViewModel?.Instrument is { } instrument && !(ShowHistogramSummary && InstrumentViewModel.ShowRunningTotal))
+        if (InstrumentViewModel?.Instrument is { } instrument && View != MetricChartView.Count)
         {
             formattedValue = InstrumentUnitResolver.ResolveValueFormat(instrument, yValue).FormatText(formattedValue);
         }
@@ -100,8 +100,6 @@ public partial class PlotlyChart : ChartBase
     {
         Debug.Assert(_jsModule != null, "The module should be initialized before chart data is sent to control.");
 
-        // Plotly renders HTML in legend text, so encode names here. The traces themselves keep plain text
-        // because the metrics table shows the same names as Blazor text.
         var graphEnd = TimeProvider.ToLocalDateTimeOffset(inProgressDataTime);
         var traces = data.Traces;
         var traceDtos = traces.Select((t, i) =>
@@ -109,6 +107,8 @@ public partial class PlotlyChart : ChartBase
             var traceXValues = GetTraceXValues(t, data.XValues, graphEnd);
             return new PlotlyTrace
             {
+                // Plotly renders HTML in legend text, so encode names here. The traces themselves keep plain text
+                // because the metrics table shows the same names as Blazor text.
                 Name = HttpUtility.HtmlEncode(t.Name),
                 SplitSeriesIndex = t.SplitSeriesIndex,
                 Y = GetStackedValues(t, i > 0 ? traces[i - 1] : null),
@@ -173,7 +173,7 @@ public partial class PlotlyChart : ChartBase
     // A rate has no partial value. Its last point is the rate up to the end of the graph, so that's always where it's shown.
     private List<DateTimeOffset> GetTraceXValues(ChartTrace trace, List<DateTimeOffset> xValues, DateTimeOffset graphEnd) =>
         xValues[^1] > graphEnd &&
-        (ShowRate ? trace.Values[^1] is not null : trace.SplitSeriesIndex is not null && trace.Values is [.., null, not null])
+        (View == MetricChartView.Rate ? trace.Values[^1] is not null : trace.SplitSeriesIndex is not null && trace.Values is [.., null, not null])
             ? [.. xValues[..^1], graphEnd]
             : xValues;
 

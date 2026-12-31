@@ -50,7 +50,7 @@ internal sealed class MetricChartBuilder
     /// <param name="dimensions">The dimensions to show.</param>
     /// <param name="pointCount">The number of intervals in the duration.</param>
     /// <param name="duration">The duration to show.</param>
-    /// <param name="graphEnd">The end of the last finished interval.</param>
+    /// <param name="graphEnd">The end of the last interval to treat as finished. The intervals are measured back from it.</param>
     /// <param name="time">The end of the graph, which can be in an unfinished interval, and the time to get the current level at.</param>
     /// <param name="toLocal">Converts the times on the x-axis.</param>
     public MetricChartBuilder(
@@ -94,9 +94,11 @@ internal sealed class MetricChartBuilder
         var data = BuildChart(view, name);
         if (view == MetricChartView.Percentiles)
         {
-            // The percentiles already checked the bounds.
-            var counts = _calculator.CalculateChartValues(_dimensions, _graphEnd, _toLocal, name, checkHistogramBounds: false);
-            return (data, (GetObservationTotal(counts.Traces.Single().Values), GetLatestInRange(data.GetSummaryTrace().Values)));
+            // Only a delta total needs the counts. The percentiles already checked the bounds.
+            var observationTotal = IsDelta
+                ? GetObservationTotal(_calculator.CalculateChartValues(_dimensions, _graphEnd, _toLocal, name, checkHistogramBounds: false).Traces.Single().Values)
+                : FindLatestLevel();
+            return (data, (observationTotal, GetLatestInRange(data.GetSummaryTrace().Values)));
         }
 
         var trace = data.Traces.Single();
@@ -137,7 +139,8 @@ internal sealed class MetricChartBuilder
         {
             var dimensions = group.ToList();
             var trace = _calculator.CalculateChartValues(dimensions, _graphEnd, _toLocal, getName(group.Key), checkHistogramBounds: false).Traces.Single();
-            if (ChartDataCalculator.IsMonotonicCounter(_instrument))
+            // The trace already has the totals of a cumulative counter, so only its rates need to be calculated.
+            if (ChartDataCalculator.IsMonotonicCounter(_instrument) && (IsDelta || view == MetricChartView.Rate))
             {
                 var (totals, rates) = SetCounterValues(trace, dimensions, view);
                 if (IsDelta && view != MetricChartView.Rate)

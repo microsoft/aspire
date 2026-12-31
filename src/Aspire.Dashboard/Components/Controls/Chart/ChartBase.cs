@@ -30,14 +30,23 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
 
     // Full updates always run. This interval only throttles recurring tick updates.
     protected virtual TimeSpan UpdateInterval => TimeSpan.FromSeconds(0.2);
-    protected bool CanSplit => SummaryInstrument is { } instrument &&
-        (instrument.Type != OtlpInstrumentType.Histogram || HistogramCountSelected) &&
+    protected bool CanSplit => SummaryInstrument is not null &&
+        View != MetricChartView.Percentiles &&
         DimensionFilters.Count > 0;
     protected string? ActiveSplitTag =>
         CanSplit && DimensionFilters.Any(filter => filter.Name == SplitTag) ? SplitTag : null;
-    protected bool ShowHistogramSummary => SummaryInstrument is { Type: OtlpInstrumentType.Histogram };
-    protected bool HistogramCountSelected => ShowHistogramSummary ? InstrumentViewModel.ShowRunningTotal : InstrumentViewModel.ShowCount;
-    protected bool ShowRate => SummaryInstrument is { } instrument && ChartDataCalculator.IsMonotonicCounter(instrument) && !InstrumentViewModel.ShowRunningTotal;
+
+    // ShowRunningTotal is the choice made in the summary, for both counters and histograms. The legacy page doesn't have a
+    // summary. It has a separate switch for histogram counts, and always shows a counter's total.
+    private protected MetricChartView View => InstrumentViewModel.Instrument switch
+    {
+        { Type: OtlpInstrumentType.Histogram } => (EnableSummary ? InstrumentViewModel.ShowRunningTotal : InstrumentViewModel.ShowCount)
+            ? MetricChartView.Count
+            : MetricChartView.Percentiles,
+        { } instrument when EnableSummary && !InstrumentViewModel.ShowRunningTotal && ChartDataCalculator.IsMonotonicCounter(instrument) => MetricChartView.Rate,
+        _ => MetricChartView.Values
+    };
+
     protected OtlpInstrumentSummary? SummaryInstrument =>
         EnableSummary && InstrumentViewModel.Instrument is { Type: OtlpInstrumentType.Gauge or OtlpInstrumentType.Sum or OtlpInstrumentType.Histogram } instrument
             ? instrument
@@ -126,8 +135,7 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
             instrument.Type,
             instrument.IsMonotonic,
             InstrumentViewModel.Theme,
-            InstrumentViewModel.ShowCount,
-            InstrumentViewModel.ShowRunningTotal,
+            View,
             splitTag);
         if (_renderedState?.SplitTag != state.SplitTag || _renderedState?.Instrument != state.Instrument)
         {
@@ -208,20 +216,16 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
         Debug.Assert(dimensions is not null && instrument is not null);
 
         var summaryInstrument = SummaryInstrument;
-        var showCount = HistogramCountSelected;
-        var unit = showCount
+        var view = View;
+        var unit = view == MetricChartView.Count
             ? Loc[nameof(ControlsStrings.PlotlyChartCount)]
             : InstrumentUnitResolver.ResolveSeriesName(instrument, Loc);
 
-        var showRate = ShowRate;
-        if (showRate)
+        if (view == MetricChartView.Rate)
         {
             unit = string.Format(CultureInfo.CurrentCulture, Loc[nameof(ControlsStrings.ChartContainerUnitPerSecond)], unit);
         }
 
-        var view = instrument.Type == OtlpInstrumentType.Histogram
-            ? showCount ? MetricChartView.Count : MetricChartView.Percentiles
-            : showRate ? MetricChartView.Rate : MetricChartView.Values;
         var builder = new MetricChartBuilder(
             instrument, dimensions, GraphPointCount, Duration, GetGraphEnd(dataTime, Duration), dataTime, TimeProvider.ToLocalDateTimeOffset);
         var (data, summary) = summaryInstrument is not null ? builder.BuildChartWithSummary(view, unit) : (builder.BuildChart(view, unit), default);
@@ -338,7 +342,6 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
         OtlpInstrumentType Type,
         bool IsMonotonic,
         string? Theme,
-        bool ShowCount,
-        bool ShowRunningTotal,
+        MetricChartView View,
         string? SplitTag);
 }

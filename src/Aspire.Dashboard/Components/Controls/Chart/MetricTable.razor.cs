@@ -54,7 +54,7 @@ public partial class MetricTable : ChartBase
     {
         Debug.Assert(_jsModule != null, "The module should be initialized before chart data is sent to control.");
 
-        var showCount = HistogramCountSelected;
+        var showCount = View == MetricChartView.Count;
         var previousMetrics = _instrument?.GetKey() == InstrumentViewModel.Instrument?.GetKey() &&
             _showCount == showCount && _displayedSplitTag == splitTag
             ? _metrics
@@ -66,7 +66,7 @@ public partial class MetricTable : ChartBase
         _showCount = showCount;
         _displayedSplitTag = splitTag;
         _unitColumnHeader = unit;
-        _latestRateEnd = ShowRate ? inProgressDataTime : null;
+        _latestRateEnd = View == MetricChartView.Rate ? inProgressDataTime : null;
 
         var metrics = ShowPercentiles()
             ? MetricTableRows.CreatePercentileRows(data.Traces, data.XValues, data.Exemplars, OnlyShowValueChangesInTable)

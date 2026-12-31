@@ -360,6 +360,28 @@ public class PlotlyChartTests : DashboardTestContext
         Assert.Equal(ControlsStrings.PlotlyChartValue, trace.Name);
     }
 
+    [Fact]
+    public async Task Render_GaugeAfterShowingHistogramCount_LegendUsesInstrumentUnit()
+    {
+        FluentUISetupHelpers.AddCommonDashboardServices(this);
+        MetricsSetupHelpers.SetupPlotlyChart(this);
+
+        var context = MetricsSetupHelpers.CreateOtlpContext();
+        var instrumentSummary = MetricsSetupHelpers.CreateInstrumentSummary("Name", "widgets", OtlpInstrumentType.Gauge);
+
+        // The legacy page reuses the model, so the choice made for a histogram is still set after selecting another instrument.
+        var model = new InstrumentViewModel { ShowCount = true };
+        var dimension = new DimensionScope(capacity: 100, []);
+        dimension.AddPointValue(new NumberDataPoint { AsInt = 1, StartTimeUnixNano = 1, TimeUnixNano = long.MaxValue }, context);
+        await model.UpdateDataAsync(instrumentSummary, [dimension], hasOverflow: false);
+
+        MetricsSetupHelpers.RenderChart<PlotlyChart>(this, model, TimeSpan.FromSeconds(1));
+
+        var invocation = Assert.Single(JSInterop.Invocations, i => i.Identifier == "initializeChart");
+        var trace = Assert.Single((IEnumerable<PlotlyTrace>)invocation.Arguments[1]!);
+        Assert.Equal("widgets", trace.Name);
+    }
+
     [Theory]
     [MemberData(nameof(DashboardLocalizationTestHelpers.DashboardCultures), MemberType = typeof(DashboardLocalizationTestHelpers))]
     [InlineData("fr-FR")]
