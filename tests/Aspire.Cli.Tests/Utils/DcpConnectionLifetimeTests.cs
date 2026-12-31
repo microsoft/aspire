@@ -107,8 +107,11 @@ public class DcpConnectionLifetimeTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         using var storage = new PrivateTemporaryStorage(Path.Combine(workspace.Path, ".aspire"), new ConfigurationBuilder().Build());
         var factory = new CliChildProcessFactory(new HostEnvironment(), storage, NullLogger<CliChildProcessFactory>.Instance);
+        var logger = new CapturingLogger<DcpConnectionChecker>();
         ProcessTestIdentity? identity = null;
         string? sessionDirectory = null;
+        TimeSpan? elapsedAtProcessStart = null;
+        var elapsed = new Stopwatch();
         var recordingFactory = new TestChildProcessFactory
         {
             CreateExecutionWithFileNameCallback = (fileName, arguments, environment, directory, options) =>
@@ -116,6 +119,7 @@ public class DcpConnectionLifetimeTests(ITestOutputHelper outputHelper)
                 var execution = factory.Create(fileName, arguments, environment, directory, options);
                 return new DcpConnectionTestProcess.StartNotifyingProcess(execution, (process, _) =>
                 {
+                    elapsedAtProcessStart = elapsed.Elapsed;
                     identity = ProcessTestIdentity.Capture(process.ProcessId);
                     sessionDirectory = Assert.IsType<string>(process.EnvironmentVariables["DCP_SESSION_FOLDER"]);
                     return Task.CompletedTask;
@@ -128,12 +132,24 @@ public class DcpConnectionLifetimeTests(ITestOutputHelper outputHelper)
             DcpConnectionTestProcess.CreateExecutionContext(workspace.Path),
             new HostEnvironment(),
             storage,
-            NullLogger<DcpConnectionChecker>.Instance);
+            logger);
 
         try
         {
+            elapsed.Start();
             var result = await checker.TestConnectionAsync(
                 GetDcpDirectory(), useDeveloperCertificate: false, TestContext.Current.CancellationToken);
+            elapsed.Stop();
+
+            if (result.Status != EnvironmentCheckStatus.Pass)
+            {
+                var processStart = elapsedAtProcessStart is { } start ? $"{start:c} (PID {identity?.ProcessId})" : "not observed";
+                outputHelper.WriteLine($"DCP start callback: {processStart}; connection check returned after {elapsed.Elapsed:c} (including cleanup).");
+                foreach (var entry in logger.Entries)
+                {
+                    outputHelper.WriteLine(entry.Message);
+                }
+            }
 
             Assert.True(result.Status == EnvironmentCheckStatus.Pass, $"{result.Message}: {result.Details}");
             Assert.NotNull(identity);
