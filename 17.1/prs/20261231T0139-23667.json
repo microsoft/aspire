@@ -1,0 +1,9 @@
+{
+  "author": "JamesNK",
+  "comment": "User-facing dashboard change",
+  "mergedAt": "2026-12-31T01:39:19Z",
+  "number": 23667,
+  "runDate": "2026-12-31T06:10:00Z",
+  "status": "included",
+  "title": "Dashboard: Persist application settings across ports"
+}

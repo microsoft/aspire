@@ -1,0 +1,19 @@
+{
+  "area": "Dashboard",
+  "areaEmoji": "📊",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [],
+  "description": "The resource overview relationship graph now shows each resource's default or custom icon instead of plain colored dots.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🖼️",
+  "firstMergedAt": "2026-12-31T00:56:47Z",
+  "lastMergedAt": "2026-12-31T00:56:47Z",
+  "name": "Resource icons in relationship graph",
+  "owner": "jamesnk",
+  "prs": [
+    23551
+  ]
+}

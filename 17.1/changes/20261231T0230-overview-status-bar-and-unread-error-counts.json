@@ -1,0 +1,19 @@
+{
+  "area": "Dashboard",
+  "areaEmoji": "📊",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [],
+  "description": "The overview status bar is now interactive, and the resource list has improved unread error counts and action buttons.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🚦",
+  "firstMergedAt": "2026-12-31T02:30:13Z",
+  "lastMergedAt": "2026-12-31T02:30:13Z",
+  "name": "Overview status bar and unread error counts",
+  "owner": "jamesnk",
+  "prs": [
+    23501
+  ]
+}

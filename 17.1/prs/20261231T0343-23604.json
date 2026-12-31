@@ -1,0 +1,9 @@
+{
+  "author": "JamesNK",
+  "comment": "User-facing dashboard change",
+  "mergedAt": "2026-12-31T03:43:34Z",
+  "number": 23604,
+  "runDate": "2026-12-31T06:10:00Z",
+  "status": "included",
+  "title": "Improve dashboard metrics page with rates, totals, split by tag and readable units"
+}

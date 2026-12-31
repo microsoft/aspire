@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "Test-only change re-enabling/unquarantining tests",
+  "mergedAt": "2026-12-31T02:42:41Z",
+  "number": 23666,
+  "runDate": "2026-12-31T06:10:00Z",
+  "status": "excluded",
+  "title": "[automated] Re-enable Service Bus emulator hosting tests after the SQL Edge crash"
+}

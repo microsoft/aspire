@@ -1,0 +1,9 @@
+{
+  "author": "JamesNK",
+  "comment": "User-facing dashboard change",
+  "mergedAt": "2026-12-31T02:30:13Z",
+  "number": 23501,
+  "runDate": "2026-12-31T06:10:00Z",
+  "status": "included",
+  "title": "Improve dashboard overview status bar and unread error counts"
+}

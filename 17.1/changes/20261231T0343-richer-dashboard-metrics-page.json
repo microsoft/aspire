@@ -1,0 +1,19 @@
+{
+  "area": "Dashboard",
+  "areaEmoji": "📊",
+  "backport": false,
+  "breaking": false,
+  "changeType": "New features",
+  "communityContributors": [],
+  "description": "The metrics page now shows rates, totals, split-by-tag comparison, readable units, and the source resource when viewing all sources.",
+  "docsPrs": [],
+  "docsRequired": true,
+  "emoji": "📈",
+  "firstMergedAt": "2026-12-31T03:43:34Z",
+  "lastMergedAt": "2026-12-31T03:43:34Z",
+  "name": "Richer dashboard metrics page",
+  "owner": "jamesnk",
+  "prs": [
+    23604
+  ]
+}

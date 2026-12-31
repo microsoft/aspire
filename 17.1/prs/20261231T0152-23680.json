@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "Test-only change re-enabling/unquarantining tests",
+  "mergedAt": "2026-12-31T01:52:35Z",
+  "number": 23680,
+  "runDate": "2026-12-31T06:10:00Z",
+  "status": "excluded",
+  "title": "[automated] Unquarantine SlimTestProgramTests.TestPortOnEndpointAnnotationAndAllocatedEndpointAnnotationMatch"
+}

@@ -1,0 +1,19 @@
+{
+  "area": "Dashboard",
+  "areaEmoji": "📊",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [],
+  "description": "Local dashboard preferences are now shared across ports and restarts for the same application, instead of resetting per origin.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "💾",
+  "firstMergedAt": "2026-12-31T01:39:19Z",
+  "lastMergedAt": "2026-12-31T01:39:19Z",
+  "name": "Dashboard settings persist across ports",
+  "owner": "jamesnk",
+  "prs": [
+    23667
+  ]
+}

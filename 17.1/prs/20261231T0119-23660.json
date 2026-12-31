@@ -1,0 +1,9 @@
+{
+  "author": "sebastienros",
+  "comment": "CI-only image download optimization",
+  "mergedAt": "2026-12-31T01:19:33Z",
+  "number": 23660,
+  "runDate": "2026-12-31T06:10:00Z",
+  "status": "excluded",
+  "title": "Download only the CLI E2E images each split job needs"
+}

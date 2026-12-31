@@ -1,0 +1,19 @@
+{
+  "area": "Dashboard",
+  "areaEmoji": "📊",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "The toolbar Level select and the Level column filter on the structured logs page now stay consistent with each other.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🔄",
+  "firstMergedAt": "2026-12-31T03:55:39Z",
+  "lastMergedAt": "2026-12-31T03:55:39Z",
+  "name": "Structured logs level filter stays in sync",
+  "owner": "jamesnk",
+  "prs": [
+    23563
+  ]
+}

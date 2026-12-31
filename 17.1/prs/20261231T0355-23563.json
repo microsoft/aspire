@@ -1,0 +1,9 @@
+{
+  "author": "JamesNK",
+  "comment": "User-facing dashboard change",
+  "mergedAt": "2026-12-31T03:55:39Z",
+  "number": 23563,
+  "runDate": "2026-12-31T06:10:00Z",
+  "status": "included",
+  "title": "Sync structured logs level select with level column filter"
+}
