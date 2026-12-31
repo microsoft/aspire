@@ -12,49 +12,41 @@ using Aspire.Hosting.Utils;
 using Aspire.Shared.Tests;
 using Aspire.Shared;
 using Microsoft.AspNetCore.Certificates.Generation;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 
 namespace Aspire.Cli.Tests.TestServices;
 
-internal sealed class DcpConnectionTestProcess(
-    IChildProcess inner,
-    Func<IChildProcess, CancellationToken, Task> afterStart) : IChildProcess
+internal sealed class DcpConnectionTestProcess(ILogger<DcpConnectionChecker> logger)
 {
     internal const string SessionDirectoryFileName = "dcp-session-directory";
     internal const string StandardOutputFileName = "dcp-stdout.log";
     internal const string StandardErrorFileName = "dcp-stderr.log";
+    internal const string SessionLogFileName = "dcp-session.log";
     private static readonly TimeSpan s_startupTimeout = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan s_controllerReadinessTimeout = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan s_apiReadinessTimeout = TimeSpan.FromSeconds(30);
 
     internal static TimeSpan ControllerStartupAndReadinessTimeout => s_startupTimeout + s_controllerReadinessTimeout;
 
-    public string FileName => inner.FileName;
-    public IReadOnlyList<string> Arguments => inner.Arguments;
-    public IReadOnlyDictionary<string, string?> EnvironmentVariables => inner.EnvironmentVariables;
-    public int ProcessId => inner.ProcessId;
-    public DateTimeOffset? StartTime => inner.StartTime;
-    public bool HasExited => inner.HasExited;
-    public int ExitCode => inner.ExitCode;
-
-    public async Task<bool> StartAsync(CancellationToken cancellationToken)
+    internal static Task RunRemoteAsync(
+        string dcpDirectory,
+        string workingDirectory,
+        string readinessName,
+        string includeControllers,
+        string preventGracefulStop)
     {
-        if (!await inner.StartAsync(cancellationToken))
-        {
-            return false;
-        }
-
-        await afterStart(inner, cancellationToken);
-
-        return true;
+        // The xUnit output helper lives in the parent process. Close each write so the
+        // parent can read the diagnostic even if this process is killed.
+        var logPath = Path.Combine(workingDirectory, SessionLogFileName);
+        var sink = new TestSink();
+        sink.MessageLogged += entry => File.AppendAllText(logPath, entry.Message + Environment.NewLine);
+        var logger = new TestLogger<DcpConnectionChecker>(new TestLoggerFactory(sink, enabled: true));
+        return new DcpConnectionTestProcess(logger).RunAsync(dcpDirectory, workingDirectory, readinessName, includeControllers, preventGracefulStop);
     }
 
-    public Task<int> WaitForExitAsync(CancellationToken cancellationToken) => inner.WaitForExitAsync(cancellationToken);
-    public Task<int> WaitForRootExitAsync(CancellationToken cancellationToken) => inner.WaitForRootExitAsync(cancellationToken);
-    public void Kill(bool entireProcessTree) => inner.Kill(entireProcessTree);
-    public ValueTask DisposeAsync() => inner.DisposeAsync();
-
-    internal static async Task RunAsync(
+    private async Task RunAsync(
         string dcpDirectory,
         string workingDirectory,
         string readinessName,
@@ -104,7 +96,7 @@ internal sealed class DcpConnectionTestProcess(
                 startInfo.StandardOutputHandle = standardOutput;
                 startInfo.StandardErrorHandle = standardError;
                 var execution = new ChildProcess(startInfo, NullLogger.Instance, options, OperatingSystem.IsWindows());
-                return new DcpConnectionTestProcess(execution, (process, cancellationToken) =>
+                return new StartNotifyingProcess(execution, (process, cancellationToken) =>
                     NotifyAsync(readinessName, "supervisor", ProcessTestIdentity.Capture(process.ProcessId), cancellationToken));
             }
         };
@@ -119,7 +111,7 @@ internal sealed class DcpConnectionTestProcess(
                 CreateExecutionContext(workingDirectory),
                 new HostEnvironment(),
                 new Aspire.Shared.TemporaryStorage(),
-                NullLogger<DcpConnectionChecker>.Instance,
+                logger,
                 startup.Token);
         }
 
@@ -334,5 +326,35 @@ internal sealed class DcpConnectionTestProcess(
         await pipe.ConnectAsync(cancellationToken);
         using var writer = new StreamWriter(pipe) { AutoFlush = true };
         await writer.WriteLineAsync(FormattableString.Invariant($"{identity.ProcessId}:{identity.StartTime}"));
+    }
+
+    internal sealed class StartNotifyingProcess(
+        IChildProcess inner,
+        Func<IChildProcess, CancellationToken, Task> afterStart) : IChildProcess
+    {
+        public string FileName => inner.FileName;
+        public IReadOnlyList<string> Arguments => inner.Arguments;
+        public IReadOnlyDictionary<string, string?> EnvironmentVariables => inner.EnvironmentVariables;
+        public int ProcessId => inner.ProcessId;
+        public DateTimeOffset? StartTime => inner.StartTime;
+        public bool HasExited => inner.HasExited;
+        public int ExitCode => inner.ExitCode;
+
+        public async Task<bool> StartAsync(CancellationToken cancellationToken)
+        {
+            if (!await inner.StartAsync(cancellationToken))
+            {
+                return false;
+            }
+
+            await afterStart(inner, cancellationToken);
+
+            return true;
+        }
+
+        public Task<int> WaitForExitAsync(CancellationToken cancellationToken) => inner.WaitForExitAsync(cancellationToken);
+        public Task<int> WaitForRootExitAsync(CancellationToken cancellationToken) => inner.WaitForRootExitAsync(cancellationToken);
+        public void Kill(bool entireProcessTree) => inner.Kill(entireProcessTree);
+        public ValueTask DisposeAsync() => inner.DisposeAsync();
     }
 }

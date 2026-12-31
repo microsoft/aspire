@@ -14,7 +14,9 @@ using Microsoft.AspNetCore.Certificates.Generation;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.DotNet.RemoteExecutor;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 
 namespace Aspire.Cli.Tests.Utils;
 
@@ -27,6 +29,49 @@ public class DcpConnectionLifetimeTests(ITestOutputHelper outputHelper)
     public async Task Session_WhenParentExits_StopsApiServer(bool delayHandoff)
     {
         await TestLifetimeAsync(abruptParentExit: true, delayHandoff, useSymlink: false, preventGracefulStop: false, includeControllers: false);
+    }
+
+    [Fact]
+    public async Task Session_WhenKubeconfigWaitIsCanceled_LogsStateBeforeCleanup()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        using var storage = new PrivateTemporaryStorage(Path.Combine(workspace.Path, ".aspire"), new ConfigurationBuilder().Build());
+        using var startup = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var environment = new HostEnvironment();
+        var sink = new TestSink();
+        using var loggerFactory = LoggerFactory.Create(builder => builder
+            .SetMinimumLevel(LogLevel.Trace)
+            .AddXunit(outputHelper)
+            .AddProvider(new TestLoggerProvider(sink)));
+        var logger = loggerFactory.CreateLogger<DcpConnectionChecker>();
+        const int processId = 1234;
+        var factory = new TestChildProcessFactory
+        {
+            CreateExecutionWithFileNameCallback = (fileName, arguments, variables, _, options) =>
+                new DcpConnectionTestProcess.StartNotifyingProcess(
+                    new TestChildProcess(fileName, arguments, variables, options, (_, _, _) => Task.FromResult((0, (string?)null)), () => 1)
+                    {
+                        ProcessId = processId,
+                        ExitsWhenKilled = true
+                    },
+                    (_, _) => startup.CancelAsync())
+        };
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => DcpConnectionChecker.DcpConnectionTestSession.StartAsync(
+            workspace.Path,
+            useDeveloperCertificate: false,
+            CertificateManager.Create(NullLogger.Instance, environment, storage, nssDbOverride: null),
+            factory,
+            DcpConnectionTestProcess.CreateExecutionContext(workspace.Path),
+            environment,
+            storage,
+            logger,
+            startup.Token));
+
+        var entry = Assert.Single(sink.Writes, entry => entry.Message?.StartsWith("DCP kubeconfig wait canceled.", StringComparison.Ordinal) is true);
+        Assert.Equal(
+            $"DCP kubeconfig wait canceled. PID: {processId}; process exited: False; session directory exists: True; kubeconfig exists: False.",
+            entry.Message);
     }
 
     [Fact]
@@ -73,7 +118,7 @@ public class DcpConnectionLifetimeTests(ITestOutputHelper outputHelper)
             CreateExecutionWithFileNameCallback = (fileName, arguments, environment, directory, options) =>
             {
                 var execution = factory.Create(fileName, arguments, environment, directory, options);
-                return new DcpConnectionTestProcess(execution, (process, _) =>
+                return new DcpConnectionTestProcess.StartNotifyingProcess(execution, (process, _) =>
                 {
                     identity = ProcessTestIdentity.Capture(process.ProcessId);
                     sessionDirectory = Assert.IsType<string>(process.EnvironmentVariables["DCP_SESSION_FOLDER"]);
@@ -152,7 +197,7 @@ public class DcpConnectionLifetimeTests(ITestOutputHelper outputHelper)
         options.StartInfo.RedirectStandardOutput = true;
         options.StartInfo.RedirectStandardError = true;
         using var helper = RemoteExecutor.Invoke(
-            DcpConnectionTestProcess.RunAsync,
+            DcpConnectionTestProcess.RunRemoteAsync,
             dcpDirectory,
             workspace.Path,
             readiness.Name,
@@ -249,7 +294,12 @@ public class DcpConnectionLifetimeTests(ITestOutputHelper outputHelper)
             await helper.Process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
             outputHelper.WriteLine(await output.WaitAsync(TimeSpan.FromSeconds(10)));
             outputHelper.WriteLine(await error.WaitAsync(TimeSpan.FromSeconds(10)));
-            foreach (var logFile in new[] { DcpConnectionTestProcess.StandardOutputFileName, DcpConnectionTestProcess.StandardErrorFileName })
+            foreach (var logFile in new[]
+            {
+                DcpConnectionTestProcess.SessionLogFileName,
+                DcpConnectionTestProcess.StandardOutputFileName,
+                DcpConnectionTestProcess.StandardErrorFileName
+            })
             {
                 var path = Path.Combine(workspace.Path, logFile);
                 if (File.Exists(path))
