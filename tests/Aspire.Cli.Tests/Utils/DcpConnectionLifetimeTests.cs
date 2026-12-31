@@ -36,12 +36,15 @@ public class DcpConnectionLifetimeTests(ITestOutputHelper outputHelper)
         using var storage = new PrivateTemporaryStorage(Path.Combine(workspace.Path, ".aspire"), new ConfigurationBuilder().Build());
         using var startup = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         var environment = new HostEnvironment();
-        var logger = new CapturingLogger<DcpConnectionChecker>();
+        var logger = new CapturingLogger<DcpConnectionChecker>
+        {
+            LogCallback = (_, message) => outputHelper.WriteLine(message)
+        };
         const int processId = 1234;
         var factory = new TestChildProcessFactory
         {
             CreateExecutionWithFileNameCallback = (fileName, arguments, variables, _, options) =>
-                new DcpConnectionTestProcess(
+                new DcpConnectionTestProcess.StartNotifyingProcess(
                     new TestChildProcess(fileName, arguments, variables, options, (_, _, _) => Task.FromResult((0, (string?)null)), () => 1)
                     {
                         ProcessId = processId,
@@ -111,7 +114,7 @@ public class DcpConnectionLifetimeTests(ITestOutputHelper outputHelper)
             CreateExecutionWithFileNameCallback = (fileName, arguments, environment, directory, options) =>
             {
                 var execution = factory.Create(fileName, arguments, environment, directory, options);
-                return new DcpConnectionTestProcess(execution, (process, _) =>
+                return new DcpConnectionTestProcess.StartNotifyingProcess(execution, (process, _) =>
                 {
                     identity = ProcessTestIdentity.Capture(process.ProcessId);
                     sessionDirectory = Assert.IsType<string>(process.EnvironmentVariables["DCP_SESSION_FOLDER"]);
@@ -190,7 +193,7 @@ public class DcpConnectionLifetimeTests(ITestOutputHelper outputHelper)
         options.StartInfo.RedirectStandardOutput = true;
         options.StartInfo.RedirectStandardError = true;
         using var helper = RemoteExecutor.Invoke(
-            DcpConnectionTestProcess.RunAsync,
+            DcpConnectionTestProcess.RunRemoteAsync,
             dcpDirectory,
             workspace.Path,
             readiness.Name,
@@ -287,7 +290,12 @@ public class DcpConnectionLifetimeTests(ITestOutputHelper outputHelper)
             await helper.Process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
             outputHelper.WriteLine(await output.WaitAsync(TimeSpan.FromSeconds(10)));
             outputHelper.WriteLine(await error.WaitAsync(TimeSpan.FromSeconds(10)));
-            foreach (var logFile in new[] { DcpConnectionTestProcess.StandardOutputFileName, DcpConnectionTestProcess.StandardErrorFileName })
+            foreach (var logFile in new[]
+            {
+                DcpConnectionTestProcess.SessionLogFileName,
+                DcpConnectionTestProcess.StandardOutputFileName,
+                DcpConnectionTestProcess.StandardErrorFileName
+            })
             {
                 var path = Path.Combine(workspace.Path, logFile);
                 if (File.Exists(path))
