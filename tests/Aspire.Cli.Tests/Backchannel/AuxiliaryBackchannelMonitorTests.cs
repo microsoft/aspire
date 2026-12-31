@@ -54,6 +54,47 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task NonMcpSelectionPreservesConnectionsFromManualScan()
+    {
+        var homeDirectory = CreateSocketSafeHomeDirectory();
+        try
+        {
+            var cancellationToken = TestContext.Current.CancellationToken;
+            var executionContext = CreateExecutionContext(homeDirectory);
+            using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
+            var socketPath = CreateLiveOwnerSocketPath(homeDirectory);
+            using var first = new TestAuxiliaryBackchannelServer(socketPath, Path.Combine(homeDirectory.FullName, "MyApp.AppHost.csproj"));
+            await using var monitor = new AuxiliaryBackchannelMonitor(
+                new CapturingLogger<AuxiliaryBackchannelMonitor>(), executionContext, new FakeTimeProvider(), profiling, FileLoggerProvider.CreateDisabled("unused.log"));
+            await monitor.StartAsync(cancellationToken);
+
+            var firstAccepted = first.AcceptAsync(cancellationToken);
+            await monitor.ScanAsync(cancellationToken).DefaultTimeout();
+            await firstAccepted.DefaultTimeout();
+            var connection = Assert.Single(monitor.Connections);
+
+            // A one-shot command can scan before the background service processes its selection.
+            executionContext.Command = new Command("stop");
+            await monitor.ExecuteTask!.DefaultTimeout();
+
+            var secondAppHostPath = Path.Combine(homeDirectory.FullName, "Other.AppHost.csproj");
+            using var second = new TestAuxiliaryBackchannelServer(
+                socketPath.Replace("a1b2C3d4", "e5f6G7h8", StringComparison.Ordinal), secondAppHostPath);
+            var secondAccepted = second.AcceptAsync(cancellationToken);
+            await monitor.ScanAsync(cancellationToken).DefaultTimeout();
+            await secondAccepted.DefaultTimeout();
+            var connections = monitor.Connections.ToArray();
+            Assert.Equal(2, connections.Length);
+            Assert.Contains(connection, connections);
+            Assert.Contains(connections, candidate => candidate.AppHostInfo?.AppHostPath == secondAppHostPath);
+        }
+        finally
+        {
+            homeDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task ShutdownBeforeCommandSelectionStopsMonitor()
     {
         var homeDirectory = CreateSocketSafeHomeDirectory();

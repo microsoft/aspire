@@ -292,6 +292,8 @@ internal sealed class AuxiliaryBackchannelMonitor(
             if (command is not McpStartCommand)
             {
                 logger.LogDebug("Current command is not MCP start command. Auxiliary backchannel monitoring disabled.");
+                // Manual scans can already be in progress. Leave their connections open until
+                // the CLI host disposes the monitor, rather than draining them on this early return.
                 return;
             }
 
@@ -321,22 +323,20 @@ internal sealed class AuxiliaryBackchannelMonitor(
         {
             logger.LogError(ex, "Error in auxiliary backchannel monitor");
         }
-        finally
-        {
-            // Clean up all connections in parallel
-            var connections = new List<IAppHostAuxiliaryBackchannel>();
-            foreach (var socketPath in _connectionsBySocketPath.Keys)
-            {
-                if (_connectionsBySocketPath.TryRemove(socketPath, out var connection))
-                {
-                    connections.Add(connection);
-                }
-            }
 
-            // DisposeAsync awaits ExecuteTask, including this cleanup, if the host's shutdown
-            // timeout expires and StopAsync returns before the AppHosts finish closing.
-            await Task.WhenAll(connections.Select(DisconnectAsync)).ConfigureAwait(false);
+        // Clean up all connections in parallel when the watcher stops or shutdown cancels command selection.
+        var connections = new List<IAppHostAuxiliaryBackchannel>();
+        foreach (var socketPath in _connectionsBySocketPath.Keys)
+        {
+            if (_connectionsBySocketPath.TryRemove(socketPath, out var connection))
+            {
+                connections.Add(connection);
+            }
         }
+
+        // DisposeAsync awaits ExecuteTask, including this cleanup, if the host's shutdown
+        // timeout expires and StopAsync returns before the AppHosts finish closing.
+        await Task.WhenAll(connections.Select(DisconnectAsync)).ConfigureAwait(false);
     }
 
     private async Task UpdateConnectionsAsync(CancellationToken cancellationToken)
