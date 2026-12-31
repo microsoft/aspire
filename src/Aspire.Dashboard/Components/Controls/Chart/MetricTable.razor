@@ -92,11 +92,11 @@
                     }
                     else if (metricValueView.ValueChange is null)
                     {
-                        @FormatMetricValue(metricValueView.Value)
+                        @FormatMetricValue(metricValueView)
                     }
                     else
                     {
-                        <span style="margin-right: 4px;">@metricValueView.Value</span>
+                        <span style="margin-right: 4px;">@FormatMetricValue(metricValueView)</span>
                         if (GetIconAndTitleForDirection(metricValueView.ValueChange) is var (icon, title))
                         {
                             <FluentIcon Style="vertical-align: text-bottom" Value="@icon" aria-label="@title" Color="Color.Primary"/>

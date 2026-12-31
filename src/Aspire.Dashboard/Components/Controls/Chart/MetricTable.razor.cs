@@ -199,8 +199,13 @@ public partial class MetricTable : ChartBase
         };
     }
 
-    private static string FormatMetricValue(double value)
+    private string FormatMetricValue(MetricValueView metric)
     {
-        return value.ToString("F3", CultureInfo.CurrentCulture);
+        if (_latestRateEnd is not null)
+        {
+            return FormatHelpers.FormatNumberWithOptionalDecimalPlaces(metric.Value, maxDecimalPlaces: 3, CultureInfo.CurrentCulture);
+        }
+
+        return metric.Value.ToString(metric.ValueChange is null ? "F3" : null, CultureInfo.CurrentCulture);
     }
 }
