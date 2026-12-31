@@ -412,22 +412,15 @@
 
     // The resource overview shows highlighted commands with labels; the resource list shows icons and a menu.
     // Menus are built when opened.
-    internal RenderFragment RenderResourceActions(ResourceViewModel resource, bool showLabels, ResourceGridViewModel? row, DisplayedUrl? primaryUrl = null, bool hasErrorLink = false) => __builder =>
+    internal RenderFragment RenderResourceActions(ResourceViewModel resource, bool showLabels, IEnumerable<CommandViewModel> commands, DisplayedUrl? primaryUrl = null) => __builder =>
     {
         var resourceName = GetResourceName(resource);
         var handlers = GetRowHandlers(resource);
-        var actionIndex = 0;
-        var highlightedIndex = 0;
-        // The full-page list has a URLs column, so an open button would repeat its first link.
-        var primaryEndpointUrl = showLabels || _isPaneFullCanvas ? null : primaryUrl?.Url;
-        var commands = showLabels || _isPaneFullCanvas
-            ? GetHighlightedCommands(resource)
-            : GetSidebarCommands(resource, hasErrorLink, hasEndpointLink: primaryEndpointUrl is not null);
         <div class="@(showLabels ? "resource-actions" : "resource-row-actions")">
-            @if (primaryEndpointUrl is not null)
+            @if (primaryUrl?.Url is { } primaryEndpointUrl)
             {
-                var primaryEndpointLabel = $"{primaryUrl!.DisplayName ?? primaryUrl.Name}: {DashboardUIHelpers.MaskQueryStringValues(primaryEndpointUrl)}";
-                <a class="@($"{GetResourceRowActionClass(actionIndex++)} resource-row-primary-endpoint")"
+                var primaryEndpointLabel = $"{primaryUrl.DisplayName ?? primaryUrl.Name}: {DashboardUIHelpers.MaskQueryStringValues(primaryEndpointUrl)}";
+                <a class="resource-row-action resource-row-primary-endpoint"
                    href="@primaryEndpointUrl"
                    target="_blank"
                    rel="noreferrer noopener"
@@ -458,7 +451,7 @@
                 else
                 {
                     <FluentButton Appearance="ButtonAppearance.Transparent"
-                                  Class="@($"{GetResourceRowActionClass(actionIndex++)} resource-row-highlighted resource-row-command-slot-{highlightedIndex++}")"
+                                  Class="resource-row-action resource-row-highlighted"
                                   IconOnly="true"
                                   data-tooltip="@commandTitle"
                                   data-tooltip-positioning="above"
@@ -522,9 +515,6 @@
             }
         </span>
     };
-
-    private static string GetResourceRowActionClass(int actionIndex) =>
-        actionIndex < 2 ? $"resource-row-action resource-row-action-priority-{actionIndex}" : "resource-row-action";
 
     // Keep the heading when its title opens the resource list: a popover on collapsed desktop layouts, or a full-screen
     // sheet on mobile. The mobile picker uses a raw button for its full-width, start-aligned layout.
@@ -894,7 +884,7 @@
                     RenderRowErrorSpacer(__builder, item);
                 }
             </a>
-            @RenderResourceActions(resource, showLabels: false, item.Row, item.PrimaryUrl, hasErrorLink: item.ErrorCount > 0)
+            @RenderResourceActions(resource, showLabels: false, GetSidebarCommands(item), item.PrimaryUrl)
             @* Focusing the row shows its actions before the error badge, so the badge also comes after them in the tab order. *@
             @{ RenderRowErrorLink(__builder, item); }
         </div>
@@ -1004,7 +994,8 @@
             {
                 <ResourcePaneInsights Layout="@this" ResourceKey="@activityResource.ResourceKey" ResourceName="@item.Name" />
             }
-            @RenderResourceActions(resource, showLabels: false, item.Row, item.PrimaryUrl)
+            @* The URLs column has the row's links, so there's no button for the first one. *@
+            @RenderResourceActions(resource, showLabels: false, GetHighlightedCommands(resource))
         </div>
     }
 
@@ -1144,7 +1135,8 @@
     }
 
     // Reserves the error badge's place in the row link. The real badge, a sibling link (see RenderRowErrorLink), is
-    // positioned over it, except in a comfortable sidebar row while its actions show, when it follows them (see ResourcesLayout.razor.css).
+    // positioned over it, except in a comfortable sidebar row while its actions show, when it follows them
+    // (see ResourcesLayout.razor.css).
     private static void RenderRowErrorSpacer(RenderTreeBuilder __builder, ResourceRowContext item)
     {
         if (item.ErrorCount > 0)

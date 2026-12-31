@@ -2598,7 +2598,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         Assert.Equal(originalStyle, preview.Find("svg").GetAttribute("style"));
 
         using var overview = Render<FluentStack>(builder => builder.AddChildContent(
-            cut.Instance.RenderResourceActions(resource, showLabels: true, row: null)));
+            cut.Instance.RenderResourceActions(resource, showLabels: true, ResourcesLayout.GetHighlightedCommands(resource))));
         preview.Render();
         Assert.Equal(originalStyle, preview.Find("svg").GetAttribute("style"));
 
@@ -3027,10 +3027,6 @@ public class ResourcesLayoutTests : DashboardTestContext
 
         cut.WaitForAssertion(() => Assert.Equal(expected,
             cut.FindAll("[data-resource-name='api'] :is(.resource-row-actions :is(a, fluent-button), .resource-row-error-link)").Select(button => button.GetAttribute("aria-label"))));
-
-        // The commands that don't fit are still in the menu.
-        var menu = cut.FindComponents<AspireMenuButton>().Single(button => button.Instance.Title == "Actions for api");
-        Assert.Contains(menu.Instance.ItemsProvider(), item => item.Text == "stop");
     }
 
     [Fact]

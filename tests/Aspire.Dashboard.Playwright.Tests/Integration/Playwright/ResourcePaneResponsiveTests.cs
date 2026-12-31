@@ -2059,11 +2059,11 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                 async Task<ErrorBadgeMeasurements> AssertBadgeAtRestAsync(ILocator row, string name)
                 {
                     var badge = await MeasureErrorBadgeAsync(row);
-                    // The gap before the type isn't checked because it also leaves room for the actions.
-                    AssertErrorBadgeOnSpacer(badge, name, beforeType: false);
+                    AssertErrorBadgeOnSpacer(badge, name);
                     Assert.Null(badge.ActionsLeft);
                     if (density == "Compact")
                     {
+                        // There's no upper limit on the gap because it also leaves room for the actions.
                         Assert.True(badge.MetaLeft >= badge.Right, $"{name}: the badge ends at {badge.Right}, past the start of the type or state dot at {badge.MetaLeft}.");
                     }
                     else
@@ -2128,7 +2128,9 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                     var row = page.Locator($".resource-pane [data-resource-name='{name}']").First;
                     await row.ScrollIntoViewIfNeededAsync();
                     await Assertions.Expect(row.Locator(".resource-row-error-link")).ToHaveTextAsync("1");
-                    AssertErrorBadgeOnSpacer(await MeasureErrorBadgeAsync(row), name, beforeType: true);
+                    var badge = await MeasureErrorBadgeAsync(row);
+                    AssertErrorBadgeOnSpacer(badge, name);
+                    Assert.True(badge.MetaLeft - badge.Right is >= 0 and <= 8.5, $"{name}: the badge ends at {badge.Right}, not just before the type at {badge.MetaLeft}.");
                 }
             });
         }
@@ -2258,16 +2260,12 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
         }
         """);
 
-    private static void AssertErrorBadgeOnSpacer(ErrorBadgeMeasurements badge, string name, bool beforeType)
+    private static void AssertErrorBadgeOnSpacer(ErrorBadgeMeasurements badge, string name)
     {
         Assert.True(badge.IsOnTop, $"{name}: something covers the badge.");
         Assert.True(Math.Abs(badge.SpacerLeft - badge.Left) < 0.5 && Math.Abs(badge.SpacerRight - badge.Right) < 0.5,
             $"{name}: the spacer ({badge.SpacerLeft}-{badge.SpacerRight}) is not under the badge ({badge.Left}-{badge.Right}).");
         Assert.True(badge.NameRight <= badge.Left + 0.5, $"{name}: the name ends at {badge.NameRight}, under the badge at {badge.Left}.");
-        if (beforeType)
-        {
-            Assert.True(badge.MetaLeft - badge.Right is >= 0 and <= 8.5, $"{name}: the badge ends at {badge.Right}, not just before the type or state dot at {badge.MetaLeft}.");
-        }
     }
 
     [Theory]
