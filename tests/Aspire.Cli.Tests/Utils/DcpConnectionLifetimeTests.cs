@@ -118,7 +118,7 @@ public class DcpConnectionLifetimeTests(ITestOutputHelper outputHelper)
         {
             CreateExecutionWithFileNameCallback = (fileName, arguments, environment, directory, options) =>
             {
-                var execution = factory.Create(fileName, arguments, environment, directory, options with
+                var execution = factory.Create(fileName, [.. arguments, "-v=debug"], environment, directory, options with
                 {
                     StandardOutputCallback = options.StandardOutputCallback + dcpOutput.AppendOutput,
                     StandardErrorCallback = options.StandardErrorCallback + dcpOutput.AppendError
