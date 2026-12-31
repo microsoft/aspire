@@ -221,21 +221,6 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
             new GridColumn(Name: ActionsColumn, DesktopWidth: "1fr", MobileWidth: "0.8fr")
         ];
 
-        if (!string.IsNullOrEmpty(TraceId))
-        {
-            ViewModel.AddFilter(new FieldTelemetryFilter
-            {
-                Field = KnownStructuredLogFields.TraceIdField, Condition = FilterCondition.Equals, Value = TraceId
-            });
-        }
-        if (!string.IsNullOrEmpty(SpanId))
-        {
-            ViewModel.AddFilter(new FieldTelemetryFilter
-            {
-                Field = KnownStructuredLogFields.SpanIdField, Condition = FilterCondition.Equals, Value = SpanId
-            });
-        }
-
         _allResource = new()
         {
             Id = null,
@@ -688,18 +673,33 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
 
         ViewModel.LogLevel = PageViewModel.SelectedLogLevel.Id;
 
-        if (SerializedFilters is not null)
+        // A history entry without filters must not inherit exclusions from the previous URL. Trace and span links
+        // can specify their filters separately; a nonempty serialized filter list still takes precedence.
+        List<FieldTelemetryFilter> filters = SerializedFilters is not null
+            ? TelemetryFilterFormatter.DeserializeFiltersFromString(SerializedFilters)
+            : [];
+        if (filters.Count == 0)
         {
-            var filters = TelemetryFilterFormatter.DeserializeFiltersFromString(SerializedFilters);
-
-            if (filters.Count > 0)
+            if (!string.IsNullOrEmpty(TraceId))
             {
-                ViewModel.ClearFilters();
-                foreach (var filter in filters)
+                filters.Add(new FieldTelemetryFilter
                 {
-                    ViewModel.AddFilter(filter);
-                }
+                    Field = KnownStructuredLogFields.TraceIdField, Condition = FilterCondition.Equals, Value = TraceId
+                });
             }
+            if (!string.IsNullOrEmpty(SpanId))
+            {
+                filters.Add(new FieldTelemetryFilter
+                {
+                    Field = KnownStructuredLogFields.SpanIdField, Condition = FilterCondition.Equals, Value = SpanId
+                });
+            }
+        }
+
+        ViewModel.ClearFilters();
+        foreach (var filter in filters)
+        {
+            ViewModel.AddFilter(filter);
         }
 
         await InvokeAsync(_dataGrid.SafeRefreshDataAsync);

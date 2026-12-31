@@ -319,7 +319,7 @@ public partial class StructuredLogsTests : DashboardTestContext
         string[] presets = [Resources.ControlsStrings.LabelAll, "Trace", "Debug", "Information", "Warning", "Error", "Critical"];
         var select = cut.FindComponent<LogLevelSelect>().FindComponent<FluentSelect<SelectViewModel<LogLevel?>, SelectViewModel<LogLevel?>>>();
         Assert.Equal(Resources.ControlsStrings.LabelAll, select.Instance.Value?.Name);
-        Assert.Equal(presets, select.Instance.Items!.Select(item => item.Name));
+        Assert.Equal(presets, select.FindAll("fluent-option").Select(option => option.TextContent));
 
         var header = cut.FindComponent<LogLevelColumnHeader>();
         await header.Find("fluent-button").ClickAsync(new MouseEventArgs());
@@ -332,17 +332,17 @@ public partial class StructuredLogsTests : DashboardTestContext
         cut.WaitForAssertion(() =>
         {
             Assert.Equal(Resources.ControlsStrings.LabelCustom, select.Instance.Value?.Name);
-            Assert.Equal([Resources.ControlsStrings.LabelCustom, .. presets], select.Instance.Items!.Select(item => item.Name));
+            Assert.Equal([Resources.ControlsStrings.LabelCustom, .. presets], select.FindAll("fluent-option").Select(option => option.TextContent));
         });
         Assert.Equal([LogLevel.Information, LogLevel.Critical], await GetGridSeveritiesAsync(cut));
 
-        var warning = select.Instance.Items!.Single(item => item.Id == LogLevel.Warning);
-        await cut.InvokeAsync(() => select.Instance.ValueChanged.InvokeAsync(warning));
+        var warning = select.Find("fluent-option[text='Warning']");
+        await select.Find("fluent-dropdown").TriggerEventAsync("ondropdownchange", new DropdownEventArgs { SelectedOptions = warning.Id });
 
         cut.WaitForAssertion(() =>
         {
             Assert.Equal("Warning", select.Instance.Value?.Name);
-            Assert.Equal(presets, select.Instance.Items!.Select(item => item.Name));
+            Assert.Equal(presets, select.FindAll("fluent-option").Select(option => option.TextContent));
             Assert.Equal([LogLevel.Warning, LogLevel.Error, LogLevel.Critical], header.Instance.SelectedLogLevels.Order());
 
             var messageFilterText = TelemetryFilterFormatter.SerializeFiltersToString([message]);
