@@ -5,6 +5,7 @@ using System.Globalization;
 using Aspire.Dashboard.Utils;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Localization;
+using Microsoft.FluentUI.AspNetCore.Components;
 
 namespace Aspire.Dashboard.Components.Controls;
 
@@ -23,6 +24,7 @@ public sealed partial class ResourceRelationshipGraph : ComponentBase
     private const int ThreeColumnNodeWidth = 124;
     private const int TwoColumnNodeWidth = 170;
     private const int NodeHeight = 30;
+    private const int NodeIconSize = 14;
     private const int RowGap = 10;
     private const int ThreeColumnGap = 28;
     private const int TwoColumnGap = 44;
@@ -148,5 +150,6 @@ public sealed partial class ResourceRelationshipGraph : ComponentBase
 /// <param name="Name">The resource name displayed in the graph.</param>
 /// <param name="Type">The relationship type, such as <c>Reference</c>, or the resource type for the center resource.</param>
 /// <param name="Url">The URL the node links to, or <c>null</c> for the center resource.</param>
+/// <param name="Icon">The resource's dashboard icon.</param>
 /// <param name="IsReplica">Whether multiple resource instances share a display name, requiring their suffixes to remain visible.</param>
-public sealed record RelationshipGraphNode(string Name, string Type, string? Url, bool IsReplica);
+public sealed record RelationshipGraphNode(string Name, string Type, string? Url, Icon Icon, bool IsReplica);
