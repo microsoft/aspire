@@ -934,6 +934,8 @@ internal abstract class ContainerRuntimeBase<TLogger> : IContainerRuntime where 
     {
         return new ComposeServiceInfo
         {
+            ContainerId = entry.ID,
+            ContainerName = entry.Name,
             Service = entry.Service,
             Publishers = entry.Publishers?.Select(p => new ComposeServicePort
             {
@@ -1006,6 +1008,8 @@ internal abstract class ContainerRuntimeBase<TLogger> : IContainerRuntime where 
 /// </summary>
 internal sealed class DockerComposePsEntry
 {
+    public string? ID { get; set; }
+    public string? Name { get; set; }
     public string? Service { get; set; }
     public List<DockerComposePsPublisher>? Publishers { get; set; }
 }

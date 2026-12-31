@@ -11,6 +11,9 @@ namespace Aspire.Hosting.Publishing;
 [Experimental("ASPIRECONTAINERRUNTIME001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
 public sealed class ComposeServiceInfo
 {
+    internal string? ContainerId { get; init; }
+    internal string? ContainerName { get; init; }
+
     /// <summary>
     /// Gets the name of the compose service.
     /// </summary>

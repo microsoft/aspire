@@ -17,39 +17,61 @@ namespace Aspire.Hosting.Tests.Publishing;
 public class DockerContainerRuntimeTests(ITestOutputHelper output)
 {
     [Fact]
-    public async Task ComposeListServicesAsync_UsesComposeWhenItReportsPublishedPorts()
+    public async Task ComposeListServicesAsync_ResolvesDashboardBindingWhenComposeStatusIsIncomplete()
     {
-        var runner = new TestProcessRunner();
-        runner.EnqueueResult();
-        runner.EnqueueResult(output: ["""{"Service":"web","Publishers":[{"TargetPort":80,"PublishedPort":8080}]}"""]);
+        var runner = new TestProcessRunner
+        {
+            RunCallback = spec =>
+            {
+                if (spec.Arguments?.EndsWith("ps --format json", StringComparison.Ordinal) == true)
+                {
+                    spec.OnOutputData?.Invoke("""{"Service":"web","Publishers":[{"TargetPort":80,"PublishedPort":8080}]}""");
+                    spec.OnOutputData?.Invoke("""{"Service":"env-dashboard","Publishers":[{"TargetPort":18888,"PublishedPort":0}]}""");
+                }
+                else if (spec.ArgumentList is ["ps", ..])
+                {
+                    spec.OnOutputData?.Invoke("d41d8cd98f00\ttest-project-web-1");
+                    spec.OnOutputData?.Invoke("0cc175b9c0f1\ttest-project-env-dashboard-1");
+                }
+                else if (spec.ArgumentList is ["container", "inspect", ..])
+                {
+                    spec.OnOutputData?.Invoke("""{"Id":"d41d8cd98f00","Service":"web","OneOff":"False","Ports":{"80/tcp":[{"HostIp":"0.0.0.0","HostPort":"8080"}]}}""");
+                    spec.OnOutputData?.Invoke("""{"Id":"0cc175b9c0f1","Service":"env-dashboard","OneOff":"False","Ports":{"18888/tcp":[{"HostIp":"127.0.0.1","HostPort":"51325"}]}}""");
+                }
+            }
+        };
         var runtime = new DockerContainerRuntime(NullLogger<DockerContainerRuntime>.Instance, runner);
         var context = new ComposeOperationContext { ProjectName = "test-project", WorkingDirectory = "output" };
 
         var services = await runtime.ComposeListServicesAsync(context, TestContext.Current.CancellationToken);
 
         Assert.NotNull(services);
-        var web = Assert.Single(services);
-        Assert.Equal("web", web.Service);
-        Assert.Equal(8080, Assert.Single(web.Publishers!).PublishedPort);
-        Assert.Equal(2, runner.ProcessSpecs.Count);
-        Assert.Equal("compose --project-name \"test-project\" ps --format json", runner.ProcessSpecs[1].Arguments);
+        Assert.Collection(services,
+            web =>
+            {
+                Assert.Equal("web", web.Service);
+                Assert.Equal(8080, Assert.Single(web.Publishers!).PublishedPort);
+            },
+            dashboard =>
+            {
+                Assert.Equal("env-dashboard", dashboard.Service);
+                var port = Assert.Single(dashboard.Publishers!);
+                Assert.Equal((18888, "tcp", "127.0.0.1", 51325), (port.TargetPort, port.Protocol, port.HostAddress, port.PublishedPort));
+            });
+        Assert.Equal(3, runner.ProcessSpecs.Count);
     }
 
-    [Theory]
-    [InlineData(1, "", 0)]
-    [InlineData(0, "not JSON", 0)]
-    [InlineData(0, """{"Service":"web","Publishers":[{"TargetPort":80,"PublishedPort":0}]}""", 1)]
-    public async Task ComposeListServicesAsync_FallsBackToLivePortBindings(int composeExitCode, string composeOutput, int inspectExitCode)
+    [Fact]
+    public async Task ComposeListServicesAsync_ReturnsLivePortBindingsFromDocker()
     {
         var runner = new TestProcessRunner();
         runner.EnqueueResult();
-        runner.EnqueueResult(exitCode: composeExitCode, output: [composeOutput]);
-        runner.EnqueueResult(output: ["d41d8cd98f00", "0cc175b9c0f1", "92eb5ffee6ae"]);
-        runner.EnqueueResult(exitCode: inspectExitCode, output:
+        runner.EnqueueResult(output: ["d41d8cd98f00\ttest-project-web-1", "0cc175b9c0f1\ttest-project-env-dashboard-1", "92eb5ffee6ae\ttest-project-web-run-1"]);
+        runner.EnqueueResult(output:
         [
-            """{"Service":"web","OneOff":"False","Ports":{"80/tcp":[{"HostIp":"0.0.0.0","HostPort":"51324"},{"HostIp":"::","HostPort":"51324"}],"53/udp":[{"HostIp":"127.0.0.1","HostPort":"5533"}],"443/tcp":null}}""",
-            """{"Service":"env-dashboard","OneOff":"False","Ports":{"18888/tcp":[{"HostIp":"::1","HostPort":"51325"}]}}""",
-            """{"Service":"web","OneOff":"True","Ports":{"80/tcp":[{"HostIp":"0.0.0.0","HostPort":"51326"}]}}"""
+            """{"Id":"d41d8cd98f00","Service":"web","OneOff":"False","Ports":{"80/tcp":[{"HostIp":"0.0.0.0","HostPort":"51324"},{"HostIp":"::","HostPort":"51324"}],"53/udp":[{"HostIp":"127.0.0.1","HostPort":"5533"}],"443/tcp":null}}""",
+            """{"Id":"0cc175b9c0f1","Service":"env-dashboard","OneOff":"False","Ports":{"18888/tcp":[{"HostIp":"::1","HostPort":"51325"}]}}""",
+            """{"Id":"92eb5ffee6ae","Service":"web","OneOff":"True","Ports":{"80/tcp":[{"HostIp":"0.0.0.0","HostPort":"51326"}]}}"""
         ]);
         var runtime = new DockerContainerRuntime(NullLogger<DockerContainerRuntime>.Instance, runner);
         var context = new ComposeOperationContext { ProjectName = "test-project", WorkingDirectory = "output", ComposeFilePath = "output/docker-compose.yaml" };
@@ -73,21 +95,21 @@ public class DockerContainerRuntimeTests(ITestOutputHelper output)
                 Assert.Equal((18888, "tcp", "::1", 51325), (port.TargetPort, port.Protocol, port.HostAddress, port.PublishedPort));
             });
         var specs = runner.ProcessSpecs;
-        Assert.Equal(4, specs.Count);
-        Assert.Equal("compose -f \"output/docker-compose.yaml\" --project-name \"test-project\" ps --format json", specs[1].Arguments);
+        Assert.Equal(3, specs.Count);
+        Assert.Equal("docker", specs[1].ExecutablePath);
+        Assert.Equal(["ps", "--filter", "label=com.docker.compose.project=test-project", "--no-trunc", "--format", "{{.ID}}\t{{.Names}}"], specs[1].ArgumentList);
+        Assert.Equal("output", specs[1].WorkingDirectory);
         Assert.Equal("docker", specs[2].ExecutablePath);
-        Assert.Equal(["ps", "--filter", "label=com.docker.compose.project=test-project", "--quiet"], specs[2].ArgumentList);
         Assert.Equal("output", specs[2].WorkingDirectory);
-        Assert.Equal("docker", specs[3].ExecutablePath);
-        Assert.Equal("output", specs[3].WorkingDirectory);
-        Assert.Equal(["container", "inspect", "--format"], specs[3].ArgumentList!.Take(3));
-        Assert.Equal(["--", "d41d8cd98f00", "0cc175b9c0f1", "92eb5ffee6ae"], specs[3].ArgumentList!.TakeLast(4));
+        Assert.Equal(["container", "inspect", "--format"], specs[2].ArgumentList!.Take(3));
+        Assert.Equal(["--", "d41d8cd98f00", "0cc175b9c0f1", "92eb5ffee6ae"], specs[2].ArgumentList!.TakeLast(4));
     }
 
     [Fact]
     public async Task ComposeListServicesAsync_DoesNotInspectWhenNoContainersAreRunning()
     {
         var runner = new TestProcessRunner();
+        runner.EnqueueResult();
         runner.EnqueueResult();
         runner.EnqueueResult();
         runner.EnqueueResult();
@@ -98,38 +120,101 @@ public class DockerContainerRuntimeTests(ITestOutputHelper output)
 
         Assert.NotNull(services);
         Assert.Empty(services);
-        Assert.Equal(3, runner.ProcessSpecs.Count);
+        Assert.Equal(4, runner.ProcessSpecs.Count);
+        Assert.Equal("compose --project-name \"test-project\" ps --format json", runner.ProcessSpecs[^1].Arguments);
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task ComposeListServicesAsync_PreservesComposeResultWhenDockerDiscoveryFails(bool invalidInspectOutput)
+    [InlineData(1, "", false)]
+    [InlineData(0, "not JSON", false)]
+    [InlineData(0, """{"Id":"0cc175b9c0f1b6a831c399e269772661","Service":"env-dashboard","OneOff":"False","Ports":null}""", true)]
+    public async Task ComposeListServicesAsync_UsesComposeToFillIncompleteDockerInspection(int inspectExitCode, string dashboardInspection, bool useLegacyStatus)
     {
         var runner = new TestProcessRunner();
         runner.EnqueueResult();
-        runner.EnqueueResult(output: ["""{"Service":"web","Publishers":[{"TargetPort":80,"PublishedPort":0}]}"""]);
-        if (invalidInspectOutput)
-        {
-            runner.EnqueueResult(output: ["d41d8cd98f00"]);
-            runner.EnqueueResult(output: ["not JSON"]);
-        }
-        else
-        {
-            runner.EnqueueResult(exitCode: 1);
-        }
-
+        runner.EnqueueResult(output:
+        [
+            "d41d8cd98f00\ttest-project-web-1",
+            "0cc175b9c0f1b6a831c399e269772661\ttest-project-env-dashboard-2",
+            "92eb5ffee6ae\ttest-project-utility-run-1",
+            "4a8a08f09d37\ttest-project-env-dashboard-1"
+        ]);
+        runner.EnqueueResult(exitCode: inspectExitCode, output:
+        [
+            """{"Id":"d41d8cd98f00","Service":"web","OneOff":"False","Ports":{"80/tcp":[{"HostIp":"0.0.0.0","HostPort":"8080"}]}}""",
+            """{"Id":"92eb5ffee6ae","Service":"utility","OneOff":"True","Ports":{"80/tcp":[{"HostIp":"0.0.0.0","HostPort":"51326"}]}}""",
+            """{"Id":"4a8a08f09d37","Service":"env-dashboard","OneOff":"False","Ports":{}}""",
+            dashboardInspection
+        ]);
+        runner.EnqueueResult();
+        runner.EnqueueResult(output:
+        [
+            """{"ID":"d41d8cd98f00","Service":"web","Publishers":[{"URL":"0.0.0.0","TargetPort":80,"PublishedPort":8081,"Protocol":"tcp"}]}""",
+            useLegacyStatus
+                ? """{"Name":"test-project-env-dashboard-2","Service":"env-dashboard","Publishers":[{"URL":"127.0.0.1","TargetPort":18888,"PublishedPort":51325,"Protocol":"tcp"}]}"""
+                : """{"ID":"0cc175b9c0f1","Service":"env-dashboard","Publishers":[{"URL":"127.0.0.1","TargetPort":18888,"PublishedPort":51325,"Protocol":"tcp"}]}""",
+            """{"Name":"test-project-env-dashboard-1","Service":"env-dashboard","Publishers":[{"URL":"0.0.0.0","TargetPort":18888,"PublishedPort":51327,"Protocol":"tcp"}]}""",
+            useLegacyStatus
+                ? """{"Service":"utility","Publishers":[{"URL":"0.0.0.0","TargetPort":80,"PublishedPort":51326,"Protocol":"tcp"}]}"""
+                : """{"ID":"92eb5ffee6ae","Service":"utility","Publishers":[{"URL":"0.0.0.0","TargetPort":80,"PublishedPort":51326,"Protocol":"tcp"}]}"""
+        ]);
         var runtime = new DockerContainerRuntime(NullLogger<DockerContainerRuntime>.Instance, runner);
         var context = new ComposeOperationContext { ProjectName = "test-project", WorkingDirectory = "output" };
 
         var services = await runtime.ComposeListServicesAsync(context, TestContext.Current.CancellationToken);
 
         Assert.NotNull(services);
+        Assert.Collection(services,
+            web =>
+            {
+                Assert.Equal("web", web.Service);
+                var port = Assert.Single(web.Publishers!);
+                Assert.Equal((80, "tcp", "0.0.0.0", 8080), (port.TargetPort, port.Protocol, port.HostAddress, port.PublishedPort));
+            },
+            unpublishedDashboard =>
+            {
+                Assert.Equal("env-dashboard", unpublishedDashboard.Service);
+                Assert.Empty(unpublishedDashboard.Publishers!);
+            },
+            dashboard =>
+            {
+                Assert.Equal("env-dashboard", dashboard.Service);
+                var port = Assert.Single(dashboard.Publishers!);
+                Assert.Equal((18888, "tcp", "127.0.0.1", 51325), (port.TargetPort, port.Protocol, port.HostAddress, port.PublishedPort));
+            });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ComposeListServicesAsync_UsesComposeWhenDockerDiscoveryFails(bool invalidInspectOutput)
+    {
+        var runner = new TestProcessRunner();
+        runner.EnqueueResult();
+        if (invalidInspectOutput)
+        {
+            runner.EnqueueResult(output: ["d41d8cd98f00\ttest-project-web-1"]);
+            runner.EnqueueResult(output: ["not JSON"]);
+        }
+        else
+        {
+            runner.EnqueueResult(exitCode: 1);
+        }
+        runner.EnqueueResult();
+        runner.EnqueueResult(output: ["""{"Service":"web","Publishers":[{"TargetPort":80,"PublishedPort":8080}]}"""]);
+
+        var runtime = new DockerContainerRuntime(NullLogger<DockerContainerRuntime>.Instance, runner);
+        var context = new ComposeOperationContext { ProjectName = "test-project", WorkingDirectory = "output", ComposeFilePath = "output/docker-compose.yaml" };
+
+        var services = await runtime.ComposeListServicesAsync(context, TestContext.Current.CancellationToken);
+
+        Assert.NotNull(services);
         var web = Assert.Single(services);
         Assert.Equal("web", web.Service);
-        Assert.Equal(0, Assert.Single(web.Publishers!).PublishedPort);
-        Assert.Equal(invalidInspectOutput ? 4 : 3, runner.ProcessSpecs.Count);
-        Assert.Equal("compose --project-name \"test-project\" ps --format json", runner.ProcessSpecs[1].Arguments);
+        Assert.Equal(8080, Assert.Single(web.Publishers!).PublishedPort);
+        var specs = runner.ProcessSpecs;
+        Assert.Equal(invalidInspectOutput ? 5 : 4, specs.Count);
+        Assert.Equal("compose -f \"output/docker-compose.yaml\" --project-name \"test-project\" ps --format json", specs[^1].Arguments);
     }
 
     [Theory]
