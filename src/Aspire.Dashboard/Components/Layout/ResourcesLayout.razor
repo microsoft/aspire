@@ -412,17 +412,21 @@
 
     // The resource overview shows highlighted commands with labels; the resource list shows icons and a menu.
     // Menus are built when opened.
-    internal RenderFragment RenderResourceActions(ResourceViewModel resource, bool showLabels, ResourceGridViewModel? row, DisplayedUrl? primaryUrl = null) => __builder =>
+    internal RenderFragment RenderResourceActions(ResourceViewModel resource, bool showLabels, ResourceGridViewModel? row, DisplayedUrl? primaryUrl = null, bool hasErrorLink = false) => __builder =>
     {
         var resourceName = GetResourceName(resource);
         var handlers = GetRowHandlers(resource);
         var actionIndex = 0;
         var highlightedIndex = 0;
+        // The full-page list has a URLs column, so an open button would repeat its first link.
+        var primaryEndpointUrl = showLabels || _isPaneFullCanvas ? null : primaryUrl?.Url;
+        var commands = showLabels || _isPaneFullCanvas
+            ? GetHighlightedCommands(resource)
+            : GetSidebarCommands(resource, hasErrorLink, hasEndpointLink: primaryEndpointUrl is not null);
         <div class="@(showLabels ? "resource-actions" : "resource-row-actions")">
-            @* The full-page list has a URLs column, so an open button would repeat its first link. *@
-            @if (!showLabels && !_isPaneFullCanvas && primaryUrl?.Url is { } primaryEndpointUrl)
+            @if (primaryEndpointUrl is not null)
             {
-                var primaryEndpointLabel = $"{primaryUrl.DisplayName ?? primaryUrl.Name}: {DashboardUIHelpers.MaskQueryStringValues(primaryEndpointUrl)}";
+                var primaryEndpointLabel = $"{primaryUrl!.DisplayName ?? primaryUrl.Name}: {DashboardUIHelpers.MaskQueryStringValues(primaryEndpointUrl)}";
                 <a class="@($"{GetResourceRowActionClass(actionIndex++)} resource-row-primary-endpoint")"
                    href="@primaryEndpointUrl"
                    target="_blank"
@@ -438,7 +442,7 @@
             @* Resolved icons are shared. Set the component color rather than mutating the cached icon with WithColor.
                Every action icon takes its button's text color, labeled or not, so an icon reads as part of its button
                and dims with it when the button is disabled. *@
-            @foreach (var command in showLabels ? GetHighlightedCommands(resource) : GetInlineRowCommands(resource))
+            @foreach (var command in commands)
             {
                 var commandTitle = !string.IsNullOrEmpty(command.GetDisplayDescription()) ? command.GetDisplayDescription() : command.GetDisplayName();
                 if (showLabels)
@@ -858,7 +862,9 @@
                         @{ RenderRowHiddenIcon(__builder, item, compact: true); }
                     </span>
                     RenderRowErrorSpacer(__builder, item);
-                    RenderRowMeta(__builder, item);
+                    // The badge on the icon already marks a persistent container, so the text leaves it out and the name gets
+                    // the room. The tooltip and the link's accessible description keep it.
+                    RenderRowMeta(__builder, item, resource.ResourceTypeDisplayName);
                 }
                 else
                 {
@@ -888,7 +894,7 @@
                     RenderRowErrorSpacer(__builder, item);
                 }
             </a>
-            @RenderResourceActions(resource, showLabels: false, item.Row, item.PrimaryUrl)
+            @RenderResourceActions(resource, showLabels: false, item.Row, item.PrimaryUrl, hasErrorLink: item.ErrorCount > 0)
             @* Focusing the row shows its actions before the error badge, so the badge also comes after them in the tab order. *@
             @{ RenderRowErrorLink(__builder, item); }
         </div>
@@ -919,7 +925,7 @@
                         @{ RenderRowHiddenIcon(__builder, item, compact: true); }
                     </span>
                     RenderRowErrorSpacer(__builder, item);
-                    RenderRowMeta(__builder, item);
+                    RenderRowMeta(__builder, item, GetResourceTypeLabel(resource));
                 }
                 else
                 {
@@ -931,7 +937,7 @@
                             @{ RenderRowHiddenIcon(__builder, item, compact: false); }
                             @* The parts have no whitespace between them. Where this line flows as text, so that it ends with
                                an ellipsis, whitespace would render as spaces on top of their margins. *@
-                            <span class="state-dot @GetStateClass(resource)"></span><span>@item.State.Text</span><span class="resource-row-sep" aria-hidden="true">·</span><span class="resource-row-type @(resource.IsPersistentContainer ? "resource-row-type-persistent" : null)" tabindex="0" data-tooltip="@GetResourceTypeLabel(resource)">@GetResourceTypeLabel(resource)</span>
+                            <span class="state-dot @GetStateClass(resource)"></span><span>@item.State.Text</span><span class="resource-row-sep" aria-hidden="true">·</span><span class="resource-row-type" tabindex="0" data-tooltip="@GetResourceTypeLabel(resource)">@GetResourceTypeLabel(resource)</span>
                         </span>
                     </span>
                     RenderRowErrorSpacer(__builder, item);
@@ -1109,7 +1115,7 @@
     }
 
     // The type and state dot at the end of a compact row.
-    private void RenderRowMeta(RenderTreeBuilder __builder, ResourceRowContext item)
+    private void RenderRowMeta(RenderTreeBuilder __builder, ResourceRowContext item, string typeText)
     {
         var resource = item.Resource;
         <span class="resource-row-meta">
@@ -1117,7 +1123,7 @@
                its name the room. *@
             @if (!resource.IsParameter)
             {
-                <span class="resource-row-type @(resource.IsPersistentContainer ? "resource-row-type-persistent" : null)" data-tooltip="@GetResourceTypeLabel(resource)">@GetResourceTypeLabel(resource)</span>
+                <span class="resource-row-type" data-tooltip="@GetResourceTypeLabel(resource)">@typeText</span>
             }
             <span class="resource-row-meta-state" data-tooltip="@item.State.Text">
                 <span class="state-dot @GetStateClass(resource)"></span>
@@ -1138,7 +1144,7 @@
     }
 
     // Reserves the error badge's place in the row link. The real badge, a sibling link (see RenderRowErrorLink), is
-    // positioned over it, except while a sidebar row's actions show, when it follows them (see ResourcesLayout.razor.css).
+    // positioned over it, except in a comfortable sidebar row while its actions show, when it follows them (see ResourcesLayout.razor.css).
     private static void RenderRowErrorSpacer(RenderTreeBuilder __builder, ResourceRowContext item)
     {
         if (item.ErrorCount > 0)
@@ -1156,7 +1162,8 @@
             <a class="resource-row-error-link"
                href="@DashboardUrls.StructuredLogsUrl(item.Name, logLevel: "error")"
                aria-label="@errorsLabel"
-               data-tooltip="@errorsLabel"><span class="error-badge">@item.ErrorCount</span></a>
+               data-tooltip="@errorsLabel"
+               data-tooltip-positioning="above"><span class="error-badge">@item.ErrorCount</span></a>
         }
     }
 

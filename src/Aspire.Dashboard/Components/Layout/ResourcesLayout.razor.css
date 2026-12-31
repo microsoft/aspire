@@ -50,20 +50,18 @@
     --resource-row-icon-size: 22px;
 }
 
-/* Persistent types, such as "RabbitMQ (persistent)", are wider than the others, so every row's type column widens
-   together and the columns stay aligned. 100cqw is the width of the resource-pane container.
-   On touch screens the action rail is always showing, so names come first: the column stays at 64px at the
-   default 420px pane width and only widens with the room a wider pane adds, reaching 128px at 484px. */
-.resources-layout:not(.pane-full-canvas) .resource-pane-list.density-compact:has(.resource-row-type-persistent) {
+/* 128px fits types such as "PostgreSQL Database". 100cqw is the width of the resource-pane container.
+   On touch screens the action rail is always showing, so names come first: a type gets at most 64px at the
+   default 420px pane width and only more with the room a wider pane adds, reaching 128px at 484px. */
+.resources-layout:not(.pane-full-canvas) .resource-pane-list.density-compact {
     --resource-row-meta-type-width: clamp(64px, calc(100cqw - 356px), 128px);
 }
 
 /* Where rows can be hovered, a row at rest hides the action rail (see "Sidebar rows show their actions only while
-   the row is hovered" below), which
-   leaves room for the full 128px column while still keeping about 180px for names at the default pane width. */
+   the row is hovered" below), which leaves room for the full 128px at every width that shows the type. */
 @media (hover: hover) {
-    .resources-layout:not(.pane-full-canvas) .resource-pane-list.density-compact:has(.resource-row-type-persistent) {
-        --resource-row-meta-type-width: clamp(48px, calc(100cqw - 180px), 128px);
+    .resources-layout:not(.pane-full-canvas) .resource-pane-list.density-compact {
+        --resource-row-meta-type-width: 128px;
     }
 }
 
@@ -2142,13 +2140,12 @@
     }
 }
 
-/* Sidebar rails reserve only the actions present, including the menu.
+/* Sidebar rails reserve only the actions present, including the menu: up to three 28px buttons with 2px gaps.
    Keep the width explicit because the rail is taken out of the grid while it's hidden on hover-capable devices.
    Full-canvas metadata has a separate track layout above, never sidebar breakpoints. */
 .resources-layout:not(.pane-full-canvas) .resource-row {
     --resource-row-action-count: 1;
-    --resource-row-action-size: 28px;
-    --resource-row-actions-width: calc(var(--resource-row-action-count) * (var(--resource-row-action-size) + 2px) - 2px);
+    --resource-row-actions-width: calc(var(--resource-row-action-count) * 30px - 2px);
     display: grid;
     grid-template-columns: minmax(0, 1fr) var(--resource-row-actions-width);
     column-gap: var(--aspire-space-1);
@@ -2170,12 +2167,6 @@
 
 .resources-layout:not(.pane-full-canvas) .resource-row:has(> .resource-row-actions > :nth-child(3 of .resource-row-action, .aspire-menu-button)) {
     --resource-row-action-count: 3;
-}
-
-/* Leave room for the row name when there are more than three actions. */
-.resources-layout:not(.pane-full-canvas) .resource-row:has(> .resource-row-actions > :nth-child(4 of .resource-row-action, .aspire-menu-button)) {
-    --resource-row-action-count: 4;
-    --resource-row-action-size: 22px;
 }
 
 .resources-layout:not(.pane-full-canvas) .resource-row-link {
@@ -2279,7 +2270,7 @@
 
 .resources-layout:not(.pane-full-canvas) .resource-row-actions ::deep .resource-row-action {
     --aspire-control-height: 28px;
-    width: var(--resource-row-action-size);
+    width: 28px;
     min-width: 0;
     height: 28px;
     padding: 0;
@@ -2361,14 +2352,17 @@
         display: none;
     }
 
-    /* The error badge leaves its spacer and follows the actions in a track of its own. Its end stays where the row link's
-       content ends at rest, so a comfortable row's badge doesn't move when the actions show. Where the actions always show,
-       the badge stays before them, so the actions line up from row to row. */
-    .resources-layout:not(.pane-full-canvas) .resource-pane-list .resource-row:has(> .resource-row-error-link):is(:hover, :has(:focus-visible), :has(.resource-row-actions [aria-haspopup][aria-expanded="true"])) {
+    /* The error badge must not move when the actions show. Otherwise a pointer that goes straight to the badge ends up on
+       an action, and the click can stop the resource. */
+
+    /* In a comfortable row, the badge leaves its spacer and follows the actions in a track of its own. Its end stays where
+       the row link's content ends at rest. Where the actions always show, the badge stays before them, so the actions line
+       up from row to row. */
+    .resources-layout:not(.pane-full-canvas) .resource-pane-list:not(.density-compact) .resource-row:has(> .resource-row-error-link):is(:hover, :has(:focus-visible), :has(.resource-row-actions [aria-haspopup][aria-expanded="true"])) {
         grid-template-columns: minmax(0, 1fr) var(--resource-row-actions-width) auto;
     }
 
-    .resources-layout:not(.pane-full-canvas) .resource-pane-list .resource-row:is(:hover, :has(:focus-visible), :has(.resource-row-actions [aria-haspopup][aria-expanded="true"])) > .resource-row-error-link {
+    .resources-layout:not(.pane-full-canvas) .resource-pane-list:not(.density-compact) .resource-row:is(:hover, :has(:focus-visible), :has(.resource-row-actions [aria-haspopup][aria-expanded="true"])) > .resource-row-error-link {
         position: static;
         grid-column: 3;
         /* With the 4px column gap, this leaves the actions' 2px gap before the link. The end margin and the link's 6px
@@ -2376,8 +2370,28 @@
         margin-inline: -2px 2px;
     }
 
-    .resources-layout:not(.pane-full-canvas) .resource-pane-list .resource-row:is(:hover, :has(:focus-visible), :has(.resource-row-actions [aria-haspopup][aria-expanded="true"])) .error-badge-spacer {
+    .resources-layout:not(.pane-full-canvas) .resource-pane-list:not(.density-compact) .resource-row:is(:hover, :has(:focus-visible), :has(.resource-row-actions [aria-haspopup][aria-expanded="true"])) .error-badge-spacer {
         display: none;
+    }
+
+    /* In a compact row, the badge stays before the type and state dot, and the actions show in their place. They keep their
+       room while hidden, and with the row link's 8px end padding they always have at least the actions' width. */
+    .resources-layout:not(.pane-full-canvas) .resource-pane-list.density-compact .resource-row:has(> .resource-row-error-link) .resource-row-meta {
+        justify-content: flex-end;
+        min-width: calc(var(--resource-row-actions-width) - 8px);
+    }
+
+    .resources-layout:not(.pane-full-canvas) .resource-pane-list.density-compact .resource-row:has(> .resource-row-error-link):is(:hover, :has(:focus-visible), :has(.resource-row-actions [aria-haspopup][aria-expanded="true"])) .resource-row-meta {
+        display: flex;
+        visibility: hidden;
+    }
+
+    .resources-layout:not(.pane-full-canvas) .resource-pane-list.density-compact .resource-row:has(> .resource-row-error-link):is(:hover, :has(:focus-visible), :has(.resource-row-actions [aria-haspopup][aria-expanded="true"])) > .resource-row-link {
+        grid-area: 1 / 1 / auto / -1;
+    }
+
+    .resources-layout:not(.pane-full-canvas) .resource-pane-list.density-compact .resource-row:has(> .resource-row-error-link):is(:hover, :has(:focus-visible), :has(.resource-row-actions [aria-haspopup][aria-expanded="true"])) > .resource-row-actions {
+        grid-area: 1 / 2;
     }
 
     /* At rest the rows' actions are hidden and their state dots form a column at the end of the list, so the group

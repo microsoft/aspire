@@ -1760,8 +1760,7 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                                 shown(rail) ? rail.getBoundingClientRect().width : 0, overflow && shown(overflow) ? 1 : 0,
                                 essential.every(shown) ? 1 : 0,
                                 [...rail.querySelectorAll('.resource-row-action')].some(shown) ? 1 : 0,
-                                row.matches(':hover') || row.querySelector(':focus-visible, .resource-row-actions [aria-haspopup][aria-expanded="true"]') ? 1 : 0,
-                                rail.querySelectorAll('.resource-row-highlighted').length];
+                                row.matches(':hover') || row.querySelector(':focus-visible, .resource-row-actions [aria-haspopup][aria-expanded="true"]') ? 1 : 0];
                         })
                         """;
                     var resourceRows = pane.Locator(".resource-row[data-resource-name]");
@@ -1786,7 +1785,7 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                             Assert.Equal(1, values[3]);
                             if (!fullCanvas)
                             {
-                                var expectedRailWidth = compactSidebar ? (values[7] > 1 ? 94 : 88) : 112;
+                                var expectedRailWidth = compactSidebar ? 88 : 112;
                                 Assert.Equal(expectedRailWidth, values[2]);
                                 Assert.Equal(1, values[4]);
                             }
@@ -1813,8 +1812,7 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                                 var revealed = pane.Locator($".resource-row[data-resource-name='{resourceName}']").First;
                                 await reveal(revealed);
                                 var values = (await revealed.EvaluateAsync<double[][]>($"row => ({measureRows})([row])"))[0];
-                                var expectedRailWidth = values[7] > 1 ? 94 : 88;
-                                Assert.Equal(new double[] { expectedRailWidth, 1, 1, 1 }, values[2..6]);
+                                Assert.Equal(new double[] { 88, 1, 1, 1 }, values[2..6]);
                                 await page.Mouse.MoveAsync(1, 1);
                                 await revealed.Locator(".resource-row-link").BlurAsync();
                             }
@@ -2002,9 +2000,9 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
     // Below 380px, compact rows hide the type and end with the state dot.
     [InlineData("Compact", 340)]
     [OuterloopTest("Resource-intensive Playwright browser test")]
-    public async Task Sidebar_ErrorBadgeIsAtTheRowsEndOrBeforeTheTypeAndFollowsShownActions(string density, int paneWidth)
+    public async Task Sidebar_ErrorBadgeStaysInPlaceWhenActionsShow(string density, int paneWidth)
     {
-        // The rows' types differ in width: "Project" and "Container (persistent)".
+        // The rows' types differ in width: "Project" and "Container".
         await AddErrorLogsAsync("api", "cache");
 
         try
@@ -2029,53 +2027,71 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                         await Assertions.Expect(row.Locator(".resource-row-link .resource-row-meta .resource-row-type")).ToBeVisibleAsync(new() { Visible = paneWidth >= 380 });
                     }
 
-                    // The end of the row's content, where the badge goes once the actions show. A comfortable row's badge is
-                    // already there, so it doesn't move.
-                    var contentEnd = await AssertBadgeAtRestAsync(row, name);
+                    var atRest = await AssertBadgeAtRestAsync(row, name);
+
+                    // A pointer that goes straight to the badge stays on it, instead of ending up on an action.
+                    await row.Locator(".resource-row-error-link").HoverAsync();
+                    await AssertBadgeInPlaceAsync(row, name, "badge hover", atRest);
+
+                    // The actions are beside the badge, so its tooltip opens above the row instead of over them.
+                    var tooltip = page.Locator(".dashboard-tooltip");
+                    await Assertions.Expect(tooltip).ToBeVisibleAsync();
+                    var tooltipBounds = (await tooltip.BoundingBoxAsync())!;
+                    var badgeBounds = (await row.Locator(".resource-row-error-link").BoundingBoxAsync())!;
+                    Assert.True(tooltipBounds.Y + tooltipBounds.Height <= badgeBounds.Y + 0.5, $"{name}: the tooltip ends at {tooltipBounds.Y + tooltipBounds.Height}, below the top of the badge's link at {badgeBounds.Y}.");
 
                     await row.Locator(".resource-row-name").HoverAsync();
-                    await AssertBadgeFollowsActionsAsync(row, name, "row hover", contentEnd);
-
-                    // The badge can still be reached once the actions show.
-                    await row.Locator(".resource-row-error-link").HoverAsync();
-                    await AssertBadgeFollowsActionsAsync(row, name, "badge hover", contentEnd);
+                    await AssertBadgeInPlaceAsync(row, name, "row hover", atRest);
 
                     await page.Mouse.MoveAsync(1, 1);
                     await page.Keyboard.PressAsync("Tab");
                     await row.Locator(".resource-row-link").FocusAsync();
-                    await AssertBadgeFollowsActionsAsync(row, name, "focus", contentEnd);
+                    await AssertBadgeInPlaceAsync(row, name, "focus", atRest);
 
                     await row.HoverAsync();
                     await row.Locator(".resource-row-actions .aspire-menu-button").Last.ClickAsync();
                     await page.Mouse.MoveAsync(1, 1);
-                    await AssertBadgeFollowsActionsAsync(row, name, "menu open", contentEnd);
+                    await AssertBadgeInPlaceAsync(row, name, "menu open", atRest);
                     await page.Keyboard.PressAsync("Escape");
                     await page.EvaluateAsync("() => document.activeElement?.blur()");
                 }
 
-                async Task<double> AssertBadgeAtRestAsync(ILocator row, string name)
+                async Task<ErrorBadgeMeasurements> AssertBadgeAtRestAsync(ILocator row, string name)
                 {
                     var badge = await MeasureErrorBadgeAsync(row);
-                    AssertErrorBadgeOnSpacer(badge, name, beforeType: density == "Compact");
+                    // The gap before the type isn't checked because it also leaves room for the actions.
+                    AssertErrorBadgeOnSpacer(badge, name, beforeType: false);
                     Assert.Null(badge.ActionsLeft);
-                    if (density != "Compact")
+                    if (density == "Compact")
+                    {
+                        Assert.True(badge.MetaLeft >= badge.Right, $"{name}: the badge ends at {badge.Right}, past the start of the type or state dot at {badge.MetaLeft}.");
+                    }
+                    else
                     {
                         Assert.True(Math.Abs(badge.Right - badge.ContentRight) < 0.5, $"{name}: the badge ends at {badge.Right}, not at the end of the row link's content at {badge.ContentRight}.");
                     }
 
-                    return badge.ContentRight;
+                    return badge;
                 }
 
-                static async Task AssertBadgeFollowsActionsAsync(ILocator row, string name, string state, double contentEnd)
+                async Task AssertBadgeInPlaceAsync(ILocator row, string name, string state, ErrorBadgeMeasurements atRest)
                 {
                     var context = $"{name}, {state}";
                     var badge = await MeasureErrorBadgeAsync(row);
                     Assert.True(badge.IsOnTop, $"{context}: something covers the badge.");
+                    Assert.True(Math.Abs(badge.Left - atRest.Left) < 0.5, $"{context}: the badge moved from {atRest.Left} to {badge.Left}.");
                     Assert.Null(badge.MetaLeft);
                     Assert.True(badge.ActionsLeft is not null, $"{context}: no actions are shown.");
-                    Assert.True(badge.NameRight <= badge.ActionsLeft + 0.5, $"{context}: the name ends at {badge.NameRight}, under the actions at {badge.ActionsLeft}.");
-                    Assert.True(badge.LinkLeft - badge.ActionsRight is >= 0 and <= 2.5, $"{context}: the badge's link starts at {badge.LinkLeft}, not just after the actions at {badge.ActionsRight}.");
-                    Assert.True(Math.Abs(badge.Right - contentEnd) < 0.5, $"{context}: the badge ends at {badge.Right}, not at the end of the row's content at {contentEnd}.");
+                    Assert.True(badge.NameRight <= Math.Min(badge.ActionsLeft.Value, badge.Left) + 0.5, $"{context}: the name ends at {badge.NameRight}, under the actions at {badge.ActionsLeft} or the badge at {badge.Left}.");
+                    if (density == "Compact")
+                    {
+                        // The gap is wider than the usual 2px where the type is wider than the actions.
+                        Assert.True(badge.ActionsLeft - badge.LinkRight >= 1.5, $"{context}: the badge's link ends at {badge.LinkRight}, not before the actions at {badge.ActionsLeft}.");
+                    }
+                    else
+                    {
+                        Assert.True(badge.LinkLeft - badge.ActionsRight is >= 0 and <= 2.5, $"{context}: the badge's link starts at {badge.LinkLeft}, not just after the actions at {badge.ActionsRight}.");
+                    }
                 }
             });
         }
@@ -2230,6 +2246,7 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                 right: b.right,
                 isOnTop: document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2) === badge,
                 linkLeft: box(badge.parentElement).left,
+                linkRight: box(badge.parentElement).right,
                 spacerLeft: spacer.left,
                 spacerRight: spacer.right,
                 nameRight: box(row.querySelector('.resource-row-text')).right,
@@ -2268,8 +2285,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
             await page.Locator("#resourcePaneGroupingButton").ClickAsync();
             await page.GetByRole(AriaRole.Menuitemradio, new() { Name = "None", Exact = true }).ClickAsync();
             await UseSidebarAsync(page, "Compact", paneWidth);
-            // A child makes "api" a parent too. With an endpoint and two highlighted commands, it needs the rail's
-            // tightest layout; "cache" shows only its menu.
+            // A child makes "api" a parent too. With an endpoint and two highlighted commands, it has the most
+            // buttons a row can show; "cache" shows only its menu.
             await fixture.PublishAsync([new(ResourceViewModelChangeType.Upsert, MetadataResourcesFixture.CreateDynamicChild(0))]);
             var pane = page.Locator(".resource-pane");
             await Assertions.Expect(pane.Locator("[data-resource-name='rebuilder-0']")).ToBeVisibleAsync();
@@ -2298,7 +2315,7 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                 }
                 """;
 
-            foreach (var (name, shownControls) in new[] { ("cache", 1d), ("api", 4d) })
+            foreach (var (name, shownControls) in new[] { ("cache", 1d), ("api", 3d) })
             {
                 var row = pane.Locator($"[data-resource-name='{name}']").First;
                 await row.ScrollIntoViewIfNeededAsync();
@@ -2982,6 +2999,7 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
         public bool IsOnTop { get; set; }
         // The badge's link is wider than the badge.
         public double LinkLeft { get; set; }
+        public double LinkRight { get; set; }
         public double SpacerLeft { get; set; }
         public double SpacerRight { get; set; }
         public double NameRight { get; set; }

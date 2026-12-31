@@ -2359,23 +2359,24 @@ public class ResourcesLayoutTests : DashboardTestContext
         var preferences = Services.GetRequiredService<DashboardViewPreferences>();
         await cut.InvokeAsync(() => preferences.SetDensityAsync(ResourceListDensity.Compact));
         cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".resource-pane-list.density-compact")));
-        AssertCompactRows();
+        // The badge on the icon marks the persistent container, so the sidebar's type text doesn't.
+        AssertCompactRows(cacheTypeText: "Container");
         Assert.Empty(cut.FindAll("[data-resource-name='api'] .persistent-container-badge"));
         Assert.Single(cut.FindAll("[data-resource-name='cache'] .persistent-container-badge"));
         Assert.Equal("Running; Project; Health state: Healthy", cut.Find("[data-resource-name='api'] .resource-row-link").GetAttribute("aria-description"));
 
         // The expanded resource list keeps the same single-line identity next to its metadata columns.
         ResourceSetupHelpers.ToggleResourceList(cut);
-        AssertCompactRows();
+        AssertCompactRows(cacheTypeText: "Container (persistent)");
 
         // One line per resource: the name, then the type and state columns, with no second line of state text.
-        void AssertCompactRows()
+        void AssertCompactRows(string cacheTypeText)
         {
             Assert.Empty(cut.FindAll("[data-resource-name] .resource-row-sub"));
             Assert.Equal("Project", Assert.Single(cut.FindAll("[data-resource-name='api'] .resource-row-meta .resource-row-type")).TextContent);
             var cacheType = Assert.Single(cut.FindAll("[data-resource-name='cache'] .resource-row-meta .resource-row-type"));
-            Assert.Equal("Container (persistent)", cacheType.TextContent);
-            Assert.True(cacheType.ClassList.Contains("resource-row-type-persistent"));
+            Assert.Equal(cacheTypeText, cacheType.TextContent);
+            Assert.Equal("Container (persistent)", cacheType.GetAttribute("data-tooltip"));
             Assert.Equal(["Running", "Running"],
                 cut.FindAll("[data-resource-name] .resource-row-meta-state").Select(state => state.GetAttribute("data-tooltip")));
         }
@@ -2991,6 +2992,44 @@ public class ResourcesLayoutTests : DashboardTestContext
                 Assert.True(button.HasAttribute("disabled"));
             });
         var menu = cut.FindComponents<AspireMenuButton>().Single(b => b.Instance.Title == "Actions for api");
+        Assert.Contains(menu.Instance.ItemsProvider(), item => item.Text == "stop");
+    }
+
+    [Theory]
+    [InlineData(false, false, true, new[] { "deploy api", "inspect api", "Actions for api" })]
+    [InlineData(false, true, true, new[] { "https: https://localhost:5001", "deploy api", "Actions for api" })]
+    [InlineData(true, false, true, new[] { "deploy api", "Actions for api", "1 unviewed error logs" })]
+    [InlineData(true, true, true, new[] { "https: https://localhost:5001", "Actions for api", "1 unviewed error logs" })]
+    [InlineData(true, false, false, new[] { "stop api", "Actions for api", "1 unviewed error logs" })]
+    [InlineData(true, true, false, new[] { "https: https://localhost:5001", "Actions for api", "1 unviewed error logs" })]
+    public async Task Sidebar_ShowsAtMostThreeButtons(bool hasError, bool hasLink, bool hasCustomCommands, string[] expected)
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        static CommandViewModel Command(string name) =>
+            new(name, CommandViewModelState.Enabled, name, "", confirmationMessage: "", argumentInputs: [], isHighlighted: true, iconName: "", iconVariant: IconVariant.Regular);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources:
+            [
+                ModelTestHelpers.CreateResource("api", state: KnownResourceState.Running,
+                    urls: hasLink ? [new UrlViewModel("https", new Uri("https://localhost:5001"), false, false, UrlDisplayPropertiesViewModel.Empty)] : [],
+                    commands: hasCustomCommands
+                        ? [Command(CommandViewModel.StopCommand), Command("deploy"), Command("inspect")]
+                        : [Command(CommandViewModel.StopCommand)])
+            ], resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        if (hasError)
+        {
+            await AddTelemetryAsync("api", severity: SeverityNumber.Error);
+        }
+
+        // The docked list beside the overview of all resources. The default URL, "/", is the full-page table.
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceListUrl());
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
+
+        cut.WaitForAssertion(() => Assert.Equal(expected,
+            cut.FindAll("[data-resource-name='api'] :is(.resource-row-actions :is(a, fluent-button), .resource-row-error-link)").Select(button => button.GetAttribute("aria-label"))));
+
+        // The commands that don't fit are still in the menu.
+        var menu = cut.FindComponents<AspireMenuButton>().Single(button => button.Instance.Title == "Actions for api");
         Assert.Contains(menu.Instance.ItemsProvider(), item => item.Text == "stop");
     }
 
@@ -4071,8 +4110,9 @@ public class ResourcesLayoutTests : DashboardTestContext
 
         await cut.InvokeAsync(() => Services.GetRequiredService<DashboardViewPreferences>().SetDensityAsync(density));
 
-        // Only compact sidebar rows have a type column; the other densities show the start time instead.
-        Assert.Equal(density is ResourceListDensity.Compact ? [expectedType] : [],
+        // Only compact sidebar rows have a type column; the other densities show the start time instead. The column
+        // leaves the lifetime to the badge.
+        Assert.Equal(density is ResourceListDensity.Compact ? ["Container"] : [],
             cut.FindAll("[data-resource-name='cache'] .resource-row-type").Select(type => type.TextContent));
         Assert.Equal($"Running; {expectedType}; Health state: Healthy", cut.Find("[data-resource-name='cache'] .resource-row-link").GetAttribute("aria-description"));
         ResourceSetupHelpers.ToggleResourceList(cut);
@@ -4963,7 +5003,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         });
     }
 
-    private Task AddTelemetryAsync(string name, string? instanceId = null)
+    private Task AddTelemetryAsync(string name, string? instanceId = null, SeverityNumber? severity = null)
     {
         var resource = CreateResource(name, instanceId);
         if (instanceId is null)
@@ -4976,7 +5016,7 @@ public class ResourcesLayoutTests : DashboardTestContext
             new ResourceLogs
             {
                 Resource = resource,
-                ScopeLogs = { new ScopeLogs { Scope = CreateScope(), LogRecords = { CreateLogRecord() } } }
+                ScopeLogs = { new ScopeLogs { Scope = CreateScope(), LogRecords = { CreateLogRecord(severity: severity) } } }
             }
         ]);
     }

@@ -47,6 +47,8 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     internal const int MaximumPaneWidthPx = 560;
     // Target a 420px pane when the browser viewport spans a 1920px-wide display.
     internal const double DefaultPaneWidthFraction = 420d / 1920;
+    // The menu, the error count, the endpoint link and the commands in a sidebar row. More would leave too little room for the name.
+    private const int MaxSidebarRowButtons = 3;
     private const string ResourcesSectionKey = "section:resources";
     private const string ParametersSectionKey = "section:parameters";
     private const string TelemetrySectionKey = "section:telemetry";
@@ -2057,9 +2059,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         .Where(c => c.IsHighlighted && c.State != CommandViewModelState.Hidden)
         .Take(DashboardUIHelpers.MaxHighlightedCommands);
 
-    private IEnumerable<CommandViewModel> GetInlineRowCommands(ResourceViewModel resource) =>
-        _isPaneFullCanvas ? GetHighlightedCommands(resource) : GetSidebarCommands(resource);
-
     private static IEnumerable<CommandViewModel> GetResourceRowCommands(ResourceViewModel resource)
     {
         string[] preferred = resource.KnownState switch
@@ -2076,8 +2075,12 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             .Take(DashboardUIHelpers.MaxHighlightedCommands);
     }
 
-    private static IEnumerable<CommandViewModel> GetSidebarCommands(ResourceViewModel resource)
+    private static IEnumerable<CommandViewModel> GetSidebarCommands(ResourceViewModel resource, bool hasErrorLink, bool hasEndpointLink)
     {
+        // The menu, the error count and the endpoint link come first. Commands get the buttons that are left, because the
+        // menu also has every command.
+        var availableButtons = MaxSidebarRowButtons - 1 - (hasErrorLink ? 1 : 0) - (hasEndpointLink ? 1 : 0);
+
         // A custom highlighted command is the resource author's primary action.
         // Keep both supported custom highlights before considering generic lifecycle shortcuts.
         var commands = resource.Commands
@@ -2085,7 +2088,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
                 c.Name is not (CommandViewModel.StartCommand or CommandViewModel.StopCommand or CommandViewModel.RestartCommand))
             .Take(DashboardUIHelpers.MaxHighlightedCommands)
             .ToArray();
-        return commands.Length > 0 ? commands : GetResourceRowCommands(resource).Take(1);
+        return (commands.Length > 0 ? commands : GetResourceRowCommands(resource).Take(1)).Take(availableButtons);
     }
 
     private string? GetParentDescription(ResourceViewModel resource)
