@@ -416,8 +416,9 @@ public class TextVisualizerDialogTests : DashboardTestContext
 
         cut.Find(".text-visualizer-unmask-content").Click();
 
-        cut.WaitForAssertion(() => Assert.False(cut.FindComponent<TextVisualizerDialog>().Instance.ShowSecretsWarning));
-        Assert.Empty(cut.FindAll(".block-warning"));
+        // Wait for the markup, not ShowSecretsWarning. The warning is rendered by a child component, and bUnit can check the wait
+        // after the dialog has rendered but before the child's markup is updated.
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".block-warning")));
         Assert.True(cut.HasComponent<Virtualize<StringLogLine>>());
         Assert.True(secretsWarningAcknowledged);
     }
