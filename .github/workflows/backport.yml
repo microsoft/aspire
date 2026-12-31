@@ -278,6 +278,7 @@ jobs:
               }
 
               await postComment(`@${comment_user} ${failure_message}\n${details}`);
+              core.setOutput('commented', 'true');
               core.setFailed(failure_message);
               return;
             }
