@@ -421,8 +421,8 @@ public class DockerComposeTests(ITestOutputHelper outputHelper)
         runner.EnqueueResult();
         runner.EnqueueResult(exitCode: composeUpExitCode, error: composeUpExitCode == 125 ? ["unknown shorthand flag: 'f' in -f"] : []);
         runner.EnqueueResult();
-        runner.EnqueueResult(output: ["d41d8cd98f00\tenv-api-1"]);
-        runner.EnqueueResult(output: ["""{"Id":"d41d8cd98f00","Service":"api","OneOff":"False","Ports":{"80/tcp":[{"HostIp":"0.0.0.0","HostPort":"51324"}]}}"""]);
+        runner.EnqueueResult(output: ["d41d8cd98f00\tenv-api-1\tapi\tFalse\t"]);
+        runner.EnqueueResult(output: ["""{"Id":"d41d8cd98f00","Ports":{"80/tcp":[{"HostIp":"0.0.0.0","HostPort":"51324"}]}}"""]);
 
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path, step: WellKnownPipelineSteps.Deploy);
         builder.Configuration["ASPIRE_CONTAINER_RUNTIME"] = "docker";

@@ -6,6 +6,7 @@
 
 using System.Formats.Tar;
 using System.Globalization;
+using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Aspire.Hosting.ApplicationModel;
@@ -37,34 +38,18 @@ internal sealed partial class DockerContainerRuntime : ContainerRuntimeBase<Dock
         // Use the engine first: Compose providers can reject ps --format json or omit some bindings.
         // Compose labels identify the running containers without relying on the provider's CLI or file flags.
         // https://docs.docker.com/reference/compose-file/services/#labels
-        var (listed, runningContainers) = await QueryComposeContainersAsync(
-            ["ps", "--filter", $"label=com.docker.compose.project={context.ProjectName}", "--no-trunc", "--format", "{{.ID}}\t{{.Names}}"],
-            context.WorkingDirectory,
-            cancellationToken).ConfigureAwait(false);
-
-        if (!listed || runningContainers.Count == 0)
+        var runningContainers = await ListComposeContainersAsync(context, cancellationToken).ConfigureAwait(false);
+        if (runningContainers is null or { Count: 0 })
         {
             return await base.ComposeListServicesAsync(context, cancellationToken).ConfigureAwait(false);
         }
 
-        var unresolvedContainers = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var row in runningContainers)
-        {
-            // `docker ps` prints one line per container: <full ID><tab><container name>.
-            // https://docs.docker.com/reference/cli/docker/container/ls/#format-the-output---format
-            var separator = row.IndexOf('\t');
-            if (separator <= 0 || separator == row.Length - 1)
-            {
-                _logger.LogDebug("Docker ps returned an invalid container record.");
-                return await base.ComposeListServicesAsync(context, cancellationToken).ConfigureAwait(false);
-            }
-
-            unresolvedContainers[row[..separator]] = row[(separator + 1)..];
-        }
+        var unresolvedContainers = runningContainers.Where(entry => !entry.Value.OneOff)
+            .ToDictionary(StringComparer.Ordinal);
 
         // Use only the fields needed for the summary; full inspect output contains environment variables.
         // https://docs.docker.com/reference/cli/docker/inspect/#list-all-port-bindings
-        const string format = """{"Id":{{json .Id}},"Service":{{json (index .Config.Labels "com.docker.compose.service")}},"OneOff":{{json (index .Config.Labels "com.docker.compose.oneoff")}},"Ports":{{json .NetworkSettings.Ports}}}""";
+        const string format = """{"Id":{{json .Id}},"Ports":{{json .NetworkSettings.Ports}}}""";
         var inspections = new List<string>();
         // Bound argument length for large Compose projects, including on Windows.
         foreach (var batch in unresolvedContainers.Keys.Chunk(100))
@@ -77,11 +62,10 @@ internal sealed partial class DockerContainerRuntime : ContainerRuntimeBase<Dock
             inspections.AddRange(output);
         }
 
-        var results = new List<ComposeServiceInfo>();
-        var resolvedServiceNames = new HashSet<string>(StringComparers.ResourceName);
+        var inspectedServices = new Dictionary<string, ComposeServiceInfo>(StringComparer.Ordinal);
         foreach (var inspection in inspections)
         {
-            // Each line is one container, e.g. {"Id":"d41d8cd98f00...","Service":"web","OneOff":"False","Ports":{"80/tcp":[{"HostIp":"::","HostPort":"51324"}],"443/tcp":null}}.
+            // Each line is one container, e.g. {"Id":"d41d8cd98f00...","Ports":{"80/tcp":[{"HostIp":"::","HostPort":"51324"}],"443/tcp":null}}.
             ComposeContainerInspection? container;
             try
             {
@@ -93,41 +77,32 @@ internal sealed partial class DockerContainerRuntime : ContainerRuntimeBase<Dock
                 continue;
             }
 
-            if (container?.Id is not { Length: > 0 } id || !unresolvedContainers.ContainsKey(id))
-            {
-                continue;
-            }
-
-            var oneOff = string.Equals(container.OneOff, "true", StringComparison.OrdinalIgnoreCase);
             // Null leaves the port data unknown, whereas an empty map confirms no bindings.
-            if (!oneOff && (container.Service is not { Length: > 0 } || container.Ports is null))
-            {
-                continue;
-            }
-
-            unresolvedContainers.Remove(id);
-            if (container.Service is { Length: > 0 } serviceName)
-            {
-                resolvedServiceNames.Add(serviceName);
-            }
-            if (oneOff)
+            if (container is not { Id: { Length: > 0 } id, Ports: { } ports } || !unresolvedContainers.TryGetValue(id, out var running))
             {
                 continue;
             }
 
             var publishers = new List<ComposeServicePort>();
-            foreach (var (key, bindings) in container.Ports ?? [])
+            var complete = true;
+            foreach (var (key, bindings) in ports)
             {
+                if (bindings is null or { Count: 0 })
+                {
+                    continue;
+                }
+
                 var separator = key.IndexOf('/');
-                if (bindings is null || separator <= 0 || separator == key.Length - 1 ||
+                if (separator <= 0 || separator == key.Length - 1 ||
                     !ushort.TryParse(key.AsSpan(0, separator), NumberStyles.None, CultureInfo.InvariantCulture, out var targetPort) || targetPort == 0)
                 {
+                    complete = false;
                     continue;
                 }
 
                 foreach (var binding in bindings)
                 {
-                    if (binding?.HostPort is { } hostPortValue &&
+                    if (binding is { HostIp: { Length: > 0 }, HostPort: { } hostPortValue } &&
                         ushort.TryParse(hostPortValue, NumberStyles.None, CultureInfo.InvariantCulture, out var hostPort) && hostPort > 0)
                     {
                         publishers.Add(new ComposeServicePort
@@ -138,10 +113,70 @@ internal sealed partial class DockerContainerRuntime : ContainerRuntimeBase<Dock
                             Protocol = key[(separator + 1)..]
                         });
                     }
+                    else
+                    {
+                        complete = false;
+                    }
                 }
             }
 
-            results.Add(new ComposeServiceInfo { Service = container.Service, Publishers = publishers });
+            if (complete)
+            {
+                unresolvedContainers.Remove(id);
+            }
+            else
+            {
+                _logger.LogDebug("Docker container inspect returned incomplete port bindings for {ContainerId}.", id);
+            }
+
+            if (complete || publishers.Count > 0)
+            {
+                inspectedServices[id] = new ComposeServiceInfo { Service = running.Service, Publishers = publishers };
+            }
+        }
+
+        if (unresolvedContainers.Count == 0)
+        {
+            return [.. inspectedServices.Values];
+        }
+
+        var composeServices = await base.ComposeListServicesAsync(context, cancellationToken).ConfigureAwait(false);
+        // Containers may change during inspection or Compose status. Reconcile with a fresh list
+        // before matching status rows, including one-offs that were not in the original list.
+        var refreshed = await ListComposeContainersAsync(context, cancellationToken).ConfigureAwait(false);
+        var results = new List<ComposeServiceInfo>();
+        if (refreshed is null)
+        {
+            results.AddRange(inspectedServices.Values);
+        }
+        else
+        {
+            var previouslyUnresolved = unresolvedContainers;
+            unresolvedContainers = new(StringComparer.Ordinal);
+            foreach (var (id, container) in refreshed)
+            {
+                if (container.OneOff)
+                {
+                    continue;
+                }
+
+                if (inspectedServices.TryGetValue(id, out var inspected) && !previouslyUnresolved.ContainsKey(id))
+                {
+                    results.Add(inspected);
+                }
+                else if (ParseListedPorts(container.ListedPorts) is { Count: > 0 } publishers)
+                {
+                    results.Add(new ComposeServiceInfo { Service = container.Service, Publishers = publishers });
+                }
+                else
+                {
+                    unresolvedContainers[id] = container;
+                    if (inspected is not null)
+                    {
+                        results.Add(inspected);
+                    }
+                }
+            }
         }
 
         if (unresolvedContainers.Count == 0)
@@ -149,24 +184,191 @@ internal sealed partial class DockerContainerRuntime : ContainerRuntimeBase<Dock
             return results;
         }
 
-        var composeServices = await base.ComposeListServicesAsync(context, cancellationToken).ConfigureAwait(false);
         if (composeServices is null)
         {
             return results.Count > 0 ? results : null;
         }
 
-        // Older providers can omit the ID. Use the container name when available, but do not
-        // guess which replica a row refers to if it has neither identifier.
-        results.AddRange(composeServices.Where(service => service switch
+        var anonymousServices = new List<ComposeServiceInfo>();
+        foreach (var service in composeServices)
         {
-            { ContainerId: { Length: > 0 } id } => unresolvedContainers.ContainsKey(id) ||
-                (id.Length >= 12 && unresolvedContainers.Keys.Any(unresolvedId => unresolvedId.StartsWith(id, StringComparison.Ordinal))),
-            { ContainerName: { Length: > 0 } containerName } => unresolvedContainers.ContainsValue(containerName.TrimStart('/')),
-            { Service: { Length: > 0 } serviceName } => !resolvedServiceNames.Contains(serviceName),
-            _ => false
-        }));
+            var id = service switch
+            {
+                { ContainerId: { Length: > 0 } containerId } => unresolvedContainers.ContainsKey(containerId) ? containerId :
+                    containerId.Length >= 12 ? unresolvedContainers.Keys.FirstOrDefault(candidate => candidate.StartsWith(containerId, StringComparison.Ordinal)) : null,
+                { ContainerName: { Length: > 0 } name } => unresolvedContainers.FirstOrDefault(candidate => candidate.Value.Name == name.TrimStart('/')).Key,
+                _ => null
+            };
+            if (id is not null && unresolvedContainers.Remove(id, out var container))
+            {
+                if (inspectedServices.TryGetValue(id, out var partial))
+                {
+                    var additional = service.Publishers?.Where(publisher => !partial.Publishers!.Any(binding =>
+                        MatchesPublishedBinding(publisher, binding, allowMissingFields: false))).ToList();
+                    if (additional is { Count: > 0 })
+                    {
+                        results.Add(new ComposeServiceInfo { Service = container.Service, Publishers = additional });
+                    }
+                }
+                else
+                {
+                    results.Add(new ComposeServiceInfo { Service = container.Service, Publishers = service.Publishers });
+                }
+            }
+            else if (string.IsNullOrEmpty(service.ContainerId) && string.IsNullOrEmpty(service.ContainerName))
+            {
+                anonymousServices.Add(service);
+            }
+        }
+
+        if (refreshed is null)
+        {
+            return results;
+        }
+
+        // Compose status may have observed a one-off that exited before the second listing.
+        var oneOffBindings = refreshed.Values.Concat(runningContainers.Where(entry => !refreshed.ContainsKey(entry.Key)).Select(entry => entry.Value))
+            .Where(container => container.OneOff).ToLookup(
+            container => container.Service, container => ParseListedPorts(container.ListedPorts), StringComparers.ResourceName);
+        var unresolvedServiceNames = unresolvedContainers.Values.Select(container => container.Service).ToHashSet(StringComparers.ResourceName);
+        foreach (var service in anonymousServices)
+        {
+            if (service.Service is not { Length: > 0 } serviceName || !unresolvedServiceNames.Contains(serviceName))
+            {
+                continue;
+            }
+
+            // An anonymous row can also repeat a binding that was already inspected or merged by ID.
+            var publishers = service.Publishers?.Where(publisher => !results.Any(result =>
+                StringComparers.ResourceName.Equals(result.Service, serviceName) &&
+                result.Publishers?.Any(binding => MatchesPublishedBinding(publisher, binding, allowMissingFields: false)) == true) &&
+                !oneOffBindings[serviceName].Any(bindings => bindings is null ||
+                    bindings.Any(binding => MatchesPublishedBinding(publisher, binding, allowMissingFields: true)))).ToList();
+            if (publishers is { Count: > 0 })
+            {
+                results.Add(new ComposeServiceInfo { Service = serviceName, Publishers = publishers });
+            }
+        }
 
         return results;
+    }
+
+    private async Task<Dictionary<string, RunningComposeContainer>?> ListComposeContainersAsync(ComposeOperationContext context, CancellationToken cancellationToken)
+    {
+        var (success, rows) = await QueryComposeContainersAsync(
+            ["ps", "--filter", $"label=com.docker.compose.project={context.ProjectName}", "--no-trunc", "--format",
+                "{{.ID}}\t{{.Names}}\t{{.Label \"com.docker.compose.service\"}}\t{{.Label \"com.docker.compose.oneoff\"}}\t{{.Ports}}"],
+            context.WorkingDirectory,
+            cancellationToken).ConfigureAwait(false);
+        if (!success)
+        {
+            return null;
+        }
+
+        var containers = new Dictionary<string, RunningComposeContainer>(StringComparer.Ordinal);
+        foreach (var row in rows)
+        {
+            // `docker ps` prints <full ID><tab><name><tab><service><tab><one-off flag><tab><ports>.
+            // Missing labels and ports are empty fields, including a possible trailing tab.
+            // https://docs.docker.com/reference/cli/docker/container/ls/#format-the-output---format
+            if (row.Split('\t') is not [{ Length: > 0 } id, { Length: > 0 } name, var service, var oneOff, var listedPorts])
+            {
+                _logger.LogDebug("Docker ps returned an invalid container record.");
+                return null;
+            }
+
+            if (service.Length > 0)
+            {
+                containers[id] = new RunningComposeContainer(name, service, string.Equals(oneOff, "true", StringComparison.OrdinalIgnoreCase), listedPorts);
+            }
+        }
+
+        return containers;
+    }
+
+    private List<ComposeServicePort>? ParseListedPorts(string listedPorts)
+    {
+        if (string.IsNullOrWhiteSpace(listedPorts))
+        {
+            return [];
+        }
+
+        // `docker ps` can group ports into ranges: `0.0.0.0:8080-8081->80-81/tcp, [::]:8080->80/tcp, 443/tcp`.
+        // Entries without `->` are exposed but not published.
+        // https://docs.docker.com/reference/cli/docker/container/ls/
+        var publishers = new List<ComposeServicePort>();
+        foreach (var range in listedPorts.AsSpan().Split(','))
+        {
+            var entry = listedPorts.AsSpan()[range].Trim();
+            var arrow = entry.IndexOf("->", StringComparison.Ordinal);
+            var slash = entry.LastIndexOf('/');
+            if (arrow < 0)
+            {
+                if (slash > 0 && slash < entry.Length - 1 && TryParsePortRange(entry[..slash], out _, out _))
+                {
+                    continue;
+                }
+
+                _logger.LogDebug("Docker ps returned an invalid exposed port record.");
+                return null;
+            }
+
+            var colon = entry[..arrow].LastIndexOf(':');
+            if (colon <= 0 || slash <= arrow + 2 || slash == entry.Length - 1 ||
+                !IPAddress.TryParse(entry[..colon].Trim('[').Trim(']'), out var hostAddress) ||
+                !TryParsePortRange(entry[(colon + 1)..arrow], out var hostStart, out var hostEnd) ||
+                !TryParsePortRange(entry[(arrow + 2)..slash], out var targetStart, out var targetEnd) ||
+                hostEnd - hostStart != targetEnd - targetStart)
+            {
+                _logger.LogDebug("Docker ps returned an invalid published port binding.");
+                return null;
+            }
+
+            var host = hostAddress.ToString();
+            var protocol = entry[(slash + 1)..].ToString();
+            for (var offset = 0; offset <= hostEnd - hostStart; offset++)
+            {
+                publishers.Add(new ComposeServicePort
+                {
+                    HostAddress = host,
+                    PublishedPort = hostStart + offset,
+                    TargetPort = targetStart + offset,
+                    Protocol = protocol
+                });
+            }
+        }
+
+        return publishers;
+
+        static bool TryParsePortRange(ReadOnlySpan<char> text, out ushort start, out ushort end)
+        {
+            var dash = text.IndexOf('-');
+            end = 0;
+            if (!ushort.TryParse(dash < 0 ? text : text[..dash], NumberStyles.None, CultureInfo.InvariantCulture, out start) || start == 0)
+            {
+                return false;
+            }
+
+            if (dash < 0)
+            {
+                end = start;
+                return true;
+            }
+
+            return ushort.TryParse(text[(dash + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out end) && end >= start;
+        }
+    }
+
+    // Missing status fields cannot prove a duplicate, but may leave a possible one-off match.
+    private static bool MatchesPublishedBinding(ComposeServicePort status, ComposeServicePort inspected, bool allowMissingFields)
+    {
+        return status.PublishedPort == inspected.PublishedPort &&
+            (status.TargetPort == inspected.TargetPort || allowMissingFields && status.TargetPort is null) &&
+            (string.Equals(status.Protocol, inspected.Protocol, StringComparison.OrdinalIgnoreCase) || allowMissingFields && string.IsNullOrEmpty(status.Protocol)) &&
+            (string.Equals(status.HostAddress, inspected.HostAddress, StringComparison.Ordinal) ||
+                allowMissingFields && (string.IsNullOrEmpty(status.HostAddress) || string.IsNullOrEmpty(inspected.HostAddress)) ||
+                (IPAddress.TryParse(status.HostAddress, out var statusIp) &&
+                    IPAddress.TryParse(inspected.HostAddress, out var inspectedIp) && statusIp.Equals(inspectedIp)));
     }
 
     private async Task<(bool Success, List<string> Output)> QueryComposeContainersAsync(IReadOnlyList<string> arguments, string workingDirectory, CancellationToken cancellationToken)
@@ -182,7 +384,7 @@ internal sealed partial class DockerContainerRuntime : ContainerRuntimeBase<Dock
             {
                 if (!string.IsNullOrWhiteSpace(line))
                 {
-                    output.Add(line.Trim());
+                    output.Add(line);
                 }
             },
             OnErrorData = error => _logger.LogDebug("Docker endpoint discovery (stderr): {Error}", error)
@@ -567,7 +769,9 @@ internal sealed partial class DockerContainerRuntime : ContainerRuntimeBase<Dock
         }
     }
 
-    private sealed record ComposeContainerInspection(string? Id, string? Service, string? OneOff, Dictionary<string, List<ComposePortBinding?>?>? Ports);
+    private sealed record ComposeContainerInspection(string? Id, Dictionary<string, List<ComposePortBinding?>?>? Ports);
+
+    private sealed record RunningComposeContainer(string Name, string Service, bool OneOff, string ListedPorts);
 
     private sealed record ComposePortBinding(string? HostIp, string? HostPort);
 
