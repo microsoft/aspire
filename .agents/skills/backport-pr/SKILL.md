@@ -74,6 +74,8 @@ gh pr view <source-pr> --repo microsoft/aspire --json number,title,state,mergedA
 
 Check:
 
+If the user supplied an existing backport PR, skip the first three checks below: they are requirements of the backport bot, not of manual backports. Still confirm the target branch and its version.
+
 - `state` (`OPEN`/`CLOSED`/`MERGED`) and `mergedAt` (non-null when merged): if not yet merged, **stop** and tell the user:
   > The source PR isn't merged yet. The backport bot only backports merged PRs, so comment `/backport to <target-branch>` after it merges.
 - `baseRefName` must be `main` or a `release/*` branch; the bot refuses PRs merged into any other branch.
