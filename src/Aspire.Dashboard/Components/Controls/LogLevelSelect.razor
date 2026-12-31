@@ -1,38 +1,28 @@
 @inject IStringLocalizer<Resources.StructuredLogs> Loc
 
-@if (ViewportInformation.IsDesktop)
-{
-    @* Group label + select so wrapping toolbars keep Level together (#21866). *@
-    <div class="toolbar-labeled-control">
+<div class="@(ViewportInformation.IsDesktop ? "toolbar-labeled-control" : null)">
+    @if (ViewportInformation.IsDesktop)
+    {
+        @* Group label + select so wrapping toolbars keep Level together (#21866). *@
         <label for="@_logLevelSelectId">@Loc[nameof(Dashboard.Resources.StructuredLogs.StructuredLogsLevels)]</label>
 
         <DesktopToolbarDivider />
+    }
 
-        <FluentSelect TOption="SelectViewModel<LogLevel?>" TValue="SelectViewModel<LogLevel?>"
-                      Class="toolbar-select"
-                      Id="@_logLevelSelectId"
-                      Items="@LogLevels"
-                      Position="SelectPosition.Below"
-                      OptionText="@(c => c?.Name)"
-                      @bind-Value="@LogLevel"
-                      @bind-Value:after="@HandleSelectedLogLevelChangedInternalAsync"
-                      AriaLabel="@Loc[nameof(Resources.StructuredLogs.StructuredLogsSelectMinimumLogLevel)]"
-                      @attributes="@AdditionalAttributes" />
-    </div>
-}
-else
-{
-    <div>
-        <FluentSelect TOption="SelectViewModel<LogLevel?>" TValue="SelectViewModel<LogLevel?>"
-                      Class="toolbar-select"
-                      Id="@_logLevelSelectId"
-                      Items="@LogLevels"
-                      Position="SelectPosition.Below"
-                      OptionText="@(c => c?.Name)"
-                      Label="@Loc[nameof(Resources.StructuredLogs.StructuredLogsLevels)]"
-                      @bind-Value="@LogLevel"
-                      @bind-Value:after="@HandleSelectedLogLevelChangedInternalAsync"
-                      AriaLabel="@Loc[nameof(Resources.StructuredLogs.StructuredLogsSelectMinimumLogLevel)]"
-                      @attributes="@AdditionalAttributes" />
-    </div>
-}
+    <FluentSelect TOption="SelectViewModel<LogLevel?>" TValue="SelectViewModel<LogLevel?>"
+                  Class="toolbar-select"
+                  Id="@_logLevelSelectId"
+                  Position="SelectPosition.Below"
+                  Label="@(ViewportInformation.IsDesktop ? null : Loc[nameof(Resources.StructuredLogs.StructuredLogsLevels)].Value)"
+                  @bind-Value="@LogLevel"
+                  @bind-Value:after="@HandleSelectedLogLevelChangedInternalAsync"
+                  AriaLabel="@Loc[nameof(Resources.StructuredLogs.StructuredLogsSelectMinimumLogLevel)]"
+                  @attributes="@AdditionalAttributes">
+        @* Fluent renders Items without keys. Removing (Custom) would reuse a selected element for a different level.
+           https://github.com/microsoft/fluentui-blazor/blob/a257ca53f747596029ec6dbe8d83357306a9bb97/src/Core/Components/List/FluentListBase.razor *@
+        @foreach (var level in LogLevels)
+        {
+            <FluentOption @key="level" TValue="SelectViewModel<LogLevel?>" Value="@level" Text="@level.Name" Selected="@level.Equals(LogLevel)" />
+        }
+    </FluentSelect>
+</div>
