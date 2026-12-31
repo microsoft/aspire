@@ -90,6 +90,38 @@ public sealed partial class AnalyzeCiFailureOccurrenceTests(ITestOutputHelper ou
         await Verifier.Verify(updated, "md").UseDirectory("Snapshots").UseParameters(observations);
     }
 
+    [Fact]
+    public void ManagedOccurrenceAppendKeepsRowsOldestFirstWhenAnOlderRunArrivesLate()
+    {
+        var body = ExistingGroupedIssue.Replace(
+            "<!-- ci-failure-occurrences:end -->",
+            OccurrenceRow("2026-12-30", "9001", "arm64") + "\n" + OccurrenceRow("2026-12-31", "10002", "arm64") + "\n<!-- ci-failure-occurrences:end -->",
+            StringComparison.Ordinal);
+
+        var updated = CauseIssueRenderer.AppendOccurrence(body, OccurrenceRow("2026-12-30", "9002", "x64"), total: 3);
+
+        Assert.Equal(["9001", "9002", "10002"], OccurrenceRunIds(updated));
+    }
+
+    [Fact]
+    public void ManagedOccurrenceFittingDropsTheOldestRowOfAMisorderedSection()
+    {
+        var oldest = OccurrenceRow("2026-12-30", "9001", new string('x', count: 1000));
+        var body = ExistingGroupedIssue
+            .Replace("Operator notes: keep this.\n", "Operator notes: keep this.\n\n", StringComparison.Ordinal)
+            .Replace("## Occurrences\n\n", "## Occurrences\n\nShowing 3 most recent of 3 occurrences.\n\n", StringComparison.Ordinal)
+            .Replace(
+                "<!-- ci-failure-occurrences:end -->",
+                oldest + "\n" + OccurrenceRow("2026-12-31", "10002", "arm64") + "\n" + OccurrenceRow("2026-12-30", "9002", "x64") + "\n<!-- ci-failure-occurrences:end -->",
+                StringComparison.Ordinal) + "\n";
+        var budget = Encoding.UTF8.GetByteCount(body) - Encoding.UTF8.GetByteCount(oldest) - 1;
+
+        var updated = CauseIssueRenderer.FitIssue(body, [], budget);
+
+        Assert.NotNull(updated);
+        Assert.Equal(["9002", "10002"], OccurrenceRunIds(updated));
+    }
+
     [Theory]
     [InlineData("duplicate-start")]
     [InlineData("duplicate-end")]
@@ -227,4 +259,13 @@ public sealed partial class AnalyzeCiFailureOccurrenceTests(ITestOutputHelper ou
             }),
             "json").UseDirectory("Snapshots");
     }
+
+    private static string OccurrenceRow(string date, string runId, string job)
+        => CauseIssueRenderer.OccurrenceRow(date, runId, $"https://github.com/microsoft/aspire/actions/runs/{runId}", $"` {job} `", "main");
+
+    private static string[] OccurrenceRunIds(string body)
+        => body.Split('\n')
+            .Where(line => line.StartsWith("| 2026-", StringComparison.Ordinal))
+            .Select(line => line.Split('[', ']')[1])
+            .ToArray();
 }

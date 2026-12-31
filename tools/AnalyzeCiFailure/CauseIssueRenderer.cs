@@ -199,7 +199,7 @@ internal static partial class CauseIssueRenderer
             throw new ValidationException("invalid occurrence row");
         }
         var (prefix, section, suffix, legacy) = OccurrenceParts(body);
-        var rows = OccurrenceRows(section, legacy).Append(row).ToArray();
+        var rows = Chronological(OccurrenceRows(section, legacy).Append(row));
         if (!(total >= rows.Length))
         {
             throw new ValidationException("occurrence total is smaller than the rendered history");
@@ -349,8 +349,25 @@ internal static partial class CauseIssueRenderer
             throw new ValidationException("unsupported occurrence section contents");
         }
 
-        return lines.Where(IsOccurrence).ToArray();
+        return Chronological(lines.Where(IsOccurrence));
     }
+
+    // Rows must stay oldest first: the summary says "most recent" and fitting trims from the
+    // front. Publishing several runs in one pass appends them in publication order, not run
+    // order, which once left a cause issue reading
+    //   | 2026-12-30 | [101](https://github.com/microsoft/aspire/actions/runs/101) | ` arm64 ` | main |
+    //   | 2026-12-31 | [104](https://github.com/microsoft/aspire/actions/runs/104) | ` arm64 ` | main |
+    //   | 2026-12-30 | [102](https://github.com/microsoft/aspire/actions/runs/102) | ` x64 ` | main |
+    // so the newest row could be trimmed while an older one stayed. Order by the row's date, then
+    // by run id as a number (ids increase over time and can differ in length). OrderBy is stable,
+    // so rows with the same date and run keep their stored order.
+    private static string[] Chronological(IEnumerable<string> rows)
+        => rows.Select(row => (Row: row, Match: OccurrenceRowRegex().Match(row)))
+            .OrderBy(item => item.Match.Groups["date"].Value, StringComparer.Ordinal)
+            .ThenBy(item => item.Match.Groups["run"].Value.TrimStart('0').Length)
+            .ThenBy(item => item.Match.Groups["run"].Value.TrimStart('0'), StringComparer.Ordinal)
+            .Select(item => item.Row)
+            .ToArray();
 
     private static bool IsOccurrence(string row) => OccurrenceRun(row).Length > 0;
 
@@ -464,7 +481,7 @@ internal static partial class CauseIssueRenderer
     [GeneratedRegex(@"^Showing [0-9]+ most recent of [0-9]+ occurrences\.\z")]
     private static partial Regex OccurrenceSummaryRegex();
 
-    [GeneratedRegex(@"^\| [0-9]{4}-[0-9]{2}-[0-9]{2} \| \[(?<run>[0-9]+)\]\(https://github\.com/[^\n]+\) \| .* \| (main|release/[A-Za-z0-9._-]+|unavailable|#[0-9]+) \|\z")]
+    [GeneratedRegex(@"^\| (?<date>[0-9]{4}-[0-9]{2}-[0-9]{2}) \| \[(?<run>[0-9]+)\]\(https://github\.com/[^\n]+\) \| .* \| (main|release/[A-Za-z0-9._-]+|unavailable|#[0-9]+) \|\z")]
     private static partial Regex OccurrenceRowRegex();
 
     [GeneratedRegex(@"^(main|release/[A-Za-z0-9._-]+)\z")]
