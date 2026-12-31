@@ -204,25 +204,25 @@ load_image() {
 }
 
 load_image ".NET" "$require_dotnet" \
-  "aspire-cli-e2e-dotnet.tar.gz" \
+  "aspire-cli-e2e-dotnet.tar" \
   "aspire-cli-e2e-dotnet:prebuilt" \
   "ASPIRE_E2E_DOTNET_IMAGE" \
   "ASPIRE_E2E_REQUIRE_DOTNET_IMAGE"
 
 load_image "polyglot" "$require_polyglot" \
-  "aspire-cli-e2e-polyglot.tar.gz" \
+  "aspire-cli-e2e-polyglot.tar" \
   "aspire-cli-e2e-polyglot:prebuilt" \
   "ASPIRE_E2E_POLYGLOT_IMAGE" \
   "ASPIRE_E2E_REQUIRE_POLYGLOT_IMAGE"
 
 load_image "Java polyglot" "$require_java" \
-  "aspire-cli-e2e-polyglot-java.tar.gz" \
+  "aspire-cli-e2e-polyglot-java.tar" \
   "aspire-cli-e2e-polyglot-java:prebuilt" \
   "ASPIRE_E2E_POLYGLOT_JAVA_IMAGE" \
   "ASPIRE_E2E_REQUIRE_POLYGLOT_JAVA_IMAGE"
 
 load_image "Go polyglot" "$require_go" \
-  "aspire-cli-e2e-polyglot-go.tar.gz" \
+  "aspire-cli-e2e-polyglot-go.tar" \
   "aspire-cli-e2e-polyglot-go:prebuilt" \
   "ASPIRE_E2E_POLYGLOT_GO_IMAGE" \
   "ASPIRE_E2E_REQUIRE_POLYGLOT_GO_IMAGE"

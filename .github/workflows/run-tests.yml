@@ -182,51 +182,115 @@ jobs:
         shell: pwsh
         run: ./eng/scripts/hide-wslc.ps1
 
-      - name: Download prebuilt CLI E2E Docker image
-        if: ${{ inputs.cliE2ERegistryTag == '' && fromJson(inputs.properties).requiresCliArchive == true && runner.os == 'Linux' }}
+      # Select images from the test class source instead of downloading every 400-700 MB
+      # image into each split job. See docs/ci/cli-e2e-images.md.
+      - name: Resolve required CLI E2E Docker images
+        id: cli_e2e_images
+        if: ${{ fromJson(inputs.properties).requiresCliArchive == true && runner.os == 'Linux' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 eng/scripts/resolve-cli-e2e-images.py \
+            --tests-dir tests/Aspire.Cli.EndToEnd.Tests \
+            --test-args="$EXTRA_TEST_ARGS" >> "$GITHUB_OUTPUT"
+
+      # Artifacts are the fallback when the build could not publish to GHCR (for example
+      # fork PRs). They normally download in about a minute, but a single download
+      # occasionally stalls for 30+ minutes and exhausts the job timeout. Bound each
+      # attempt and retry once so a stall costs minutes instead of the whole job.
+      - name: Download prebuilt CLI E2E .NET Docker image
+        id: download_cli_e2e_dotnet_image
+        if: ${{ inputs.cliE2ERegistryTag == '' && steps.cli_e2e_images.outputs.dotnet == 'true' }}
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cli-e2e-dotnet-image
+          path: ${{ github.workspace }}/cli-e2e-image
+
+      - name: Retry downloading prebuilt CLI E2E .NET Docker image
+        if: ${{ steps.download_cli_e2e_dotnet_image.outcome == 'failure' }}
+        timeout-minutes: 5
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: cli-e2e-dotnet-image
           path: ${{ github.workspace }}/cli-e2e-image
 
       - name: Download prebuilt CLI E2E polyglot Docker image
-        if: ${{ inputs.cliE2ERegistryTag == '' && fromJson(inputs.properties).requiresCliArchive == true && runner.os == 'Linux' }}
+        id: download_cli_e2e_polyglot_image
+        if: ${{ inputs.cliE2ERegistryTag == '' && steps.cli_e2e_images.outputs.polyglot == 'true' }}
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cli-e2e-polyglot-image
+          path: ${{ github.workspace }}/cli-e2e-image
+
+      - name: Retry downloading prebuilt CLI E2E polyglot Docker image
+        if: ${{ steps.download_cli_e2e_polyglot_image.outcome == 'failure' }}
+        timeout-minutes: 5
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: cli-e2e-polyglot-image
           path: ${{ github.workspace }}/cli-e2e-image
 
       - name: Download prebuilt CLI E2E Java Docker image
-        if: ${{ inputs.cliE2ERegistryTag == '' && fromJson(inputs.properties).requiresCliArchive == true && runner.os == 'Linux' && contains(inputs.testShortName, 'Java') }}
+        id: download_cli_e2e_java_image
+        if: ${{ inputs.cliE2ERegistryTag == '' && steps.cli_e2e_images.outputs.java == 'true' }}
+        continue-on-error: true
+        timeout-minutes: 5
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: cli-e2e-polyglot-java-image
           path: ${{ github.workspace }}/cli-e2e-image
 
-      # Go CLI E2E classes are named Go*, so '-Go' matches the class suffix of the split job name
-      # (Cli.EndToEnd-GoStarterTemplateTests) without matching names that merely contain "go" (MongoDB, Config).
+      - name: Retry downloading prebuilt CLI E2E Java Docker image
+        if: ${{ steps.download_cli_e2e_java_image.outcome == 'failure' }}
+        timeout-minutes: 5
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cli-e2e-polyglot-java-image
+          path: ${{ github.workspace }}/cli-e2e-image
+
       - name: Download prebuilt CLI E2E Go Docker image
-        if: ${{ inputs.cliE2ERegistryTag == '' && fromJson(inputs.properties).requiresCliArchive == true && runner.os == 'Linux' && contains(inputs.testShortName, '-Go') }}
+        id: download_cli_e2e_go_image
+        if: ${{ inputs.cliE2ERegistryTag == '' && steps.cli_e2e_images.outputs.go == 'true' }}
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cli-e2e-polyglot-go-image
+          path: ${{ github.workspace }}/cli-e2e-image
+
+      - name: Retry downloading prebuilt CLI E2E Go Docker image
+        if: ${{ steps.download_cli_e2e_go_image.outcome == 'failure' }}
+        timeout-minutes: 5
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: cli-e2e-polyglot-go-image
           path: ${{ github.workspace }}/cli-e2e-image
 
       - name: Load prebuilt CLI E2E Docker images
-        if: ${{ fromJson(inputs.properties).requiresCliArchive == true && runner.os == 'Linux' }}
+        if: ${{ steps.cli_e2e_images.outcome == 'success' }}
         timeout-minutes: 12
         shell: bash
         env:
           CLI_E2E_REGISTRY_TAG: ${{ inputs.cliE2ERegistryTag }}
           GHCR_TOKEN: ${{ inputs.cliE2ERegistryTag != '' && github.token || '' }}
+          REQUIRE_DOTNET_IMAGE: ${{ steps.cli_e2e_images.outputs.dotnet }}
+          REQUIRE_POLYGLOT_IMAGE: ${{ steps.cli_e2e_images.outputs.polyglot }}
+          REQUIRE_JAVA_IMAGE: ${{ steps.cli_e2e_images.outputs.java }}
+          REQUIRE_GO_IMAGE: ${{ steps.cli_e2e_images.outputs.go }}
         run: |
           set -euo pipefail
           eng/scripts/load-cli-e2e-images.sh \
             --image-dir "${{ github.workspace }}/cli-e2e-image" \
-            --require-dotnet true \
-            --require-polyglot true \
-            --require-java "${{ contains(inputs.testShortName, 'Java') }}" \
-            --require-go "${{ contains(inputs.testShortName, '-Go') }}"
+            --require-dotnet "$REQUIRE_DOTNET_IMAGE" \
+            --require-polyglot "$REQUIRE_POLYGLOT_IMAGE" \
+            --require-java "$REQUIRE_JAVA_IMAGE" \
+            --require-go "$REQUIRE_GO_IMAGE"
+          # Fail tests that need an image this job did not download instead of building it.
+          echo "ASPIRE_E2E_REQUIRE_PREBUILT_IMAGES=true" >> "$GITHUB_ENV"
 
       - name: Download built nugets
         if: ${{ fromJson(inputs.properties).requiresNugets == true }}
