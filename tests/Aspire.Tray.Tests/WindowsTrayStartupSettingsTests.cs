@@ -56,6 +56,18 @@ public class WindowsTrayStartupSettingsTests
     }
 
     [Fact]
+    public void MissingStartupCliShowsInstallerGuidanceInsteadOfPolicyDetails()
+    {
+        using var installation = new TestTrayStartupInstallation();
+        var options = installation.Options(windows: true) with { StartupCliPath = null };
+        var settings = new WindowsTrayStartupSettings(options, true, installation.SourceGui, installation.Bootstrap, new TestTrayStartupRegistrationStore());
+
+        var state = settings.Read();
+        Assert.False(state.CanEnable);
+        Assert.Equal("Run the CLI install script and restart the tray.", TraySettingsText.GetStartupStatus(state, null));
+    }
+
+    [Fact]
     public void EnableCopiesTheGuiAndRegistersOnlyTheBootstrap()
     {
         using var installation = new TestTrayStartupInstallation();
@@ -144,7 +156,10 @@ public class WindowsTrayStartupSettingsTests
         var store = new TestTrayStartupRegistrationStore();
         var settings = installation.WindowsSettings(store, nativeFrontend: true);
 
-        Assert.False(settings.Read().CanEnable);
+        var state = settings.Read();
+        Assert.False(state.CanEnable);
+        Assert.Equal("The existing startup helper could not be verified. Its files were left unchanged.",
+            TraySettingsText.GetStartupStatus(state, null));
         Assert.Throws<InvalidOperationException>(() => settings.SetEnabled(true));
         Assert.Equal(original, File.ReadAllBytes(installation.Bootstrap));
         Assert.Null(store.Value);

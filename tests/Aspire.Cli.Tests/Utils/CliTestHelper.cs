@@ -234,6 +234,7 @@ internal static class CliTestHelper
         services.AddSingleton(options.BundleServiceFactory);
         services.AddSingleton<BundleNuGetService>();
         services.AddSingleton<IInstallSidecarReader, InstallSidecarReader>();
+        services.AddSingleton<InstallSourceDetector>();
         services.AddSingleton<IPeerInstallProbe, PeerInstallProbe>();
         services.AddSingleton<IInstallationDiscovery, InstallationDiscovery>();
         services.AddSingleton<WingetFirstRunProbe>();

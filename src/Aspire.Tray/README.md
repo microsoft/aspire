@@ -542,7 +542,7 @@ file: the tray refuses to overwrite changes made by another writer while running
 
 The panel's Settings view offers a **Launch at sign-in** switch. Normally, the switch
 is shown with a short description. When unavailable, the switch is disabled and the
-description reads "Launch at sign-in requires a stable native CLI installation." This
+description suggests using the Aspire CLI install script or shows the specific startup error. This
 checks installation metadata, executable placement, and native executable shape, not
 Authenticode or a macOS signing trust chain. Read/write failures show their error
 messages under the switch. Reopening Settings re-reads the registration on either
@@ -561,7 +561,10 @@ Settings explains that limitation. Currently, startup supports script, PR, and
 localhive installations whose installation metadata identifies a stable `bin/`
 entry point. Package-manager installations and installations with missing or
 unrecognized metadata remain available for manual tray startup, but cannot enable
-launch at sign-in. Removing or moving the selected CLI installation can break its
+launch at sign-in. For an older CLI in the default `~/.aspire/bin` location, a
+successful `aspire update --self` can restore missing installation metadata.
+Otherwise, use the Aspire CLI install script. Quit the tray and start it again with
+`aspire tray start` so it picks up the installation. Removing or moving the selected CLI installation can break its
 startup registration.
 
 Registration is per user and does not require administrator privileges. The

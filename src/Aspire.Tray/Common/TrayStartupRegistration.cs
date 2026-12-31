@@ -101,7 +101,10 @@ internal abstract class RegisteredTrayStartupSettings(ITrayStartupRegistrationSt
     {
         var reason = UnavailableReason;
         return new(registration is not null, reason is null,
-            reason is null ? PolicyDetail : $"{reason} Existing registration can still be disabled. {PolicyDetail}");
+            reason is null ? PolicyDetail : $"{reason} Existing registration can still be disabled. {PolicyDetail}")
+        {
+            UnavailableReason = reason
+        };
     }
 }
 

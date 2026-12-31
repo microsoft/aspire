@@ -13,7 +13,7 @@ internal static class TraySettingsText
     internal const string StartupDescription = "Keep Aspire available in the notification area.";
     internal const string PanelTitle = "Settings";
     internal const string PanelStartupOption = "Launch at sign-in";
-    internal const string StableNativeInstallationRequired = "Launch at sign-in requires a stable native CLI installation.";
+    internal const string StableNativeInstallationRequired = "Run the CLI install script and restart the tray.";
 
     internal static string GetAboutDescription(bool preview)
         => preview ? "Preview: fake AppHosts and startup settings only." : "Currently in preview.";
@@ -30,7 +30,12 @@ internal static class TraySettingsText
     internal static string GetStartupStatus(TrayStartupState state, string? error)
         => Join(error,
             error is null ? null : state.Enabled ? "Launch at sign-in is on." : "Launch at sign-in is off.",
-            state.CanEnable ? null : StableNativeInstallationRequired);
+            state.CanEnable ? null : GetStartupRequirement(state));
+
+    internal static string GetStartupRequirement(TrayStartupState state)
+        => state.UnavailableReason is null or TrayStartupEntry.Unavailable
+            ? StableNativeInstallationRequired
+            : state.UnavailableReason;
 
     internal static string GetReadError(Exception exception, string? writeError)
         => Join(writeError, $"Could not read launch at sign-in: {exception.Message}", "Close and reopen Settings to retry.");

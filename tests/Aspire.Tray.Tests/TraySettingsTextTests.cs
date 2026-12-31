@@ -16,9 +16,9 @@ public class TraySettingsTextTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void UnavailableStartupShowsOnlyTheStableNativeInstallationRequirement(bool enabled)
+    public void UnavailableStartupSuggestsTheInstallScriptWithoutLongPolicyDetails(bool enabled)
     {
-        Assert.Equal("Launch at sign-in requires a stable native CLI installation.",
+        Assert.Equal("Run the CLI install script and restart the tray.",
             TraySettingsText.GetStartupStatus(new(enabled, false, "Long installation and operating system details."), null));
     }
 

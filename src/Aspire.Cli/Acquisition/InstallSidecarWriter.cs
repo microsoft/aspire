@@ -15,24 +15,23 @@ internal static class InstallSidecarWriter
     /// Prepares an atomic sidecar update for a CLI self-update.
     /// The selected channel is written while version and commit are removed so the
     /// replacement binary's assembly metadata supplies those executable-specific values.
-    /// A missing sidecar is left absent because the update path cannot infer the original
-    /// install route's required <c>source</c> value.
+    /// Only a legacy installation in the default script layout can acquire a missing sidecar.
     /// </summary>
     /// <param name="binaryDirectory">Directory containing the CLI binary.</param>
     /// <param name="channel">Channel selected for the installed CLI.</param>
-    /// <returns>The prepared update, or <see langword="null"/> when no sidecar exists.</returns>
-    internal static PreparedInstallSidecarUpdate? PrepareForSelfUpdate(string binaryDirectory, string channel)
+    /// <param name="createScriptSidecar">Whether to adopt the script route if the sidecar is absent.</param>
+    /// <returns>The prepared update, or <see langword="null"/> if no sidecar should be written.</returns>
+    internal static PreparedInstallSidecarUpdate? PrepareForSelfUpdate(string binaryDirectory, string channel, bool createScriptSidecar)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(binaryDirectory);
         ArgumentException.ThrowIfNullOrWhiteSpace(channel);
 
         var sidecarPath = Path.Combine(binaryDirectory, InstallSidecarReader.SidecarFileName);
-        if (!File.Exists(sidecarPath))
+        using var existingSidecar = File.Exists(sidecarPath) ? ReadExistingSidecar(sidecarPath) : null;
+        if (existingSidecar is null && !createScriptSidecar)
         {
             return null;
         }
-
-        using var existingSidecar = ReadExistingSidecar(sidecarPath);
 
         var temporaryPath = $"{sidecarPath}.{Guid.NewGuid():N}.tmp";
         try
@@ -43,13 +42,20 @@ internal static class InstallSidecarWriter
                 {
                     writer.WriteStartObject();
 
-                    foreach (var property in existingSidecar.RootElement.EnumerateObject())
+                    if (existingSidecar is null)
                     {
-                        if (!property.NameEquals("channel") &&
-                            !property.NameEquals("version") &&
-                            !property.NameEquals("commit"))
+                        writer.WriteString("source", InstallSourceExtensions.ScriptWire);
+                    }
+                    else
+                    {
+                        foreach (var property in existingSidecar.RootElement.EnumerateObject())
                         {
-                            property.WriteTo(writer);
+                            if (!property.NameEquals("channel") &&
+                                !property.NameEquals("version") &&
+                                !property.NameEquals("commit"))
+                            {
+                                property.WriteTo(writer);
+                            }
                         }
                     }
 
@@ -67,7 +73,8 @@ internal static class InstallSidecarWriter
                 stream.Flush(flushToDisk: true);
             }
 
-            return new PreparedInstallSidecarUpdate(temporaryPath, sidecarPath);
+            // An installer may have supplied its own route while the new binary was being verified.
+            return new PreparedInstallSidecarUpdate(temporaryPath, sidecarPath, overwrite: existingSidecar is not null);
         }
         catch
         {
@@ -104,12 +111,12 @@ internal static class InstallSidecarWriter
 /// <summary>
 /// Represents a sidecar update that has been fully written and is ready to commit atomically.
 /// </summary>
-internal sealed class PreparedInstallSidecarUpdate(string temporaryPath, string sidecarPath) : IDisposable
+internal sealed class PreparedInstallSidecarUpdate(string temporaryPath, string sidecarPath, bool overwrite) : IDisposable
 {
     private string? _temporaryPath = temporaryPath;
 
     /// <summary>
-    /// Replaces the existing sidecar with the prepared update.
+    /// Publishes the prepared sidecar after executable verification.
     /// </summary>
     internal void Commit()
     {
@@ -118,7 +125,7 @@ internal sealed class PreparedInstallSidecarUpdate(string temporaryPath, string 
             throw new InvalidOperationException("The prepared sidecar update has already been committed or disposed.");
         }
 
-        File.Move(_temporaryPath, sidecarPath, overwrite: true);
+        File.Move(_temporaryPath, sidecarPath, overwrite);
         _temporaryPath = null;
     }
 
