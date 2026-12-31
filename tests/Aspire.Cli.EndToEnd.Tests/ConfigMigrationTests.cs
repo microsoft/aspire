@@ -574,7 +574,7 @@ public sealed class ConfigMigrationTests(ITestOutputHelper output)
         await auto.ClearScreenAsync(counter);
         await auto.TypeAsync("aspire config get features.polyglotSupportEnabled");
         await auto.EnterAsync();
-        await auto.WaitUntilTextAsync("true", timeout: TimeSpan.FromSeconds(10));
+        await auto.WaitUntilTextAsync(bool.TrueString, timeout: TimeSpan.FromSeconds(10));
         await auto.WaitForSuccessPromptAsync(counter);
 
         await auto.RunCommandAsync($"aspire config get channel; test $? -eq {CliExitCodes.ConfigNotFound}", counter);
