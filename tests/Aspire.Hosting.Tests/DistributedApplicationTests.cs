@@ -6,6 +6,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
+using System.Net.Http.Json;
 using System.Text.RegularExpressions;
 using System.Threading.Channels;
 using Aspire.Dashboard.Model;
@@ -1808,19 +1809,10 @@ public class DistributedApplicationTests
 
         var client = app.CreateHttpClientWithResilience($"{testName}-servicea", "http");
 
-        var result = await client.GetStringAsync("pid").DefaultTimeout(TestConstants.DefaultOrchestratorTestLongTimeout);
-        Assert.NotNull(result);
-
-        // Check that endpoint from launchsettings doesn't work
-        await Assert.ThrowsAnyAsync<Exception>(async () =>
-        {
-            using var client2 = new HttpClient(new SocketsHttpHandler
-            {
-                // Provide a timeout to avoid long timeout while trying to connect.
-                ConnectTimeout = TimeSpan.FromSeconds(2)
-            });
-            await client2.GetStringAsync("http://localhost:5156/pid");
-        }).DefaultTimeout(TestConstants.DefaultOrchestratorTestTimeout);
+        // Check this ServiceA instance's bindings: another process may be listening on the launch profile port.
+        var addresses = await client.GetFromJsonAsync<Uri[]>("urls").DefaultTimeout(TestConstants.DefaultOrchestratorTestLongTimeout);
+        Assert.NotNull(addresses);
+        Assert.Equal(port, Assert.Single(addresses).Port);
     }
 
     [Fact]
