@@ -167,6 +167,39 @@ public sealed class ResolveCliE2EImagesScriptTests(ITestOutputHelper output) : I
         Assert.Equal(Images(dotnet: false, polyglot: false, java: false, go: false), images);
     }
 
+    [Theory]
+    [InlineData("ConfigurationOnlyTests", false, false)]
+    [InlineData("GoPublishTests", false, true)]
+    [InlineData("SmokeTests", true, false)]
+    [RequiresTools(["python3"])]
+    public async Task UsesOnlyTheSelectedClassInAFileWithSeveralClasses(string className, bool dotnet, bool go)
+    {
+        // The opt-out, the Go call and the default (.NET) call each belong to a different class.
+        WriteTestSource("SharedTests.cs", """
+            [Collection(CliInstallEnvironmentCollection.Name)]
+            [NoPrebuiltCliE2EImages]
+            public sealed class ConfigurationOnlyTests
+            {
+                void A() => CliE2ETestHelpers.ConfigureDockerContainerSource(options, "/repo", CliE2ETestHelpers.DockerfileVariant.PolyglotJava);
+            }
+
+            [Collection(CliInstallEnvironmentCollection.Name)]
+            public sealed class GoPublishTests(ITestOutputHelper output) : IDisposable
+            {
+                void A() => CliE2ETestHelpers.CreateDockerTestTerminal(repoRoot, strategy, output, variant: CliE2ETestHelpers.DockerfileVariant.PolyglotGo);
+            }
+
+            public sealed class SmokeTests
+            {
+                void A() => CliE2ETestHelpers.CreateDockerTestTerminal(repoRoot, strategy, output);
+            }
+            """);
+
+        var images = await ResolveAsync($"--filter-class \"Aspire.Cli.EndToEnd.Tests.{className}\"");
+
+        Assert.Equal(Images(dotnet: dotnet, polyglot: false, java: false, go: go), images);
+    }
+
     [Fact]
     [RequiresTools(["python3"])]
     public async Task IgnoresTheOptOutAttributeInCommentsAndStrings()

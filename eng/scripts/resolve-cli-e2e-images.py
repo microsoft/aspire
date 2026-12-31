@@ -146,6 +146,84 @@ def declared_types(tokens):
     }
 
 
+MODIFIERS = {
+    "public", "internal", "private", "protected", "file", "static", "sealed", "abstract",
+    "partial", "readonly", "unsafe", "new", "ref",
+}
+
+
+def class_declarations(tokens, name):
+    """Return (attributes, declaration) token lists for each declaration of type `name`.
+
+    `attributes` holds the attribute lists directly in front of the declaration, and
+    `declaration` runs from the type keyword through the end of its body, for example:
+        [Collection(X)] [NoPrebuiltCliE2EImages] public sealed partial class Name(...) : Base { ... }
+        ^-------------- attributes -----------^                ^---------- declaration ----------^
+    Other types in the same file are excluded, so their attributes and terminal calls do
+    not affect the selected class.
+    """
+    declarations = []
+    for k in range(len(tokens) - 1):
+        if tokens[k] not in TYPE_KEYWORDS or tokens[k + 1] != name:
+            continue
+
+        # Walk back over modifiers and complete [...] attribute lists.
+        attributes = []
+        start = k
+        while start > 0:
+            previous = tokens[start - 1]
+            if previous in MODIFIERS:
+                start -= 1
+            elif previous == "]":
+                depth = 0
+                j = start - 1
+                while j >= 0:
+                    if tokens[j] == "]":
+                        depth += 1
+                    elif tokens[j] == "[":
+                        depth -= 1
+                        if depth == 0:
+                            break
+                    j -= 1
+                if j < 0:
+                    break
+                attributes = tokens[j:start] + attributes
+                start = j
+            else:
+                break
+
+        # The body starts at the first "{" outside the primary constructor and base
+        # arguments; a record declared without a body ends at ";".
+        end = len(tokens)
+        depth = 0
+        j = k + 2
+        while j < len(tokens):
+            token = tokens[j]
+            if token in "([":
+                depth += 1
+            elif token in ")]":
+                depth -= 1
+            elif depth == 0 and token == ";":
+                end = j + 1
+                break
+            elif depth == 0 and token == "{":
+                braces = 0
+                while j < len(tokens):
+                    if tokens[j] == "{":
+                        braces += 1
+                    elif tokens[j] == "}":
+                        braces -= 1
+                        if braces == 0:
+                            break
+                    j += 1
+                end = j + 1
+                break
+            j += 1
+
+        declarations.append((attributes, tokens[k:end]))
+    return declarations
+
+
 def variant_references(tokens):
     """Images named by DockerfileVariant.<Name> anywhere in the tokens."""
     return {
@@ -259,18 +337,27 @@ def resolve(tests_dir, test_args):
                 path = os.path.join(root, name)
                 sources[path] = tokenize(path)
 
-    # Partial classes can span files, so collect every file that declares the class.
-    class_files = sorted(path for path, tokens in sources.items() if class_name in declared_types(tokens))
+    # Partial classes can span files, so collect every declaration of the class. Only the
+    # declarations count: other types in the same files can need different images.
+    class_files = []
+    attribute_tokens = []
+    class_tokens = []
+    for path in sorted(sources):
+        declarations = class_declarations(sources[path], class_name)
+        if declarations:
+            class_files.append(path)
+        for attributes, declaration in declarations:
+            attribute_tokens += attributes
+            class_tokens += declaration
     if not class_files:
         return every_image, f"no source file declares '{class_name}'; requiring every CLI E2E image"
 
-    class_tokens = [token for path in class_files for token in sources[path]]
-    if any(attribute in class_tokens for attribute in OPT_OUT_ATTRIBUTES):
+    if any(attribute in attribute_tokens for attribute in OPT_OUT_ATTRIBUTES):
         return set(), f"{class_name} is marked [NoPrebuiltCliE2EImages]"
 
     # Over-selecting a non-DotNet image only costs a download, so any reference selects it.
     images = variant_references(class_tokens) - {"dotnet"}
-    calls = [call for path in class_files for call in terminal_calls(sources[path])]
+    calls = list(terminal_calls(class_tokens))
     needs_dotnet = not calls or not all(calls)
 
     # Shared helpers such as ConfigSourceTestContext create terminals on behalf of the
