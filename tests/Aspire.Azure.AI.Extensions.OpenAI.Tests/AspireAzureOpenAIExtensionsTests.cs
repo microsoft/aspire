@@ -44,6 +44,9 @@ public class AspireAzureOpenAIExtensionsTests
     [InlineData("""{"Endpoint":"https://test.openai.azure.com","TokenScope":"https://ai.azure.com/.default","DisableMetrics":false,"ClientOptions":{"NetworkTimeout":"00:00:30"}}""", true)]
     [InlineData("""{"Endpoint":"relative"}""", false)]
     [InlineData("""{"DisableTracing":"true"}""", false)]
+    [InlineData("""{"chat":{"DisableTracing":false,"ClientOptions":{"NetworkTimeout":"00:00:30"}}}""", true)]
+    [InlineData("""{"chat":{"DisableTracing":1}}""", false)]
+    [InlineData("""{"chat":{"ClientOptions":{"NetworkTimeout":"invalid"}}}""", false)]
     public void ConfigurationSchemaValidatesSettings(string settings, bool valid)
     {
         var schema = JsonSchema.FromFile(Path.Combine(AppContext.BaseDirectory, "ConfigurationSchema.json"),

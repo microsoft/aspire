@@ -6,7 +6,9 @@ using Azure.Identity;
 using Azure.Security.KeyVault.Secrets;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using Xunit;
 
 namespace Aspire.Azure.Security.KeyVault.Tests;
@@ -37,6 +39,8 @@ public class SecretClientConformanceTests : ConformanceTests<SecretClient, Azure
                   "VaultUri": "http://YOUR_URI",
                   "DisableHealthChecks": true,
                   "DisableTracing": false,
+                  "HealthCheckSecretName": "health-probe",
+                  "HealthCheckCreateSecretWhenNotFound": true,
                   "ClientOptions": {
                     "DisableChallengeResourceVerification": true,
                     "Retry": {
@@ -55,6 +59,7 @@ public class SecretClientConformanceTests : ConformanceTests<SecretClient, Azure
         {
             ("""{"Aspire": { "Azure": { "Security":{ "KeyVault": { "VaultUri": "YOUR_URI"}}}}}""", "Value does not match format \"uri\""),
             ("""{"Aspire": { "Azure": { "Security":{ "KeyVault": { "VaultUri": "http://YOUR_URI", "DisableHealthChecks": "true"}}}}}""", "Value is \"string\" but should be \"boolean\""),
+            ("""{"Aspire": { "Azure": { "Security":{ "KeyVault": { "VaultUri": "http://YOUR_URI", "HealthCheckCreateSecretWhenNotFound": "true"}}}}}""", "Value is \"string\" but should be \"boolean\""),
             ("""{"Aspire": { "Azure": { "Security":{ "KeyVault": { "VaultUri": "http://YOUR_URI", "ClientOptions": {"Retry": {"Mode": "Fast"}}}}}}}""", "Value should match one of the values specified by the enum"),
             ("""{"Aspire": { "Azure": { "Security":{ "KeyVault": { "VaultUri": "http://YOUR_URI", "ClientOptions": {"Retry": {"NetworkTimeout": "3S"}}}}}}}""", "The string value is not a match for the indicated regular expression")
         };
@@ -70,40 +75,74 @@ public class SecretClientConformanceTests : ConformanceTests<SecretClient, Azure
     {
         if (key is null)
         {
-            builder.AddAzureKeyVaultClient("secrets", ConfigureCredentials);
+            builder.AddAzureKeyVaultClient("secrets", configure);
         }
         else
         {
-            builder.AddKeyedAzureKeyVaultClient(key, ConfigureCredentials);
-        }
-
-        void ConfigureCredentials(AzureSecurityKeyVaultSettings settings)
-        {
-            if (CanConnectToServer)
-            {
-                settings.Credential = new DefaultAzureCredential();
-            }
-            configure?.Invoke(settings);
+            builder.AddKeyedAzureKeyVaultClient(key, configure);
         }
     }
 
+    // Keep the inherited health check tests disabled until https://github.com/Xabaril/AspNetCore.Diagnostics.HealthChecks/issues/2279 is fixed.
     protected override void SetHealthCheck(AzureSecurityKeyVaultSettings options, bool enabled)
-    // Disable Key Vault health check tests until https://github.com/Xabaril/AspNetCore.Diagnostics.HealthChecks/issues/2279 is fixed
-    //    => options.DisableHealthChecks = !enabled;
         => throw new NotImplementedException();
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(null, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    [InlineData(null, true)]
+    public void DisableHealthChecksControlsRegistration(bool? disableHealthChecks, bool useKeyed)
+    {
+        // Register without probing vault reachability or enabling the shared status test.
+        var builder = Host.CreateEmptyApplicationBuilder(null);
+        if (useKeyed)
+        {
+            PopulateConfiguration(builder.Configuration, "key1");
+            PopulateConfiguration(builder.Configuration, "key2");
+            RegisterComponent(builder, ConfigureSettings, "key1");
+            RegisterComponent(builder, ConfigureSettings, "key2");
+        }
+        else
+        {
+            PopulateConfiguration(builder.Configuration);
+            RegisterComponent(builder, ConfigureSettings);
+        }
+
+        using var host = builder.Build();
+        var service = host.Services.GetService<HealthCheckService>();
+        if (disableHealthChecks is true)
+        {
+            Assert.Null(service);
+        }
+        else
+        {
+            Assert.NotNull(service);
+            var names = host.Services.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value.Registrations
+                .Select(registration => registration.Name)
+                .Order(StringComparer.Ordinal);
+            string[] expectedNames = useKeyed ? ["Azure_SecretClient_key1", "Azure_SecretClient_key2"] : ["Azure_SecretClient"];
+            Assert.Equal(expectedNames, names);
+        }
+
+        void ConfigureSettings(AzureSecurityKeyVaultSettings settings)
+        {
+            if (disableHealthChecks is bool value)
+            {
+                settings.DisableHealthChecks = value;
+            }
+        }
+    }
 
     protected override void SetMetrics(AzureSecurityKeyVaultSettings options, bool enabled)
         => throw new NotImplementedException();
 
-    // When the server isn't reachable, make TriggerActivity fail fast instead of letting the component fall back to
-    // DefaultAzureCredential, whose credential chain can take longer than the RemoteExecutor timeout.
+    // Only the activity probe needs to choose credentials based on vault reachability. Offline, avoid the
+    // DefaultAzureCredential chain, which can take longer than the RemoteExecutor timeout.
     protected override void ConfigureActivitySourceTestOptions(AzureSecurityKeyVaultSettings options)
-    {
-        if (!CanConnectToServer)
-        {
-            options.Credential = UnavailableTokenCredential.Instance;
-        }
-    }
+        => options.Credential = CanConnectToServer ? new DefaultAzureCredential() : UnavailableTokenCredential.Instance;
 
     protected override void SetTracing(AzureSecurityKeyVaultSettings options, bool enabled)
         => options.DisableTracing = !enabled;

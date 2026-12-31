@@ -60,6 +60,7 @@ internal sealed class TestDocsIndexService : IDocsIndexService
             Slug = doc.Slug,
             Title = doc.Title,
             Summary = doc.Summary,
+            SourceUrl = doc.SourceUrl,
             Content = content,
             Sections = []
         });

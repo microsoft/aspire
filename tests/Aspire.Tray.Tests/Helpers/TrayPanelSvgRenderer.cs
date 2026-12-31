@@ -39,7 +39,7 @@ internal static class TrayPanelSvgRenderer
                 new XElement(s_svg + "feDropShadow", new XAttribute("dx", "0"), new XAttribute("dy", "6"),
                     new XAttribute("stdDeviation", "9"), new XAttribute("flood-opacity", "0.22"))));
             root.Add(new XElement(s_svg + "rect", new XAttribute("width", F(scene.Width)), new XAttribute("height", F(scene.Height)),
-                new XAttribute("rx", F(TrayPanel.CornerRadius)), new XAttribute("fill", "#000"), new XAttribute("filter", "url(#shadow)")));
+                new XAttribute("rx", F(TrayPanelLayout.CornerRadius)), new XAttribute("fill", "#000"), new XAttribute("filter", "url(#shadow)")));
         }
 
         var stack = new Stack<XElement>();
@@ -170,7 +170,10 @@ internal static class TrayPanelSvgRenderer
     private static XElement RenderText(TextCommand text)
     {
         var size = PanelFonts.Size(text.Font);
-        var lines = Layout(text.Text, text.Bounds.Width, size, text.MaxLines, text.Truncation);
+        var value = text.TruncatablePath is not null
+            ? text.FitMiddle(text.Bounds.Width, candidate => candidate.Length * (size * 0.53))
+            : text.Text;
+        var lines = Layout(value, text.Bounds.Width, size, text.MaxLines, text.Truncation);
         var (anchor, x) = text.Alignment switch
         {
             PanelTextAlignment.Center => ("middle", text.Bounds.CenterX),

@@ -209,7 +209,7 @@ public class DotNetBasedAppHostServerScaffoldCacheTests(ITestOutputHelper output
             repoRoot: appPath,
             new TestDotNetCliRunner(),
             MockPackagingServiceFactory.Create(),
-            new TestProcessExecutionFactory(),
+            new TestChildProcessFactory(),
             new TestEnvironment(),
             NullLogger<DotNetBasedAppHostServerProject>.Instance,
             projectModelPath);

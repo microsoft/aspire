@@ -167,9 +167,12 @@ public class AzureBicepResource : Resource, IAzureResource, IResourceWithParamet
         {
             var isTempFile = directory is null;
 
-            var path = TempDirectory is null
-                ? Path.Combine(directory ?? s_temporaryStorage.CreateTempSubdirectory("aspire").FullName, $"{Name.ToLowerInvariant()}.module.bicep")
-                : Path.Combine(TempDirectory, $"{Name.ToLowerInvariant()}.module.bicep");
+            // Only a directory created here can be deleted with the template. The others belong to the caller.
+            var temporaryDirectory = TempDirectory is null && directory is null
+                ? s_temporaryStorage.CreateTempSubdirectory("aspire").FullName
+                : null;
+
+            var path = Path.Combine(TempDirectory ?? directory ?? temporaryDirectory!, $"{Name.ToLowerInvariant()}.module.bicep");
 
             if (TemplateResourceName is null)
             {
@@ -190,7 +193,10 @@ public class AzureBicepResource : Resource, IAzureResource, IResourceWithParamet
                 resourceStream.CopyTo(fs);
             }
 
-            return new(path, isTempFile && deleteTemporaryFileOnDispose);
+            return new(path, deleteFileOnDispose: isTempFile && deleteTemporaryFileOnDispose && temporaryDirectory is null)
+            {
+                DirectoryToDelete = deleteTemporaryFileOnDispose ? temporaryDirectory : null
+            };
         }
 
         // When TemplateFile is specified, return the original path directly.
@@ -517,11 +523,25 @@ public readonly struct BicepTemplateFile(string path, bool deleteFileOnDispose) 
     public string Path { get; } = path;
 
     /// <summary>
+    /// Gets the temporary directory that was created for this file and is deleted with it, if any.
+    /// </summary>
+    internal string? DirectoryToDelete { get; init; }
+
+    /// <summary>
     /// Releases the resources used by the current instance of <see cref="BicepTemplateFile" />.
     /// </summary>
     public void Dispose()
     {
-        if (deleteFileOnDispose)
+        if (DirectoryToDelete is not null)
+        {
+            // Copies of this struct can each be disposed, and Directory.Delete throws when the directory is
+            // already gone. File.Delete does too when the parent is missing, so don't also delete the file.
+            if (Directory.Exists(DirectoryToDelete))
+            {
+                Directory.Delete(DirectoryToDelete, recursive: true);
+            }
+        }
+        else if (deleteFileOnDispose)
         {
             File.Delete(Path);
         }

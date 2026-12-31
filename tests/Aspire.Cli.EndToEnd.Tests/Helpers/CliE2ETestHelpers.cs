@@ -536,11 +536,9 @@ internal static class CliE2ETestHelpers
             startInfo.ArgumentList.Add(repoRoot);
 
             using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("Failed to start docker build process.");
-            var standardOutput = process.StandardOutput.ReadToEnd();
-            var standardError = process.StandardError.ReadToEnd();
-            process.WaitForExit();
+            var (exitCode, standardOutput, standardError) = DockerBuildOutput.Read(process);
 
-            if (process.ExitCode != 0)
+            if (exitCode != 0)
             {
                 throw new InvalidOperationException(
                     $"Failed to build shared polyglot Docker base image.{Environment.NewLine}" +
@@ -586,11 +584,9 @@ internal static class CliE2ETestHelpers
             startInfo.ArgumentList.Add(repoRoot);
 
             using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("Failed to start docker build process.");
-            var standardOutput = process.StandardOutput.ReadToEnd();
-            var standardError = process.StandardError.ReadToEnd();
-            process.WaitForExit();
+            var (exitCode, standardOutput, standardError) = DockerBuildOutput.Read(process);
 
-            if (process.ExitCode != 0)
+            if (exitCode != 0)
             {
                 throw new InvalidOperationException(
                     $"Failed to build shared Podman Docker base image.{Environment.NewLine}" +

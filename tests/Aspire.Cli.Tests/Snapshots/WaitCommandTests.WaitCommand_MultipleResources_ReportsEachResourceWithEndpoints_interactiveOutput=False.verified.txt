@@ -1,0 +1,3 @@
+﻿Name       Outcome   State                   URLs
+api        success   Running                 https://localhost:5001, http://localhost:5000
+migrations completed Finished (exit code: 0) -

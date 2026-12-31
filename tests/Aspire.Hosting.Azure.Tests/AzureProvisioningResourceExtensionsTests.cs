@@ -65,6 +65,82 @@ public class AzureProvisioningResourceExtensionsTests(ITestOutputHelper testOutp
             
     }
 
+    [Fact]
+    public async Task AsProvisioningParameter_ReferenceExpressionWithSecret_IsSecure()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+
+        var secret = builder.AddParameter("subject-secret", secret: true);
+
+        var expression = ReferenceExpression.Create($"prefix-{secret}");
+
+        var resource = builder.AddAzureInfrastructure("resource1", infrastructure =>
+        {
+            expression.AsProvisioningParameter(infrastructure, parameterName: "fromExpression");
+        });
+
+        var (_, bicep) = await AzureManifestUtils.GetManifestWithBicep(resource.Resource);
+
+        await Verify(bicep, extension: "bicep");
+    }
+
+    [Fact]
+    public async Task AsProvisioningParameter_UnnamedReferenceExpressionWithSecret_IsSecure()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+
+        var secret = builder.AddParameter("subject-secret", secret: true);
+
+        var expression = ReferenceExpression.Create($"prefix-{secret}");
+
+        var resource = builder.AddAzureInfrastructure("resource1", infrastructure =>
+        {
+            expression.AsProvisioningParameter(infrastructure);
+        });
+
+        var (_, bicep) = await AzureManifestUtils.GetManifestWithBicep(resource.Resource);
+
+        await Verify(bicep, extension: "bicep");
+    }
+
+    [Fact]
+    public async Task AsProvisioningParameter_SecretWithExplicitIsSecureFalse_IsNotSecure()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+
+        var secret = builder.AddParameter("subject-secret", secret: true);
+
+        var expression = ReferenceExpression.Create($"prefix-{secret}");
+
+        var resource = builder.AddAzureInfrastructure("resource1", infrastructure =>
+        {
+            expression.AsProvisioningParameter(infrastructure, isSecure: false);
+        });
+
+        var (_, bicep) = await AzureManifestUtils.GetManifestWithBicep(resource.Resource);
+
+        await Verify(bicep, extension: "bicep");
+    }
+
+    [Fact]
+    public async Task AsProvisioningParameter_ConnectionStringReferenceWithSecret_IsSecure()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+
+        var password = builder.AddParameter("password", secret: true);
+        var db = builder.AddConnectionString("db", ReferenceExpression.Create($"Host=mydb;Password={password}"));
+        var reference = new ConnectionStringReference(db.Resource, optional: false);
+
+        var resource = builder.AddAzureInfrastructure("resource1", infrastructure =>
+        {
+            reference.AsProvisioningParameter(infrastructure);
+        });
+
+        var (_, bicep) = await AzureManifestUtils.GetManifestWithBicep(resource.Resource);
+
+        await Verify(bicep, extension: "bicep");
+    }
+
     private sealed class Project : IProjectMetadata
     {
         public string ProjectPath => "project";

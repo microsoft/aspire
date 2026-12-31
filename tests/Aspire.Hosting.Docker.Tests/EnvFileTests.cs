@@ -5,6 +5,34 @@ namespace Aspire.Hosting.Docker.Tests;
 
 public class EnvFileTests(ITestOutputHelper outputHelper)
 {
+    [Fact]
+    public void Load_MixedDelimiters_PreservesEntriesOnSave()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var envFilePath = Path.Combine(workspace.Path, ".env");
+        File.WriteAllLines(envFilePath,
+        [
+            "# Plain colon-delimited value",
+            "COLON: preserved",
+            "EQUALS=https://example.com",
+            "EXPRESSION: first=second",
+            "QUOTED: 'first=#second' # Trailing comment"
+        ]);
+
+        var envFile = EnvFile.Load(envFilePath);
+        envFile.Add("COLON", null, "Publisher placeholder");
+        envFile.Add("NEW_KEY", null, "New publisher placeholder");
+        envFile.Save(includeValues: false);
+
+        var reloaded = EnvFile.Load(envFilePath);
+        Assert.Collection(reloaded.Entries.Values,
+            entry => Assert.Equal(new EnvEntry("COLON", " preserved", "Plain colon-delimited value"), entry),
+            entry => Assert.Equal(new EnvEntry("EQUALS", "https://example.com", null), entry),
+            entry => Assert.Equal(new EnvEntry("EXPRESSION", " first=second", null), entry),
+            entry => Assert.Equal(new EnvEntry("NEW_KEY", "", "New publisher placeholder"), entry),
+            entry => Assert.Equal(new EnvEntry("QUOTED", " 'first=#second' # Trailing comment", null), entry));
+    }
+
     [Theory]
     [InlineData('\'', true)]
     [InlineData('\'', false)]

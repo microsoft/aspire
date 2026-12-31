@@ -1,0 +1,7 @@
+﻿{
+  "directory": "/adapter",
+  "args": [
+    "adapter"
+  ],
+  "connectionTimeout": "1m30.5s"
+}

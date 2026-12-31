@@ -1,6 +1,7 @@
 import * as childProcess from 'child_process';
 import * as fs from 'fs';
 import * as vscode from 'vscode';
+import { createWindowsProcessBirthOrderQuery, isWindowsCreationTime } from './windowsProcessBirthOrder';
 
 export interface LaunchedChildProcess {
     readonly pid: number;
@@ -8,12 +9,14 @@ export interface LaunchedChildProcess {
     readonly executable: string;
     readonly command: string;
     readonly commandLineArguments?: readonly string[];
+    readonly creationTimeUtc?: string;
 }
 
 export interface LaunchedChildProcessQuery {
     readonly canTrustListedProcessIdentity?: boolean;
     listProcesses(cancellationToken?: vscode.CancellationToken, timeoutMs?: number): Promise<readonly LaunchedChildProcess[]>;
     getProcess?(processId: number, cancellationToken?: vscode.CancellationToken, timeoutMs?: number): Promise<LaunchedChildProcess | undefined>;
+    verifyProcessBirthOrder?(lineage: readonly LaunchedChildProcess[], cancellationToken?: vscode.CancellationToken, timeoutMs?: number): Promise<boolean>;
 }
 
 export interface LaunchedChildProcessClock {
@@ -24,6 +27,7 @@ export interface LaunchedChildProcessClock {
 export interface LaunchedChildProcessIdentity {
     readonly requiresDirectChild?: boolean;
     readonly targetsLauncher?: boolean;
+    readonly canVerifyLineageInCyclicListing?: boolean;
     isLauncher(process: LaunchedChildProcess): boolean;
     isCandidate(process: LaunchedChildProcess): boolean;
 }
@@ -44,9 +48,14 @@ export type LaunchedChildProcessSpawner = (
 ) => childProcess.ChildProcessWithoutNullStreams;
 
 const maxProcessListingLength = 16 * 1024 * 1024;
-const windowsProcessProperties = 'ProcessId,ParentProcessId,Name,ExecutablePath,CommandLine';
-const windowsProcessQuery = `$OutputEncoding = [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); Get-CimInstance Win32_Process | Select-Object ${windowsProcessProperties} | ConvertTo-Json -Compress`;
+const windowsProcessProperties = "ProcessId,ParentProcessId,Name,ExecutablePath,CommandLine,@{Name='CreationTimeUtc';Expression={if ($_.CreationDate) { $_.CreationDate.ToUniversalTime().ToString('o') }}}";
+const windowsProcessQuery = createWindowsProcessQuery();
 const linuxDeletedExecutableMarker = ' (deleted)';
+
+function createWindowsProcessQuery(processId?: number): string {
+    const filter = processId === undefined ? '' : ` -Filter "ProcessId = ${processId}"`;
+    return `$OutputEncoding = [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); Get-CimInstance Win32_Process${filter} | Select-Object ${windowsProcessProperties} | ConvertTo-Json -Compress`;
+}
 
 export function parsePosixProcessList(output: string): readonly LaunchedChildProcess[] {
     const processes: LaunchedChildProcess[] = [];
@@ -96,7 +105,10 @@ export function parseWindowsProcessList(output: string): readonly LaunchedChildP
             executablePath ?? values.Name,
             values.CommandLine);
         if (process) {
-            processes.push(process);
+            const creationTimeUtc = values.CreationTimeUtc;
+            processes.push(typeof creationTimeUtc === 'string' && isWindowsCreationTime(creationTimeUtc)
+                ? { ...process, creationTimeUtc }
+                : process);
         }
     }
 
@@ -136,7 +148,9 @@ export class LaunchedChildProcessResolver {
 
         const timeoutMs = Math.max(1, this._timeoutMs);
         const deadline = this._clock.now() + timeoutMs;
-        let previousCandidate: number | undefined;
+        let previousCandidatePid: number | undefined;
+        let launcherCreationTimeUtc: string | undefined;
+        let requiresBirthOrderVerification = false;
         let retryDelayMs = Math.max(1, this._retryDelayMs);
         const maximumAttempts = Math.max(2, Math.ceil(timeoutMs / retryDelayMs) + 1);
         let attempts = 0;
@@ -160,14 +174,38 @@ export class LaunchedChildProcessResolver {
 
             throwIfCancelled(cancellationToken);
 
-            let candidate: number | undefined;
+            if (identity.canVerifyLineageInCyclicListing && this._processQuery.canTrustListedProcessIdentity) {
+                const launchers = processes.filter(row => row.pid === launcherPid);
+                const listedLauncher = launchers.length === 1 ? launchers[0] : undefined;
+                if (listedLauncher?.creationTimeUtc !== undefined && identity.isLauncher(listedLauncher)) {
+                    if (launcherCreationTimeUtc !== undefined && listedLauncher.creationTimeUtc !== launcherCreationTimeUtc) {
+                        throw createProcessDiscoveryError();
+                    }
+
+                    launcherCreationTimeUtc = listedLauncher.creationTimeUtc;
+                }
+            }
+
+            const topology = identity.targetsLauncher === true
+                ? { pids: [launcherPid], hasLauncherCycle: false }
+                : findDescendantTopology(launcherPid, identity.requiresDirectChild === true, processes,
+                    identity.canVerifyLineageInCyclicListing === true && this._processQuery.canTrustListedProcessIdentity === true &&
+                    this._processQuery.verifyProcessBirthOrder !== undefined);
+            // Even an ambiguous snapshot can reveal a cycle. Later snapshots can lose
+            // the cycle without losing another stale edge.
+            requiresBirthOrderVerification ||= topology?.hasLauncherCycle === true;
+
+            let candidatePid: number | undefined;
             try {
-                candidate = await this._findMatchingCandidate(
-                    launcherPid,
-                    identity,
-                    processes,
-                    cancellationToken,
-                    deadline);
+                if (topology) {
+                    candidatePid = await this._findMatchingCandidate(
+                        launcherPid,
+                        identity,
+                        topology.pids,
+                        processes,
+                        cancellationToken,
+                        deadline);
+                }
             }
             catch (error) {
                 if (error instanceof vscode.CancellationError || cancellationToken?.isCancellationRequested) {
@@ -177,12 +215,15 @@ export class LaunchedChildProcessResolver {
                 throw createProcessDiscoveryError();
             }
 
-            if (candidate !== undefined && candidate === previousCandidate &&
-                await this._verifyCandidateLineage(candidate, launcherPid, identity, cancellationToken, deadline)) {
-                return candidate;
+            if (candidatePid !== undefined && candidatePid === previousCandidatePid &&
+                await this._verifyCandidateLineage(
+                    candidatePid, launcherPid, identity, processes,
+                    launcherCreationTimeUtc, requiresBirthOrderVerification,
+                    cancellationToken, deadline)) {
+                return candidatePid;
             }
 
-            previousCandidate = candidate;
+            previousCandidatePid = candidatePid;
             const remainingTimeMs = deadline - this._clock.now();
             if (remainingTimeMs <= 0) {
                 break;
@@ -209,17 +250,11 @@ export class LaunchedChildProcessResolver {
     private async _findMatchingCandidate(
         launcherPid: number,
         identity: LaunchedChildProcessIdentity,
+        candidatePids: readonly number[],
         processes: readonly LaunchedChildProcess[],
         cancellationToken: vscode.CancellationToken | undefined,
         deadline: number,
     ): Promise<number | undefined> {
-        const candidatePids = identity.targetsLauncher === true
-            ? [launcherPid]
-            : findDescendantProcessIds(launcherPid, identity.requiresDirectChild === true, processes);
-        if (!candidatePids) {
-            return undefined;
-        }
-
         const launcher = await this._getProcess(
             launcherPid,
             processes.find(process => process.pid === launcherPid),
@@ -253,11 +288,14 @@ export class LaunchedChildProcessResolver {
         candidatePid: number,
         launcherPid: number,
         identity: LaunchedChildProcessIdentity,
+        listedProcesses: readonly LaunchedChildProcess[],
+        launcherCreationTimeUtc: string | undefined,
+        requiresBirthOrderVerification: boolean,
         cancellationToken: vscode.CancellationToken | undefined,
         deadline: number,
     ): Promise<boolean> {
         if (!this._processQuery.getProcess) {
-            return true;
+            return !requiresBirthOrderVerification;
         }
 
         if (identity.requiresDirectChild === true) {
@@ -284,6 +322,7 @@ export class LaunchedChildProcessResolver {
 
         let processId = candidatePid;
         const visited = new Set<number>();
+        const lineage: LaunchedChildProcess[] = [];
 
         // POSIX process-list rows contain only PID/PPID topology, while Windows CIM rows can also
         // carry trusted identity for candidate discovery. Regardless of the listing source, re-read
@@ -299,12 +338,40 @@ export class LaunchedChildProcessResolver {
                 return false;
             }
 
+            const listed = listedProcesses.find(row => row.pid === processId);
+            if (listed?.creationTimeUtc !== undefined &&
+                (process.creationTimeUtc !== listed.creationTimeUtc || process.parentPid !== listed.parentPid)) {
+                return false;
+            }
+
             if (processId === candidatePid && !identity.isCandidate(process)) {
                 return false;
             }
 
+            lineage.push(process);
             if (processId === launcherPid) {
-                return identity.isLauncher(process);
+                if (!identity.isLauncher(process) ||
+                    (launcherCreationTimeUtc !== undefined && process.creationTimeUtc !== launcherCreationTimeUtc)) {
+                    return false;
+                }
+
+                if (!requiresBirthOrderVerification) {
+                    return true;
+                }
+
+                try {
+                    const verified = await this._processQuery.verifyProcessBirthOrder?.(
+                        lineage, cancellationToken, Math.max(1, deadline - this._clock.now()));
+                    throwIfCancelled(cancellationToken);
+                    return verified === true && this._clock.now() <= deadline;
+                }
+                catch (error) {
+                    if (error instanceof vscode.CancellationError || cancellationToken?.isCancellationRequested) {
+                        throw new vscode.CancellationError();
+                    }
+
+                    throw createProcessDiscoveryError();
+                }
             }
 
             if (!isValidPid(process.parentPid)) {
@@ -359,6 +426,24 @@ export class SystemLaunchedChildProcessQuery implements LaunchedChildProcessQuer
         this.canTrustListedProcessIdentity = this._platform === 'win32';
     }
 
+    async verifyProcessBirthOrder(lineage: readonly LaunchedChildProcess[], cancellationToken?: vscode.CancellationToken, timeoutMs?: number): Promise<boolean> {
+        const query = this._platform === 'win32' ? createWindowsProcessBirthOrderQuery(lineage) : undefined;
+        if (!query) {
+            return false;
+        }
+
+        // Pass the multi-line Add-Type script as a single PowerShell argument without native
+        // command-line quoting rewriting its quotes or here-string delimiters.
+        const output = (await this._commandRunner.run(
+            'powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(query, 'utf16le').toString('base64')],
+            cancellationToken, timeoutMs)).trim();
+        if (output !== 'true' && output !== 'false') {
+            throw createProcessDiscoveryError();
+        }
+
+        return output === 'true';
+    }
+
     async listProcesses(cancellationToken?: vscode.CancellationToken, timeoutMs?: number): Promise<readonly LaunchedChildProcess[]> {
         const output = this._platform === 'win32'
             ? await this._commandRunner.run(
@@ -385,8 +470,7 @@ export class SystemLaunchedChildProcessQuery implements LaunchedChildProcessQuer
         if (this._platform === 'win32') {
             const output = await this._commandRunner.run(
                 'powershell.exe',
-                ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command',
-                    `$OutputEncoding = [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); Get-CimInstance Win32_Process -Filter "ProcessId = ${processId}" | Select-Object ${windowsProcessProperties} | ConvertTo-Json -Compress`],
+                ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', createWindowsProcessQuery(processId)],
                 cancellationToken,
                 timeoutMs);
             return parseWindowsProcessList(output).find(process => process.pid === processId);
@@ -672,42 +756,65 @@ export function findDescendantProcessIds(
     requiresDirectChild: boolean,
     processes: readonly LaunchedChildProcess[],
 ): readonly number[] | undefined {
-    const processById = new Map<number, LaunchedChildProcess>();
-    const childrenByParentId = new Map<number, LaunchedChildProcess[]>();
+    return findDescendantTopology(launcherPid, requiresDirectChild, processes, false)?.pids;
+}
+
+function findDescendantTopology(
+    launcherPid: number,
+    requiresDirectChild: boolean,
+    processes: readonly LaunchedChildProcess[],
+    canVerifyLineageInCyclicListing: boolean,
+): { pids: readonly number[]; hasLauncherCycle: boolean } | undefined {
+    const processIds = new Set<number>();
     for (const process of processes) {
-        if (!isValidPid(process.pid) || !Number.isInteger(process.parentPid) || process.parentPid < 0 || processById.has(process.pid)) {
+        if (!isValidPid(process.pid) || !Number.isInteger(process.parentPid) || process.parentPid < 0 || processIds.has(process.pid)) {
             return undefined;
         }
 
-        processById.set(process.pid, process);
-        const children = childrenByParentId.get(process.parentPid) ?? [];
-        children.push(process);
-        childrenByParentId.set(process.parentPid, children);
+        processIds.add(process.pid);
     }
 
-    if (!processById.has(launcherPid)) {
+    if (!processIds.has(launcherPid)) {
         return undefined;
     }
 
-    const descendants = [...(childrenByParentId.get(launcherPid) ?? [])];
-    if (requiresDirectChild) {
-        return descendants.map(descendant => descendant.pid);
+    const childrenByParentId = new Map<number, number[]>();
+    for (const process of processes) {
+        const children = childrenByParentId.get(process.parentPid) ?? [];
+        children.push(process.pid);
+        childrenByParentId.set(process.parentPid, children);
     }
 
-    const descendantsIds: number[] = [];
-    const visitedProcessIds = new Set([launcherPid]);
+    const launcherChildren = childrenByParentId.get(launcherPid) ?? [];
+    if (requiresDirectChild) {
+        return { pids: launcherChildren, hasLauncherCycle: false };
+    }
+
+    const descendants = [...launcherChildren];
+    const visited = new Set<number>();
+    let hasLauncherCycle = false;
     for (let index = 0; index < descendants.length; index++) {
-        const descendant = descendants[index];
-        if (visitedProcessIds.has(descendant.pid)) {
+        const pid = descendants[index];
+        if (pid === launcherPid) {
+            if (!canVerifyLineageInCyclicListing) {
+                return undefined;
+            }
+
+            // A recycled Windows parent PID can point back to the launcher. Enumerate the
+            // remaining matches, but accept one only with independent proof of birth order.
+            hasLauncherCycle = true;
+            continue;
+        }
+
+        if (visited.has(pid)) {
             return undefined;
         }
 
-        visitedProcessIds.add(descendant.pid);
-        descendantsIds.push(descendant.pid);
-        descendants.push(...(childrenByParentId.get(descendant.pid) ?? []));
+        visited.add(pid);
+        descendants.push(...(childrenByParentId.get(pid) ?? []));
     }
 
-    return descendantsIds;
+    return { pids: [...visited], hasLauncherCycle };
 }
 
 function parsePid(value: unknown): number | undefined {

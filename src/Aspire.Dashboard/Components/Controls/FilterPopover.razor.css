@@ -1,0 +1,141 @@
+.filter-popover-container {
+    display: contents;
+}
+
+.filter-popover-container ::deep .filter-popover::part(dialog) {
+    position-anchor: var(--filter-popover-anchor);
+    /* Clear Fluent's inline insets without overriding the browser's fallback placement.
+       The position area also bounds the height to the space beside the anchor.
+       https://developer.mozilla.org/en-US/docs/Web/CSS/position-area */
+    inset: auto !important;
+    position-area: bottom span-right;
+    justify-self: start;
+    margin: 6px 0 12px;
+    position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline;
+    position-try-order: most-height;
+    box-sizing: border-box;
+    width: min(320px, calc(100vw - 24px));
+    max-width: none;
+    /* Leave room for the dialog's 6px and 12px block margins. */
+    max-height: calc(100% - 18px);
+    /* A candidate must fit the non-scrolling header and footer before it can win
+       collision placement; otherwise flex shrinking can conceal the action buttons. */
+    min-height: 112px;
+    padding: 0;
+    overflow: hidden;
+    cursor: default;
+}
+
+/* Preserve the browser's display: none for natively dismissed popovers. */
+.filter-popover-container ::deep .filter-popover::part(dialog):popover-open {
+    display: flex;
+    flex-direction: column;
+}
+
+/* Hosts such as grid column headers center their content; the popover always reads left to right. */
+.filter-popover-content {
+    text-align: start;
+    font-weight: var(--aspire-font-weight-regular);
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+}
+
+.filter-popover-header {
+    flex-shrink: 0;
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr);
+    align-items: center;
+    box-sizing: border-box;
+    min-height: 36px;
+    margin-bottom: 4px;
+    padding: 0 8px 4px 4px;
+    border-bottom: var(--strokeWidthThin) solid var(--colorNeutralStroke2);
+    /* The same as a menu's header (see .aspire-menu-header). */
+    color: var(--colorNeutralForeground2);
+    font-size: var(--aspire-font-size-body);
+    font-weight: var(--aspire-font-weight-semibold);
+    line-height: 20px;
+}
+
+.filter-popover-header ::deep .filter-popover-header-icon {
+    grid-column: 1;
+    justify-self: center;
+}
+
+.filter-popover-header-title {
+    grid-column: 2;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Reset and OK are always visible below the list, so closing the popover never needs a scroll. */
+.filter-popover-footer {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--aspire-space-2);
+    padding: 10px 12px;
+    border-top: 1px solid var(--colorNeutralStroke2);
+}
+
+/* The list scrolls inside the popover, so a long list of values never runs off the bottom of the window. */
+.filter-popover-body {
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    /* Reserve the scrollbar's space even when there is no scrollbar, so a section opening or a filter changing the
+       height never reflows the content when a scrollbar appears. */
+    scrollbar-gutter: stable;
+    scrollbar-width: thin;
+    scrollbar-color: var(--colorNeutralStroke1) transparent;
+    padding: 6px 4px 8px 8px;
+}
+
+.filter-popover-body ::deep .filter-options {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 2px 4px 6px 8px;
+}
+
+.filter-popover-body ::deep .filter-options fluent-field {
+    min-width: 0;
+    margin-block: 0;
+}
+
+.filter-popover-body ::deep .filter-option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--aspire-space-2);
+    min-width: 0;
+}
+
+.filter-popover-body ::deep .filter-option fluent-field {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.filter-popover-body ::deep .filter-option label[slot="label"] {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.filter-popover-body ::deep .filter-count {
+    flex: none;
+    min-width: 20px;
+    padding: 0 6px;
+    border-radius: var(--aspire-radius-medium);
+    background: var(--colorNeutralBackground3);
+    color: var(--colorNeutralForeground2);
+    font-size: var(--aspire-font-size-secondary);
+    line-height: 18px;
+    text-align: center;
+}

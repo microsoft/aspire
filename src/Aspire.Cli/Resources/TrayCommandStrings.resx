@@ -14,44 +14,54 @@
   </resheader>
   <data name="Description" xml:space="preserve">
     <value>Manage the desktop tray companion (Preview)</value>
+    <comment>Help summary for aspire tray, the command group for controlling Aspire's desktop notification-area companion. Preview indicates the feature's release status.</comment>
   </data>
   <data name="StartDescription" xml:space="preserve">
     <value>Start or restore the tray icon (Preview)</value>
+    <comment>Help summary for aspire tray start, the action to launch the companion or restore its icon if already running. Preview indicates the feature's release status.</comment>
   </data>
   <data name="StopDescription" xml:space="preserve">
     <value>Stop the tray without stopping AppHosts (Preview)</value>
+    <comment>Help summary for aspire tray stop, which closes the desktop companion but leaves running AppHosts alone. Preview indicates the feature's release status.</comment>
   </data>
   <data name="Started" xml:space="preserve">
     <value>The Aspire Tray is starting.</value>
+    <comment>Success message after aspire tray start requests launch or restoration of the icon. It does not claim the icon is already visible.</comment>
   </data>
   <data name="NoTrayHost" xml:space="preserve">
     <value>The desktop has no tray host, so the tray icon won't appear yet. Enable an AppIndicator extension on GNOME or your desktop's tray module. The icon appears as soon as tray support is available.</value>
+    <comment>Warning from aspire tray start on a Linux desktop without a service to show the icon. Keep the names AppIndicator and GNOME unchanged.</comment>
   </data>
   <data name="Stopped" xml:space="preserve">
     <value>The Aspire tray is stopped. AppHosts were not stopped.</value>
+    <comment>Success message after aspire tray stop. Only the desktop companion was stopped; any running AppHosts remain running.</comment>
   </data>
   <data name="UnsupportedPlatform" xml:space="preserve">
     <value>The Aspire tray supports Windows, macOS, and glibc Linux x64/ARM64 installations. Linux requires a graphical desktop with StatusNotifierItem support, GTK 3, and an AppIndicator library.</value>
+    <comment>Error from aspire tray when the OS, architecture, or desktop environment is unsupported. Keep Windows, macOS, glibc, Linux, x64, ARM64, StatusNotifierItem, GTK 3, and AppIndicator unchanged.</comment>
   </data>
   <data name="NativeCliRequired" xml:space="preserve">
     <value>Starting the tray requires an installed native Aspire CLI executable. Managed development builds and 'dotnet aspire.dll' are not supported.</value>
+    <comment>Error from aspire tray start when the current CLI is not an installed native executable. Keep the command dotnet aspire.dll unchanged.</comment>
   </data>
   <data name="BundleRequired" xml:space="preserve">
-    <value>The Aspire tray requires a leased, versioned CLI bundle. No usable bundle was found. Install an Aspire bundle that includes the tray companion for your desktop.</value>
+    <value>The Aspire tray requires a CLI bundle. No usable bundle was found. Install an Aspire bundle that includes the tray companion for your desktop.</value>
+    <comment>Error from aspire tray when it cannot find a usable Aspire CLI bundle containing the companion. Bundle refers to the CLI's install distribution, not an AppHost artifact.</comment>
   </data>
   <data name="PayloadMissing" xml:space="preserve">
     <value>The CLI bundle does not contain the tray companion for this platform (Windows: tray/aspire-tray.exe and tray/Aspire.ico; macOS: tray/Aspire Tray.app; Linux: tray/aspire-tray and tray/Aspire.png). Install a matching native Aspire bundle, or run 'aspire setup --force' to repair an incomplete extraction.</value>
+    <comment>Error from aspire tray when the installed bundle is missing the companion for this OS. Keep all five tray/... paths unchanged, including capitalization, slashes, extensions, and the space in tray/Aspire Tray.app. Keep the repair command aspire setup --force unchanged.</comment>
   </data>
   <data name="HelperFailed" xml:space="preserve">
     <value>The Aspire tray '{0}' helper failed with exit code {1}.</value>
-    <comment>{0} is the start or stop subcommand name. {1} is the helper exit code.</comment>
+    <comment>Error from aspire tray when the companion helper exits unsuccessfully. {0} is the literal subcommand name (for example, start or stop); keep it unchanged. {1} is the helper process exit code (for example, 1).</comment>
   </data>
   <data name="HelperTimedOut" xml:space="preserve">
     <value>The Aspire tray '{0}' helper did not acknowledge completion within 30 seconds.</value>
-    <comment>{0} is the start or stop subcommand name.</comment>
+    <comment>Error from aspire tray when the companion helper does not acknowledge the operation in time. {0} is the literal subcommand name (for example, start or stop); keep it unchanged.</comment>
   </data>
   <data name="OperationFailed" xml:space="preserve">
     <value>Could not complete Aspire tray '{0}': {1}</value>
-    <comment>{0} is the start or stop subcommand name. {1} is the underlying error message.</comment>
+    <comment>Error from aspire tray when a companion operation fails. {0} is the literal subcommand name (for example, start or stop); keep it unchanged. {1} is the underlying error (for example, Permission denied.).</comment>
   </data>
 </root>

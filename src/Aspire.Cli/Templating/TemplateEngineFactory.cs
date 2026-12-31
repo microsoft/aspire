@@ -5,6 +5,7 @@ using System.CommandLine;
 using System.Globalization;
 using System.IO.Hashing;
 using System.Text;
+using Aspire.Cli.Bundles;
 using Aspire.Cli.Commands;
 using Aspire.Cli.Git;
 using Aspire.Cli.Interaction;
@@ -26,6 +27,7 @@ namespace Aspire.Cli.Templating;
 
 internal sealed partial class TemplateEngineFactory(
     CliExecutionContext executionContext,
+    IBundleService bundleService,
     IInteractionService interactionService,
     INewCommandPrompter prompter,
     ICliHostEnvironment hostEnvironment,
@@ -101,7 +103,12 @@ internal sealed partial class TemplateEngineFactory(
         // https://github.com/dotnet/sdk/blob/main/src/TemplateEngine/Microsoft.TemplateEngine.Edge/DefaultTemplateEngineHost.cs
         var components = Microsoft.TemplateEngine.Edge.Components.AllComponents
             .Concat(Microsoft.TemplateEngine.Orchestrator.RunnableProjects.Components.AllComponents).ToList();
-        var host = new TemplateEngineHost(components);
+        var diagnostics = new TemplateEngineLoggerProvider();
+        // The engine host disposes its logger factory, which must not own the application's logger factory.
+        var engineLoggerFactory = LoggerFactory.Create(builder => builder
+            .SetMinimumLevel(LogLevel.Error)
+            .AddProvider(diagnostics));
+        var host = new TemplateEngineHost(components, engineLoggerFactory);
         _resources.Add(host);
         var settings = new EngineEnvironmentSettings(host, virtualizeSettings: true);
         _resources.Add(settings);
@@ -134,7 +141,17 @@ internal sealed partial class TemplateEngineFactory(
         cancellationToken.ThrowIfCancellationRequested();
         if (templates.Length == 0)
         {
+            var errors = diagnostics.Errors;
             logger.LogDebug("No templates were discovered in {TemplatePath}.", fullPath);
+            if (errors.Length > 0)
+            {
+                var diagnostic = string.Join(Environment.NewLine, errors);
+                logger.LogError("Template engine failed to load templates from {TemplatePath}: {Diagnostic}", fullPath, diagnostic);
+                throw new TemplateDiscoveryException(CliExitCodes.InvalidCommand,
+                    string.Format(CultureInfo.CurrentCulture, NewCommandStrings.LocalTemplateLoadFailed,
+                        TemplateEngineLoggerProvider.RemoveStackTraces(diagnostic)));
+            }
+
             throw new TemplateDiscoveryException(CliExitCodes.InvalidCommand,
                 string.Format(CultureInfo.CurrentCulture, NewCommandStrings.NoLocalTemplatesFound, fullPath));
         }
@@ -160,7 +177,7 @@ internal sealed partial class TemplateEngineFactory(
             logger.LogDebug("Resolving repository template source; remote reference lookup required: {ResolveRemoteRef}.", resolveRemoteRef);
             if (resolveRemoteRef)
             {
-                interactionService.DisplayTemplateGitFetchNotice(repository, templatePath, reference, hostEnvironment.SupportsInteractiveInput);
+                interactionService.DisplayTemplateGitFetchNotice(repository, templatePath, reference, hostEnvironment.SupportsInteractiveTerminalInput);
             }
             var sha = await WithGitTimeoutAsync(
                 token => git.ResolveReferenceAsync(repository, reference, executionContext.WorkingDirectory, GitCommandMode.Captured, token), cancellationToken);
@@ -181,7 +198,7 @@ internal sealed partial class TemplateEngineFactory(
             logger.LogDebug("Repository template checkout is not cached; fetching commit {Commit}.", sha);
             if (!resolveRemoteRef)
             {
-                interactionService.DisplayTemplateGitFetchNotice(repository, templatePath, reference, hostEnvironment.SupportsInteractiveInput);
+                interactionService.DisplayTemplateGitFetchNotice(repository, templatePath, reference, hostEnvironment.SupportsInteractiveTerminalInput);
             }
             using var checkout = TemporaryCacheDirectory.Create(cacheRoot, "repo", DeleteCheckout, DeleteLease);
             var repositoryRoot = new DirectoryInfo(Path.Combine(checkout.FullName, "repository"));
@@ -510,6 +527,11 @@ internal sealed partial class TemplateEngineFactory(
             return CreationFailed(preview);
         }
 
+        if (!await PrepareOutputAsync(outputPath, cancellationToken))
+        {
+            return new TemplateResult(CliExitCodes.FailedToCreateNewProject);
+        }
+
         var result = await interactionService.ShowStatusAsync(
             TemplatingStrings.CreatingNewProject,
             () => creator.InstantiateAsync(template, name, null, outputPath, parameters, cancellationToken: cancellationToken),
@@ -527,6 +549,24 @@ internal sealed partial class TemplateEngineFactory(
 
         interactionService.DisplaySuccess(string.Format(CultureInfo.CurrentCulture, TemplatingStrings.ProjectCreatedSuccessfully, outputPath));
         return new TemplateResult(CliExitCodes.Success, outputPath);
+    }
+
+    private async Task<bool> PrepareOutputAsync(string outputPath, CancellationToken cancellationToken)
+    {
+        // Source templates validate with a dry run or a staged render. Wait until that succeeds
+        // to extract the bundle, then check for files added while we were preparing the project.
+        cancellationToken.ThrowIfCancellationRequested();
+        await bundleService.EnsureExtractedAsync(cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var outputError = OutputPathHelper.ValidateOutputPath(outputPath, executionContext.WorkingDirectory.FullName);
+        if (outputError is not null)
+        {
+            interactionService.DisplayError(outputError);
+            return false;
+        }
+
+        return true;
     }
 
     private async Task<PackageChannel?> GetIdentityPackageChannelAsync(CancellationToken cancellationToken)

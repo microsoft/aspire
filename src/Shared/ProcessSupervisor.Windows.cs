@@ -6,7 +6,11 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Microsoft.Win32.SafeHandles;
 
+#if ASPIRE_HOSTING_CORE
+namespace Aspire.Hosting.Internal;
+#else
 namespace Aspire.Shared;
+#endif
 
 internal static partial class ProcessSupervisor
 {

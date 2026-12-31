@@ -13,7 +13,10 @@ namespace Aspire.Hosting.Kubernetes;
 internal sealed class KubernetesEnvironmentContext(KubernetesEnvironmentResource environment, ILogger logger)
 {
     private readonly Dictionary<IResource, KubernetesResource> _kubernetesComponents = new(new ResourceNameComparer());
+    private readonly Dictionary<IResource, ResourceProcessingException> _failedComponents = new(new ResourceNameComparer());
     private readonly EndpointPropertyInputCache _endpointInputs = new();
+
+    public List<Exception> Errors { get; } = [];
 
     public ParameterResource GetEndpointInput(EndpointReferenceExpression reference, DistributedApplicationExecutionContext executionContext)
     {
@@ -123,6 +126,11 @@ internal sealed class KubernetesEnvironmentContext(KubernetesEnvironmentResource
 
     public async Task<KubernetesResource> CreateKubernetesResourceAsync(IResource resource, DistributedApplicationExecutionContext executionContext, CancellationToken cancellationToken)
     {
+        if (_failedComponents.TryGetValue(resource, out var failure))
+        {
+            throw failure;
+        }
+
         if (_kubernetesComponents.TryGetValue(resource, out var existingResource))
         {
             return existingResource;
@@ -131,10 +139,30 @@ internal sealed class KubernetesEnvironmentContext(KubernetesEnvironmentResource
         logger.LogInformation("Creating Kubernetes resource for {ResourceName}", resource.Name);
 
         var serviceResource = new KubernetesResource(resource.Name, resource, environment);
+        // Cache before processing to allow endpoint references between cyclically dependent resources.
         _kubernetesComponents[resource] = serviceResource;
 
-        await serviceResource.ProcessResourceAsync(this, executionContext, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await serviceResource.ProcessResourceAsync(this, executionContext, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            _kubernetesComponents.Remove(resource);
+            throw;
+        }
+        catch (Exception ex)
+        {
+            // Remember the original failure once, even when several resources reference it.
+            _kubernetesComponents.Remove(resource);
+            Errors.Add(ex);
+            var processingFailure = new ResourceProcessingException(ex);
+            _failedComponents[resource] = processingFailure;
+            throw processingFailure;
+        }
 
         return serviceResource;
     }
+
+    internal sealed class ResourceProcessingException(Exception innerException) : Exception(innerException.Message, innerException);
 }

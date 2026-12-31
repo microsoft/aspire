@@ -39,7 +39,7 @@ internal sealed class TerminalAttachCommand : BaseCommand
 
     private static readonly Argument<string> s_resourceArgument = new("resource")
     {
-        Description = TerminalCommandStrings.ResourceArgumentDescription
+        Description = string.Format(CultureInfo.CurrentCulture, TerminalCommandStrings.ResourceArgumentDescription, "aspire ps", "aspire describe")
     };
 
     private static readonly OptionWithLegacy<FileInfo?> s_appHostOption =
@@ -88,7 +88,7 @@ internal sealed class TerminalAttachCommand : BaseCommand
             return CommandResult.Failure(CliExitCodes.InvalidCommand);
         }
 
-        var connectionResult = await _connectionResolver.ResolveConnectionAsync(
+        await using var connectionResult = await _connectionResolver.ResolveConnectionAsync(
             passedAppHostProjectFile,
             SharedCommandStrings.ScanningForRunningAppHosts,
             string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.SelectAppHost, "attach a terminal"),
@@ -118,7 +118,7 @@ internal sealed class TerminalAttachCommand : BaseCommand
 
         if (!replica.IsAlive)
         {
-            _interactionService.DisplayMessage(KnownEmojis.PoliceCarLight,
+            _interactionService.DisplayWarning(
                 string.Format(CultureInfo.CurrentCulture,
                     "Replica {0} of '{1}' has exited (code {2}). Attaching to the historical buffer; no live input will be sent.",
                     replica.ReplicaIndex,

@@ -5,10 +5,10 @@ using System.Diagnostics;
 using System.Net;
 using System.Text;
 using System.Text.Json;
-using Aspire.Cli.DotNet;
 using Aspire.Shared.Telemetry;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
+using Aspire.Shared;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -629,7 +629,7 @@ public sealed class InternalMicrosoftDetectorTests(ITestOutputHelper outputHelpe
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         await File.WriteAllTextAsync(Path.Combine(workspace.Path, "dsregcmd"), string.Empty);
         await File.WriteAllTextAsync(Path.Combine(workspace.Path, "dsregcmd.EXE"), string.Empty);
-        var processFactory = new TestProcessExecutionFactory
+        var processFactory = new TestChildProcessFactory
         {
             AttemptCallback = (_, _) => (0, """
                 AzureAdJoined : YES
@@ -667,7 +667,7 @@ public sealed class InternalMicrosoftDetectorTests(ITestOutputHelper outputHelpe
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         await File.WriteAllTextAsync(Path.Combine(workspace.Path, "dsregcmd"), string.Empty);
         await File.WriteAllTextAsync(Path.Combine(workspace.Path, "dsregcmd.EXE"), string.Empty);
-        var processFactory = new TestProcessExecutionFactory
+        var processFactory = new TestChildProcessFactory
         {
             AttemptCallback = (_, _) => (0, """
                 AzureAdJoined : YES
@@ -701,7 +701,7 @@ public sealed class InternalMicrosoftDetectorTests(ITestOutputHelper outputHelpe
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         await File.WriteAllTextAsync(Path.Combine(workspace.Path, "dsregcmd"), string.Empty);
         await File.WriteAllTextAsync(Path.Combine(workspace.Path, "dsregcmd.EXE"), string.Empty);
-        var processFactory = new TestProcessExecutionFactory
+        var processFactory = new TestChildProcessFactory
         {
             CreateExecutionWithFileNameCallback = (fileName, arguments, environment, workingDirectory, options) =>
                 new StartCancellingProcessExecution(fileName, arguments, environment)
@@ -760,6 +760,54 @@ public sealed class InternalMicrosoftDetectorTests(ITestOutputHelper outputHelpe
         Assert.False(result.IsInternalMicrosoft);
         Assert.Equal(InternalMicrosoftProbeFailureCode.TenantMismatch, result.Failure?.Code);
         Assert.Equal(InternalMicrosoftProbeFailureStage.PlatformSsoIssuer, result.Failure?.Stage);
+    }
+
+    [Fact]
+    public void EvaluateMacPlatformSso_TreatsUnregisteredMacAsNotDetected()
+    {
+        var result = InternalMicrosoftDetector.EvaluateMacPlatformSso(UnregisteredMacPlatformSsoOutput);
+
+        Assert.Equal(InternalMicrosoftProbeResult.NotDetected, result);
+    }
+
+    [Theory]
+    [InlineData("Device Configuration")]
+    [InlineData("Login Configuration")]
+    [InlineData("User Configuration")]
+    public void EvaluateMacPlatformSso_RejectsMissingSectionOnUnregisteredMac(string sectionName)
+    {
+        var output = UnregisteredMacPlatformSsoOutput.Replace(sectionName, "Other Configuration", StringComparison.Ordinal);
+
+        var result = InternalMicrosoftDetector.EvaluateMacPlatformSso(output);
+
+        Assert.False(result.IsInternalMicrosoft);
+        Assert.Equal(InternalMicrosoftProbeFailureCode.JsonParse, result.Failure?.Code);
+        Assert.Equal(InternalMicrosoftProbeFailureStage.PlatformSso, result.Failure?.Stage);
+    }
+
+    [Fact]
+    public async Task IsInternalMicrosoftMachineAsync_CachesNegativeOnUnregisteredMac()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var cacheFilePath = Path.Combine(workspace.Path, "cache", "detector.json");
+        var probeRuns = 0;
+        var detector = CreateDetector(
+            cacheFilePath,
+            new DateTimeOffset(2026, 6, 16, 12, 0, 0, TimeSpan.Zero),
+            [[new("Mac Platform SSO", _ =>
+            {
+                probeRuns++;
+                return Task.FromResult(InternalMicrosoftDetector.EvaluateMacPlatformSso(UnregisteredMacPlatformSsoOutput));
+            })]]);
+
+        var first = await detector.IsInternalMicrosoftMachineAsync();
+        var second = await detector.IsInternalMicrosoftMachineAsync();
+
+        Assert.Equal(InternalMicrosoftDetectorOutcome.NotDetected, first.Outcome);
+        Assert.Equal(InternalMicrosoftDetectorCacheStatus.Miss, first.CacheStatus);
+        Assert.Equal(InternalMicrosoftDetectorOutcome.NotDetected, second.Outcome);
+        Assert.Equal(InternalMicrosoftDetectorCacheStatus.Hit, second.CacheStatus);
+        Assert.Equal(1, probeRuns);
     }
 
     [Fact]
@@ -849,10 +897,10 @@ public sealed class InternalMicrosoftDetectorTests(ITestOutputHelper outputHelpe
         var appSsoPath = Path.Combine(workspace.Path, "usr", "bin", "app-sso");
         Directory.CreateDirectory(Path.GetDirectoryName(appSsoPath)!);
         await File.WriteAllTextAsync(appSsoPath, string.Empty);
-        var processFactory = new TestProcessExecutionFactory
+        var processFactory = new TestChildProcessFactory
         {
             CreateExecutionWithFileNameCallback = (fileName, arguments, environment, _, options) =>
-                new TestProcessExecution(
+                new TestChildProcess(
                     fileName,
                     arguments,
                     environment,
@@ -890,7 +938,7 @@ public sealed class InternalMicrosoftDetectorTests(ITestOutputHelper outputHelpe
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var outputPath = Path.Combine(workspace.Path, "platform-sso-output.txt");
         await File.WriteAllTextAsync(outputPath, MacPlatformSsoOutputFixture);
-        var processFactory = new TestProcessExecutionFactory
+        var processFactory = new TestChildProcessFactory
         {
             CreateExecutionFromStartInfoCallback = (startInfo, options) =>
             {
@@ -915,7 +963,7 @@ public sealed class InternalMicrosoftDetectorTests(ITestOutputHelper outputHelpe
                     startInfo.ArgumentList.Add(outputPath);
                 }
 
-                return new ProcessExecution(startInfo, NullLogger.Instance, options, new TestEnvironment(), new Aspire.Shared.TemporaryStorage());
+                return new ChildProcessFactory(NullLogger<ChildProcessFactory>.Instance, new Aspire.Shared.TemporaryStorage()).Create(startInfo, options);
             }
         };
         var detector = CreateDetector(
@@ -957,10 +1005,10 @@ public sealed class InternalMicrosoftDetectorTests(ITestOutputHelper outputHelpe
         var appSsoPath = Path.Combine(workspace.Path, "app-sso");
         await File.WriteAllTextAsync(appSsoPath, string.Empty);
         var timeoutObserved = false;
-        var processFactory = new TestProcessExecutionFactory
+        var processFactory = new TestChildProcessFactory
         {
             CreateExecutionWithFileNameCallback = (fileName, arguments, environment, _, options) =>
-                new TestProcessExecution(
+                new TestChildProcess(
                     fileName,
                     arguments,
                     environment,
@@ -1094,7 +1142,7 @@ public sealed class InternalMicrosoftDetectorTests(ITestOutputHelper outputHelpe
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         await File.WriteAllTextAsync(Path.Combine(workspace.Path, "dsregcmd"), string.Empty);
         await File.WriteAllTextAsync(Path.Combine(workspace.Path, "dsregcmd.EXE"), string.Empty);
-        var processFactory = new TestProcessExecutionFactory
+        var processFactory = new TestChildProcessFactory
         {
             AttemptCallback = (_, _) => (7, "sensitive-host-name sensitive-user-path")
         };
@@ -1124,7 +1172,7 @@ public sealed class InternalMicrosoftDetectorTests(ITestOutputHelper outputHelpe
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         await File.WriteAllTextAsync(Path.Combine(workspace.Path, executable), string.Empty);
-        var processFactory = new TestProcessExecutionFactory
+        var processFactory = new TestChildProcessFactory
         {
             AttemptCallback = (_, _) => (7, "sensitive-token-or-path")
         };
@@ -1155,7 +1203,7 @@ public sealed class InternalMicrosoftDetectorTests(ITestOutputHelper outputHelpe
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         await File.WriteAllTextAsync(Path.Combine(workspace.Path, executable), string.Empty);
-        var processFactory = new TestProcessExecutionFactory
+        var processFactory = new TestChildProcessFactory
         {
             AttemptCallback = (_, _) => (4, "sensitive-token-or-path")
         };
@@ -1705,7 +1753,7 @@ public sealed class InternalMicrosoftDetectorTests(ITestOutputHelper outputHelpe
         string cacheFilePath,
         DateTimeOffset now,
         IReadOnlyList<IReadOnlyList<InternalMicrosoftProbe>>? probeStages,
-        TestProcessExecutionFactory? processFactory = null,
+        TestChildProcessFactory? processFactory = null,
         IReadOnlyDictionary<string, string?>? environmentVariables = null,
         HttpMessageHandler? gitHubHttpMessageHandler = null,
         TimeSpan? gitHubCandidateTimeout = null,
@@ -1721,7 +1769,7 @@ public sealed class InternalMicrosoftDetectorTests(ITestOutputHelper outputHelpe
             homeDirectory: homeDirectory);
         var effectiveEnvironment = environment ?? new TestEnvironment(environmentVariables);
         var ciEnvironmentDetector = new Aspire.Cli.Telemetry.CIEnvironmentDetector(effectiveEnvironment);
-        var effectiveProcessFactory = processFactory ?? new TestProcessExecutionFactory();
+        var effectiveProcessFactory = processFactory ?? new TestChildProcessFactory();
 
         return new InternalMicrosoftDetector(
             executionContext.HomeDirectory,
@@ -1730,8 +1778,8 @@ public sealed class InternalMicrosoftDetectorTests(ITestOutputHelper outputHelpe
             cacheFilePath,
             timeProvider ?? new FixedTimeProvider(now),
             NullLogger<InternalMicrosoftDetector>.Instance,
-            (startInfo, stdout, stderr) => effectiveProcessFactory.CreateExecution(startInfo,
-                new ProcessInvocationOptions { SuppressLogging = true, StandardOutputCallback = stdout, StandardErrorCallback = stderr }),
+            (startInfo, stdout, stderr) => effectiveProcessFactory.Create(startInfo,
+                new ChildProcessOptions { Logger = NullLogger.Instance, StandardOutputCallback = stdout, StandardErrorCallback = stderr }),
             ciEnvironmentDetector.IsCIEnvironment(),
             macPlatformSsoPath ?? "/usr/bin/app-sso",
             probeStages,
@@ -1770,6 +1818,21 @@ public sealed class InternalMicrosoftDetectorTests(ITestOutputHelper outputHelpe
     }
 
     private const string MicrosoftTenantIdForTests = "72f988bf-86f1-41af-91ab-2d7cd011db47";
+    // The output of `app-sso platform -s` on a Mac that is not registered with Platform SSO.
+    private const string UnregisteredMacPlatformSsoOutput =
+        """
+        Time: 2026-08-25 12:34:56 +0000
+
+        Device Configuration:
+         (null)
+
+        Login Configuration:
+         (null)
+
+        User Configuration:
+         (null)
+        """;
+
     private const string MacPlatformSsoOutputFixture = """
         Time: 2026-08-25 12:34:56 +0000
 
@@ -1889,7 +1952,7 @@ public sealed class InternalMicrosoftDetectorTests(ITestOutputHelper outputHelpe
     private sealed class StartCancellingProcessExecution(
         string fileName,
         IReadOnlyList<string> arguments,
-        IDictionary<string, string>? environment) : IProcessExecution
+        IDictionary<string, string>? environment) : IChildProcess
     {
         public string FileName { get; } = fileName;
 

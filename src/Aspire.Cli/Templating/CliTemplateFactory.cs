@@ -405,11 +405,11 @@ internal sealed partial class CliTemplateFactory : ITemplateFactory
 
         if (!string.Equals(Path.GetFullPath(currentDir), Path.GetFullPath(outputPath), pathComparison))
         {
-            _interactionService.DisplayMessage(KnownEmojis.Information, string.Format(CultureInfo.CurrentCulture, TemplatingStrings.RunCdThenAspireRun, relativePath));
+            _interactionService.DisplayMessage(KnownEmojis.Information, string.Format(CultureInfo.CurrentCulture, TemplatingStrings.RunCdThenAspireRun, $"cd \"{relativePath}\"", "aspire run"));
         }
         else
         {
-            _interactionService.DisplayMessage(KnownEmojis.Information, TemplatingStrings.RunAspireRun);
+            _interactionService.DisplayMessage(KnownEmojis.Information, string.Format(CultureInfo.CurrentCulture, TemplatingStrings.RunAspireRun, "aspire run"));
         }
     }
 }

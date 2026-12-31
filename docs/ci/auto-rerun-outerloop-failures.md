@@ -15,6 +15,32 @@ pattern matching, and no pull-request comment. The scheduled outerloop runs this
 targets have no associated PR, so a failed run is simply rerun as-is until the
 attempt cap is reached.
 
+Each outerloop run also publishes a combined TRX artifact named
+`outerloop-test-results-run-<run-id>-attempt-<attempt>`. Its `manifest.json`
+lists every expected project/OS lane and marks its source as `current`,
+`inherited`, `unknown`, or `missing`, along with whether TRX files were found.
+TRX files retain their project, OS, and source-attempt directories. Since a
+rerun reuses successful jobs from earlier attempts, this bundle describes the
+results available to that attempt; it is not necessarily a complete set from
+jobs that ran during that attempt alone.
+
+The existing per-lane `logs-*` artifact names are unchanged for consumers that
+download those artifacts by name or pattern. Their Outerloop artifacts now
+include metadata identifying the attempt that produced them when they contain
+publishable TRX under `testresults/`, including after a test or hang-dump step
+fails. Dot-prefixed files and directories are excluded, matching the uploader.
+An early failure without TRX does not create metadata-only artifacts that would
+hide earlier results in the existing latest-per-name selection. Logs-only
+artifacts keep their existing upload behavior but have unknown provenance.
+
+When only one `logs-*` artifact remains downloadable, the download action
+extracts it directly into the download directory. The bundle uses its metadata
+to identify the lane. Without valid lane metadata, available TRX files are
+retained under `_unmatched` with a null artifact name, rather than guessing
+their lane from filenames. Missing attempt metadata remains `unknown`.
+This also handles reruns after the five-day `logs-runsheet` artifact expires;
+per-lane logs retain their existing repository-default retention.
+
 `tests-outerloop.yml` also has a narrow `pull_request` paths trigger (for changes
 to a few CI-orchestration workflow files). Those PR-triggered runs are
 **excluded** from auto-rerun (`workflow_run.event != 'pull_request'`): a human is
@@ -24,11 +50,10 @@ outerloop CI.
 
 The whole workflow is the eligibility `if` plus a single `rerun-failed-jobs` API
 call — there is no script logic to maintain. This is deliberately separate from
-the PR-facing
-[auto-rerun-transient-ci-failures](auto-rerun-transient-ci-failures.md) workflow,
-which classifies failures and posts PR comments: that one's unconditional
-behavior is a temporary `FORCE_RERUN_ALL` measure and its normal path is
-PR-shaped, whereas outerloop's unconditional rerun is the permanent intent.
+the agentic [Analyze CI Failure](analyze-ci-failure.md#retry-policies) workflow,
+which retries failed `CI` runs on `main` and pull requests only when its
+analysis finds the failure transient, whereas outerloop's unconditional rerun is
+the permanent intent.
 
 ```text
 Outerloop Tests run fails

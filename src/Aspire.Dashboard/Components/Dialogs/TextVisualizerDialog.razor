@@ -33,17 +33,14 @@
                         </OptionTemplate>
                     </FluentSelect>
                 }
-                @if (IsTextContentDisplayed)
-                {
-                    <FluentButton Class="aspire-button text-visualizer-word-wrap"
-                                  Appearance="@(_noWrap ? ButtonAppearance.Primary : ButtonAppearance.Default)"
-                                  IconOnly="true"
-                                  IconStart="new Icons.Regular.Size16.TextWrapOff()"
-                                  OnClick="@ToggleWordWrap"
-                                  data-tooltip="@Loc[nameof(Dialogs.TextVisualizerWordWrapOff)]"
-                                  aria-label="@Loc[nameof(Dialogs.TextVisualizerWordWrapOff)]"
-                                  aria-pressed="@(_noWrap.ToString().ToLowerInvariant())" />
-                }
+                <FluentButton Class="aspire-button text-visualizer-word-wrap"
+                              Appearance="@(_noWrap ? ButtonAppearance.Primary : ButtonAppearance.Default)"
+                              IconOnly="true"
+                              IconStart="new Icons.Regular.Size16.TextWrapOff()"
+                              OnClick="@ToggleWordWrap"
+                              data-tooltip="@Loc[nameof(Dialogs.TextVisualizerWordWrapOff)]"
+                              aria-label="@Loc[nameof(Dialogs.TextVisualizerWordWrapOff)]"
+                              aria-pressed="@(_noWrap.ToString().ToLowerInvariant())" />
             </div>
         </div>
     </TitleTemplate>
@@ -115,7 +112,7 @@
                                   Class="aspire-button text-visualizer-copy"
                                   Appearance="ButtonAppearance.Primary"
                                   data-tooltip="@ControlsStringsLoc[nameof(ControlsStrings.GridValueCopyToClipboard)]"
-                                  @attributes="@FluentUIExtensions.GetClipboardCopyAdditionalAttributes(TextVisualizerViewModel.FormattedText, ControlsStringsLoc[nameof(ControlsStrings.GridValueCopyToClipboard)], ControlsStringsLoc[nameof(ControlsStrings.GridValueCopied)], ("data-copy-duration", 2000))">
+                                  @attributes="@FluentUIExtensions.GetClipboardCopyAdditionalAttributes(TextVisualizerViewModel.FormattedText, ControlsStringsLoc[nameof(ControlsStrings.GridValueCopyToClipboard)], ControlsStringsLoc[nameof(ControlsStrings.GridValueCopied)], ControlsStringsLoc[nameof(ControlsStrings.GridValueCopyFailed)], ("data-copy-duration", 2000))">
                         <span class="copy-button-icon" slot="start" aria-hidden="true">
                             <FluentIcon Class="copy-icon" Icon="Icons.Regular.Size16.Copy" Color="Color.Primary" />
                             <FluentIcon Class="checkmark-icon" Style="display:none" Icon="Icons.Regular.Size16.Checkmark" Color="Color.Primary" />

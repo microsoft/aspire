@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Diagnostics;
 using AnalyzeCiFailure;
 using Aspire.TestUtilities;
 using Xunit;
@@ -8,10 +9,11 @@ using Xunit;
 namespace Infrastructure.Tests;
 
 /// <summary>Checks fresh history checkout, ordered persistence and command-boundary cancellation.</summary>
-public sealed partial class AnalyzeCiFailureWorkflowTests
+public sealed partial class AnalyzeCiFailureBranchHistoryTests
 {
     [Fact]
     [RequiresTools(["bash"])]
+    [SkipOnPlatform(TestPlatforms.Windows, "The fake git is an extensionless bash script, which Windows process lookup can't start.")]
     public async Task HistoryCancellationDuringGitIsObservedBeforePush()
     {
         var bin = Directory.CreateDirectory(Path.Combine(_workspace.Path, "fake-git")).FullName;
@@ -26,6 +28,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             case "$*" in
               *"diff --cached --name-only") printf '%s\n' 'causes/test.json' ;;
               *"rev-parse HEAD")
+                printf '%s\n' "$$" > head-pid
                 touch head-started
                 while [ ! -f head-released ]; do sleep 0.02; done
                 printf '%040d\n' 1
@@ -49,13 +52,15 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             {
                 await Task.Delay(TimeSpan.FromMilliseconds(20), deadline.Token);
             }
+            using var git = Process.GetProcessById(int.Parse(await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "head-pid")), System.Globalization.CultureInfo.InvariantCulture));
             cancellation.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => commit.WaitAsync(TimeSpan.FromSeconds(10)));
+            Assert.True(git.HasExited);
         }
         finally
         {
             await File.WriteAllTextAsync(released, "");
         }
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => commit);
         Assert.Equal(
             ["--no-pager -C " + _workspace.Path + " add -- causes/test.json",
              "--no-pager -C " + _workspace.Path + " diff --cached --name-only",
@@ -174,6 +179,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     [InlineData("malformed-reference", "invalid memory branch reference")]
     [InlineData("transport", "transport failed: token=[REDACTED]")]
     [RequiresTools(["bash"])]
+    [SkipOnPlatform(TestPlatforms.Windows, "The fake git is an extensionless bash script, which Windows process lookup can't start.")]
     public async Task MemoryHistoryDoesNotInitializeAfterAnUntrustedRemoteLookup(string scenario, string error)
     {
         var fakeBin = Directory.CreateDirectory(Path.Combine(_workspace.Path, "fake-bin")).FullName;

@@ -5,7 +5,7 @@
 
 <StableSectionContent SectionName="@ResourcesLayout.HeaderActionsSectionName">
     <div class="overview-header-actions">
-        @if (GetMissingParameterCount() is > 0 and var missingParameterCount)
+        @if (GetMissingParameters().Count() is > 0 and var missingParameterCount)
         {
             var missingParametersText = string.Format(
                 CultureInfo.CurrentCulture,
@@ -23,18 +23,22 @@
                 <span class="missing-parameters-count" aria-hidden="true">@missingParameterCount</span>
             </a>
         }
-        <IconToggleGroup TValue="GroupOverview"
-                         Label="@Loc[nameof(Dashboard.Resources.Resources.LayoutLabel)]"
-                         Options="@OverviewOptions"
-                         Value="@ViewPreferences.GroupOverview"
-                         ValueChanged="@ViewPreferences.SetGroupOverviewAsync"
-                         ShowLabel="false"
-                         ShowCurrentLabel="false" />
+        @* Telemetry sources have no graph, so there's no layout to choose. *@
+        @if (!IsTelemetrySourceSummary)
+        {
+            <IconToggleGroup TValue="GroupOverview"
+                             Label="@Loc[nameof(Dashboard.Resources.Resources.LayoutLabel)]"
+                             Options="@OverviewOptions"
+                             Value="@ViewPreferences.GroupOverview"
+                             ValueChanged="@ViewPreferences.SetGroupOverviewAsync"
+                             ShowLabel="false"
+                             ShowCurrentLabel="false" />
+        }
     </div>
 </StableSectionContent>
 
 @* The application summary shown by the resource overview when several or all resources are selected. *@
-<div class="home @(ViewPreferences.GroupOverview == GroupOverview.Graph ? "graph-view" : null)">
+<div class="home @(CurrentGroupOverview == GroupOverview.Graph ? "graph-view" : null)">
 
     @if (!_isLoaded)
     {
@@ -47,9 +51,16 @@
         var resources = GetResources();
         var summary = GetHealthSummary(resources);
 
-        @if (ViewPreferences.GroupOverview == GroupOverview.Summary)
+        @if (CurrentGroupOverview == GroupOverview.Summary)
         {
-            @HeroSection(summary)
+            @if (IsTelemetrySourceSummary)
+            {
+                @TelemetrySourcesSection(GetTelemetrySources().Count, DataSource.SelectedRun.StartedAtUtc.UtcDateTime)
+            }
+            else
+            {
+                @HeroSection(summary)
+            }
             @ActivitySection()
             @InsightsSection()
             <div class="home-problems">
@@ -59,7 +70,7 @@
         }
 
         <div class="resources-summary-layout home-resource-graph-layout"
-             hidden="@(ViewPreferences.GroupOverview != GroupOverview.Graph)">
+             hidden="@(CurrentGroupOverview != GroupOverview.Graph)">
             <div id="@GraphContainerId"
                  class="resource-graph-container"
                  tabindex="0"
@@ -119,24 +130,7 @@
         <section class="home-hero @heroState" aria-label="@Loc[nameof(Dashboard.Resources.Resources.HomeSummaryLandmark)]">
             <div class="home-hero-main">
                 <span class="home-hero-icon" aria-hidden="true">
-                    @switch (heroState)
-                    {
-                        case "state-error":
-                            <FluentIcon Value="@(new Icons.Filled.Size24.Warning())" Color="Color.Custom" CustomColor="var(--error)" />
-                            break;
-                        case "state-warning":
-                            <FluentIcon Value="@(new Icons.Filled.Size24.Warning())" Color="Color.Custom" CustomColor="var(--warning)" />
-                            break;
-                        case "state-pending":
-                            <FluentIcon Value="@(new Icons.Regular.Size24.ArrowSync())" Color="Color.Custom" CustomColor="var(--warning)" />
-                            break;
-                        case "state-success":
-                            <FluentIcon Value="@(new Icons.Filled.Size24.CheckmarkCircle())" Color="Color.Custom" CustomColor="var(--success)" />
-                            break;
-                        default:
-                            <FluentIcon Value="@(new Icons.Regular.Size24.Info())" Color="Color.Custom" CustomColor="var(--colorNeutralForeground3)" />
-                            break;
-                    }
+                    @HeroIcon(heroState)
                 </span>
                 <div class="home-hero-text">
                     <h2 class="home-hero-headline">@GetHeadline(summary)</h2>
@@ -146,24 +140,72 @@
                     }
                 </div>
             </div>
-            @if (summary.Total > 0)
+            @if (summary.FilterTotal > 0)
             {
                 <div class="home-health-bar" role="img" aria-label="@Loc[nameof(Dashboard.Resources.Resources.HomeResourceStatesLabel)]">
-                    @HealthBarSegment(summary.Running, summary.Total, "state-success")
-                    @HealthBarSegment(summary.Pending, summary.Total, "state-pending")
-                    @HealthBarSegment(summary.Attention, summary.Total, "state-error")
-                    @HealthBarSegment(summary.Finished + summary.NotStarted + summary.Unknown, summary.Total, "state-neutral")
+                    @HealthBarSegment(summary.Running, summary.FilterTotal, "state-success")
+                    @HealthBarSegment(summary.Pending, summary.FilterTotal, "state-pending")
+                    @HealthBarSegment(summary.FilterAttention, summary.FilterTotal, "state-error")
+                    @HealthBarSegment(summary.Finished + summary.NotStarted + summary.Unknown, summary.FilterTotal, "state-neutral")
                 </div>
-                <ul class="home-legend">
-                    @HealthLegendItem(summary.Running, "state-success", Loc[nameof(Dashboard.Resources.Resources.HomeRunningLabel)])
-                    @HealthLegendItem(summary.Pending, "state-pending", Loc[nameof(Dashboard.Resources.Resources.HomePendingLabel)])
-                    @HealthLegendItem(summary.Attention, "state-error", Loc[nameof(Dashboard.Resources.Resources.HomeNeedsAttentionLabel)])
-                    @HealthLegendItem(summary.Finished, "state-neutral", Loc[nameof(Dashboard.Resources.Resources.HomeFinishedLabel)])
-                    @HealthLegendItem(summary.NotStarted, "state-neutral", Loc[nameof(Dashboard.Resources.Resources.HomeNotStartedLabel)])
-                    @HealthLegendItem(summary.Unknown, "state-neutral", Loc[nameof(Dashboard.Resources.Resources.HomeUnknownLabel)])
+            }
+            @if (summary.FilterTotal > 0 || (CanFilterByStatus && OverviewStatusFilter is not null))
+            {
+                <ul class="home-legend" aria-label="@(CanFilterByStatus ? Loc[nameof(Dashboard.Resources.Resources.HomeStatusFilterLabel)].Value : null)">
+                    @HealthLegendItem(HealthBucket.Running, summary.Running, "state-success")
+                    @HealthLegendItem(HealthBucket.Pending, summary.Pending, "state-pending")
+                    @HealthLegendItem(HealthBucket.Attention, summary.FilterAttention, "state-error")
+                    @HealthLegendItem(HealthBucket.Finished, summary.Finished, "state-neutral")
+                    @HealthLegendItem(HealthBucket.NotStarted, summary.NotStarted, "state-neutral")
+                    @HealthLegendItem(HealthBucket.Unknown, summary.Unknown, "state-neutral")
                 </ul>
             }
         </section>
+    };
+
+    // Telemetry sources have no resource health to summarize, so the header reports the current source count.
+    // Until the dashboard receives telemetry, the header explains how to send it, like the empty telemetry pages.
+    private RenderFragment TelemetrySourcesSection(int sourceCount, DateTime startedAt) => __builder =>
+    {
+        var hasReceivedTelemetry = TelemetryRepository.HasReceivedTelemetry;
+        var heroState = sourceCount > 0 ? "state-success" : "state-warning";
+        <section class="home-hero home-telemetry-sources @heroState" aria-label="@Loc[nameof(Dashboard.Resources.Resources.HomeSummaryLandmark)]">
+            <div class="home-hero-main">
+                <span class="home-hero-icon" aria-hidden="true">
+                    @HeroIcon(heroState)
+                </span>
+                <div class="home-hero-text">
+                    <h2 class="home-hero-headline">@GetTelemetrySourcesHeadline(sourceCount)</h2>
+                    <span class="home-hero-sub">@Loc[nameof(Dashboard.Resources.Resources.HomeStartedAt), FormatHelpers.FormatTimeWithOptionalDate(TimeProvider, startedAt)]</span>
+                </div>
+            </div>
+            @if (!hasReceivedTelemetry && !TelemetryRepository.IsReadOnly)
+            {
+                <TelemetryHelpMessage />
+            }
+        </section>
+    };
+
+    private RenderFragment HeroIcon(string heroState) => __builder =>
+    {
+        switch (heroState)
+        {
+            case "state-error":
+                <FluentIcon Value="@(new Icons.Filled.Size24.Warning())" Color="Color.Custom" CustomColor="var(--error)" />
+                break;
+            case "state-warning":
+                <FluentIcon Value="@(new Icons.Filled.Size24.Warning())" Color="Color.Custom" CustomColor="var(--warning)" />
+                break;
+            case "state-pending":
+                <FluentIcon Value="@(new Icons.Regular.Size24.ArrowSync())" Color="Color.Custom" CustomColor="var(--warning)" />
+                break;
+            case "state-success":
+                <FluentIcon Value="@(new Icons.Filled.Size24.CheckmarkCircle())" Color="Color.Custom" CustomColor="var(--success)" />
+                break;
+            default:
+                <FluentIcon Value="@(new Icons.Regular.Size24.Info())" Color="Color.Custom" CustomColor="var(--colorNeutralForeground3)" />
+                break;
+        }
     };
 
     private RenderFragment RecentErrorsSection() => __builder =>
@@ -513,15 +555,33 @@
         }
     };
 
-    private RenderFragment HealthLegendItem(int count, string stateClass, string label) => __builder =>
+    private RenderFragment HealthLegendItem(HealthBucket bucket, int count, string stateClass) => __builder =>
     {
-        if (count > 0)
+        var isActive = CanFilterByStatus && OverviewStatusFilter == bucket;
+        if (count > 0 || isActive)
         {
             <li class="home-legend-item @stateClass">
-                <span class="home-legend-swatch" aria-hidden="true"></span>
-                <span class="home-legend-value">@FormatCount(count)</span>
-                <span>@label</span>
+                @if (CanFilterByStatus && ResourceLayout is { } layout)
+                {
+                    <button class="home-legend-entry home-legend-button"
+                            type="button"
+                            aria-pressed="@(isActive ? "true" : "false")"
+                            @onclick="@(() => layout.ToggleOverviewStatusFilterAsync(bucket))">
+                        @HealthLegendLabel(bucket, count)
+                    </button>
+                }
+                else
+                {
+                    <span class="home-legend-entry">@HealthLegendLabel(bucket, count)</span>
+                }
             </li>
         }
     };
+
+    private RenderFragment HealthLegendLabel(HealthBucket bucket, int count) =>
+        @<text>
+            <span class="home-legend-swatch" aria-hidden="true"></span>
+            <span class="home-legend-value">@FormatCount(count)</span>
+            <span>@Loc[ResourcesLayout.GetHealthBucketLabelKey(bucket)]</span>
+        </text>;
 }

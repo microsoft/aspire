@@ -125,7 +125,14 @@ public sealed record ResourceViewModelSubscription(
 
 public sealed record ResourceViewModelChange(
     ResourceViewModelChangeType ChangeType,
-    ResourceViewModel Resource);
+    ResourceViewModel Resource)
+{
+    /// <summary>
+    /// Gets a value indicating whether the change is part of a full resource snapshot, which the resource service
+    /// sends each time the dashboard connects. After a reconnect, the snapshot can describe a new AppHost run.
+    /// </summary>
+    public bool IsSnapshot { get; init; }
+}
 
 public enum ResourceViewModelChangeType
 {

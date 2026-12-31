@@ -62,30 +62,39 @@
   </resheader>
   <data name="Description" xml:space="preserve">
     <value>Manage HTTPS development certificates</value>
+    <comment>CLI help for the aspire certs command group; these certificates are for local HTTPS development.</comment>
   </data>
   <data name="CleanDescription" xml:space="preserve">
     <value>Remove all HTTPS development certificates</value>
+    <comment>CLI help for aspire certs clean; the action removes development certificates rather than revoking an external certificate.</comment>
   </data>
   <data name="CleanCancelled" xml:space="preserve">
     <value>Certificate clean operation was cancelled by the user.</value>
+    <comment>Warning when the user cancels or declines the development certificate cleanup requested by aspire certs clean.</comment>
   </data>
   <data name="TrustDescription" xml:space="preserve">
     <value>Trust the HTTPS development certificate, creating one if necessary</value>
+    <comment>CLI help for aspire certs trust; the command establishes local trust and can create a development certificate first.</comment>
   </data>
   <data name="CleanProgress" xml:space="preserve">
     <value>Cleaning development certificates (may require elevated permissions)...</value>
+    <comment>Status displayed before aspire certs clean starts removing certificates; the operating system may ask for elevated permissions.</comment>
   </data>
   <data name="TrustProgress" xml:space="preserve">
     <value>Trusting development certificate (may require elevated permissions)...</value>
+    <comment>Status displayed before aspire certs trust starts establishing trust; the operating system may ask for elevated permissions.</comment>
   </data>
   <data name="CleanSuccess" xml:space="preserve">
     <value>All HTTPS development certificates cleaned successfully.</value>
+    <comment>Confirmation after aspire certs clean finishes removing HTTPS development certificates.</comment>
   </data>
   <data name="TrustSuccess" xml:space="preserve">
     <value>HTTPS development certificate trusted successfully.</value>
+    <comment>Confirmation after aspire certs trust fully establishes local trust for the HTTPS development certificate.</comment>
   </data>
   <data name="CleanFailure" xml:space="preserve">
     <value>Failed to clean HTTPS development certificates.</value>
+    <comment>Error heading from aspire certs clean when it cannot remove the development certificates; details are displayed separately.</comment>
   </data>
   <data name="CleanFailureDetailsFormat" xml:space="preserve">
     <value>Certificate clean operation failed: {0}</value>
@@ -93,9 +102,11 @@
   </data>
   <data name="TrustCancelled" xml:space="preserve">
     <value>Certificate trust operation was cancelled by the user.</value>
+    <comment>Warning when the user cancels or declines the CLI's request to trust the HTTPS development certificate.</comment>
   </data>
   <data name="TrustFailure" xml:space="preserve">
     <value>Failed to trust HTTPS development certificate.</value>
+    <comment>Error from aspire certs trust when trust is unsuccessful; a separate result-code message is appended.</comment>
   </data>
   <data name="TrustFailureDetailsFormat" xml:space="preserve">
     <value>Certificate trust operation returned: {0}</value>
@@ -103,5 +114,6 @@
   </data>
   <data name="TrustPartialSuccess" xml:space="preserve">
     <value>HTTPS development certificate was partially trusted. Continuing because partial trust is usable for CLI HTTPS diagnostics on Linux; browser trust may still be incomplete.</value>
+    <comment>Warning from aspire certs trust on Linux when the certificate is trusted enough for CLI diagnostics but may not yet be trusted by browsers.</comment>
   </data>
 </root>

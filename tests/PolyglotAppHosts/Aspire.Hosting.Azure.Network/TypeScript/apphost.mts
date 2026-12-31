@@ -1,4 +1,5 @@
 import {
+    AzureServiceTags,
     createBuilder,
     NetworkSecurityPerimeterAccessRuleDirection
 } from './.aspire/modules/aspire.mjs';
@@ -91,6 +92,11 @@ await perimeter.withAccessRule({
     name: 'allow-corp-network',
     direction: NetworkSecurityPerimeterAccessRuleDirection.Inbound,
     addressPrefixes: ['203.0.113.0/24']
+});
+await perimeter.withAccessRule({
+    name: 'allow-azure-monitor',
+    direction: NetworkSecurityPerimeterAccessRuleDirection.Inbound,
+    serviceTags: [AzureServiceTags.AzureMonitor]
 });
 
 await builder.build().run();

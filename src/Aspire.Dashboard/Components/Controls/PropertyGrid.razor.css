@@ -28,20 +28,22 @@
     margin: 0;
 }
 
-.fit-name-column ::deep .nameColumn .defaultHidden {
+.fit-name-column ::deep .nameColumn .grid-value-visualizer {
     width: auto;
 }
 
 /* When the button is hidden, let the label use the full cell before it truncates. */
-.fit-name-column ::deep .nameColumn:not(:hover, :focus-visible, :has(:focus-visible)) .grid-value {
-    flex-shrink: 0;
-    max-inline-size: 100%;
-}
+@media (hover: hover) {
+    .fit-name-column ::deep .nameColumn:not(:hover, :focus-within) .grid-value {
+        flex-shrink: 0;
+        max-inline-size: 100%;
+    }
 
-.fit-name-column ::deep .nameColumn:not(:hover, :focus-visible, :has(:focus-visible)) .button-container {
-    min-inline-size: 0;
-    overflow: clip;
-    pointer-events: none;
+    .fit-name-column ::deep .nameColumn:not(:hover, :focus-within) .button-container {
+        min-inline-size: 0;
+        overflow: clip;
+        pointer-events: none;
+    }
 }
 
 .property-grid ::deep .fluent-data-grid .valueColumn {

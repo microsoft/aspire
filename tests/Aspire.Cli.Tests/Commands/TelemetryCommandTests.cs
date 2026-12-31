@@ -725,4 +725,187 @@ public class TelemetryCommandTests(ITestOutputHelper outputHelper)
 
         Assert.Equal("http://localhost:18888/api/telemetry/validateToken", capturedUrl);
     }
+
+    [Fact]
+    public async Task EnsureTelemetryApiResponseAsync_InvalidRequest_ReportsDashboardDetail()
+    {
+        using var response = TelemetryTestHelper.CreateProblemDetailsResponse(HttpStatusCode.BadRequest, "Invalid search", "The search filter 'severity:Warnng' is not valid: 'Warnng' doesn't match any severity. Valid values are: Trace, Debug, Information, Warning, Error, Critical.");
+
+        var exception = await Assert.ThrowsAnyAsync<HttpRequestException>(
+            () => TelemetryCommandHelpers.EnsureTelemetryApiResponseAsync(response, requestHasUserInput: true, CancellationToken.None)).DefaultTimeout();
+
+        Assert.True(TelemetryCommandHelpers.TryGetInvalidRequestMessage(exception, out var message));
+        Assert.Equal("The search filter 'severity:Warnng' is not valid: 'Warnng' doesn't match any severity. Valid values are: Trace, Debug, Information, Warning, Error, Critical.", message);
+        Assert.Equal(HttpStatusCode.BadRequest, exception.StatusCode);
+        Assert.Equal(CliExitCodes.InvalidCommand, TelemetryCommandHelpers.GetTelemetryErrorExitCode(exception));
+    }
+
+    [Fact]
+    public async Task EnsureTelemetryApiResponseAsync_InvalidRequest_ReplacesControlCharactersAndLimitsLength()
+    {
+        // --dashboard-url can point at any server, so the message must not carry terminal escape sequences or be unbounded.
+        var detail = "Bad\u001b[31m value\r\n" + new string('x', 2000);
+        using var response = TelemetryTestHelper.CreateProblemDetailsResponse(HttpStatusCode.BadRequest, "Invalid search", detail);
+
+        var exception = await Assert.ThrowsAnyAsync<HttpRequestException>(
+            () => TelemetryCommandHelpers.EnsureTelemetryApiResponseAsync(response, requestHasUserInput: true, CancellationToken.None)).DefaultTimeout();
+
+        Assert.True(TelemetryCommandHelpers.TryGetInvalidRequestMessage(exception, out var message));
+        Assert.Equal("Bad [31m value  " + new string('x', 1000 - "Bad [31m value  ".Length) + "…", message);
+    }
+
+    [Fact]
+    public async Task EnsureTelemetryApiResponseAsync_InvalidRequest_DoesNotSplitCharacterWhenLimitingLength()
+    {
+        // The 1000th UTF-16 unit is the first half of an emoji, which must not be kept on its own.
+        var detail = new string('x', 999) + "\U0001F600" + new string('y', 10);
+        using var response = TelemetryTestHelper.CreateProblemDetailsResponse(HttpStatusCode.BadRequest, "Invalid search", detail);
+
+        var exception = await Assert.ThrowsAnyAsync<HttpRequestException>(
+            () => TelemetryCommandHelpers.EnsureTelemetryApiResponseAsync(response, requestHasUserInput: true, CancellationToken.None)).DefaultTimeout();
+
+        Assert.True(TelemetryCommandHelpers.TryGetInvalidRequestMessage(exception, out var message));
+        Assert.Equal(new string('x', 999) + "…", message);
+    }
+
+    [Theory]
+    [InlineData("application/json", "{\"detail\":\"Not problem details\"}")]
+    [InlineData("application/problem+json", "{\"title\":\"Invalid search\",\"status\":400}")]
+    [InlineData("application/problem+json", "not json")]
+    public async Task EnsureTelemetryApiResponseAsync_BadRequestWithoutProblemDetail_ReportsStatusCode(string mediaType, string body)
+    {
+        using var response = new HttpResponseMessage(HttpStatusCode.BadRequest)
+        {
+            Content = new StringContent(body, System.Text.Encoding.UTF8, mediaType)
+        };
+
+        var exception = await Assert.ThrowsAnyAsync<HttpRequestException>(
+            () => TelemetryCommandHelpers.EnsureTelemetryApiResponseAsync(response, requestHasUserInput: true, CancellationToken.None)).DefaultTimeout();
+
+        Assert.False(TelemetryCommandHelpers.TryGetInvalidRequestMessage(exception, out _));
+        Assert.Equal(HttpStatusCode.BadRequest, exception.StatusCode);
+        Assert.Equal(CliExitCodes.DashboardFailure, TelemetryCommandHelpers.GetTelemetryErrorExitCode(exception));
+    }
+    [Fact]
+    public async Task EnsureTelemetryApiResponseAsync_StalledProblemDetails_ReportsStatusCode()
+    {
+        // The pipe is never written to, so the body read waits until the timeout, like a server that stops sending.
+        var pipe = new System.IO.Pipelines.Pipe();
+        using var response = CreateStalledProblemDetailsResponse(pipe);
+
+        var exception = await Assert.ThrowsAnyAsync<HttpRequestException>(
+            () => TelemetryCommandHelpers.EnsureTelemetryApiResponseAsync(response, requestHasUserInput: true, TimeSpan.FromMilliseconds(100), CancellationToken.None)).DefaultTimeout();
+
+        Assert.False(TelemetryCommandHelpers.TryGetInvalidRequestMessage(exception, out _));
+        Assert.Equal(HttpStatusCode.BadRequest, exception.StatusCode);
+        Assert.Equal(CliExitCodes.DashboardFailure, TelemetryCommandHelpers.GetTelemetryErrorExitCode(exception));
+    }
+
+    [Fact]
+    public async Task EnsureTelemetryApiResponseAsync_CanceledWhileReadingProblemDetails_ThrowsOperationCanceled()
+    {
+        var pipe = new System.IO.Pipelines.Pipe();
+        using var response = CreateStalledProblemDetailsResponse(pipe);
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => TelemetryCommandHelpers.EnsureTelemetryApiResponseAsync(response, requestHasUserInput: true, TimeSpan.FromMinutes(5), cts.Token)).DefaultTimeout();
+    }
+
+    [Fact]
+    public async Task EnsureTelemetryApiResponseAsync_RequestWithoutUserInput_ReportsDetailAsDashboardFailure()
+    {
+        // A 400 for a request the user didn't shape, such as the resource list, isn't an invalid command.
+        using var response = TelemetryTestHelper.CreateProblemDetailsResponse(HttpStatusCode.BadRequest, "Bad request", "Rejected by proxy.");
+
+        var exception = await Assert.ThrowsAnyAsync<HttpRequestException>(
+            () => TelemetryCommandHelpers.EnsureTelemetryApiResponseAsync(response, requestHasUserInput: false, CancellationToken.None)).DefaultTimeout();
+
+        Assert.False(TelemetryCommandHelpers.TryGetInvalidRequestMessage(exception, out _));
+        Assert.Equal("Rejected by proxy.", exception.Message);
+        Assert.Equal(CliExitCodes.DashboardFailure, TelemetryCommandHelpers.GetTelemetryErrorExitCode(exception));
+    }
+
+    [Fact]
+    public async Task EnsureTelemetryApiResponseAsync_TruncatedProblemDetails_ReportsStatusCode()
+    {
+        // The connection closes after part of the body, as when a server or proxy drops it mid-response.
+        var pipe = new System.IO.Pipelines.Pipe();
+        await pipe.Writer.WriteAsync("{\"detail\":\"The search"u8.ToArray());
+        await pipe.Writer.CompleteAsync(new HttpIOException(HttpRequestError.ResponseEnded));
+        using var response = CreateStalledProblemDetailsResponse(pipe);
+
+        var exception = await Assert.ThrowsAnyAsync<HttpRequestException>(
+            () => TelemetryCommandHelpers.EnsureTelemetryApiResponseAsync(response, requestHasUserInput: true, CancellationToken.None)).DefaultTimeout();
+
+        Assert.False(TelemetryCommandHelpers.TryGetInvalidRequestMessage(exception, out _));
+        Assert.Equal(HttpStatusCode.BadRequest, exception.StatusCode);
+    }
+
+    [Fact]
+    public async Task EnsureTelemetryApiResponseAsync_UndecodableProblemDetail_ReportsStatusCode()
+    {
+        // A lone surrogate is valid JSON escaping, but can't be decoded into a string.
+        using var response = new HttpResponseMessage(HttpStatusCode.BadRequest)
+        {
+            Content = new StringContent("{\"detail\":\"bad \\ud800 value\"}", System.Text.Encoding.UTF8, "application/problem+json")
+        };
+
+        var exception = await Assert.ThrowsAnyAsync<HttpRequestException>(
+            () => TelemetryCommandHelpers.EnsureTelemetryApiResponseAsync(response, requestHasUserInput: true, CancellationToken.None)).DefaultTimeout();
+
+        Assert.False(TelemetryCommandHelpers.TryGetInvalidRequestMessage(exception, out _));
+        Assert.Equal(HttpStatusCode.BadRequest, exception.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetTelemetryApiResponseAsync_ErrorResponse_ReturnsBeforeReadingBody()
+    {
+        // The body never arrives. Only the bounded read in EnsureTelemetryApiResponseAsync may wait for it.
+        var pipe = new System.IO.Pipelines.Pipe();
+        using var handler = new MockHttpMessageHandler(CreateStalledProblemDetailsResponse(pipe));
+        using var client = new HttpClient(handler);
+
+        using var response = await TelemetryCommandHelpers.GetTelemetryApiResponseAsync(client, "http://localhost:18888/api/telemetry/logs", CancellationToken.None).DefaultTimeout();
+
+        var exception = await Assert.ThrowsAnyAsync<HttpRequestException>(
+            () => TelemetryCommandHelpers.EnsureTelemetryApiResponseAsync(response, requestHasUserInput: true, TimeSpan.FromMilliseconds(100), CancellationToken.None)).DefaultTimeout();
+        Assert.Equal(HttpStatusCode.BadRequest, exception.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetTelemetryApiResponseAsync_StalledSuccessfulBody_ReportsHttpClientTimeout()
+    {
+        var pipe = new System.IO.Pipelines.Pipe();
+        var content = new StreamContent(pipe.Reader.AsStream());
+        content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
+        using var handler = new MockHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
+        using var client = new HttpClient(handler) { Timeout = TimeSpan.FromMilliseconds(100) };
+
+        var exception = await Assert.ThrowsAsync<TaskCanceledException>(
+            () => TelemetryCommandHelpers.GetTelemetryApiResponseAsync(client, "http://localhost:18888/api/telemetry/logs", CancellationToken.None)).DefaultTimeout();
+
+        Assert.True(TelemetryCommandHelpers.IsHttpClientTimeout(exception, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task GetTelemetryApiResponseAsync_SuccessfulBody_IsBuffered()
+    {
+        using var handler = new MockHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("{\"data\":null}", System.Text.Encoding.UTF8, "application/json")
+        });
+        using var client = new HttpClient(handler);
+
+        using var response = await TelemetryCommandHelpers.GetTelemetryApiResponseAsync(client, "http://localhost:18888/api/telemetry/logs", CancellationToken.None).DefaultTimeout();
+
+        Assert.Equal("{\"data\":null}", await response.Content.ReadAsStringAsync());
+    }
+
+    private static HttpResponseMessage CreateStalledProblemDetailsResponse(System.IO.Pipelines.Pipe pipe)
+    {
+        var content = new StreamContent(pipe.Reader.AsStream());
+        content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/problem+json");
+        return new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = content };
+    }
 }

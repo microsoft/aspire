@@ -450,8 +450,11 @@ function readSourcePackageJson(): PackageJson {
     return JSON.parse(fs.readFileSync(path.join(getExtensionRoot(), 'package.json'), 'utf8')) as PackageJson;
 }
 
+// Entries are either the English text or { message, comment } when they carry a translator note.
+// VS Code substitutes only the message, so that's what the installed manifest contains.
 function readSourcePackageNlsJson(): Record<string, string> {
-    return JSON.parse(fs.readFileSync(path.join(getExtensionRoot(), 'package.nls.json'), 'utf8')) as Record<string, string>;
+    const entries = JSON.parse(fs.readFileSync(path.join(getExtensionRoot(), 'package.nls.json'), 'utf8')) as Record<string, string | { message: string }>;
+    return Object.fromEntries(Object.entries(entries).map(([key, value]) => [key, typeof value === 'string' ? value : value.message]));
 }
 
 // Recursively replaces any string of the form '%key%' with `nls[key]`, leaving every other value
@@ -606,18 +609,18 @@ const expectedSourceLanguageModelTools = createExpectedLanguageModelTools({
     startModelDescription: '%languageModelTool.aspireAppHostStart.modelDescription%',
     startUserDescription: '%languageModelTool.aspireAppHostStart.userDescription%',
     startModeDescription: '%languageModelTool.aspireAppHostStart.mode.description%',
-    startIsolatedDescription: '%languageModelTool.aspireAppHostStart.isolated.description%',
+    startIsolatedDescription: '%languageModelTool.aspireAppHostStart.isolated.description.v2%',
     startLaunchProfileDescription: '%languageModelTool.aspireAppHostStart.launchProfile.description%',
     stopDisplayName: '%languageModelTool.aspireAppHostStop.displayName%',
     stopModelDescription: '%languageModelTool.aspireAppHostStop.modelDescription%',
     stopUserDescription: '%languageModelTool.aspireAppHostStop.userDescription%',
     appHostPathDescription: '%languageModelTool.aspireAppHost.appHostPath.description%',
     resourceDebugDisplayName: '%languageModelTool.aspireResourceDebug.displayName%',
-    resourceDebugModelDescription: '%languageModelTool.aspireResourceDebug.modelDescription%',
+    resourceDebugModelDescription: '%languageModelTool.aspireResourceDebug.modelDescription.v2%',
     resourceDebugUserDescription: '%languageModelTool.aspireResourceDebug.userDescription%',
     resourceDebugAppHostPathDescription: '%languageModelTool.aspireResourceDebug.appHostPath.description%',
     resourceDebugResourceNameDescription: '%languageModelTool.aspireResourceDebug.resourceName.description%',
-    resourceDebugStrategyDescription: '%languageModelTool.aspireResourceDebug.strategy.description%',
+    resourceDebugStrategyDescription: '%languageModelTool.aspireResourceDebug.strategy.description.v2%',
     statusDisplayName: '%languageModelTool.aspireDebugSessionStatus.displayName%',
     statusModelDescription: '%languageModelTool.aspireDebugSessionStatus.modelDescription%',
     statusUserDescription: '%languageModelTool.aspireDebugSessionStatus.userDescription%',
@@ -646,18 +649,18 @@ const expectedInstalledLanguageModelTools = createExpectedLanguageModelTools({
     startModelDescription: 'Prefer this tool over invoking Aspire AppHost lifecycle commands in a terminal whenever VS Code is active. Start an Aspire AppHost that Aspire has already discovered in the current workspace, using the editor\'s own debug lifecycle. Requires the workspace-relative path of one of the discovered AppHosts; absolute paths are rejected. Also requires whether to start it in \'run\' mode (no debugger attached) or \'debug\' mode (debugger attached). Optional \'isolated\' starts the AppHost with randomized ports and isolated user secrets; when omitted, linked git worktrees start isolated automatically so they do not collide with the primary checkout. Explicit true or false overrides that inference. Optional \'launchProfile\' selects a profile from the AppHost launchSettings.json by its exact name. Does not create, pick, or guess an AppHost: if the path does not name a discovered AppHost, or names more than one, the call fails and the result lists the AppHosts you can pass. If the AppHost is already starting or already running, no second process is started. A successful new launch includes the verified effective \'isolated\' value; idempotent or uncertain results omit it.',
     startUserDescription: 'Start an Aspire AppHost from this workspace in run or debug mode.',
     startModeDescription: 'How to start the AppHost: \'run\' starts it without attaching the debugger, \'debug\' starts it with the debugger attached.',
-    startIsolatedDescription: 'When true, start with randomized ports and isolated user secrets. When false, do not isolate. When omitted, linked git worktrees start isolated automatically.',
+    startIsolatedDescription: 'Enable to start with randomized ports and isolated user secrets; disable to start without isolation. When omitted, linked git worktrees start isolated automatically.',
     startLaunchProfileDescription: 'Optional launch profile name from the AppHost launchSettings.json. Use the profile name exactly as written.',
     stopDisplayName: 'Stop Aspire AppHost',
     stopModelDescription: 'Prefer this tool over invoking Aspire AppHost lifecycle commands in a terminal whenever VS Code is active. Stop a running Aspire AppHost that Aspire has already discovered in the current workspace. Requires the workspace-relative path of one of the discovered AppHosts; absolute paths are rejected. AppHosts started by this editor stop through the coordinated debug lifecycle. AppHosts started outside the editor stop through \'aspire stop --apphost\' for the same discovered path. The extension never kills arbitrary processes. If it cannot determine whether the AppHost is running, the call fails rather than reporting that nothing is running.',
     stopUserDescription: 'Stop a running Aspire AppHost from this workspace.',
     appHostPathDescription: 'Workspace-relative path of an AppHost that Aspire has already discovered in this workspace, for example \'AppHost/AppHost.csproj\' or \'apphost.cs\'. The value must match one of the discovered AppHosts exactly; arbitrary paths, absolute paths, and files Aspire did not discover are rejected. In a multi-root workspace, always prefix the path with the workspace folder name (for example \'backend/AppHost/AppHost.csproj\').',
     resourceDebugDisplayName: 'Debug Aspire resource',
-    resourceDebugModelDescription: 'Attach the VS Code debugger to a running Aspire resource that the extension has already discovered. Requires a workspace-relative AppHost path and the resource name. The default auto strategy currently attaches to the resource; start and restart under debug are not supported.',
+    resourceDebugModelDescription: 'Attach the VS Code debugger to a running Aspire resource that the extension has already discovered. Requires a workspace-relative AppHost path and the resource name. This tool currently attaches to the resource; starting and restarting under debug are not supported.',
     resourceDebugUserDescription: 'Attach the debugger to a running Aspire resource.',
     resourceDebugAppHostPathDescription: 'Workspace-relative path of an AppHost that Aspire has already discovered. Absolute paths and paths Aspire did not discover are rejected. In a multi-root workspace, prefix the path with the workspace folder name.',
     resourceDebugResourceNameDescription: 'Name of a running resource from the selected AppHost. Resource names are limited to 256 characters.',
-    resourceDebugStrategyDescription: 'Debug strategy. auto selects the available safe action, currently attach. attach only attaches a debugger; starting and restarting resources are not supported.',
+    resourceDebugStrategyDescription: 'Debug strategy. Both available options currently attach a debugger; starting and restarting resources are not supported.',
     statusDisplayName: 'Get Aspire debug session status',
     statusModelDescription: 'Inspect the bounded status of one discovered Aspire AppHost controlled by the editor or an external process, optionally scoped to an exact resource name. Resource results include only resource type, runtime state, health status, exit code, and source; the tool never returns logs, output, process identifiers, debug configurations, URLs, or arbitrary resource data.',
     statusUserDescription: 'Get bounded status for an Aspire AppHost or resource.',

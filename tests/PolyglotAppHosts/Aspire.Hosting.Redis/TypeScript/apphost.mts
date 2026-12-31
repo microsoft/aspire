@@ -11,7 +11,7 @@ const cache2 = await builder.addRedis("cache2", { port: 6380 });
 
 // withDataVolume + withPersistence — fluent chaining on RedisResource
 await cache.withDataVolume({ name: "redis-data" });
-await cache.withPersistence({ interval: 600000000, keysChangedThreshold: 5 });
+await cache.withPersistence({ interval: 60000, keysChangedThreshold: 5 });
 
 // withDataBindMount on RedisResource
 await cache2.withDataBindMount("/tmp/redis-data");

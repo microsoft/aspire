@@ -12,12 +12,13 @@ namespace Aspire.Dashboard.Components.Tests.Shared;
 
 internal static class TerminalsSetupHelpers
 {
-    public static void SetupResourcesPage(BunitContext context, ViewportInformation viewport, TestDashboardClient client)
+    public static void SetupResourcesPage(BunitContext context, ViewportInformation viewport, TestDashboardClient client,
+        Action<IServiceCollection>? configureServices = null)
     {
         TerminalSetupHelpers.SetupTerminalView(context);
         TerminalSetupHelpers.SetupTerminalWindows(context);
         context.JSInterop.Setup<string>("Blazor._internal.PageTitle.getAndRemoveExistingTitle", _ => true).SetResult(string.Empty);
-        ResourceSetupHelpers.SetupResourcesLayout(context, viewport, client);
+        ResourceSetupHelpers.SetupResourcesLayout(context, viewport, client, configureServices);
     }
 
     public static void SetupPage(BunitContext context, TestDashboardClient client, ISessionStorage? sessionStorage = null, string pathBase = "")

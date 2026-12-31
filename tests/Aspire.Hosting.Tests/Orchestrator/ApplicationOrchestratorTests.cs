@@ -634,6 +634,34 @@ public class ApplicationOrchestratorTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
+    public async Task InitialStatesPublishedCompletesAfterEveryResourcePublishesInitialState()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        builder.WithTestAndResourceLogging(testOutputHelper);
+
+        builder.AddResource(new CustomResource("first"));
+        builder.AddResource(new CustomResource("second"));
+
+        using var app = builder.Build();
+        var distributedAppModel = app.Services.GetRequiredService<DistributedApplicationModel>();
+
+        var events = new DcpExecutorEvents();
+        var resourceNotificationService = ResourceNotificationServiceTestHelpers.Create();
+
+        var appOrchestrator = CreateOrchestrator(distributedAppModel, notificationService: resourceNotificationService, dcpEvents: events);
+        await appOrchestrator.RunApplicationAsync();
+
+        var initialStatesPublished = resourceNotificationService.WaitForInitialStatesPublishedAsync(CancellationToken.None);
+        Assert.False(initialStatesPublished.IsCompleted);
+
+        await events.PublishAsync(new OnResourcesPreparedContext(CancellationToken.None));
+        await initialStatesPublished.DefaultTimeout();
+
+        Assert.True(resourceNotificationService.TryGetCurrentState("first", out _));
+        Assert.True(resourceNotificationService.TryGetCurrentState("second", out _));
+    }
+
+    [Fact]
     public async Task ParentPropertySetOnChildResource()
     {
         var builder = DistributedApplication.CreateBuilder();
@@ -1358,13 +1386,23 @@ public class ApplicationOrchestratorTests(ITestOutputHelper testOutputHelper)
         Assert.Null(snapshotEvent.Snapshot.State?.Style);
     }
 
-    [Fact]
-    public async Task OnResourceStarting_ToolResourceType_TransitionsToStarting()
+    [Theory]
+    [InlineData("custom")]
+    [InlineData("legacy")]
+    [InlineData("canonical")]
+    public async Task OnResourceStarting_ToolResourceType_TransitionsToStarting(string resourceKind)
     {
         var builder = DistributedApplication.CreateBuilder();
         builder.WithTestAndResourceLogging(testOutputHelper);
 
-        var resource = builder.AddResource(new CustomResource("tool"));
+#pragma warning disable ASPIREDOTNETTOOL, ASPIREDOTNETCLITOOL001 // Preserve Starting behavior for both tool contracts.
+        IResourceBuilder<IResource> resource = resourceKind switch
+        {
+            "legacy" => builder.AddDotnetTool("tool", "package"),
+            "canonical" => builder.AddDotnetCliTool("tool", "package"),
+            _ => builder.AddResource(new CustomResource("tool"))
+        };
+#pragma warning restore ASPIREDOTNETTOOL, ASPIREDOTNETCLITOOL001
 
         using var app = builder.Build();
         var distributedAppModel = app.Services.GetRequiredService<DistributedApplicationModel>();
@@ -1375,7 +1413,10 @@ public class ApplicationOrchestratorTests(ITestOutputHelper testOutputHelper)
         var appOrchestrator = CreateOrchestrator(distributedAppModel, notificationService: resourceNotificationService, dcpEvents: events);
         await appOrchestrator.RunApplicationAsync();
 
-        await events.PublishAsync(new OnResourceStartingContext(CancellationToken.None, KnownResourceTypes.Tool, resource.Resource, "tool-dcp"));
+        var resourceType = resourceKind == "custom" ? KnownResourceTypes.Tool : resource.Resource.GetResourceType();
+        Assert.Equal(KnownResourceTypes.Tool, resourceType);
+
+        await events.PublishAsync(new OnResourceStartingContext(CancellationToken.None, resourceType, resource.Resource, "tool-dcp"));
 
         Assert.True(resourceNotificationService.TryGetCurrentState("tool-dcp", out var snapshotEvent));
         Assert.Equal(KnownResourceStates.Starting, snapshotEvent.Snapshot.State?.Text);
@@ -2267,6 +2308,53 @@ public class ApplicationOrchestratorTests(ITestOutputHelper testOutputHelper)
 
         // Custom child (does not have own lifetime) SHOULD receive parent state
         Assert.Equal(KnownResourceStates.FailedToStart, customChildState);
+    }
+
+    [Fact]
+    public async Task ContainerChildResourcesReceiveParentExitCode()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        builder.WithTestAndResourceLogging(testOutputHelper);
+
+        var parentContainer = builder.AddContainer("parent-container", "parent-image");
+        var customChild = builder.AddResource(new CustomChildResource("custom-child", parentContainer.Resource));
+        var grandChild = builder.AddResource(new CustomChildResource("grand-child", customChild.Resource));
+
+        using var app = builder.Build();
+        var distributedAppModel = app.Services.GetRequiredService<DistributedApplicationModel>();
+
+        var events = new DcpExecutorEvents();
+        var resourceNotificationService = ResourceNotificationServiceTestHelpers.Create();
+
+        var appOrchestrator = CreateOrchestrator(distributedAppModel, notificationService: resourceNotificationService, dcpEvents: events);
+        await appOrchestrator.RunApplicationAsync();
+
+        await events.PublishAsync(new OnResourcesPreparedContext(CancellationToken.None));
+
+        await PublishParentStateAsync(KnownResourceStates.Exited, exitCode: 0);
+
+        Assert.Equal((KnownResourceStates.Exited, 0), GetStateAndExitCode(customChild.Resource.Name));
+        Assert.Equal((KnownResourceStates.Exited, 0), GetStateAndExitCode(grandChild.Resource.Name));
+
+        await PublishParentStateAsync(KnownResourceStates.Running, exitCode: null);
+
+        Assert.Equal((KnownResourceStates.Running, null), GetStateAndExitCode(customChild.Resource.Name));
+        Assert.Equal((KnownResourceStates.Running, null), GetStateAndExitCode(grandChild.Resource.Name));
+
+        Task PublishParentStateAsync(string state, int? exitCode) => events.PublishAsync(new OnResourceChangedContext(
+            CancellationToken.None,
+            KnownResourceTypes.Container,
+            parentContainer.Resource,
+            "parent-container-dcp",
+            new ResourceStatus(state, null, null),
+            PreviousState: null,
+            snapshot => snapshot with { State = state, ExitCode = exitCode }));
+
+        (string? State, int? ExitCode) GetStateAndExitCode(string resourceName)
+        {
+            Assert.True(resourceNotificationService.TryGetCurrentState(resourceName, out var resourceEvent));
+            return (resourceEvent.Snapshot.State?.Text, resourceEvent.Snapshot.ExitCode);
+        }
     }
 
     [Fact]

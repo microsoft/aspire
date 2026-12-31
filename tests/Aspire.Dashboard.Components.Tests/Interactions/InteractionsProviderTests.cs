@@ -1,4 +1,4 @@
-﻿// Licensed to the .NET Foundation under one or more agreements.
+// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Threading.Channels;
@@ -511,8 +511,10 @@ public partial class InteractionsProviderTests : DashboardTestContext
         await instance.DisposeAsync().DefaultTimeout();
     }
 
-    [Fact]
-    public async Task ReceiveData_UnresolvedParametersNotification_PrimaryActionOpensParameterForm()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ReceiveData_UnresolvedParametersNotification_OnlyPrimaryActionStartsPrompt(bool singleParameter)
     {
         var interactionsChannel = Channel.CreateUnbounded<WatchInteractionsResponseUpdate>();
         var sendInteractionUpdatesChannel = Channel.CreateUnbounded<WatchInteractionsRequestUpdate>();
@@ -532,7 +534,9 @@ public partial class InteractionsProviderTests : DashboardTestContext
         var navigationManager = Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>();
 
         var notification = new InteractionNotification { Intent = MessageIntent.Warning };
-        notification.RelatedResourceNames.Add(["first", "second"]);
+        string[] parameterNames = singleParameter ? ["first"] : ["first", "second"];
+        notification.RelatedResourceNames.Add(parameterNames);
+        var formUrl = singleParameter ? DashboardUrls.ResourceOverviewUrl("first") : "/resources?resource=first&resource=second";
         await interactionsChannel.Writer.WriteAsync(new WatchInteractionsResponseUpdate
         {
             InteractionId = 1,
@@ -544,18 +548,29 @@ public partial class InteractionsProviderTests : DashboardTestContext
             () => instance.OpenMessageBars.SingleOrDefault()?.InteractionId == 1,
             "Wait for message created.");
 
-        // The button opens the parameter form without answering the notification.
+        await cut.InvokeAsync(async () =>
+        {
+            navigationManager.NavigateTo(formUrl);
+            using (var panel = state.RegisterPanel())
+            {
+                panel.SetParameterNames(parameterNames);
+                await state.BeginInteractionAsync(panel);
+                Assert.False(sendInteractionUpdatesChannel.Reader.TryRead(out _));
+                Assert.Equal(1, instance.OpenMessageBars.Single().InteractionId);
+            }
+            navigationManager.NavigateTo("/");
+        });
+
         _messageBarProvider!.WaitForElement(".dashboard-message-bar-action").Click();
 
-        Assert.Equal("http://localhost/resources?resource=first&resource=second", navigationManager.Uri);
+        Assert.Equal(navigationManager.ToAbsoluteUri(formUrl).AbsoluteUri, navigationManager.Uri);
         Assert.Equal(1, instance.OpenMessageBars.Single().InteractionId);
         Assert.False(sendInteractionUpdatesChannel.Reader.TryRead(out _));
 
-        // The form accepts the notification once it shows every parameter.
         await cut.InvokeAsync(async () =>
         {
             using var panel = state.RegisterPanel();
-            panel.SetParameterNames(["first", "second"]);
+            panel.SetParameterNames(parameterNames);
             await state.BeginInteractionAsync(panel);
         });
 

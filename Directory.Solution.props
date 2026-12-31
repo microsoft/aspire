@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <!-- Solution restore does not import Directory.Build.props; keep its default in sync. -->
+    <RestoreUseStaticGraphEvaluation Condition="'$(RestoreUseStaticGraphEvaluation)' == ''">true</RestoreUseStaticGraphEvaluation>
+  </PropertyGroup>
+</Project>

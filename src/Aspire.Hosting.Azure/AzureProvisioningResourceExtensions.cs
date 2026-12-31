@@ -6,6 +6,7 @@ using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure;
 using Azure.Provisioning;
 using Azure.Provisioning.KeyVault;
+using Azure.Provisioning.Primitives;
 
 namespace Aspire.Hosting;
 
@@ -152,11 +153,11 @@ public static class AzureProvisioningResourceExtensions
         ArgumentNullException.ThrowIfNull(manifestExpressionProvider);
         ArgumentNullException.ThrowIfNull(infrastructure);
 
-        parameterName ??= GetNameFromValueExpression(manifestExpressionProvider);
+        parameterName ??= GetUniqueParameterName(infrastructure, GetNameFromValueExpression(manifestExpressionProvider), manifestExpressionProvider);
 
         infrastructure.AspireResource.Parameters[parameterName] = manifestExpressionProvider;
 
-        return GetOrAddParameter(infrastructure, parameterName, isSecure);
+        return GetOrAddParameter(infrastructure, parameterName, isSecure ?? ContainsSecret(manifestExpressionProvider));
     }
 
     /// <summary>
@@ -183,7 +184,7 @@ public static class AzureProvisioningResourceExtensions
         ArgumentNullException.ThrowIfNull(parameterResource);
         ArgumentNullException.ThrowIfNull(infrastructure);
 
-        parameterName ??= Infrastructure.NormalizeBicepIdentifier(parameterResource.Name);
+        parameterName ??= GetUniqueParameterName(infrastructure, Infrastructure.NormalizeBicepIdentifier(parameterResource.Name), parameterResource);
 
         infrastructure.AspireResource.Parameters[parameterName] = parameterResource;
 
@@ -213,7 +214,7 @@ public static class AzureProvisioningResourceExtensions
         ArgumentNullException.ThrowIfNull(outputReference);
         ArgumentNullException.ThrowIfNull(infrastructure);
 
-        parameterName ??= GetNameFromValueExpression(outputReference);
+        parameterName ??= GetUniqueParameterName(infrastructure, GetNameFromValueExpression(outputReference), outputReference);
 
         infrastructure.AspireResource.Parameters[parameterName] = outputReference;
 
@@ -271,8 +272,21 @@ public static class AzureProvisioningResourceExtensions
 
         infrastructure.AspireResource.Parameters[parameterName] = expression;
 
-        return GetOrAddParameter(infrastructure, parameterName);
+        return GetOrAddParameter(infrastructure, parameterName, isSecure: ContainsSecret(expression));
     }
+
+    // A value can carry a secret without being one, for example nested in an expression or a connection string.
+    // Keep ParameterResource first: ConnectionStringParameterResource is also an IResourceWithConnectionString
+    // whose expression contains the parameter itself, so matching it there would recurse forever.
+    internal static bool ContainsSecret(object? value) => value switch
+    {
+        ParameterResource parameter => parameter.Secret,
+        ReferenceExpression expression => expression.ValueProviders.Any(ContainsSecret),
+        IResourceWithConnectionString resource => ContainsSecret(resource.ConnectionStringExpression),
+        IAzureKeyVaultSecretReference => true,
+        ConnectionStringReference reference => ContainsSecret(reference.ConnectionStringExpression),
+        _ => false
+    };
 
     private static ProvisioningParameter GetOrAddParameter(AzureResourceInfrastructure infrastructure, string parameterName, bool? isSecure = null)
     {
@@ -289,6 +303,40 @@ public static class AzureProvisioningResourceExtensions
         }
 
         return parameter;
+    }
+
+    // Derived parameter names are lossy: braces are removed and '.' and '-' both become '_', so distinct
+    // values can map to the same name. For example, "{storage-region.value}" and "Storage.{region.value}"
+    // both become "storage_region_value". Without a check, the second call would overwrite the first binding
+    // and every reference would receive the last value. Keep the derived name when it is unused or already
+    // bound to the same value expression, and otherwise append a numeric suffix. Any other occupant of the
+    // name counts as a collision: a literal or other non-expression binding (for example, from WithParameter),
+    // a Bicep parameter declared without an Aspire binding (for example, 'location'), or a variable or resource,
+    // because Bicep parameters share one namespace with them. Explicit parameter names are left alone because
+    // callers choose them deliberately.
+    private static string GetUniqueParameterName(AzureResourceInfrastructure infrastructure, string baseName, IManifestExpressionProvider value)
+    {
+        var parameterName = baseName;
+        for (var suffix = 2; IsNameTakenByAnotherValue(infrastructure, parameterName, value); suffix++)
+        {
+            parameterName = $"{baseName}_{suffix}";
+        }
+
+        return parameterName;
+    }
+
+    private static bool IsNameTakenByAnotherValue(AzureResourceInfrastructure infrastructure, string parameterName, IManifestExpressionProvider value)
+    {
+        if (infrastructure.AspireResource.Parameters.TryGetValue(parameterName, out var existing))
+        {
+            return existing is not IManifestExpressionProvider existingProvider ||
+                existingProvider.ValueExpression != value.ValueExpression;
+        }
+
+        // Outputs have their own Bicep namespace ("param name" and "output name" can coexist), so they don't collide.
+        return infrastructure.GetProvisionableResources()
+            .OfType<NamedProvisionableConstruct>()
+            .Any(construct => construct is not ProvisioningOutput && construct.BicepIdentifier == parameterName);
     }
 
     private static string GetNameFromValueExpression(IManifestExpressionProvider ep)

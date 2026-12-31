@@ -9,8 +9,8 @@
 
   -Mode Start   Launches a detached, below-normal-priority pwsh sampler and returns.
   -Mode Sample  The sampler loop itself (started by -Mode Start).
-  -Mode Stop    Stops the sampler and prints a peak/minimum summary to the log and
-                the job summary.
+  -Mode Stop    Stops the sampler and prints a peak/minimum summary to the log.
+                Pass -WriteJobSummary to also publish it to the job summary.
 
   Output goes to -OutputDirectory, which callers place under a directory that an
   existing `if: always()` upload already collects:
@@ -34,7 +34,9 @@ param(
     [int]$IntervalSeconds = 20,
 
     [ValidateRange(1, 50)]
-    [int]$TopProcessCount = 5
+    [int]$TopProcessCount = 5,
+
+    [switch]$WriteJobSummary
 )
 
 $ErrorActionPreference = 'Continue'
@@ -271,7 +273,7 @@ function Invoke-Stop {
             "Raw samples and top processes are in the job's diagnostics artifact under ``$(Split-Path -Leaf $OutputDirectory)``."
         )
         $summary | ForEach-Object { Write-Host $_ }
-        if ($env:GITHUB_STEP_SUMMARY) {
+        if ($WriteJobSummary -and $env:GITHUB_STEP_SUMMARY) {
             Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value $summary
         }
     }

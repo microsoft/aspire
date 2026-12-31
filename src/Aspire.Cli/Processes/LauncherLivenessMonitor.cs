@@ -24,11 +24,9 @@ namespace Aspire.Cli.Processes;
 internal sealed class LauncherLivenessMonitor : IAsyncDisposable
 {
     private readonly ParentProcessLivenessMonitor _monitor;
+    private volatile bool _launcherExited;
 
-    private LauncherLivenessMonitor(ParentProcessLivenessMonitor monitor)
-    {
-        _monitor = monitor;
-    }
+    public bool LauncherExited => _launcherExited;
 
     /// <summary>
     /// Starts a monitor when the launcher identity is present in configuration (i.e. this process is a detached child). 
@@ -48,7 +46,17 @@ internal sealed class LauncherLivenessMonitor : IAsyncDisposable
         var launcherStartedUnix = ProcessStartTimeHelper.TryParseStartTimeUnixSeconds(configuration[KnownConfigNames.CliLauncherProcessStarted]);
         logger.LogDebug("Detached child: watching launcher process {LauncherPid} until the AppHost is ready.", launcherPid);
 
-        var monitor = ParentProcessLivenessMonitor.Start(
+        return new LauncherLivenessMonitor(launcherPid, launcherStartedUnix, cancelOnLauncherExit, timeProvider, logger);
+    }
+
+    private LauncherLivenessMonitor(
+        int launcherPid,
+        long? launcherStartedUnix,
+        CancellationTokenSource cancelOnLauncherExit,
+        TimeProvider timeProvider,
+        ILogger logger)
+    {
+        _monitor = ParentProcessLivenessMonitor.Start(
             launcherPid,
             launcherStartedUnix,
             _ =>
@@ -61,6 +69,8 @@ internal sealed class LauncherLivenessMonitor : IAsyncDisposable
                 {
                     if (!cancelOnLauncherExit.IsCancellationRequested)
                     {
+                        // Publish the cause before cancellation can resume the AppHost wait inline.
+                        _launcherExited = true;
                         cancelOnLauncherExit.Cancel();
                     }
                 }
@@ -72,8 +82,6 @@ internal sealed class LauncherLivenessMonitor : IAsyncDisposable
                 return Task.CompletedTask;
             },
             timeProvider);
-
-        return new LauncherLivenessMonitor(monitor);
     }
 
     public ValueTask DisposeAsync() => _monitor.DisposeAsync();

@@ -46,14 +46,17 @@ public class ResourceActionsTests : DashboardTestContext
         Assert.Equal(navigation.ToAbsoluteUri(expectedPath).AbsoluteUri, navigation.Uri);
 
         var menuItems = cut.FindComponent<AspireMenuButton>().Instance.ItemsProvider();
-        var expectedItems = new List<string> { ControlsStrings.ActionViewDetailsText };
+        var expectedItems = new List<string?> { ControlsStrings.ActionViewDetailsText };
         if (expectTerminal)
         {
             expectedItems.Add(TerminalStrings.TerminalTitle);
         }
         expectedItems.Add(DashboardResources.ResourceActionConsoleLogsText);
+        // View JSON is rarely used, so it's last in the menu and separated from the navigation items by a divider.
+        expectedItems.Add(null);
         expectedItems.Add(ControlsStrings.ViewJson);
         Assert.Equal(expectedItems, menuItems.Select(item => item.Text));
+        Assert.True(menuItems[^2].IsDivider);
 
         var consoleLogs = Assert.Single(menuItems, item => item.Text == DashboardResources.ResourceActionConsoleLogsText);
         await cut.InvokeAsync(consoleLogs.OnClick!);
@@ -118,7 +121,7 @@ public class ResourceActionsTests : DashboardTestContext
         Assert.Single(cut.FindComponents<FluentButton>());
         var menuItems = cut.FindComponent<AspireMenuButton>().Instance.ItemsProvider();
         Assert.Equal(
-            new[] { ControlsStrings.ActionViewDetailsText, TerminalStrings.TerminalTitle, DashboardResources.ResourceActionConsoleLogsText, ControlsStrings.ViewJson },
+            new[] { ControlsStrings.ActionViewDetailsText, TerminalStrings.TerminalTitle, DashboardResources.ResourceActionConsoleLogsText, null, ControlsStrings.ViewJson },
             menuItems.Select(item => item.Text));
 
         var terminal = Assert.Single(menuItems, item => item.Text == TerminalStrings.TerminalTitle);

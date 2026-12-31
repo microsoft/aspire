@@ -184,7 +184,7 @@
                                                                 {
                                                                     icon = new Icons.Filled.Size16.Database();
                                                                 }
-                                                                else if (context.Span.Attributes.HasKey("messaging.system"))
+                                                                else if (TraceHelpers.HasMessagingSystem(context.Span.Attributes))
                                                                 {
                                                                     icon = new Icons.Filled.Size16.Mail();
                                                                 }

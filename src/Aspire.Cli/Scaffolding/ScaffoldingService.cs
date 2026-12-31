@@ -1,17 +1,18 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aspire.Cli.Configuration;
-using Aspire.Cli.DotNet;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Telemetry;
 using Aspire.Cli.Utils;
 using Aspire.Hosting.Utils;
+using Aspire.Shared;
 using Microsoft.Extensions.Logging;
 
 namespace Aspire.Cli.Scaffolding;
@@ -23,8 +24,18 @@ namespace Aspire.Cli.Scaffolding;
 internal sealed class ScaffoldingService : IScaffoldingService
 {
     private const string PackageJsonFileName = "package.json";
+    private const string PnpmWorkspaceFileName = "pnpm-workspace.yaml";
+    private const string YarnLockFileName = "yarn.lock";
     private const string VsCodeSettingsFileName = ".vscode/settings.json";
     internal const string BrownfieldTypeScriptAppHostDirectoryName = "aspire-apphost";
+
+    private const string NestedPnpmWorkspaceContent = """
+        packages:
+          - .
+        allowBuilds:
+          esbuild: true
+
+        """;
 
     private static readonly JsonSerializerOptions s_scaffoldJsonSerializerOptions = new()
     {
@@ -48,7 +59,7 @@ internal sealed class ScaffoldingService : IScaffoldingService
     private readonly CliExecutionContext _executionContext;
     private readonly ProfilingTelemetry _profilingTelemetry;
     private readonly IFeatures _features;
-    private readonly IProcessExecutionFactory _processExecutionFactory;
+    private readonly IChildProcessFactory _childProcessFactory;
 
     public ScaffoldingService(
         IAppHostServerProjectFactory appHostServerProjectFactory,
@@ -60,7 +71,7 @@ internal sealed class ScaffoldingService : IScaffoldingService
         CliExecutionContext executionContext,
         ProfilingTelemetry profilingTelemetry,
         IFeatures features,
-        IProcessExecutionFactory processExecutionFactory)
+        IChildProcessFactory childProcessFactory)
     {
         _appHostServerProjectFactory = appHostServerProjectFactory;
         _serverSessionFactory = serverSessionFactory;
@@ -71,7 +82,7 @@ internal sealed class ScaffoldingService : IScaffoldingService
         _executionContext = executionContext;
         _profilingTelemetry = profilingTelemetry;
         _features = features;
-        _processExecutionFactory = processExecutionFactory;
+        _childProcessFactory = childProcessFactory;
     }
 
     /// <inheritdoc />
@@ -136,7 +147,7 @@ internal sealed class ScaffoldingService : IScaffoldingService
         if (integrations.Any(i => i.Source == IntegrationSource.Npm)
             && !KnownFeatures.IsHostingIntegrationsEnabled(_features, config))
         {
-            throw new InvalidOperationException(ErrorStrings.HostingIntegrationsFeatureNotEnabled);
+            throw new InvalidOperationException(string.Format(CultureInfo.CurrentCulture, ErrorStrings.HostingIntegrationsFeatureNotEnabled, "aspire config set features.experimentalHostingIntegrations true"));
         }
 
         if (codeGenPackage is not null)
@@ -239,6 +250,8 @@ internal sealed class ScaffoldingService : IScaffoldingService
 
         if (IsNestedBrownfieldTypeScriptAppHost(directory, scaffoldDirectory, language))
         {
+            var toolchain = TypeScriptAppHostToolchainResolver.Resolve(scaffoldDirectory, _environment, _logger);
+            EnsureNestedBrownfieldTypeScriptToolchainFiles(scaffoldDirectory, toolchain);
             await AddRootTypeScriptAppHostScriptsAsync(directory, scaffoldDirectory, cancellationToken);
         }
 
@@ -319,6 +332,35 @@ internal sealed class ScaffoldingService : IScaffoldingService
                scaffoldDirectory.FullName.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
                StringComparison.Ordinal);
 
+    internal static void EnsureNestedBrownfieldTypeScriptToolchainFiles(DirectoryInfo appHostDirectory, TypeScriptAppHostToolchain toolchain)
+    {
+        switch (toolchain)
+        {
+            case TypeScriptAppHostToolchain.Yarn:
+                // Yarn 2+ rejects a nested package that is not listed in its parent's workspace. An empty
+                // lockfile establishes the generated AppHost as an independent project without changing
+                // the user's workspace package graph. See https://yarnpkg.com/features/workspaces.
+                EnsureFileExists(appHostDirectory, YarnLockFileName, string.Empty);
+                break;
+            case TypeScriptAppHostToolchain.Pnpm:
+                // pnpm 11 fails installs with unreviewed dependency build scripts. The generated AppHost
+                // owns tsx, whose esbuild dependency requires a postinstall, so approve only that reviewed
+                // package in the isolated AppHost. pnpm 10 also requires a nonempty packages list, and
+                // `.` includes only this workspace root. See https://pnpm.io/settings/build#allowbuilds.
+                EnsureFileExists(appHostDirectory, PnpmWorkspaceFileName, NestedPnpmWorkspaceContent);
+                break;
+        }
+    }
+
+    private static void EnsureFileExists(DirectoryInfo directory, string fileName, string content)
+    {
+        var filePath = Path.Combine(directory.FullName, fileName);
+        if (!File.Exists(filePath))
+        {
+            File.WriteAllText(filePath, content);
+        }
+    }
+
     private async Task AddRootTypeScriptAppHostScriptsAsync(DirectoryInfo rootDirectory, DirectoryInfo appHostDirectory, CancellationToken cancellationToken)
     {
         var packageJsonPath = Path.Combine(rootDirectory.FullName, PackageJsonFileName);
@@ -343,8 +385,7 @@ internal sealed class ScaffoldingService : IScaffoldingService
 
         if (preservedScriptNames.Count > 0)
         {
-            _interactionService.DisplayMessage(
-                KnownEmojis.PoliceCarLight,
+            _interactionService.DisplayWarning(
                 $"Preserved existing package.json script(s) {string.Join(", ", preservedScriptNames)}. Run the AppHost directly from {relativeAppHostDirectory} or remove the existing script(s) and rerun 'aspire init' to regenerate the root delegates.");
         }
 
@@ -456,12 +497,12 @@ internal sealed class ScaffoldingService : IScaffoldingService
         if (TypeScriptAppHostToolchainResolver.IsTypeScriptLanguage(language))
         {
             var toolchain = TypeScriptAppHostToolchainResolver.Resolve(directory, _environment, _logger);
-            runtimeSpec = TypeScriptAppHostToolchainResolver.ApplyToRuntimeSpec(runtimeSpec, toolchain);
+            runtimeSpec = TypeScriptAppHostToolchainResolver.ApplyToRuntimeSpec(runtimeSpec, toolchain, directory);
         }
 
-        var runtime = new GuestRuntime(runtimeSpec, _logger, PathLookupHelper.FindFullPathFromPath, _environment, _profilingTelemetry, _processExecutionFactory);
+        var runtime = new GuestRuntime(runtimeSpec, _logger, PathLookupHelper.FindFullPathFromPath, _environment, _profilingTelemetry, _childProcessFactory);
 
-        var (initResult, initOutput) = await runtime.InitializeAsync(directory, cancellationToken);
+        var (initResult, initOutput) = await runtime.InitializeAsync(directory, statusDisplay: null, cancellationToken);
         if (initResult != 0)
         {
             var lines = initOutput.GetLines().ToArray();
@@ -479,7 +520,9 @@ internal sealed class ScaffoldingService : IScaffoldingService
         var (result, output) = await runtime.InstallDependenciesAsync(
             directory,
             new Dictionary<string, string>(),
-            cancellationToken);
+            statusDisplay: null,
+            cancellationToken,
+            updateDependencies: true);
         if (result != 0)
         {
             var lines = output.GetLines().ToArray();
@@ -490,8 +533,7 @@ internal sealed class ScaffoldingService : IScaffoldingService
                     _interactionService.DisplayLines(lines);
                 }
 
-                _interactionService.DisplayMessage(
-                    KnownEmojis.PoliceCarLight,
+                _interactionService.DisplayWarning(
                     MissingJavaScriptToolWarning.GetMessage(directory, language, _environment));
                 return 0;
             }

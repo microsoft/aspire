@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Text.Json.Nodes;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.RemoteHost;
+using Aspire.Hosting.RemoteHost.Ats;
 using Aspire.TestUtilities;
 using Aspire.TypeSystem;
 using Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes;
@@ -46,13 +47,32 @@ public class AtsRustCodeGeneratorTests
 
     [Fact]
     [RequiresTools(["cargo"])]
-    public async Task GeneratedTerminalCallback_SupportsDefaultsAndCamelCaseDtos()
+#pragma warning disable ASPIRECERTIFICATES001 // Exercise a generated DTO containing reference expressions.
+    public async Task GeneratedSdk_SupportsTerminalCallbacksAndReferenceExpressionDtos()
     {
         var directory = Directory.CreateTempSubdirectory();
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        await using var handles = new HandleRegistry();
+        using var cancellationTokens = new CancellationTokenRegistry();
         try
         {
-            var files = _generator.GenerateDistributedApplication(CreateContextFromBothAssemblies());
+            var atsContext = CreateContextFromBothAssemblies();
+            var marshaller = new AtsMarshaller(handles, atsContext, cancellationTokens,
+                new Lazy<AtsCallbackProxyFactory>(() => throw new InvalidOperationException("Callbacks are not used in this test.")));
+            var providerHandle = handles.Register(ReferenceExpression.Create($"cache.example"), AtsConstants.ReferenceExpressionTypeId);
+            var trueHandle = handles.Register(ReferenceExpression.Create($"True"), AtsConstants.ReferenceExpressionTypeId);
+            var falseHandle = handles.Register(ReferenceExpression.Create($"False"), AtsConstants.ReferenceExpressionTypeId);
+            var input = new CertificateTrustExecutionConfigurationContext
+            {
+                CertificateBundlePath = ReferenceExpression.Create($"original-bundle"),
+                CertificateDirectoriesPath = ReferenceExpression.Create($"original-directory"),
+                RootCertificatesPath = "/certificates",
+                IsContainer = true
+            };
+            var inputJson = Assert.IsType<JsonObject>(marshaller.MarshalToJson(input));
+            await File.WriteAllTextAsync(Path.Combine(directory.FullName, "host-dto.json"), inputJson.ToJsonString(), timeout.Token);
+
+            var files = _generator.GenerateDistributedApplication(atsContext);
             foreach (var (name, content) in files)
             {
                 await File.WriteAllTextAsync(Path.Combine(directory.FullName, name), content, timeout.Token);
@@ -76,7 +96,10 @@ public class AtsRustCodeGeneratorTests
                 lazy_static = "1.4"
                 """, timeout.Token);
             await File.WriteAllTextAsync(Path.Combine(directory.FullName, "terminal.rs"), """
-                use terminal_callback_probe::{ExecutableResource, TerminalOptions};
+                use terminal_callback_probe::{
+                    ref_expr, CertificateTrustExecutionConfigurationContext, ExecutableResource,
+                    ReferenceExpression, TerminalOptions,
+                };
                 use serde_json::json;
 
                 // Compile default-preserving and configured callbacks without a running AppHost.
@@ -107,6 +130,144 @@ public class AtsRustCodeGeneratorTests
                     ).unwrap();
                     assert_eq!(exported.rows, 50.0);
                 }
+
+                #[test]
+                fn reference_expression_deserializes_expr_envelope() {
+                    let restored: ReferenceExpression = serde_json::from_value(
+                        json!({"$expr": {"format": "hello {0}", "valueProviders": ["world"]}})
+                    ).unwrap();
+                    assert_eq!(restored.format.as_deref(), Some("hello {0}"));
+                    assert_eq!(restored.args, Some(vec![json!("world")]));
+                }
+
+                #[test]
+                fn reference_expression_round_trips_wire_and_legacy_shapes() {
+                    let provider = json!({"$handle": "provider-id"});
+                    let expr = ref_expr("redis://{0}:{1}", vec![provider.clone(), json!("6379")]);
+                    let expected = json!({
+                        "$expr": {"format": "redis://{0}:{1}", "valueProviders": [provider, "6379"]}
+                    });
+                    assert_eq!(serde_json::to_value(&expr).unwrap(), expected);
+                    assert_eq!(serde_json::to_value(vec![expr.clone()]).unwrap(), json!([expected.clone()]));
+                    let restored: ReferenceExpression = serde_json::from_value(expected.clone()).unwrap();
+                    assert_eq!(restored.to_json(), expected);
+
+                    let condition = json!({"$handle": "condition-id"});
+                    let conditional = ReferenceExpression::create_conditional(
+                        condition.clone(), "True", expr.clone(), ref_expr("fallback-{0}", vec![json!("backup")])
+                    );
+                    let conditional_json = json!({
+                        "$expr": {
+                            "condition": condition,
+                            "whenTrue": expected,
+                            "whenFalse": {"$expr": {"format": "fallback-{0}", "valueProviders": ["backup"]}},
+                            "matchValue": "True"
+                        }
+                    });
+                    assert_eq!(serde_json::to_value(&conditional).unwrap(), conditional_json);
+                    let restored: ReferenceExpression = serde_json::from_value(conditional_json.clone()).unwrap();
+                    assert_eq!(restored.to_json(), conditional_json);
+
+                    let legacy: ReferenceExpression = serde_json::from_value(
+                        json!({"format": "legacy-{0}", "args": ["value"]})
+                    ).unwrap();
+                    assert_eq!(legacy.to_json(), json!({"$expr": {"format": "legacy-{0}", "valueProviders": ["value"]}}));
+
+                    let legacy_conditional: ReferenceExpression = serde_json::from_value(json!({
+                        "condition": {"$handle": "condition-id"},
+                        "when_true": {"format": "yes", "args": []},
+                        "when_false": {"format": "no", "args": []},
+                        "match_value": "enabled",
+                        "is_conditional": true
+                    })).unwrap();
+                    assert_eq!(legacy_conditional.to_json(), json!({
+                        "$expr": {
+                            "condition": {"$handle": "condition-id"},
+                            "whenTrue": {"$expr": {"format": "yes", "valueProviders": []}},
+                            "whenFalse": {"$expr": {"format": "no", "valueProviders": []}},
+                            "matchValue": "enabled"
+                        }
+                    }));
+
+                    let literal: ReferenceExpression = serde_json::from_value(
+                        json!({"$expr": {"format": "literal"}})
+                    ).unwrap();
+                    assert_eq!(literal.to_json(), json!({"$expr": {"format": "literal", "valueProviders": []}}));
+                    let default_match: ReferenceExpression = serde_json::from_value(json!({
+                        "$expr": {
+                            "condition": {"$handle": "condition-id"},
+                            "whenTrue": {"$expr": {"format": "yes"}},
+                            "whenFalse": {"$expr": {"format": "no"}}
+                        }
+                    })).unwrap();
+                    assert_eq!(default_match.to_json(), json!({
+                        "$expr": {
+                            "condition": {"$handle": "condition-id"},
+                            "whenTrue": {"$expr": {"format": "yes", "valueProviders": []}},
+                            "whenFalse": {"$expr": {"format": "no", "valueProviders": []}},
+                            "matchValue": "True"
+                        }
+                    }));
+
+                    for invalid in [
+                        json!({"$expr": {}}),
+                        json!({"$expr": {"condition": {"$handle": "condition-id"}, "whenTrue": expected}}),
+                        json!({"$expr": {"condition": null, "format": "must not fall back"}}),
+                        json!({"$expr": ["not", "an", "object"]}),
+                        json!({"$expr": null, "format": "must not fall back"}),
+                    ] {
+                        assert!(serde_json::from_value::<ReferenceExpression>(invalid).is_err());
+                    }
+                }
+
+                #[test]
+                fn reference_expression_dto_round_trips_through_host() {
+                    let input: CertificateTrustExecutionConfigurationContext = serde_json::from_slice(
+                        &std::fs::read("host-dto.json").unwrap()
+                    ).unwrap();
+                    assert_eq!(
+                        input.certificate_bundle_path.to_json(),
+                        json!({"$expr": {"format": "original-bundle", "valueProviders": []}})
+                    );
+                    assert_eq!(
+                        input.certificate_directories_path.to_json(),
+                        json!({"$expr": {"format": "original-directory", "valueProviders": []}})
+                    );
+
+                    let provider = json!({"$handle": std::env::var("ASPIRE_TEST_PROVIDER_HANDLE").unwrap()});
+                    let true_condition = json!({"$handle": std::env::var("ASPIRE_TEST_TRUE_HANDLE").unwrap()});
+                    let false_condition = json!({"$handle": std::env::var("ASPIRE_TEST_FALSE_HANDLE").unwrap()});
+                    let value = ref_expr("redis://{0}:{1}", vec![provider, json!("6379")]);
+                    let fallback = ref_expr("fallback-{0}", vec![json!("backup")]);
+                    let when_true = ReferenceExpression::create_conditional(
+                        true_condition.clone(), "True", value.clone(), fallback.clone()
+                    );
+                    let when_false = ReferenceExpression::create_conditional(
+                        false_condition, "True", value.clone(), fallback
+                    );
+                    let nested = ReferenceExpression::create_conditional(
+                        true_condition, "True", when_true, ref_expr("outer-fallback", vec![])
+                    );
+                    let dto = CertificateTrustExecutionConfigurationContext {
+                        certificate_bundle_path: value.clone(),
+                        certificate_directories_path: nested,
+                        root_certificates_path: "/certificates".to_string(),
+                        is_container: Some(true),
+                    };
+                    let dto_json = serde_json::to_value(&dto).unwrap();
+                    assert_eq!(serde_json::to_value(dto.to_map()).unwrap(), dto_json);
+                    let restored: CertificateTrustExecutionConfigurationContext =
+                        serde_json::from_value(dto_json.clone()).unwrap();
+                    assert_eq!(serde_json::to_value(restored).unwrap(), dto_json);
+
+                    let output = json!({
+                        "dto": dto_json,
+                        "direct": value.to_json(),
+                        "array": [value],
+                        "falseConditional": when_false,
+                    });
+                    std::fs::write("rust-expressions.json", serde_json::to_vec(&output).unwrap()).unwrap();
+                }
                 """, timeout.Token);
             using var process = new Process
             {
@@ -119,6 +280,9 @@ public class AtsRustCodeGeneratorTests
                     ArgumentList = { "test", "--quiet", "--test", "terminal" }
                 }
             };
+            process.StartInfo.Environment["ASPIRE_TEST_PROVIDER_HANDLE"] = providerHandle;
+            process.StartInfo.Environment["ASPIRE_TEST_TRUE_HANDLE"] = trueHandle;
+            process.StartInfo.Environment["ASPIRE_TEST_FALSE_HANDLE"] = falseHandle;
             process.Start();
             var stdout = process.StandardOutput.ReadToEndAsync(timeout.Token);
             var stderr = process.StandardError.ReadToEndAsync(timeout.Token);
@@ -135,12 +299,30 @@ public class AtsRustCodeGeneratorTests
                     await process.WaitForExitAsync();
                 }
             }
+
+            var outputJson = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(directory.FullName, "rust-expressions.json"), timeout.Token));
+            Assert.NotNull(outputJson);
+            var context = new AtsMarshaller.UnmarshalContext { CapabilityId = "test/capability", ParameterName = "options" };
+            var output = Assert.IsType<CertificateTrustExecutionConfigurationContext>(
+                marshaller.UnmarshalFromJson(outputJson["dto"], typeof(CertificateTrustExecutionConfigurationContext), context));
+            Assert.Equal("redis://cache.example:6379", await output.CertificateBundlePath.GetValueAsync(default));
+            Assert.Equal("redis://cache.example:6379", await output.CertificateDirectoriesPath.GetValueAsync(default));
+            var direct = Assert.IsType<ReferenceExpression>(
+                marshaller.UnmarshalFromJson(outputJson["direct"], typeof(ReferenceExpression), context));
+            Assert.Equal("redis://cache.example:6379", await direct.GetValueAsync(default));
+            var array = Assert.IsType<ReferenceExpression[]>(
+                marshaller.UnmarshalFromJson(outputJson["array"], typeof(ReferenceExpression[]), context));
+            Assert.Equal("redis://cache.example:6379", await Assert.Single(array).GetValueAsync(default));
+            var whenFalse = Assert.IsType<ReferenceExpression>(
+                marshaller.UnmarshalFromJson(outputJson["falseConditional"], typeof(ReferenceExpression), context));
+            Assert.Equal("fallback-backup", await whenFalse.GetValueAsync(default));
         }
         finally
         {
             directory.Delete(recursive: true);
         }
     }
+#pragma warning restore ASPIRECERTIFICATES001
 
     [Fact]
     public void GenerateDistributedApplication_NullablePrimitiveArrayElementsUseOptions()

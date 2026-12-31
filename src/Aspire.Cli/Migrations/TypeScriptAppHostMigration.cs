@@ -348,14 +348,13 @@ internal sealed class TypeScriptAppHostMigration : IMigration
 
             var success = await _interactionService.ShowStatusAsync(
                 MigrationStrings.RegeneratingStatus,
-                async () => await guestProject.BuildAndGenerateSdkAsync(appHostDirectory, cancellationToken: cancellationToken),
+                async () => await guestProject.BuildAndGenerateSdkAsync(appHostDirectory, updateDependencies: true, cancellationToken: cancellationToken),
                 emoji: KnownEmojis.Gear);
 
             if (!success)
             {
-                _interactionService.DisplayMessage(
-                    KnownEmojis.PoliceCarLight,
-                    $"[yellow]{Markup.Escape(MigrationStrings.RegenerateFailedWarning)}[/]",
+                _interactionService.DisplayWarning(
+                    $"[yellow]{Markup.Escape(string.Format(CultureInfo.CurrentCulture, MigrationStrings.RegenerateFailedWarning, "aspire restore"))}[/]",
                     allowMarkup: true);
             }
         }
@@ -366,9 +365,8 @@ internal sealed class TypeScriptAppHostMigration : IMigration
         catch (Exception ex)
         {
             _logger.LogDebug(ex, "SDK regeneration after migration failed");
-            _interactionService.DisplayMessage(
-                KnownEmojis.PoliceCarLight,
-                $"[yellow]{Markup.Escape(MigrationStrings.RegenerateFailedWarning)}[/]",
+            _interactionService.DisplayWarning(
+                $"[yellow]{Markup.Escape(string.Format(CultureInfo.CurrentCulture, MigrationStrings.RegenerateFailedWarning, "aspire restore"))}[/]",
                 allowMarkup: true);
         }
     }

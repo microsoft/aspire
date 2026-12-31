@@ -20,6 +20,18 @@ namespace Aspire.Hosting.Azure.Tests;
 public class AzureEventHubsExtensionsTests(ITestOutputHelper testOutputHelper)
 {
     [Fact]
+    public void RunAsEmulatorWaitsForBackingStorage()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var eventHubs = builder.AddAzureEventHubs("eventhubs").RunAsEmulator();
+        var storage = Assert.Single(builder.Resources.OfType<AzureStorageResource>());
+        var wait = Assert.Single(eventHubs.Resource.Annotations.OfType<WaitAnnotation>());
+        Assert.Same(storage, wait.Resource);
+        Assert.Equal(WaitType.WaitUntilHealthy, wait.WaitType);
+        Assert.Empty(storage.Annotations.OfType<WaitAnnotation>());
+    }
+
+    [Fact]
     [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task VerifyWaitForOnEventHubsEmulatorBlocksDependentResources()
     {

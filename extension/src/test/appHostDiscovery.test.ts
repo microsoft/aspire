@@ -377,6 +377,45 @@ suite('AppHost discovery', () => {
             }
         });
 
+        test('invalidates cached Python candidates when their AppHost file is deleted', async () => {
+            const clock = sandbox.useFakeTimers();
+            let onPythonDeleted: ((uri: vscode.Uri) => void) | undefined;
+            sandbox.stub(vscode.workspace, 'createFileSystemWatcher').callsFake(pattern => ({
+                ignoreCreateEvents: false,
+                ignoreChangeEvents: false,
+                ignoreDeleteEvents: false,
+                onDidCreate: () => ({ dispose: () => { } }),
+                onDidChange: () => ({ dispose: () => { } }),
+                onDidDelete: callback => {
+                    if (typeof pattern !== 'string' && pattern.pattern === '**/apphost.py') {
+                        onPythonDeleted = callback;
+                    }
+                    return { dispose: () => { } };
+                },
+                dispose: () => { },
+            }));
+            const candidate = { path: buildPath('workspace', 'apphost.py'), language: 'python', status: 'buildable' };
+            const spawnStub = sandbox.stub(cliModule, 'spawnCliProcess').callsFake((_terminalProvider, _command, _args, options) => {
+                emitLsOutput(options, spawnStub.callCount === 1 ? [candidate] : []);
+                return { kill: () => { } } as any;
+            });
+            const service = new AppHostDiscoveryService(makeTerminalProvider());
+            const folder = makeWorkspaceFolder(buildPath('workspace'));
+
+            try {
+                assert.deepStrictEqual(await service.discover(folder), [candidate]);
+                assert.ok(onPythonDeleted);
+                onPythonDeleted(vscode.Uri.file(candidate.path));
+                await clock.tickAsync(250);
+
+                assert.deepStrictEqual(await service.discover(folder), []);
+                assert.strictEqual(spawnStub.callCount, 2);
+            }
+            finally {
+                service.dispose();
+            }
+        });
+
         test('forgetting a workspace folder retires its watchers and cache without cancelling subscribers', async () => {
             const watcherDisposals: sinon.SinonSpy[] = [];
             sandbox.stub(vscode.workspace, 'createFileSystemWatcher').callsFake(() => {

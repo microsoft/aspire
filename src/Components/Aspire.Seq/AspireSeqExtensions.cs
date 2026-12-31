@@ -41,8 +41,11 @@ public static class AspireSeqExtensions
         settings.Traces.ExportProcessorType = ExportProcessorType.Batch;
 
         var configSection = builder.Configuration.GetSection(DefaultConfigSectionName);
-        var namedConfigSection = builder.Configuration.GetSection(connectionName);
+        var legacyNamedConfigSection = builder.Configuration.GetSection(connectionName);
+        var namedConfigSection = configSection.GetSection(connectionName);
         configSection.Bind(settings);
+        // Preserve the legacy root-level named section while preferring the standard integration-specific section.
+        legacyNamedConfigSection.Bind(settings);
         namedConfigSection.Bind(settings);
 
         if (builder.Configuration.TryGetConnectionString(connectionName, out var connectionString))
@@ -54,8 +57,9 @@ public static class AspireSeqExtensions
 
         if (!string.IsNullOrEmpty(settings.ServerUrl))
         {
-            settings.Logs.Endpoint = new Uri($"{settings.ServerUrl}/ingest/otlp/v1/logs");
-            settings.Traces.Endpoint = new Uri($"{settings.ServerUrl}/ingest/otlp/v1/traces");
+            var serverUrl = settings.ServerUrl.TrimEnd('/');
+            settings.Logs.Endpoint = new Uri($"{serverUrl}/ingest/otlp/v1/logs");
+            settings.Traces.Endpoint = new Uri($"{serverUrl}/ingest/otlp/v1/traces");
         }
         if (!string.IsNullOrEmpty(settings.ApiKey))
         {

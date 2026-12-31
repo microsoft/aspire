@@ -2460,6 +2460,7 @@ package aspire;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /** TestConfigDto DTO. */
 @SuppressWarnings({"all", "unchecked", "serial"})
@@ -2468,36 +2469,53 @@ public class TestConfigDto implements JsonSerializable {
     private double port;
     private boolean enabled;
     private String optionalField;
+    private final Set<String> __aspirePresentFields = new java.util.HashSet<>();
 
     public String getName() { return name; }
-    public void setName(String value) { this.name = value; }
+    public void setName(String value) { this.name = value; __aspirePresentFields.add("name"); }
     public double getPort() { return port; }
-    public void setPort(double value) { this.port = value; }
+    public void setPort(double value) { this.port = value; __aspirePresentFields.add("port"); }
     public boolean getEnabled() { return enabled; }
-    public void setEnabled(boolean value) { this.enabled = value; }
+    public void setEnabled(boolean value) { this.enabled = value; __aspirePresentFields.add("enabled"); }
     public String getOptionalField() { return optionalField; }
-    public void setOptionalField(String value) { this.optionalField = value; }
+    public void setOptionalField(String value) { this.optionalField = value; __aspirePresentFields.add("optionalField"); }
 
     @SuppressWarnings("unchecked")
     public static TestConfigDto fromMap(Map<String, Object> map) {
         var value = new TestConfigDto();
-        var nameValue = map.get("name");
-        value.setName((String) nameValue);
-        var portValue = map.get("port");
-        value.setPort(((Number) portValue).doubleValue());
-        var enabledValue = map.get("enabled");
-        value.setEnabled((Boolean) enabledValue);
-        var optionalFieldValue = map.get("optionalField");
-        value.setOptionalField(optionalFieldValue == null ? null : (String) optionalFieldValue);
+        if (map.containsKey("name")) {
+            var nameValue = map.get("name");
+            value.setName((String) nameValue);
+        }
+        if (map.containsKey("port")) {
+            var portValue = map.get("port");
+            value.setPort(((Number) portValue).doubleValue());
+        }
+        if (map.containsKey("enabled")) {
+            var enabledValue = map.get("enabled");
+            value.setEnabled((Boolean) enabledValue);
+        }
+        if (map.containsKey("optionalField")) {
+            var optionalFieldValue = map.get("optionalField");
+            value.setOptionalField(optionalFieldValue == null ? null : (String) optionalFieldValue);
+        }
         return value;
     }
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("name", AspireClient.serializeValue(name));
-        map.put("port", AspireClient.serializeValue(port));
-        map.put("enabled", AspireClient.serializeValue(enabled));
-        map.put("optionalField", AspireClient.serializeValue(optionalField));
+        if (__aspirePresentFields.contains("name")) {
+            map.put("name", AspireClient.serializeValue(name));
+        }
+        if (__aspirePresentFields.contains("port")) {
+            map.put("port", AspireClient.serializeValue(port));
+        }
+        if (__aspirePresentFields.contains("enabled")) {
+            map.put("enabled", AspireClient.serializeValue(enabled));
+        }
+        if (__aspirePresentFields.contains("optionalField")) {
+            map.put("optionalField", AspireClient.serializeValue(optionalField));
+        }
         return map;
     }
 }
@@ -2907,32 +2925,42 @@ package aspire;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** TestDeeplyNestedDto DTO. */
 @SuppressWarnings({"all", "unchecked", "serial"})
 public class TestDeeplyNestedDto implements JsonSerializable {
     private Map<String, List<TestConfigDto>> nestedData;
     private Map<String, String>[] metadataArray;
+    private final Set<String> __aspirePresentFields = new java.util.HashSet<>();
 
     public Map<String, List<TestConfigDto>> getNestedData() { return nestedData; }
-    public void setNestedData(Map<String, List<TestConfigDto>> value) { this.nestedData = value; }
+    public void setNestedData(Map<String, List<TestConfigDto>> value) { this.nestedData = value; __aspirePresentFields.add("nestedData"); }
     public Map<String, String>[] getMetadataArray() { return metadataArray; }
-    public void setMetadataArray(Map<String, String>[] value) { this.metadataArray = value; }
+    public void setMetadataArray(Map<String, String>[] value) { this.metadataArray = value; __aspirePresentFields.add("metadataArray"); }
 
     @SuppressWarnings("unchecked")
     public static TestDeeplyNestedDto fromMap(Map<String, Object> map) {
         var value = new TestDeeplyNestedDto();
-        var nestedDataValue = map.get("nestedData");
-        value.setNestedData((Map<String, List<TestConfigDto>>) nestedDataValue);
-        var metadataArrayValue = map.get("metadataArray");
-        value.setMetadataArray((Map<String, String>[]) AspireClient.convertArray(metadataArrayValue, Map[].class.getComponentType(), item0 -> (Map<String, String>) item0));
+        if (map.containsKey("nestedData")) {
+            var nestedDataValue = map.get("nestedData");
+            value.setNestedData((Map<String, List<TestConfigDto>>) nestedDataValue);
+        }
+        if (map.containsKey("metadataArray")) {
+            var metadataArrayValue = map.get("metadataArray");
+            value.setMetadataArray((Map<String, String>[]) AspireClient.convertArray(metadataArrayValue, Map[].class.getComponentType(), item0 -> (Map<String, String>) item0));
+        }
         return value;
     }
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("nestedData", AspireClient.serializeValue(nestedData));
-        map.put("metadataArray", AspireClient.serializeValue(metadataArray));
+        if (__aspirePresentFields.contains("nestedData")) {
+            map.put("nestedData", AspireClient.serializeValue(nestedData));
+        }
+        if (__aspirePresentFields.contains("metadataArray")) {
+            map.put("metadataArray", AspireClient.serializeValue(metadataArray));
+        }
         return map;
     }
 }
@@ -3066,6 +3094,7 @@ package aspire;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** TestNestedDto DTO. */
 @SuppressWarnings({"all", "unchecked", "serial"})
@@ -3074,36 +3103,53 @@ public class TestNestedDto implements JsonSerializable {
     private TestConfigDto config;
     private List<String> tags;
     private Map<String, Number> counts;
+    private final Set<String> __aspirePresentFields = new java.util.HashSet<>();
 
     public String getId() { return id; }
-    public void setId(String value) { this.id = value; }
+    public void setId(String value) { this.id = value; __aspirePresentFields.add("id"); }
     public TestConfigDto getConfig() { return config; }
-    public void setConfig(TestConfigDto value) { this.config = value; }
+    public void setConfig(TestConfigDto value) { this.config = value; __aspirePresentFields.add("config"); }
     public List<String> getTags() { return tags; }
-    public void setTags(List<String> value) { this.tags = value; }
+    public void setTags(List<String> value) { this.tags = value; __aspirePresentFields.add("tags"); }
     public Map<String, Number> getCounts() { return counts; }
-    public void setCounts(Map<String, Number> value) { this.counts = value; }
+    public void setCounts(Map<String, Number> value) { this.counts = value; __aspirePresentFields.add("counts"); }
 
     @SuppressWarnings("unchecked")
     public static TestNestedDto fromMap(Map<String, Object> map) {
         var value = new TestNestedDto();
-        var idValue = map.get("id");
-        value.setId((String) idValue);
-        var configValue = map.get("config");
-        value.setConfig(configValue == null ? null : TestConfigDto.fromMap((Map<String, Object>) configValue));
-        var tagsValue = map.get("tags");
-        value.setTags(((List<Object>) tagsValue).stream().map(item0 -> (String) item0).toList());
-        var countsValue = map.get("counts");
-        value.setCounts((Map<String, Number>) countsValue);
+        if (map.containsKey("id")) {
+            var idValue = map.get("id");
+            value.setId((String) idValue);
+        }
+        if (map.containsKey("config")) {
+            var configValue = map.get("config");
+            value.setConfig(configValue == null ? null : TestConfigDto.fromMap((Map<String, Object>) configValue));
+        }
+        if (map.containsKey("tags")) {
+            var tagsValue = map.get("tags");
+            value.setTags(((List<Object>) tagsValue).stream().map(item0 -> (String) item0).toList());
+        }
+        if (map.containsKey("counts")) {
+            var countsValue = map.get("counts");
+            value.setCounts((Map<String, Number>) countsValue);
+        }
         return value;
     }
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("id", AspireClient.serializeValue(id));
-        map.put("config", AspireClient.serializeValue(config));
-        map.put("tags", AspireClient.serializeValue(tags));
-        map.put("counts", AspireClient.serializeValue(counts));
+        if (__aspirePresentFields.contains("id")) {
+            map.put("id", AspireClient.serializeValue(id));
+        }
+        if (__aspirePresentFields.contains("config")) {
+            map.put("config", AspireClient.serializeValue(config));
+        }
+        if (__aspirePresentFields.contains("tags")) {
+            map.put("tags", AspireClient.serializeValue(tags));
+        }
+        if (__aspirePresentFields.contains("counts")) {
+            map.put("counts", AspireClient.serializeValue(counts));
+        }
         return map;
     }
 }

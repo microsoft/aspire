@@ -45,7 +45,7 @@ public sealed class TemporaryWorkspace(ITestOutputHelper outputHelper, Directory
         }
     }
 
-    private static void DeleteDirectoryWithRetries(DirectoryInfo directory)
+    internal static void DeleteDirectoryWithRetries(DirectoryInfo directory)
     {
         // On Windows, file handles held by disposed StreamWriters may not be
         // released instantly. Retry with backoff to handle transient locks.

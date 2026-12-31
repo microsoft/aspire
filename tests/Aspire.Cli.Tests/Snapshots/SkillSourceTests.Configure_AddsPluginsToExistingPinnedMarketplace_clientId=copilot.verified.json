@@ -5,7 +5,8 @@
         "source": "github",
         "repo": "example/team",
         "ref": "release"
-      }
+      },
+      "autoUpdate": true
     }
   },
   "enabledPlugins": {

@@ -279,6 +279,15 @@ public class AzureSqlServerResource : AzureProvisioningResource, IResourceWithCo
             dependsOn.Add(d.AddAsExistingResource(infra));
         }
 
+        // SecuredByPerimeter blocks the script's public connection until the perimeter association deploys,
+        // so wait for the perimeter module (which contains the association) before connecting to the server.
+        foreach (var annotation in Annotations.OfType<NetworkSecurityPerimeterEnforcedAnnotation>())
+        {
+            // Consume the module output even when the perimeter itself is an existing resource.
+            _ = new BicepOutputReference("name", annotation.NetworkSecurityPerimeterResource).AsProvisioningParameter(infra);
+            dependsOn.Add(annotation.NetworkSecurityPerimeterResource.AddAsExistingResource(infra));
+        }
+
         foreach (var (resource, database) in Databases)
         {
             var uniqueScriptIdentifier = Infrastructure.NormalizeBicepIdentifier($"{this.GetBicepIdentifier()}_{resource}");

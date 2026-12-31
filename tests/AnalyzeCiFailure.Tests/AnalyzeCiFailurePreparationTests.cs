@@ -11,9 +11,8 @@ using Xunit;
 namespace Infrastructure.Tests;
 
 /// <summary>Exercises structured-result projection, copied-execution consolidation and diagnosis input generation.</summary>
-public sealed partial class AnalyzeCiFailureWorkflowTests
+public sealed partial class AnalyzeCiFailurePreparationTests(ITestOutputHelper output) : AnalyzeCiFailureScenario(output)
 {
-    private AnalyzeCiFailure.EvidenceBundle? _preparationEvidence;
     [Theory]
     [InlineData("job-name")]
     [InlineData("parser-detail")]
@@ -212,72 +211,6 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         Assert.Equal(json, await File.ReadAllTextAsync(file));
     }
 
-    private async Task<CommandResult> RunPreparationAsync()
-    {
-        var paths = new AnalyzeCiFailure.EvidencePaths(EvidenceDirectory);
-        var state = AnalyzeCiFailure.CiFailureJson.ReadContract<AnalyzeCiFailureFixtures.TestEvidenceState>(Path.Combine(paths.RootDirectory, "test-evidence.json"))?.State
-            ?? AnalyzeCiFailure.EvidenceState.Unavailable;
-        System.Collections.Immutable.ImmutableArray<AnalyzeCiFailure.CollectedTestFailure> failures = [];
-        var basis = _preparationEvidence ?? throw new InvalidOperationException("Create a preparation fixture before parsing results.");
-        var jobs = basis.Jobs;
-        string diagnostic = "";
-        if (state == AnalyzeCiFailure.EvidenceState.Complete)
-        {
-            try
-            {
-                var jobData = (JsonArray)AnalyzeCiFailure.CiFailureJson.Read(paths.FailedJobs)!;
-                AnalyzeCiFailureFixtures.AddFixtureStepNumbers(jobData);
-                jobs = AnalyzeCiFailure.CollectionProjection.ProjectJobs(jobData);
-                var selected = AnalyzeCiFailure.CiFailureJson.ReadContract<System.Collections.Immutable.ImmutableArray<AnalyzeCiFailure.TestResultArtifactRecord>>(paths.SelectedTestArtifacts);
-                var artifacts = selected.Select(artifact => new AnalyzeCiFailure.SelectedTestArtifact(
-                    new AnalyzeCiFailure.WorkflowArtifact(JsonNode.Parse(artifact.Id!.Value.GetRawText()), artifact.Name, SizeInBytes: null, Expired: false, CreatedAt: null),
-                    new AnalyzeCiFailure.TestArtifactExpectation(
-                        artifact.Job!,
-                        artifact.Name!,
-                        artifact.Format!.Value,
-                        artifact.Format == AnalyzeCiFailure.TestArtifactFormat.Trx
-                            ? AnalyzeCiFailure.TestEvidencePolicy.Required : AnalyzeCiFailure.TestEvidencePolicy.OptionalDiagnostics))).ToArray();
-                failures = AnalyzeCiFailure.TestFailureReader.ConsolidateFailures(AnalyzeCiFailure.TestFailureReader.Read(Path.Combine(paths.RootDirectory, "test-results"), jobs, artifacts));
-                var projection = AnalyzeCiFailure.PublicationEvidenceProjection.ProjectTestFailures(basis with
-                {
-                    Jobs = jobs,
-                    TestEvidence = basis.TestEvidence with { State = state, Failures = failures },
-                });
-                AnalyzeCiFailure.CiFailureJson.WriteContract(Path.Combine(paths.RootDirectory, "test-failures.json"), projection);
-            }
-            catch (Exception ex) when (ex is AnalyzeCiFailure.ValidationException or IOException or JsonException or InvalidOperationException or NullReferenceException or InvalidCastException)
-            {
-                state = AnalyzeCiFailure.EvidenceState.Unavailable;
-                File.Delete(Path.Combine(paths.RootDirectory, "test-failures.json"));
-                diagnostic = "::error::" + AnalyzeCiFailure.CiFailureJson.Display(ex.Message);
-            }
-        }
-        AnalyzeCiFailure.CiFailureJson.WriteContract(Path.Combine(paths.RootDirectory, "test-evidence.json"), new AnalyzeCiFailureFixtures.TestEvidenceState(state));
-        var attachments = Directory.GetFiles(paths.RootDirectory, "*", SearchOption.AllDirectories)
-            .Where(file => file.StartsWith(paths.PriorCausesDirectory + Path.DirectorySeparatorChar, StringComparison.Ordinal) || file.EndsWith(".log", StringComparison.Ordinal))
-            .ToImmutableDictionary(
-                file => Path.GetRelativePath(paths.RootDirectory, file).Replace(Path.DirectorySeparatorChar, '/'),
-                file => new AnalyzeCiFailure.CollectedAttachment(File.ReadAllBytes(file).ToImmutableArray()));
-        var catalogue = AnalyzeCiFailure.PriorCauseCatalogue.BuildIndex(attachments, failures);
-        AnalyzeCiFailure.CiFailureJson.WriteContract(paths.PriorCauseIndex, catalogue);
-        var bundle = basis with { Jobs = jobs, TestEvidence = basis.TestEvidence with { State = state, Failures = failures } };
-        var input = AnalyzeCiFailure.WorkflowFailureDiagnosisContextBuilder.Build(new(bundle, attachments, catalogue));
-        await File.WriteAllTextAsync(paths.Bundle, AnalyzeCiFailure.TransientJson.Write(bundle));
-        await File.WriteAllTextAsync(paths.Summary, input.Summary);
-        return new(state == AnalyzeCiFailure.EvidenceState.Unavailable ? 1 : 0, diagnostic);
-    }
-
-    private async Task<string> WritePreparationFixtureAsync(string format = "trx", string job = "Tests")
-    {
-        await WriteGroupedFixtureAsync();
-        _preparationEvidence = AnalyzeCiFailureFixtures.Read(_workspace.Path).Evidence;
-        var data = EvidenceDirectory;
-        await File.WriteAllTextAsync(
-            Path.Combine(data, "diagnostics/selected-test-result-artifacts.json"),
-            JsonSerializer.Serialize(new[] { new { id = 8, name = "selected-results", job, format } }));
-        return Directory.CreateDirectory(Path.Combine(data, "test-results", "8")).FullName;
-    }
-
     private async Task<CommandResult> RunResultPreparationAsync(
         string resultsDirectory,
         string job,
@@ -303,7 +236,6 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task PreparationPreservesHistoricalStructuralIdentityAndRedactsDescriptions()
     {
         var results = await WritePreparationFixtureAsync();
@@ -350,7 +282,6 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     [InlineData("../escape")]
     [InlineData("Invalid_ID")]
     [InlineData("different-valid-slug")]
-    [RequiresTools(["bash", "jq"])]
     public async Task PreparationDoesNotExposeInvalidHistoricalIdAsAReusableCause(string id)
     {
         var results = await WritePreparationFixtureAsync();
@@ -371,7 +302,6 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task PreparationExposesLateKeylessAndOpaquePriorRecordsBeyondOldSummaryCutoff()
     {
         var results = await WritePreparationFixtureAsync();
@@ -433,7 +363,6 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     [Theory]
     [InlineData("")]
     [InlineData(" xmlns=\"http://microsoft.com/schemas/VisualStudio/TeamTest/2010\"")]
-    [RequiresTools(["bash", "jq"])]
     public async Task PreparationKeepsExactSelectedTrxIdentityStderrAndProvenance(string xmlNamespace)
     {
         var directory = await WritePreparationFixtureAsync();
@@ -473,7 +402,6 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     [InlineData("invalid-schema")]
     [InlineData("wrong-root")]
     [InlineData("missing")]
-    [RequiresTools(["bash", "jq"])]
     public async Task PreparationRejectsInvalidRequiredTrxWithoutPartialEvidence(string kind)
     {
         var directory = await WritePreparationFixtureAsync();
@@ -514,7 +442,6 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task PreparationDeduplicatesIdenticalFailuresAcrossFilesBeforeValidation()
     {
         var directory = await WritePreparationFixtureAsync();
@@ -524,7 +451,8 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
 
         var prepared = await RunPreparationAsync();
         Assert.True(prepared.ExitCode == 0, prepared.Output);
-        var validated = await RunValidationScriptAsync("");
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var validated = await RunValidationAsync();
         Assert.True(validated.ExitCode == 0, validated.Output);
         var failures = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(EvidenceDirectory, "test-failures.json")))!.AsArray();
         Assert.Equal(2, failures.Count);
@@ -536,7 +464,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     [InlineData(true, true)]
     [InlineData(false, false)]
     [InlineData(true, false)]
-    [RequiresTools(["bash", "jq", "git"])]
+    [RequiresTools(["git"])]
     public async Task PreparationAndPublicationPreserveDistinctFrameworkExecutions(bool identicalDiagnostics, bool executionIds)
     {
         const string diagnosticSuffix = "\r\n\r\n\t@reviewers [details](https://example.invalid/details)\n![image](https://example.invalid/image)\n\n<div>Generic<T>\u200b\u007f</div>\r\n```markdown\n# heading\n```\nmultiline diagnostic";
@@ -599,7 +527,6 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     [InlineData("cause-swapped-name")]
     [InlineData("cause-swapped-job")]
     [InlineData("legacy-cause")]
-    [RequiresTools(["bash", "jq"])]
     public async Task FrameworkObservationsRejectInvalidReferences(string kind)
     {
         await WriteFrameworkObservationsAsync(identicalDiagnostics: true, executionIds: true, diagnosticSuffix: "");
@@ -679,7 +606,6 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     [InlineData(true, false)]
     [InlineData(false, true)]
     [InlineData(true, true)]
-    [RequiresTools(["bash", "jq"])]
     public async Task CauseReferenceCoverageIsScopedToItsClaimedJobs(bool claimAmbiguousJob, bool sharedJobName)
     {
         await WriteFrameworkObservationsAsync(identicalDiagnostics: true, executionIds: true, diagnosticSuffix: "");
@@ -727,7 +653,6 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task PreparationScopesExecutionIdentityToProducingJob()
     {
         var directory = await WritePreparationFixtureAsync();
@@ -759,7 +684,6 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     [Theory]
     [InlineData("diagnostics")]
     [InlineData("name")]
-    [RequiresTools(["bash", "jq"])]
     public async Task PreparationRejectsConflictingCopiesOfTheSameExecution(string conflict)
     {
         var directory = await WritePreparationFixtureAsync();
@@ -824,7 +748,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq", "git"])]
+    [RequiresTools(["git"])]
     public async Task DecisionReferencesPreserveRawNamesAndPublishOnlyTheirRedactedDisplay()
     {
         var directory = await WritePreparationFixtureAsync("mocha");
@@ -856,7 +780,8 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
 
         var prepared = await RunPreparationAsync();
         Assert.True(prepared.ExitCode == 0, prepared.Output);
-        var validated = await RunValidationScriptAsync("");
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var validated = await RunValidationAsync();
         Assert.True(validated.ExitCode == 0, validated.Output);
         summary = AnalyzeCiFailure.CiFailureJson.ToNode(AnalyzeCiFailureFixtures.Validate(_workspace.Path).Report)!;
         Assert.Equal("Trusted assertion", summary["failed_tests"]![0]!["error"]!.GetValue<string>());

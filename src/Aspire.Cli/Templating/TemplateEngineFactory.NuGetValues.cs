@@ -106,13 +106,11 @@ internal sealed partial class TemplateEngineFactory
             throw new TemplateDiscoveryException(CliExitCodes.FailedToCreateNewProject, TemplatingStrings.TemplateNuGetConfigurationChanged);
         }
 
-        cancellationToken.ThrowIfCancellationRequested();
-        var outputError = OutputPathHelper.ValidateOutputPath(outputPath, executionContext.WorkingDirectory.FullName);
-        if (outputError is not null)
+        if (!await PrepareOutputAsync(outputPath, cancellationToken))
         {
-            interactionService.DisplayError(outputError);
             return new TemplateResult(CliExitCodes.FailedToCreateNewProject);
         }
+
         if (Directory.Exists(outputPath))
         {
             // Keep an existing empty directory's identity, permissions, and current-directory users.

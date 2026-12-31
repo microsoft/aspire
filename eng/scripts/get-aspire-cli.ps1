@@ -1390,6 +1390,36 @@ function Get-AspireCliUrl {
     }
 }
 
+# Returns whether a CLI of the given version has the `aspire setup` command.
+# `setup` shipped with the self-extracting CLI bundle in 13.2.0
+# (https://github.com/microsoft/aspire/pull/14398); older CLIs reject it with
+# "Unrecognized command or argument 'setup'" and have no embedded bundle to extract.
+# The whole value must be a version: an optional "v" prefix, major.minor with an
+# optional patch, then optional SemVer prerelease and build suffixes
+# (https://semver.org/#backusnaur-form-grammar-for-valid-semver-versions), e.g.
+#   13.1   v13.1.3   13.1.0-preview.1.25073.4   13.1.0+build.5
+# Only major.minor is compared. Anything else, including values that merely start with
+# a version such as "13.1.0 --bad", is treated as unparseable and assumed to support
+# setup, so a malformed value never silently skips it.
+function Test-CliVersionSupportsBundleSetup {
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Version
+    )
+
+    # [0-9] rather than \d, which also matches non-ASCII digits, and \z rather than $,
+    # which also matches before a trailing newline.
+    if ($Version -notmatch '^[vV]?([0-9]+)\.([0-9]+)(\.[0-9]+)?(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?\z') {
+        return $true
+    }
+
+    $major = [int]$Matches[1]
+    $minor = [int]$Matches[2]
+    return ($major -gt 13) -or ($major -eq 13 -and $minor -ge 2)
+}
+
 function Invoke-AspireCliBundleSetup {
     [CmdletBinding(SupportsShouldProcess)]
     param(
@@ -1398,7 +1428,12 @@ function Invoke-AspireCliBundleSetup {
         [Parameter(Mandatory = $true)]
         [string]$TargetOS,
         [Parameter(Mandatory = $true)]
-        [string]$TargetArchitecture
+        [string]$TargetArchitecture,
+        # The explicit -Version the CLI was installed from; empty for quality-based installs,
+        # which always resolve a CLI that supports `aspire setup`.
+        [Parameter(Mandatory = $true)]
+        [AllowEmptyString()]
+        [string]$Version
     )
 
     try {
@@ -1412,6 +1447,11 @@ function Invoke-AspireCliBundleSetup {
 
     if ($TargetOS -ne $hostOS -or $TargetArchitecture -ne $hostArch) {
         Write-Message "Skipping Aspire CLI bundle setup for $TargetOS-$TargetArchitecture on $hostOS-$hostArch." -Level Info
+        return
+    }
+
+    if (-not [string]::IsNullOrWhiteSpace($Version) -and -not (Test-CliVersionSupportsBundleSetup -Version $Version)) {
+        Write-Message "Skipping Aspire CLI bundle setup because Aspire CLI $Version predates the 'aspire setup' command (added in 13.2.0)." -Level Info
         return
     }
 
@@ -1556,7 +1596,7 @@ function Install-AspireCli {
             }
         }
 
-        Invoke-AspireCliBundleSetup -CliPath $cliPath -TargetOS $targetOS -TargetArchitecture $targetArch
+        Invoke-AspireCliBundleSetup -CliPath $cliPath -TargetOS $targetOS -TargetArchitecture $targetArch -Version $Version
 
         # Return the target OS for the caller to use
         return $targetOS

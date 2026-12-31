@@ -230,7 +230,7 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
 
         if (deleteReturnsNotFound)
         {
-            kubernetesService.DeletedResources.Enqueue(previous.Metadata.Name);
+            kubernetesService.MarkResourceDeleted(previous);
         }
 
         var reference = executor.GetResource(previous.Metadata.Name);
@@ -732,17 +732,23 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData()]
-    [InlineData("--arg1", "foo")]
-    public async Task CreateExecutable_ToolHasCommandLineArgs_AnnotationsAdded(params string[] toolArgs)
+    [InlineData(false)]
+    [InlineData(false, "--arg1", "foo")]
+    [InlineData(true)]
+    [InlineData(true, "--arg1", "foo")]
+    public async Task CreateExecutable_ToolHasCommandLineArgs_AnnotationsAdded(bool canonical, params string[] toolArgs)
     {
         var builder = DistributedApplication.CreateBuilder(new DistributedApplicationOptions
         {
             AssemblyName = typeof(DistributedApplicationTests).Assembly.FullName
         });
 
-        var resourceBuilder = builder.AddDotnetTool("tool", "package")
-            .WithArgs(toolArgs);
+#pragma warning disable ASPIREDOTNETCLITOOL001 // Exercise both tool families with the same DCP contract.
+        IResourceBuilder<ExecutableResource> resourceBuilder = canonical
+            ? builder.AddDotnetCliTool("tool", "package")
+            : builder.AddDotnetTool("tool", "package");
+#pragma warning restore ASPIREDOTNETCLITOOL001
+        resourceBuilder.WithArgs(toolArgs);
 
         var kubernetesService = new TestKubernetesService();
         using var app = builder.Build();
@@ -769,14 +775,20 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task DotnetToolResource_ExtensionMode_OwnedLaunchToolArgsAreWithheldAndRespectCommandLineVisibility(bool showInCommandLine)
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public async Task DotnetToolResource_ExtensionMode_OwnedLaunchToolArgsAreWithheldAndRespectCommandLineVisibility(bool showInCommandLine, bool canonical)
     {
         var builder = DistributedApplication.CreateBuilder();
 
-        builder.AddDotnetTool("tool", "package")
-            .WithArgs("app-arg")
+#pragma warning disable ASPIREDOTNETCLITOOL001 // Exercise both tool families with the same DCP contract.
+        IResourceBuilder<ExecutableResource> tool = canonical
+            ? builder.AddDotnetCliTool("tool", "package")
+            : builder.AddDotnetTool("tool", "package");
+#pragma warning restore ASPIREDOTNETCLITOOL001
+        tool.WithArgs("app-arg")
             .WithLaunchToolArgs(
                 static context =>
                 {
@@ -823,14 +835,20 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task DotnetToolResource_ProcessMode_LaunchToolArgsReplaceBuiltInInvocation(bool showInCommandLine)
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public async Task DotnetToolResource_ProcessMode_LaunchToolArgsReplaceBuiltInInvocation(bool showInCommandLine, bool canonical)
     {
         var builder = DistributedApplication.CreateBuilder();
 
-        builder.AddDotnetTool("tool", "package")
-            .WithArgs("app-arg")
+#pragma warning disable ASPIREDOTNETCLITOOL001 // Exercise both tool families with the same DCP contract.
+        IResourceBuilder<ExecutableResource> tool = canonical
+            ? builder.AddDotnetCliTool("tool", "package")
+            : builder.AddDotnetTool("tool", "package");
+#pragma warning restore ASPIREDOTNETCLITOOL001
+        tool.WithArgs("app-arg")
             .WithArgs(static context => context.Args.Insert(0, "prepended-arg"))
             .WithLaunchToolArgs(
                 static context =>
@@ -6708,47 +6726,55 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
         Assert.Equal("Resource 'worker' uses multiple replicas and a persistent lifetime. These features do not work together.", exception.Message);
     }
 
-    [Fact]
-    public async Task PersistentContainerWithOtlpExporterUsesStableServiceInstanceId()
+    [Theory]
+    [InlineData(null, null, "12345678")]
+    [InlineData("blue", null, "12345678-blue")]
+    [InlineData("green", null, "12345678-green")]
+    [InlineData(null, "database-custom", "custom")]
+    [InlineData(null, "custom-database", "custom-database")]
+    public async Task PersistentContainerWithOtlpExporterUsesStableServiceInstanceId(
+        string? resourceNameSuffix, string? containerName, string expectedInstanceId)
     {
-        var first = await CreateOtlpServiceInstanceIdAsync(builder =>
-        {
-            builder.AddContainer("database", "image")
-                .WithPersistentLifetime()
-                .WithOtlpExporter();
-        });
-        var second = await CreateOtlpServiceInstanceIdAsync(builder =>
-        {
-            builder.AddContainer("database", "image")
-                .WithPersistentLifetime()
-                .WithOtlpExporter();
-        });
+        var first = await CreateOtlpServiceInstanceIdAsync(ConfigureContainer, resourceNameSuffix);
+        var second = await CreateOtlpServiceInstanceIdAsync(ConfigureContainer, resourceNameSuffix);
 
-        Assert.Equal("database-12345678", first);
+        Assert.Equal(expectedInstanceId, first);
         Assert.Equal(first, second);
+
+        void ConfigureContainer(IDistributedApplicationBuilder builder)
+        {
+            var container = builder.AddContainer("database", "image")
+                .WithPersistentLifetime()
+                .WithOtlpExporter();
+            if (containerName is not null)
+            {
+                container.WithContainerName(containerName);
+            }
+        }
     }
 
-    [Fact]
-    public async Task PersistentExecutableWithOtlpExporterUsesStableServiceInstanceId()
+    [Theory]
+    [InlineData(null, "12345678")]
+    [InlineData("blue", "12345678-blue")]
+    public async Task PersistentExecutableWithOtlpExporterUsesStableServiceInstanceId(
+        string? resourceNameSuffix, string expectedInstanceId)
     {
-        var first = await CreateOtlpServiceInstanceIdAsync(builder =>
+        var first = await CreateOtlpServiceInstanceIdAsync(ConfigureExecutable, resourceNameSuffix);
+        var second = await CreateOtlpServiceInstanceIdAsync(ConfigureExecutable, resourceNameSuffix);
+
+        Assert.Equal(expectedInstanceId, first);
+        Assert.Equal(first, second);
+
+        static void ConfigureExecutable(IDistributedApplicationBuilder builder)
         {
             builder.AddExecutable("worker", "worker", Environment.CurrentDirectory)
                 .WithPersistentLifetime()
                 .WithOtlpExporter();
-        });
-        var second = await CreateOtlpServiceInstanceIdAsync(builder =>
-        {
-            builder.AddExecutable("worker", "worker", Environment.CurrentDirectory)
-                .WithPersistentLifetime()
-                .WithOtlpExporter();
-        });
-
-        Assert.Equal("worker-12345678", first);
-        Assert.Equal(first, second);
+        }
     }
 
-    private static async Task<string> CreateOtlpServiceInstanceIdAsync(Action<IDistributedApplicationBuilder> configureBuilder)
+    private static async Task<string> CreateOtlpServiceInstanceIdAsync(
+        Action<IDistributedApplicationBuilder> configureBuilder, string? resourceNameSuffix)
     {
         var builder = DistributedApplication.CreateBuilder();
         configureBuilder(builder);
@@ -6766,7 +6792,8 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
         var appExecutor = CreateAppExecutor(
             distributedAppModel,
             kubernetesService: kubernetesService,
-            configuration: configuration);
+            configuration: configuration,
+            dcpOptions: new DcpOptions { DashboardPath = "./dashboard", ResourceNameSuffix = resourceNameSuffix });
 
         await appExecutor.RunApplicationAsync();
 
@@ -9887,6 +9914,13 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
         var dotnetTool = new DotnetToolResource("test-tool", "SomePackage.Id");
 #pragma warning restore ASPIREDOTNETTOOL
         Assert.Equal(KnownResourceTypes.Tool, DcpExecutor.GetResourceType(dcpExecutable, dotnetTool));
+
+#pragma warning disable ASPIREDOTNETCLITOOL001 // Verify canonical tools use the same orchestration kind.
+        var cliTool = new Dotnet.DotnetCliToolResource("cli-tool", "SomePackage.Id");
+        Assert.Equal(KnownResourceTypes.Tool, DcpExecutor.GetResourceType(dcpExecutable, cliTool));
+        cliTool.Annotations.Remove(Assert.Single(cliTool.Annotations.OfType<Dotnet.DotnetCliToolAnnotation>()));
+        Assert.Equal(KnownResourceTypes.Tool, DcpExecutor.GetResourceType(dcpExecutable, cliTool));
+#pragma warning restore ASPIREDOTNETCLITOOL001
     }
 
     [Fact]

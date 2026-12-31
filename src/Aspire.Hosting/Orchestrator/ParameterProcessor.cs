@@ -26,6 +26,7 @@ public sealed class ParameterProcessor(
     internal const string SaveToUserSecretsName = "SaveToUserSecrets";
     internal const string DeleteFromUserSecretsName = "DeleteFromUserSecrets";
     internal const string SetParameterValueName = "Value";
+    private const string UserSecretsDocsUrl = "https://aka.ms/aspire/user-secrets";
 
     private readonly List<ParameterResource> _unresolvedParameters = [];
     private readonly Dictionary<ParameterResource, long> _unresolvedParameterVersions = [];
@@ -45,6 +46,17 @@ public sealed class ParameterProcessor(
     /// no-op.
     /// </summary>
     internal SecretRedactionHistory? SecretRedactionHistory { get; set; }
+
+    /// <summary>
+    /// Clock used for the parameter start time. Assigned by DI after construction for the same reason as
+    /// <see cref="SecretRedactionHistory"/>.
+    /// </summary>
+    internal TimeProvider TimeProvider { get; set; } = TimeProvider.System;
+
+    /// <summary>
+    /// Legacy user-secrets file that the AppHost can read in Development, independent of the current write location.
+    /// </summary>
+    internal string? LegacyUserSecretsFilePath { get; set; }
 
     /// <summary>
     /// Initializes parameter resources and handles unresolved parameters if interaction service is available.
@@ -155,6 +167,9 @@ public sealed class ParameterProcessor(
     /// Initializes parameter resources by collecting dependent parameters from the distributed application model
     /// and handles unresolved parameters if interaction service is available.
     /// </summary>
+    /// <remarks>
+    /// When saving parameter values to deployment state in publish mode, parameters with missing values are skipped.
+    /// </remarks>
     /// <param name="model">The distributed application model to collect parameters from.</param>
     /// <param name="waitForResolution">Whether to wait for all parameters to be resolved before completing the returned Task.</param>
     /// <param name="cancellationToken">The cancellation token to observe while waiting for parameters to be resolved.</param>
@@ -210,9 +225,14 @@ public sealed class ParameterProcessor(
 
         try
         {
-            var value = parameterResource.ValueInternal;
+            if (parameterResource.GetCommittedValue() is not { } committedValue)
+            {
+                var result = parameterResource.InitialValue;
+                var valueSource = ParameterValueSourceResolver.GetSourceInfo(result, userSecretsManager.FilePath, LegacyUserSecretsFilePath, parameterResource.Name, logger);
+                committedValue = (result.Value, valueSource);
+            }
 
-            await parameterResource.SetValueAsync(value).ConfigureAwait(false);
+            await parameterResource.SetValueFromSourceAsync(committedValue.Value, committedValue.Source, CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -237,9 +257,13 @@ public sealed class ParameterProcessor(
 
             if (ex is MissingParameterValueException && interactionService.IsAvailable)
             {
-                await UpdateParameterStateAsync(parameterResource, ex.Message, new(KnownResourceStates.ValueMissing, KnownResourceStateStyles.Warn)).ConfigureAwait(false);
+                await UpdateParameterStateAsync(parameterResource, ex.Message, new(KnownResourceStates.ValueMissing, KnownResourceStateStyles.Warn), valueSource: null).ConfigureAwait(false);
             }
         }
+
+        // Checked after reading the value so a default that is generated and saved to user secrets by that read is
+        // reported as saved.
+        await PublishSavedToUserSecretsFromStateAsync(parameterResource).ConfigureAwait(false);
     }
 
     private void ObserveParameterValueChanges(ParameterResource parameterResource)
@@ -278,7 +302,11 @@ public sealed class ParameterProcessor(
             if (eventArgs.Exception is null)
             {
                 OnParameterResolved(_unresolvedParameters, parameterResource);
-                await UpdateParameterStateAsync(parameterResource, eventArgs.Value, KnownResourceStates.Running).ConfigureAwait(false);
+                await UpdateParameterStateAsync(
+                    parameterResource,
+                    eventArgs.Value,
+                    KnownResourceStates.Running,
+                    eventArgs.Value is null ? null : eventArgs.ValueSource).ConfigureAwait(false);
                 return;
             }
 
@@ -289,12 +317,12 @@ public sealed class ParameterProcessor(
                     _ = EnsureParameterResolutionTaskRunningAsync();
                 }
 
-                await UpdateParameterStateAsync(parameterResource, eventArgs.Exception.Message, new(KnownResourceStates.ValueMissing, KnownResourceStateStyles.Warn)).ConfigureAwait(false);
+                await UpdateParameterStateAsync(parameterResource, eventArgs.Exception.Message, new(KnownResourceStates.ValueMissing, KnownResourceStateStyles.Warn), valueSource: null).ConfigureAwait(false);
                 return;
             }
 
             OnParameterResolved(_unresolvedParameters, parameterResource);
-            await UpdateParameterStateAsync(parameterResource, eventArgs.Exception.Message, new("Error initializing parameter", KnownResourceStateStyles.Error)).ConfigureAwait(false);
+            await UpdateParameterStateAsync(parameterResource, eventArgs.Exception.Message, new("Error initializing parameter", KnownResourceStateStyles.Error), valueSource: null).ConfigureAwait(false);
         }
         finally
         {
@@ -346,8 +374,8 @@ public sealed class ParameterProcessor(
             InputType = InputType.Boolean,
             Label = InteractionStrings.ParametersInputsRememberLabel,
             Description = !userSecretsManager.IsAvailable
-                ? InteractionStrings.ParametersInputsRememberDescriptionNotConfigured
-                : InteractionStrings.ParametersInputsRememberDescriptionConfigured,
+                ? string.Format(CultureInfo.CurrentCulture, InteractionStrings.ParametersInputsRememberDescriptionNotConfigured, "aspire secret set <key> <value>", UserSecretsDocsUrl)
+                : string.Format(CultureInfo.CurrentCulture, InteractionStrings.ParametersInputsRememberDescriptionConfigured, UserSecretsDocsUrl),
             EnableDescriptionMarkdown = true,
             Disabled = !userSecretsManager.IsAvailable,
             DynamicLoading = new InputLoadOptions
@@ -385,7 +413,7 @@ public sealed class ParameterProcessor(
             Name = DeleteFromUserSecretsName,
             InputType = InputType.Boolean,
             Label = InteractionStrings.ParametersInputsDeleteLabel,
-            Description = InteractionStrings.ParametersInputsDeleteDescription,
+            Description = string.Format(CultureInfo.CurrentCulture, InteractionStrings.ParametersInputsDeleteDescription, UserSecretsDocsUrl),
             EnableDescriptionMarkdown = true,
             Disabled = !userSecretsManager.IsAvailable,
             DynamicLoading = new InputLoadOptions
@@ -474,7 +502,7 @@ public sealed class ParameterProcessor(
     public Task SetValueAsync(ParameterResource parameterResource, string value, bool saveToUserSecrets = false, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(parameterResource);
-        ArgumentException.ThrowIfNullOrEmpty(value);
+        ArgumentNullException.ThrowIfNull(value);
 
         return SetValueAndIgnoreResultAsync(parameterResource, value, saveToUserSecrets, ParameterValueSource.Programmatic, expectedVersion: null, cancellationToken);
     }
@@ -489,13 +517,13 @@ public sealed class ParameterProcessor(
     {
         var parameterSection = await deploymentStateManager.AcquireSectionAsync(parameterResource.ConfigurationKey, cancellationToken).ConfigureAwait(false);
         var hasSavedState = parameterSection.Data.Count > 0;
-        var message = string.Format(CultureInfo.CurrentCulture, InteractionStrings.DeleteParameterMessage, parameterResource.Name);
+        var message = string.Format(CultureInfo.CurrentCulture, InteractionStrings.DeleteParameterMessageWithName, $"`{parameterResource.Name}`");
         var deleteFromUserSecretsInput = new InteractionInput
         {
             Name = DeleteFromUserSecretsName,
             InputType = InputType.Boolean,
             Label = InteractionStrings.ParametersInputsDeleteLabel,
-            Description = InteractionStrings.ParametersInputsDeleteDescription,
+            Description = string.Format(CultureInfo.CurrentCulture, InteractionStrings.ParametersInputsDeleteDescription, UserSecretsDocsUrl),
             EnableDescriptionMarkdown = true
         };
         var inputs = hasSavedState ? [deleteFromUserSecretsInput] : Array.Empty<InteractionInput>();
@@ -560,8 +588,8 @@ public sealed class ParameterProcessor(
             // Default to true if value already exists (was read from user secrets)
             Value = hasExistingValue ? "true" : null,
             Description = !userSecretsManager.IsAvailable
-                ? InteractionStrings.ParametersInputsRememberDescriptionNotConfigured
-                : InteractionStrings.ParametersInputsRememberDescriptionConfigured,
+                ? string.Format(CultureInfo.CurrentCulture, InteractionStrings.ParametersInputsRememberDescriptionNotConfigured, "aspire secret set <key> <value>", UserSecretsDocsUrl)
+                : string.Format(CultureInfo.CurrentCulture, InteractionStrings.ParametersInputsRememberDescriptionConfigured, UserSecretsDocsUrl),
             EnableDescriptionMarkdown = true,
             Disabled = !userSecretsManager.IsAvailable
         };
@@ -597,6 +625,7 @@ public sealed class ParameterProcessor(
                 parameterSection.Data.Clear();
                 await deploymentStateManager.DeleteSectionAsync(parameterSection, cancellationToken).ConfigureAwait(false);
                 logger.LogInformation("Parameter value deleted from deployment state for {ParameterName}.", parameterResource.Name);
+                await PublishSavedToUserSecretsAsync(parameterResource, isSaved: false).ConfigureAwait(false);
 
                 loggerService.GetLogger(parameterResource)
                     .LogInformation("Parameter resource {ResourceName} value has been deleted from user secrets.", parameterResource.Name);
@@ -649,14 +678,17 @@ public sealed class ParameterProcessor(
         CancellationToken cancellationToken)
     {
         ObserveParameterValueChanges(parameterResource);
+        var sourceInfo = new ParameterValueSourceInfo(valueSource == ParameterValueSource.UserInteraction
+            ? KnownParameterValueSources.UserInput
+            : KnownParameterValueSources.Code);
         bool valueWasSet;
         if (expectedVersion is { } version)
         {
-            valueWasSet = await parameterResource.SetValueIfVersionAsync(inputValue, version, cancellationToken).ConfigureAwait(false);
+            valueWasSet = await parameterResource.SetValueIfVersionAsync(inputValue, version, sourceInfo, cancellationToken).ConfigureAwait(false);
         }
         else
         {
-            await parameterResource.SetValueAsync(inputValue, cancellationToken).ConfigureAwait(false);
+            await parameterResource.SetValueFromSourceAsync(inputValue, sourceInfo, cancellationToken).ConfigureAwait(false);
             valueWasSet = true;
         }
 
@@ -681,6 +713,7 @@ public sealed class ParameterProcessor(
                 slot.SetValue(inputValue);
                 await deploymentStateManager.SaveSectionAsync(slot, cancellationToken).ConfigureAwait(false);
                 logger.LogInformation("Parameter value saved to deployment state for {ParameterName}.", parameterResource.Name);
+                await PublishSavedToUserSecretsAsync(parameterResource, isSaved: true).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
@@ -808,7 +841,7 @@ public sealed class ParameterProcessor(
 
                 var message = executionContext.IsPublishMode
                     ? InteractionStrings.ParametersInputsMessagePublishMode
-                    : InteractionStrings.ParametersInputsMessage;
+                    : string.Format(CultureInfo.CurrentCulture, InteractionStrings.ParametersInputsMessage, UserSecretsDocsUrl);
 
                 var valuesPrompt = await interactionService.PromptInputsAsync(
                     InteractionStrings.ParametersInputsTitle,
@@ -958,7 +991,17 @@ public sealed class ParameterProcessor(
         {
             try
             {
-                var value = await parameter.GetValueAsync(cancellationToken).ConfigureAwait(false);
+                string? value;
+                try
+                {
+                    value = await parameter.GetValueAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch (MissingParameterValueException)
+                {
+                    // Publish can emit parameter references without requiring their values.
+                    continue;
+                }
+
                 if (!string.IsNullOrEmpty(value))
                 {
                     var slot = await deploymentStateManager.AcquireSectionAsync(parameter.ConfigurationKey, cancellationToken).ConfigureAwait(false);
@@ -988,7 +1031,7 @@ public sealed class ParameterProcessor(
         }
     }
 
-    private async Task UpdateParameterStateAsync(ParameterResource parameterResource, string? value, ResourceStateSnapshot? state)
+    private async Task UpdateParameterStateAsync(ParameterResource parameterResource, string? value, ResourceStateSnapshot? state, ParameterValueSourceInfo? valueSource)
     {
         await notificationService.PublishUpdateAsync(parameterResource, s =>
         {
@@ -996,11 +1039,66 @@ public sealed class ParameterProcessor(
                 ? s.Properties.RemoveResourceProperty(KnownProperties.Parameter.Value)
                 : s.Properties.SetResourcePropertyRange([parameterResource.CreateValueSnapshotProperty(value)]);
 
+            properties = valueSource is { } source
+                ? properties.SetResourcePropertyRange([ParameterResource.CreateValueSourceSnapshotProperty(source.Id)])
+                : properties.RemoveResourceProperty(KnownProperties.Parameter.ValueSource);
+            properties = valueSource?.FilePath is { } filePath
+                ? properties.SetResourcePropertyRange([ParameterResource.CreateValueSourcePathSnapshotProperty(filePath)])
+                : properties.RemoveResourceProperty(KnownProperties.Parameter.ValueSourcePath);
+
+            // Start time tracks entry into Running, not when a value is set. An optional parameter can enter
+            // Running without a value and stays Running when its value is cleared, keeping its start time.
+            var isRunning = state?.Text == KnownResourceStates.Running;
+            var wasRunning = s.State?.Text == KnownResourceStates.Running;
+            var startTimeStamp = isRunning
+                ? (wasRunning ? s.StartTimeStamp : null) ?? TimeProvider.GetUtcNow().UtcDateTime
+                : (DateTime?)null;
+
             return s with
             {
                 Properties = properties,
-                State = state
+                State = state,
+                StartTimeStamp = startTimeStamp
             };
+        }).ConfigureAwait(false);
+    }
+
+    // In run mode the deployment state manager is backed by user secrets. Without a user secrets store nothing can be
+    // saved, so the property is omitted rather than always reporting false.
+    private bool IsSavedToUserSecretsTracked => executionContext.IsRunMode && userSecretsManager.IsAvailable;
+
+    private async Task PublishSavedToUserSecretsFromStateAsync(ParameterResource parameterResource)
+    {
+        if (!IsSavedToUserSecretsTracked)
+        {
+            return;
+        }
+
+        bool isSaved;
+        try
+        {
+            var parameterSection = await deploymentStateManager.AcquireSectionAsync(parameterResource.ConfigurationKey).ConfigureAwait(false);
+            isSaved = parameterSection.Data.Count > 0;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Failed to read saved state for parameter {ParameterName}.", parameterResource.Name);
+            return;
+        }
+
+        await PublishSavedToUserSecretsAsync(parameterResource, isSaved).ConfigureAwait(false);
+    }
+
+    private async Task PublishSavedToUserSecretsAsync(ParameterResource parameterResource, bool isSaved)
+    {
+        if (!IsSavedToUserSecretsTracked)
+        {
+            return;
+        }
+
+        await notificationService.PublishUpdateAsync(parameterResource, s => s with
+        {
+            Properties = s.Properties.SetResourcePropertyRange([ParameterResource.CreateSavedToUserSecretsSnapshotProperty(isSaved)])
         }).ConfigureAwait(false);
     }
 }

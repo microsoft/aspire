@@ -3,7 +3,9 @@
 
 using System.Formats.Tar;
 using System.IO.Compression;
+using Aspire.Cli.Acquisition;
 using Aspire.Cli.Bundles;
+using Aspire.Cli.Commands;
 using Aspire.Cli.Layout;
 using Aspire.Cli.Tests.Acquisition;
 using Aspire.Cli.Tests.TestServices;
@@ -14,10 +16,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Aspire.Cli.Tests;
 
-// EnsureExtractedAndAcquireLayoutAsync_SidecarlessInstall_ExtractsToAspireHomeAndAcquiresLayout
-// mutates the process-wide ASPIRE_HOME variable. xUnit runs test classes in parallel by default,
-// so join EnvVarMutatingTestCollection to serialize with other suites that read ASPIRE_HOME via
-// CliPathHelper.GetDefaultAspireHomeDirectory.
+// The sidecarless extraction tests set process-wide ASPIRE_HOME; serialize with other suites
+// that use CliPathHelper.GetDefaultAspireHomeDirectory.
 [Collection(EnvVarMutatingTestCollection.Name)]
 public class BundleServiceIntegrationTests(ITestOutputHelper outputHelper)
 {
@@ -358,6 +358,35 @@ public class BundleServiceIntegrationTests(ITestOutputHelper outputHelper)
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BundleLock_DestinationIsAFile_FailsDuringPrepare(bool acquireLayout)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var destination = Path.Combine(workspace.Path, "existing-file");
+        await File.WriteAllTextAsync(destination, "not a directory");
+        var processPath = CreateFakeCliBinary(workspace.Path, "aspire", "sidecarless-cli");
+        var service = CreateService(new TestBundlePayloadProvider([1]), new NullLayoutDiscovery(), processPath);
+
+        var originalAspireHome = Environment.GetEnvironmentVariable(CliPathHelper.AspireHomeEnvironmentVariable);
+        try
+        {
+            Environment.SetEnvironmentVariable(CliPathHelper.AspireHomeEnvironmentVariable, destination);
+            var ex = await Assert.ThrowsAsync<BundleExtractionException>(() => acquireLayout
+                ? service.EnsureExtractedAndAcquireLayoutAsync("test")
+                : service.ExtractAsync(destination, force: true));
+
+            Assert.Equal(BundleExtractionPhase.Prepare, ex.Phase);
+            Assert.Equal(BundleExtractionFailureReason.Unknown, ex.Reason);
+            Assert.IsType<IOException>(ex.InnerException);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(CliPathHelper.AspireHomeEnvironmentVariable, originalAspireHome);
+        }
+    }
+
     [Fact]
     public async Task ExtractAsync_PayloadWithoutDcpExecutableFailsVerification()
     {
@@ -368,10 +397,174 @@ public class BundleServiceIntegrationTests(ITestOutputHelper outputHelper)
             new TestBundlePayloadProvider(payload),
             new TestLayoutDiscovery(layoutRoot));
 
-        var result = await service.ExtractAsync(layoutRoot, force: true);
+        var ex = await Assert.ThrowsAsync<BundleExtractionException>(() => service.ExtractAsync(layoutRoot, force: true));
 
-        Assert.Equal(BundleExtractResult.ExtractionFailed, result);
+        Assert.Equal(BundleExtractionPhase.Verify, ex.Phase);
+        Assert.Equal(BundleExtractionFailureReason.Unknown, ex.Reason);
+        Assert.Equal(
+            "The unpacked Aspire CLI bundle is missing required files. Antivirus software might have removed files. Retry the same command. If it still fails, reinstall the Aspire CLI using your original installer or package manager (such as WinGet).",
+            ex.Message);
         Assert.False(Directory.Exists(Path.Combine(layoutRoot, BundleDiscovery.BundleDirectoryName)));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ExtractAsync_VerificationThrows_ClassifiesFailureAndLeavesNoTemporaryDirectory(bool beforePromotion)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var layoutRoot = workspace.Path;
+        var failure = new UnauthorizedAccessException("Could not read required file metadata.");
+        var service = new BundleService(
+            new TestBundlePayloadProvider(CreateFakeBundlePayload()),
+            new TestLayoutDiscovery(layoutRoot),
+            new TestEnvironment(),
+            NullLogger<BundleService>.Instance)
+        {
+            ExtractedLayoutValidator = path =>
+            {
+                var isTemporary = Path.GetFileName(path).Contains(BundleService.TempSuffixPrefix, StringComparison.Ordinal);
+                return isTemporary == beforePromotion ? throw failure : BundleService.IsVersionedLayoutValid(path);
+            }
+        };
+
+        var ex = await Assert.ThrowsAsync<BundleExtractionException>(() => service.ExtractAsync(layoutRoot, force: true));
+
+        Assert.Equal(BundleExtractionPhase.Verify, ex.Phase);
+        Assert.Equal(BundleExtractionFailureReason.AccessDenied, ex.Reason);
+        Assert.Same(failure, ex.InnerException);
+        Assert.Empty(Directory.GetDirectories(Path.Combine(layoutRoot, BundleService.VersionsDirectoryName), $"*{BundleService.TempSuffixPrefix}*"));
+        Assert.False(Directory.Exists(Path.Combine(layoutRoot, BundleDiscovery.BundleDirectoryName)));
+    }
+
+    [Fact]
+    public async Task ExtractAsync_CorruptPayload_FailsDuringUnpackAndRemovesTempDirectory()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var layoutRoot = workspace.WorkspaceRoot.FullName;
+        var service = CreateService(
+            new TestBundlePayloadProvider(System.Text.Encoding.UTF8.GetBytes("not a gzip stream")),
+            new TestLayoutDiscovery(layoutRoot));
+
+        var ex = await Assert.ThrowsAsync<BundleExtractionException>(() => service.ExtractAsync(layoutRoot, force: true));
+
+        Assert.Equal(BundleExtractionPhase.Unpack, ex.Phase);
+        Assert.Equal(BundleExtractionFailureReason.CorruptPayload, ex.Reason);
+        Assert.IsType<InvalidDataException>(ex.InnerException);
+        Assert.Equal(
+            "The Aspire CLI could not unpack its embedded bundle. The embedded bundle is corrupt. Reinstall the Aspire CLI.",
+            ex.Message);
+        Assert.False(Directory.Exists(Path.Combine(layoutRoot, BundleDiscovery.BundleDirectoryName)));
+        Assert.Empty(Directory.GetDirectories(Path.Combine(layoutRoot, BundleService.VersionsDirectoryName)));
+    }
+
+    [Fact]
+    public async Task ExtractAsync_VersionPathIsAFile_FailsDuringPromote()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var layoutRoot = workspace.Path;
+        var versionsRoot = workspace.CreateDirectory(BundleService.VersionsDirectoryName).FullName;
+        var processPath = CreateFakeCliBinary(layoutRoot, "aspire", "fake-cli");
+        var versionId = BundleService.ComputeVersionId(BundleService.GetCurrentVersion(processPath));
+        var versionPath = Path.Combine(versionsRoot, versionId);
+        await File.WriteAllTextAsync(versionPath, "not a directory");
+        var service = CreateService(new TestBundlePayloadProvider(CreateFakeBundlePayload()), new TestLayoutDiscovery(layoutRoot), processPath);
+
+        var ex = await Assert.ThrowsAsync<BundleExtractionException>(() => service.ExtractAsync(layoutRoot, force: true));
+
+        Assert.Equal(BundleExtractionPhase.Promote, ex.Phase);
+        Assert.Equal(BundleExtractionFailureReason.Unknown, ex.Reason);
+        Assert.IsType<IOException>(ex.InnerException);
+        Assert.Empty(Directory.GetDirectories(versionsRoot));
+        Assert.Equal("not a directory", await File.ReadAllTextAsync(versionPath));
+    }
+
+    [Fact]
+    public async Task ExtractAsync_BundleLinkPathIsAFile_FailsDuringActivateLink()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var layoutRoot = workspace.Path;
+        var bundleLink = Path.Combine(layoutRoot, BundleDiscovery.BundleDirectoryName);
+        await File.WriteAllTextAsync(bundleLink, "not a link");
+        var service = CreateService(new TestBundlePayloadProvider(CreateFakeBundlePayload()), new TestLayoutDiscovery(layoutRoot));
+
+        try
+        {
+            var ex = await Assert.ThrowsAsync<BundleExtractionException>(() => service.ExtractAsync(layoutRoot, force: true));
+
+            Assert.Equal(BundleExtractionPhase.ActivateLink, ex.Phase);
+            Assert.Equal(BundleExtractionFailureReason.Unknown, ex.Reason);
+            Assert.IsType<InvalidOperationException>(ex.InnerException);
+            Assert.Equal("not a link", await File.ReadAllTextAsync(bundleLink));
+        }
+        finally
+        {
+            CleanupReparsePoints(layoutRoot);
+        }
+    }
+
+    [Fact]
+    public async Task ExtractAsync_LayoutNotDiscoveredAfterActivation_FailsDuringValidateLayoutAndRollsBackLink()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var layoutRoot = workspace.WorkspaceRoot.FullName;
+        var service = CreateService(
+            new TestBundlePayloadProvider(CreateFakeBundlePayload()),
+            new NullLayoutDiscovery());
+
+        try
+        {
+            var ex = await Assert.ThrowsAsync<BundleExtractionException>(() => service.ExtractAsync(layoutRoot, force: true));
+
+            Assert.Equal(BundleExtractionPhase.ValidateLayout, ex.Phase);
+            Assert.Equal(BundleExtractionFailureReason.Unknown, ex.Reason);
+            Assert.Null(ex.InnerException);
+            Assert.False(Directory.Exists(Path.Combine(layoutRoot, BundleDiscovery.BundleDirectoryName)));
+        }
+        finally
+        {
+            CleanupReparsePoints(layoutRoot);
+        }
+    }
+
+    [Fact]
+    public async Task ExtractAsync_VersionMarkerWriteFails_StillReturnsExtracted()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var layoutRoot = workspace.WorkspaceRoot.FullName;
+        // A directory at the marker path makes the marker file write fail.
+        Directory.CreateDirectory(Path.Combine(layoutRoot, BundleService.VersionMarkerFileName));
+        var service = CreateService(
+            new TestBundlePayloadProvider(CreateFakeBundlePayload()),
+            new TestLayoutDiscovery(layoutRoot));
+
+        try
+        {
+            var result = await service.ExtractAsync(layoutRoot, force: true);
+
+            Assert.Equal(BundleExtractResult.Extracted, result);
+            Assert.True(Directory.Exists(Path.Combine(layoutRoot, BundleDiscovery.BundleDirectoryName)));
+        }
+        finally
+        {
+            CleanupReparsePoints(layoutRoot);
+        }
+    }
+
+    [Fact]
+    public async Task ExtractAsync_CanceledDuringUnpack_ThrowsOperationCanceledAndRemovesTempDirectory()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var layoutRoot = workspace.WorkspaceRoot.FullName;
+        using var cts = new CancellationTokenSource();
+        var service = CreateService(
+            new TestBundlePayloadProvider(() => new CancelingStream(cts)),
+            new TestLayoutDiscovery(layoutRoot));
+
+        var ex = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.ExtractAsync(layoutRoot, force: true, cts.Token));
+
+        Assert.IsNotType<BundleExtractionException>(ex);
+        Assert.Empty(Directory.GetDirectories(Path.Combine(layoutRoot, BundleService.VersionsDirectoryName)));
     }
 
     [Fact]
@@ -401,6 +594,83 @@ public class BundleServiceIntegrationTests(ITestOutputHelper outputHelper)
 
         Assert.False(Directory.Exists(sourcePath));
         Assert.True(Directory.Exists(destinationPath));
+    }
+
+    [Fact]
+    public async Task EnsureExtractedAndAcquireLayoutAsync_StaleMarker_ReactivatesExpectedVersion()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var root = workspace.Path;
+        var binDir = Path.Combine(root, "bin");
+        var v1Path = CreateFakeCliBinary(binDir, "aspire-v1", "cli-v1");
+        var v2Path = CreateFakeCliBinary(binDir, "aspire-v2", "cli-v2-longer");
+        File.WriteAllText(Path.Combine(binDir, InstallSidecarReader.SidecarFileName), """{"source":"script"}""");
+        var discovery = new TestLayoutDiscovery(root);
+        var v1 = CreateService(new TestBundlePayloadProvider(CreateFakeBundlePayload("v1")), discovery, v1Path);
+        var v2 = CreateService(new TestBundlePayloadProvider(CreateFakeBundlePayload("v2")), discovery, v2Path);
+
+        try
+        {
+            await v1.EnsureExtractedAsync();
+            var marker = BundleService.ReadVersionMarker(root);
+            Assert.NotNull(marker);
+            var link = Path.Combine(root, BundleDiscovery.BundleDirectoryName);
+            var originalTarget = ReparsePoint.GetTarget(link);
+            Assert.NotNull(originalTarget);
+
+            await v2.EnsureExtractedAsync();
+            Assert.NotEqual(originalTarget, ReparsePoint.GetTarget(link));
+
+            // Simulate v2 activating its link but failing to replace v1's readable marker.
+            BundleService.WriteVersionMarker(root, marker);
+
+            using var lease = await v1.EnsureExtractedAndAcquireLayoutAsync("test");
+
+            Assert.NotNull(lease);
+            Assert.True(lease.HasLease);
+            Assert.Equal(originalTarget, lease.Layout.LayoutPath);
+            Assert.Equal(originalTarget, ReparsePoint.GetTarget(link));
+            Assert.Equal(BundleExtractResult.AlreadyUpToDate, await v1.ExtractAsync(root));
+        }
+        finally
+        {
+            CleanupReparsePoints(root);
+        }
+    }
+
+    [Fact]
+    public async Task EnsureExtractedAsync_WinGetFailure_RetryRepairsPackageDirectory()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var binaryDir = workspace.CreateDirectory("Microsoft.Aspire").FullName;
+        var processPath = CreateFakeCliBinary(binaryDir, "aspire.exe", "cli");
+        File.WriteAllText(Path.Combine(binaryDir, InstallSidecarReader.SidecarFileName), """{"source":"winget"}""");
+        var service = CreateService(new TestBundlePayloadProvider(CreateFakeBundlePayload()), new TestLayoutDiscovery(binaryDir), processPath);
+
+        Assert.Equal(binaryDir, service.GetDefaultExtractDir(processPath));
+        Assert.Equal(workspace.Path, SetupCommand.GetDefaultInstallPath(processPath));
+        var blocker = Path.Combine(binaryDir, BundleService.VersionsDirectoryName);
+        File.WriteAllText(blocker, "not a directory");
+
+        var ex = await Assert.ThrowsAsync<BundleExtractionException>(() => service.EnsureExtractedAsync());
+
+        Assert.Equal(BundleExtractionPhase.Prepare, ex.Phase);
+        Assert.Equal(
+            "The Aspire CLI could not prepare its bundle directory. Retry the same command. If it still fails, reinstall the Aspire CLI using your original installer or package manager (such as WinGet).",
+            ex.Message);
+
+        File.Delete(blocker);
+        try
+        {
+            await service.EnsureExtractedAsync();
+
+            Assert.True(BundleService.IsVersionedLayoutValid(Path.Combine(binaryDir, BundleDiscovery.BundleDirectoryName)));
+            Assert.Equal(BundleService.GetCurrentVersion(processPath), BundleService.ReadVersionMarker(binaryDir));
+        }
+        finally
+        {
+            CleanupReparsePoints(binaryDir);
+        }
     }
 
     [Theory]
@@ -585,6 +855,56 @@ public class BundleServiceIntegrationTests(ITestOutputHelper outputHelper)
         {
             CleanupReparsePoints(ridDir);
         }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EnsureExtractedAndAcquireLayoutAsync_NixInstall_UsesPatchedLayoutWithoutWrites(bool useSymlink)
+    {
+        Assert.SkipWhen(useSymlink && OperatingSystem.IsWindows(), "Unprivileged symlink creation requires Linux/macOS.");
+
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var binaryDir = workspace.CreateDirectory(Path.Combine("package", "lib", "aspire-cli")).FullName;
+        var processPath = CreateFakeCliBinary(binaryDir, BundleDiscovery.GetExecutableFileName("aspire"), "patched-cli");
+        File.WriteAllText(Path.Combine(binaryDir, ".aspire-install.json"), "{\"source\":\"nix\"}");
+        if (useSymlink)
+        {
+            var symlinkPath = Path.Combine(workspace.CreateDirectory("bin").FullName, "aspire");
+            File.CreateSymbolicLink(symlinkPath, processPath);
+            processPath = symlinkPath;
+        }
+
+        var bundleDir = Path.Combine(binaryDir, BundleDiscovery.BundleDirectoryName);
+        using var payload = new MemoryStream(CreateFakeBundlePayload("patched"));
+        await BundleService.ExtractPayloadAsync(
+            payload,
+            bundleDir,
+            new TestEnvironment(),
+            CancellationToken.None);
+
+        var layoutDiscovery = new LayoutDiscovery(NullLogger<LayoutDiscovery>.Instance, new TestEnvironment())
+        {
+            ProcessPathOverride = processPath
+        };
+        // An invalid embedded payload makes any attempt to re-extract fail.
+        var service = CreateService(new TestBundlePayloadProvider([1]), layoutDiscovery, processPath);
+        var filesBefore = Directory.GetFileSystemEntries(binaryDir, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal).ToArray();
+
+        await service.EnsureExtractedAsync();
+        using var layoutLease = await service.EnsureExtractedAndAcquireLayoutAsync("test", "nix");
+
+        Assert.NotNull(layoutLease);
+        Assert.False(layoutLease.HasLease);
+        Assert.Equal(binaryDir, layoutLease.Layout.LayoutPath);
+        var managedPath = Path.Combine(bundleDir, BundleDiscovery.ManagedDirectoryName,
+            BundleDiscovery.GetExecutableFileName(BundleDiscovery.ManagedExecutableName));
+        Assert.Equal(managedPath, layoutLease.Layout.GetManagedPath());
+        Assert.Equal("#!/bin/sh\necho patched\n", File.ReadAllText(managedPath));
+        Assert.Equal(filesBefore, Directory.GetFileSystemEntries(binaryDir, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal));
+        var childEnvironment = new Dictionary<string, string>();
+        layoutLease.AddEnvironment(childEnvironment);
+        Assert.Empty(childEnvironment);
     }
 
     [Fact]
@@ -923,5 +1243,38 @@ public class BundleServiceIntegrationTests(ITestOutputHelper outputHelper)
         }
 
         public bool IsBundleModeAvailable(string? projectDirectory = null) => true;
+    }
+
+    /// <summary>
+    /// A payload stream that cancels the extraction token on the first read, as if the user
+    /// pressed Ctrl+C while the bundle was being unpacked.
+    /// </summary>
+    private sealed class CancelingStream(CancellationTokenSource cts) : Stream
+    {
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override int Read(byte[] buffer, int offset, int count) => Cancel();
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => ValueTask.FromResult(Cancel());
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => Task.FromResult(Cancel());
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        private int Cancel()
+        {
+            cts.Cancel();
+            throw new OperationCanceledException(cts.Token);
+        }
     }
 }

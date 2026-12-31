@@ -28,13 +28,14 @@ internal enum ComparisonOperator
 /// </summary>
 internal sealed class SearchFilter
 {
-    public static readonly SearchFilter Empty = new([], [], []);
+    public static readonly SearchFilter Empty = new([], [], [], []);
 
-    public SearchFilter(string[] textFragments, SearchQualifier[] qualifiers, SearchQualifier[] negatedQualifiers)
+    public SearchFilter(string[] textFragments, SearchQualifier[] qualifiers, SearchQualifier[] negatedQualifiers, string[] incompleteComparisons)
     {
         TextFragments = textFragments;
         Qualifiers = qualifiers;
         NegatedQualifiers = negatedQualifiers;
+        IncompleteComparisons = incompleteComparisons;
     }
 
     /// <summary>
@@ -51,6 +52,15 @@ internal sealed class SearchFilter
     /// Negated -key:value qualifiers. Each must NOT match its targeted field.
     /// </summary>
     public SearchQualifier[] NegatedQualifiers { get; }
+
+    /// <summary>
+    /// Qualifiers with a comparison operator but no value, as written, such as <c>duration:&gt;</c> or <c>-severity:&gt;=</c>.
+    /// </summary>
+    /// <remarks>
+    /// Each one is also in <see cref="TextFragments"/>, which is how searches have always treated them. A caller that
+    /// validates searches can reject them instead, because the user most likely left out the value.
+    /// </remarks>
+    public string[] IncompleteComparisons { get; }
 
     public bool IsEmpty => TextFragments.Length == 0 && Qualifiers.Length == 0 && NegatedQualifiers.Length == 0;
 }
@@ -142,6 +152,7 @@ internal static class SearchTextParser
         var textFragments = new List<string>();
         var qualifiers = new List<SearchQualifier>();
         var negatedQualifiers = new List<SearchQualifier>();
+        var incompleteComparisons = new List<string>();
 
         var span = search.AsSpan().Trim();
         var current = 0;
@@ -290,6 +301,13 @@ internal static class SearchTextParser
                             if (fragment.Length > 0)
                             {
                                 textFragments.Add(fragment);
+
+                                // An operator with nothing after it, such as "duration:>", is a comparison missing its value.
+                                // A bare "key:" isn't, because it has no operator.
+                                if (op != ComparisonOperator.Contains)
+                                {
+                                    incompleteComparisons.Add(fragment);
+                                }
                             }
                         }
                     }
@@ -321,7 +339,8 @@ internal static class SearchTextParser
         return new SearchFilter(
             textFragments.ToArray(),
             qualifiers.ToArray(),
-            negatedQualifiers.ToArray());
+            negatedQualifiers.ToArray(),
+            incompleteComparisons.ToArray());
     }
 
     /// <summary>

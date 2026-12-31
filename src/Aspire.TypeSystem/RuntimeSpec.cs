@@ -117,6 +117,14 @@ public sealed class CommandSpec
     /// output exists and its stamp file is newer than every declared input. Null means the command always runs.
     /// </summary>
     public CommandUpToDateCheck? UpToDateCheck { get; init; }
+
+    /// <summary>
+    /// Gets an optional human-readable description of what the command does, such as
+    /// <c>Installing npm packages</c>. The CLI uses it for progress reporting. When it is missing or
+    /// blank, the CLI shows a generic description of the current phase without including command arguments.
+    /// </summary>
+    /// <remarks>Use a static description without credentials or other sensitive values.</remarks>
+    public string? DisplayName { get; init; }
 }
 
 /// <summary>

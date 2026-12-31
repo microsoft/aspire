@@ -291,6 +291,30 @@ public class LogViewerTests : DashboardTestContext
     }
 
     [Fact]
+    public void LogViewer_FilterText_NarrowingScrollsToLastVisibleEntry()
+    {
+        SetupLogViewerServices();
+
+        var logEntries = CreateLogEntries("apple log", "banana log", "cherry log", "banana again");
+
+        var cut = Render<LogViewer>(builder => builder.Add(p => p.LogEntries, logEntries));
+
+        cut.WaitForAssertion(() => Assert.Equal(4, cut.FindAll(".log-content").Count));
+        Assert.DoesNotContain(JSInterop.Invocations, invocation => invocation.Identifier == "Blazor._internal.Virtualize.alignToItem");
+
+        // Virtualize keeps its previous window when the item count shrinks in place, so narrowing
+        // the list must scroll to the newest remaining entry to make Virtualize re-clamp the window.
+        cut.Render(builder => builder.Add(p => p.FilterText, "banana"));
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal(2, cut.FindAll(".log-content").Count);
+            var alignInvocation = Assert.Single(JSInterop.Invocations, invocation => invocation.Identifier == "Blazor._internal.Virtualize.alignToItem");
+            Assert.Equal(1, alignInvocation.Arguments[1]);
+        });
+    }
+
+    [Fact]
     public void LogViewer_FilterText_ClearingFilterShowsAllEntries()
     {
         SetupLogViewerServices();

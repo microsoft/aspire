@@ -182,8 +182,8 @@ internal sealed unsafe partial class TrayApplication
         var margin = (int)Math.Round(PanelScreenMargin * scale);
         var workarea = new PanelRect(work.Left, work.Top, work.Right - work.Left, work.Bottom - work.Top);
         var anchorRect = new PanelRect(anchor.Left, anchor.Top, anchor.Right - anchor.Left, anchor.Bottom - anchor.Top);
-        _panel!.MaxHeight = Math.Min(TrayPanel.DefaultMaxHeight, (work.Bottom - work.Top - 2 * margin) / scale);
-        var width = (int)Math.Round(TrayPanel.Width * scale);
+        _panel!.MaxHeight = Math.Min(TrayPanelLayout.DefaultMaxHeight, (work.Bottom - work.Top - 2 * margin) / scale);
+        var width = (int)Math.Round(TrayPanelLayout.Width * scale);
         var height = (int)Math.Round(_panel.Scene.Height * scale);
 
         int x, y;
@@ -230,7 +230,7 @@ internal sealed unsafe partial class TrayApplication
             "SetWindowPos(flyout)");
         if (!_panelUsesDwmCorners)
         {
-            var diameter = (int)Math.Round(2 * TrayPanel.CornerRadius * scale);
+            var diameter = (int)Math.Round(2 * TrayPanelLayout.CornerRadius * scale);
             var region = NativeMethods.CreateRoundRectRgn(0, 0, width + 1, height + 1, diameter, diameter);
             // The system owns the region after a successful SetWindowRgn.
             if (region != 0 && NativeMethods.SetWindowRgn(_panelWindow, region, 1) == 0)
@@ -702,8 +702,8 @@ internal sealed unsafe partial class TrayApplication
                 rect.Top = (int)Math.Round(text.Baseline * PanelScale) - metrics.Ascent;
                 rect.Bottom = rect.Top + metrics.Height;
             }
-            var value = text.MaxLines <= 1 && text.Truncation == PanelTruncation.Middle
-                ? FitMiddle(dc, text.Text, rect.Right - rect.Left)
+            var value = text.MaxLines <= 1 && (text.TruncatablePath is not null || text.Truncation == PanelTruncation.Middle)
+                ? text.FitMiddle(rect.Right - rect.Left, value => MeasureText(dc, value))
                 : text.Text;
             NativeMethods.DrawText(dc, value, value.Length, ref rect, format);
         }
@@ -711,45 +711,6 @@ internal sealed unsafe partial class TrayApplication
         {
             NativeMethods.SelectObject(dc, previous);
         }
-    }
-
-    // Middle truncation that matches AppKit's NSLineBreakByTruncatingMiddle: keep both ends of
-    // "Running · C:\work\shop\AppHost" and replace the middle with an ellipsis. DT_PATH_ELLIPSIS
-    // is not equivalent: it always keeps the text after the last backslash, so on a narrow row
-    // it shrinks the status prefix to "Ru…" while the path tail stays intact.
-    private static string FitMiddle(nint dc, string value, int width)
-    {
-        if (MeasureText(dc, value) <= width)
-        {
-            return value;
-        }
-
-        // Cut on text-element boundaries so a surrogate pair or combining sequence stays whole.
-        var elements = System.Globalization.StringInfo.ParseCombiningCharacters(value);
-        string Build(int keep)
-        {
-            var tail = keep / 2;
-            var head = keep - tail;
-            return value[..(head < elements.Length ? elements[head] : value.Length)] + "\u2026" +
-                (tail == 0 ? string.Empty : value[elements[^tail]..]);
-        }
-
-        // Binary search the largest number of kept text elements that still fits.
-        var low = 0;
-        var high = elements.Length - 1;
-        while (low < high)
-        {
-            var middle = (low + high + 1) / 2;
-            if (MeasureText(dc, Build(middle)) <= width)
-            {
-                low = middle;
-            }
-            else
-            {
-                high = middle - 1;
-            }
-        }
-        return Build(low);
     }
 
     private static int MeasureText(nint dc, string value)
@@ -897,6 +858,11 @@ internal sealed unsafe partial class TrayApplication
             case NativeMethods.WmLeftButtonUp:
                 NativeMethods.ReleaseCapture();
                 ApplyPanelResponse(_panel.PointerUp(x, y));
+                return 0;
+            case NativeMethods.WmRightButtonUp:
+                // Context menus on Windows open on release, not press. DefWindowProc would turn an
+                // unhandled release into WM_CONTEXTMENU; the panel shows its own action list instead.
+                ApplyPanelResponse(_panel.SecondaryClick(x, y));
                 return 0;
             case NativeMethods.WmMouseWheel:
                 // WHEEL_DELTA (120) per notch; a positive delta means the wheel moved away from the user.

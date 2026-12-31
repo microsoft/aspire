@@ -18,7 +18,7 @@ namespace Aspire.Cli.Backchannel;
 /// Represents a connection to an AppHost instance via the auxiliary backchannel.
 /// Encapsulates connection management and RPC method calls.
 /// </summary>
-internal sealed class AppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackchannel
+internal sealed class AppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackchannel, IAsyncDisposable
 {
     private static readonly string[] s_clientCapabilities =
     [
@@ -28,9 +28,11 @@ internal sealed class AppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackchannel
         AuxiliaryBackchannelCapabilities.ResourceSnapshotVersions_V1
     ];
     private static readonly TimeSpan s_handshakeTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan s_defaultGracefulCloseTimeout = TimeSpan.FromSeconds(2);
 
     private readonly ILogger _logger;
     private JsonRpc? _rpc;
+    private readonly Socket? _transportSocket;
     private bool _disposed;
     private readonly ImmutableHashSet<string> _capabilities;
     private readonly ProfilingTelemetry? _profilingTelemetry;
@@ -45,10 +47,12 @@ internal sealed class AppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackchannel
         bool isInScope,
         ImmutableHashSet<string> capabilities,
         ILogger logger,
-        ProfilingTelemetry? profilingTelemetry)
+        ProfilingTelemetry? profilingTelemetry,
+        Socket? transportSocket = null)
     {
         Socket = appHostSocket;
         _rpc = rpc;
+        _transportSocket = transportSocket;
         AppHostInfo = appHostInfo;
         IsInScope = isInScope;
         _capabilities = capabilities;
@@ -103,6 +107,24 @@ internal sealed class AppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackchannel
 
     /// <inheritdoc />
     public bool SupportsStopResourceCleanupV1 => _capabilities.Contains(AuxiliaryBackchannelCapabilities.StopResourceCleanup_V1);
+
+    /// <inheritdoc />
+    public bool SupportsConsoleLogSnapshotsV1 => _capabilities.Contains(AuxiliaryBackchannelCapabilities.ConsoleLogSnapshots_V1);
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// The native AppHost server released in 17.0 already sends ordered lines but predates the capability, and it can
+    /// still be running after the CLI was updated. Recognize it by its capability list, which is fixed now:
+    /// <code>
+    /// native 17.0:  aux.v1 aux.v2 aux.v3 resource-snapshot-versions.v1
+    /// managed 17.0: aux.v1 aux.v2 aux.v3 terminals.v1 resource-snapshot-versions.v1
+    /// </code>
+    /// Managed AppHosts advertised terminals.v1 before resource-snapshot-versions.v1 existed, so none has only the second.
+    /// </remarks>
+    public bool SendsConsoleLogsInOrder =>
+        _capabilities.Contains(AuxiliaryBackchannelCapabilities.OrderedConsoleLogs_V1) ||
+        (_capabilities.Contains(AuxiliaryBackchannelCapabilities.ResourceSnapshotVersions_V1) &&
+            !_capabilities.Contains(AuxiliaryBackchannelCapabilities.Terminals_V1));
 
     /// <summary>
     /// Gets the JSON-RPC proxy for communicating with the AppHost.
@@ -218,7 +240,7 @@ internal sealed class AppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackchannel
 
             var capabilitiesSet = capabilities?.ToImmutableHashSet() ?? ImmutableHashSet.Create(AuxiliaryBackchannelCapabilities.V1);
 
-            return new AppHostAuxiliaryBackchannel(appHostSocket, rpc, appHostInfo, isInScope, capabilitiesSet, logger, profilingTelemetry);
+            return new AppHostAuxiliaryBackchannel(appHostSocket, rpc, appHostInfo, isInScope, capabilitiesSet, logger, profilingTelemetry, socket);
         }
         catch
         {
@@ -361,8 +383,9 @@ internal sealed class AppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackchannel
         }
         catch (RemoteMethodNotFoundException ex)
         {
-            // The RPC method may not be available on older AppHost versions.
-            _logger.LogDebug(ex, "GetDashboardUrlsAsync RPC method not available on the remote AppHost. The AppHost may be running an older version.");
+            // The RPC method may not be available on older AppHost versions. This is expected, so the exception is
+            // not attached: logging an exception keeps the log file, which would keep a log on every run.
+            _logger.LogDebug("GetDashboardUrlsAsync RPC method not available on the remote AppHost. The AppHost may be running an older version: {Message}", ex.Message);
             activity.AddAuxBackchannelGetDashboardUrlsNotFoundEvent();
             return null;
         }
@@ -394,6 +417,27 @@ internal sealed class AppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackchannel
             _logger.LogDebug(ex, "WaitForAppHostReadyAsync RPC method not available on the remote AppHost. The AppHost may be running an older version.");
             return null;
         }
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> WaitForResourcesInitializedAsync(CancellationToken cancellationToken = default)
+    {
+        if (!_capabilities.Contains(AuxiliaryBackchannelCapabilities.ResourceInventory_V1))
+        {
+            return false;
+        }
+
+        var rpc = EnsureConnected();
+
+        _logger.LogDebug("Waiting for AppHost resources to publish their initial state");
+
+        var response = await rpc.InvokeWithProfilingAsync<WaitForResourcesInitializedResponse>(
+            _profilingTelemetry,
+            "auxiliary",
+            "WaitForResourcesInitializedAsync",
+            [new WaitForResourcesInitializedRequest()],
+            cancellationToken).ConfigureAwait(false);
+        return response?.IsInitialized ?? false;
     }
 
     /// <inheritdoc />
@@ -1176,7 +1220,12 @@ internal sealed class AppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackchannel
     #endregion
 
     /// <summary>
-    /// Disposes the auxiliary backchannel connection.
+    /// Gets or sets how long <see cref="DisposeAsync"/> waits for the AppHost to close its side of the connection.
+    /// </summary>
+    internal TimeSpan GracefulCloseTimeout { get; set; } = s_defaultGracefulCloseTimeout;
+
+    /// <summary>
+    /// Disposes the auxiliary backchannel connection immediately.
     /// </summary>
     public void Dispose()
     {
@@ -1188,5 +1237,45 @@ internal sealed class AppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackchannel
         _disposed = true;
         _rpc?.Dispose();
         _rpc = null;
+    }
+
+    /// <summary>
+    /// Closes the auxiliary backchannel connection gracefully. The CLI half-closes the socket so the AppHost
+    /// reads a clean end of stream, then waits (bounded) for the AppHost to close its side before releasing
+    /// the socket. Closing a socket abruptly, for example at process exit, can make the AppHost observe a
+    /// connection reset instead.
+    /// </summary>
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        var rpc = _rpc;
+        _rpc = null;
+        if (rpc is null)
+        {
+            return;
+        }
+
+        try
+        {
+            if (_transportSocket is not null && !rpc.Completion.IsCompleted)
+            {
+                _transportSocket.Shutdown(SocketShutdown.Send);
+                await rpc.Completion.WaitAsync(GracefulCloseTimeout).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex)
+        {
+            // Cleanup must not hide the command's own result; fall through to the immediate close.
+            _logger.LogDebug(ex, "Auxiliary backchannel did not close gracefully.");
+        }
+        finally
+        {
+            rpc.Dispose();
+        }
     }
 }

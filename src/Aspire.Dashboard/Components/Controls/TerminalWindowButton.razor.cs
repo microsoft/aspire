@@ -41,7 +41,10 @@ public partial class TerminalWindowButton : ComponentBase, IAsyncDisposable
     [Parameter]
     public string? Class { get; set; }
 
-    /// <summary>Gets or sets the icon color, so the button can match the action buttons around it.</summary>
+    /// <summary>
+    /// Gets or sets the icon color, so the button can match the action buttons around it.
+    /// <see cref="Microsoft.FluentUI.AspNetCore.Components.Color.Custom"/> uses the button's current text color.
+    /// </summary>
     [Parameter]
     public Microsoft.FluentUI.AspNetCore.Components.Color IconColor { get; set; } = Microsoft.FluentUI.AspNetCore.Components.Color.Default;
 

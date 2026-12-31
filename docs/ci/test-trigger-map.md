@@ -98,6 +98,7 @@ still select their normal validation.
 | `job:winget-installer` | `tests.yml` `prepare_winget_installer_artifacts` |
 | `job:homebrew-installer` | `tests.yml` `prepare_homebrew_installer_artifacts` |
 | `job:nix-package` | `tests.yml` `nix_package` |
+| `job:xlf-handbacks` | `tests.yml` `xlf_handbacks` — reports changed translations in `src/**/*.xlf` and `extension/loc/xlf/*.xlf` that break placeholders, markup, commands, flags, or URLs from the English source. Report-only: findings don't fail the job, and the results gate doesn't depend on it. |
 | `job:cli-starter-validation` | `tests.yml` `cli_starter_validation_{linux,windows,macos}_{x64,arm64}` → [`cli-starter-validation.yml`](../../.github/workflows/cli-starter-validation.yml) |
 | `job:native-dashboard-validation` | `tests.yml` `native_dashboard_validation_{linux,windows,macos}_{x64,arm64}` → [`native-dashboard-validation.yml`](../../.github/workflows/native-dashboard-validation.yml) |
 | `job:deployment-e2e` | [`deployment-tests.yml`](../../.github/workflows/deployment-tests.yml) — *schedule/dispatch-only today* |
@@ -212,7 +213,7 @@ input affects the whole regular PR-CI test matrix. Examples:
 
 ```text
 global.json, NuGet.config
-Directory.Build.*, Directory.Packages.props
+Directory.Build.*, Directory.Solution.props, Directory.Packages.props
 eng/Build.props, eng/Testing.props, eng/Versions.props, eng/*.targets
 eng/common/**, eng/OuterPreBuild.proj
 tests/Shared/RepoTesting/**/*.props, tests/Shared/RepoTesting/**/*.targets

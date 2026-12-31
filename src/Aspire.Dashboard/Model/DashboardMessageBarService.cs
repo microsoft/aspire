@@ -36,10 +36,9 @@ public sealed class DashboardMessageBarContent
     public string? PrimaryAction { get; init; }
 
     /// <summary>
-    /// When set, the primary action navigates to this dashboard URL and leaves the message bar open, instead of
-    /// closing it with a <c>true</c> result.
+    /// When set, handles the primary action without closing the message bar with a <c>true</c> result.
     /// </summary>
-    public string? PrimaryActionUrl { get; init; }
+    public Action? OnPrimaryAction { get; init; }
 
     public string? SecondaryAction { get; init; }
 }

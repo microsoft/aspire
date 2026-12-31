@@ -138,6 +138,47 @@ public class DashboardViewPreferencesTests : DashboardTestContext
         Assert.Equal(GroupOverview.Summary, preferences.GroupOverview);
     }
 
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public async Task Load_HideEmptyPanels_DefaultsToHideUnlessShowAllIsSaved(bool? stored, bool expected)
+    {
+        var storage = new TestLocalStorage
+        {
+            OnGetUnprotectedAsync = key => key == BrowserStorageKeys.HideEmptyPanels && stored is not null ? (true, stored) : (false, null),
+            OnSetUnprotectedAsync = (_, _) => Assert.Fail("Loading the panels choice should not write a preference.")
+        };
+        FluentUISetupHelpers.AddCommonDashboardServices(this, localStorage: storage);
+        var preferences = Services.GetRequiredService<DashboardViewPreferences>();
+
+        await preferences.EnsureLoadedAsync();
+
+        Assert.Equal(expected, preferences.HideEmptyPanels);
+    }
+
+    [Fact]
+    public async Task SetHideEmptyPanels_SavesChoiceAndRestoresItInNewCircuit()
+    {
+        var storage = new TestLocalStorage();
+        FluentUISetupHelpers.AddCommonDashboardServices(this, localStorage: storage);
+        var preferences = Services.GetRequiredService<DashboardViewPreferences>();
+        await preferences.EnsureLoadedAsync();
+        var changes = 0;
+        preferences.Changed += () => changes++;
+
+        await preferences.SetHideEmptyPanelsAsync(false);
+        await preferences.SetHideEmptyPanelsAsync(false);
+
+        Assert.False(preferences.HideEmptyPanels);
+        Assert.Equal(1, changes);
+        await using var reopened = new DashboardViewPreferencesTests();
+        FluentUISetupHelpers.AddCommonDashboardServices(reopened, localStorage: storage);
+        var reopenedPreferences = reopened.Services.GetRequiredService<DashboardViewPreferences>();
+        await reopenedPreferences.EnsureLoadedAsync();
+        Assert.False(reopenedPreferences.HideEmptyPanels);
+    }
+
     [Fact]
     public async Task Load_ReadsDensityAndGroupOverviewInSingleSnapshot()
     {

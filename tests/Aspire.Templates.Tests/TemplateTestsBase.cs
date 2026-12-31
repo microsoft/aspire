@@ -30,6 +30,13 @@ public partial class TemplateTestsBase
         _testOutput = new TestOutputWrapper(testOutput);
     }
 
+    protected static string RemoveAspireHostMarkerForLegacyPackage(string projectContents)
+    {
+        // Legacy AppHost packages do not set AspireHostingSDKVersion, so retaining the
+        // template's IsAspireHost marker triggers the SDK's workload-deprecation check.
+        return projectContents.Replace("<IsAspireHost>true</IsAspireHost>", string.Empty, StringComparison.Ordinal);
+    }
+
     private static IBrowser CreateBrowser()
     {
         var t = Task.Run(async () => await PlaywrightProvider.CreateBrowserAsync());

@@ -4,6 +4,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Text.Json;
+using Aspire.Shared;
 using Microsoft.Extensions.Logging;
 
 namespace Aspire.Hosting.Dotnet;
@@ -19,6 +20,7 @@ internal delegate Task<DotnetProjectRunProperties> DotnetProjectRunPropertiesRes
     string projectPath,
     string? buildConfiguration,
     IReadOnlyDictionary<string, string> buildEnvironment,
+    bool removeInheritedMsBuildPaths,
     string workingDirectory,
     ITempFileSystemService temporaryFileSystem,
     ILogger logger,
@@ -30,6 +32,7 @@ internal static class DotnetProjectRunPropertiesResolver
         string projectPath,
         string? buildConfiguration,
         IReadOnlyDictionary<string, string> buildEnvironment,
+        bool removeInheritedMsBuildPaths,
         string workingDirectory,
         ITempFileSystemService temporaryFileSystem,
         ILogger logger,
@@ -61,6 +64,17 @@ internal static class DotnetProjectRunPropertiesResolver
             startInfo.ArgumentList.Add($"-property:Configuration={buildConfiguration}");
         }
 
+        // The .NET CLI exports the MSBuild SDK paths to processes it starts, including AppHosts launched by `dotnet run`.
+        // When DCP-launched builds don't inherit them (see MsBuildPathEnvironmentVariables.ShouldRemoveInherited),
+        // remove them here too, so this query evaluates the project with the SDK its `dotnet` resolves, as the build
+        // did. Explicit build environment values below still apply.
+        if (removeInheritedMsBuildPaths)
+        {
+            foreach (var name in MsBuildPathEnvironmentVariables.Names)
+            {
+                startInfo.Environment.Remove(name);
+            }
+        }
         foreach (var (name, value) in buildEnvironment)
         {
             startInfo.Environment[name] = value;
@@ -128,8 +142,17 @@ internal static class DotnetProjectRunPropertiesResolver
                 projectPath,
                 standardOutput,
                 standardError);
-            throw new DistributedApplicationException(
-                $"dotnet msbuild failed with exit code {process.ExitCode} while resolving the run command for project '{projectPath}'.");
+
+            // Surface MSBuild's own errors in the exception, as the coordinated build does when it fails.
+            // Only error lines are included; the complete output is in the debug log above.
+            var message = $"dotnet msbuild failed with exit code {process.ExitCode} while resolving the run command for project '{projectPath}'.";
+            var errors = GetMsBuildErrorLines(standardOutput, standardError);
+            if (errors.Count > 0)
+            {
+                message += Environment.NewLine + string.Join(Environment.NewLine, errors);
+            }
+
+            throw new DistributedApplicationException(message);
         }
 
         try
@@ -178,5 +201,35 @@ internal static class DotnetProjectRunPropertiesResolver
                 $"dotnet msbuild returned an invalid run-command response for project '{projectPath}'.",
                 ex);
         }
+    }
+
+    private static List<string> GetMsBuildErrorLines(string standardOutput, string standardError)
+    {
+        var errors = new List<string>();
+        // MSBuild's console logger can repeat errors in its summary, so keep only the first occurrence of each line.
+        foreach (var line in $"{standardOutput}\n{standardError}".Split('\n'))
+        {
+            var content = line.Trim();
+            if (content.Length == 0 || !DotnetProjectBuildCoordinator.MsBuildErrorRegex().IsMatch(content))
+            {
+                continue;
+            }
+
+            if (content.Length > DotnetProjectBuildCoordinator.MaxReportedBuildOutputLineLength)
+            {
+                content = content[..DotnetProjectBuildCoordinator.MaxReportedBuildOutputLineLength];
+            }
+
+            if (!errors.Contains(content, StringComparer.Ordinal))
+            {
+                errors.Add(content);
+                if (errors.Count == DotnetProjectBuildCoordinator.MaxReportedBuildOutputLines)
+                {
+                    break;
+                }
+            }
+        }
+
+        return errors;
     }
 }

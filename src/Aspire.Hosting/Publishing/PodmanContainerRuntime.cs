@@ -129,8 +129,10 @@ internal sealed class PodmanContainerRuntime : ContainerRuntimeBase<PodmanContai
                 {
                     ports.Add(new ComposeServicePort
                     {
+                        HostAddress = port.HostIp,
                         PublishedPort = port.HostPort,
-                        TargetPort = port.ContainerPort
+                        TargetPort = port.ContainerPort,
+                        Protocol = port.Protocol
                     });
                 }
             }
@@ -564,11 +566,17 @@ internal sealed class PodmanPsEntry
 /// </summary>
 internal sealed class PodmanPsPort
 {
+    [JsonPropertyName("host_ip")]
+    public string? HostIp { get; set; }
+
     [JsonPropertyName("container_port")]
     public int? ContainerPort { get; set; }
 
     [JsonPropertyName("host_port")]
     public int? HostPort { get; set; }
+
+    [JsonPropertyName("protocol")]
+    public string? Protocol { get; set; }
 }
 
 [JsonSerializable(typeof(List<PodmanPsEntry>))]

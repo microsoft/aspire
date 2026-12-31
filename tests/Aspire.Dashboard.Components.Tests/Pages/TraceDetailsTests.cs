@@ -285,6 +285,101 @@ public partial class TraceDetailsTests : DashboardTestContext
         cut.WaitForAssertion(() => Assert.Equal(2, cut.FindComponent<FluentDataGrid<SpanWaterfallViewModel>>().FindAll(".fluent-data-grid-row").Count));
     }
 
+    [Theory]
+    [InlineData("6a6b6c2d7472616365")]
+    [InlineData("6a6b6c2")]
+    [InlineData("6A6B6C2D7472616365")]
+    public async Task SpansAddedDuringWaterfallLoads_CoalesceRefreshes(string routeTraceId)
+    {
+        SetupTraceDetailsServices();
+        var initialReadStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var liveReadStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finishInitialRead = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finishLiveRead = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reads = 0;
+        Func<Task>? notifyTraces = null;
+        Services.AddSingleton<ITelemetryRepository>(services =>
+        {
+            var inner = services.GetRequiredService<SqliteTelemetryRepository>();
+            return new TestTelemetryRepository(inner)
+            {
+                OnNewTracesRegistered = (subscription, callback) =>
+                {
+                    subscription.Dispose();
+                    notifyTraces = callback;
+                },
+                GetLogSummariesAsyncHandler = async (request, token) =>
+                {
+                    switch (Interlocked.Increment(ref reads))
+                    {
+                        case 1:
+                            initialReadStarted.SetResult();
+                            await finishInitialRead.Task.WaitAsync(token);
+                            break;
+                        case 2:
+                            liveReadStarted.SetResult();
+                            await finishLiveRead.Task.WaitAsync(token);
+                            break;
+                    }
+
+                    return await inner.GetLogSummariesAsync(request, token);
+                }
+            };
+        });
+
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        Services.GetRequiredService<DimensionManager>().InvokeOnViewportInformationChanged(viewport);
+        var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
+        // Hex encodes to 6a6b6c2d7472616365. The letters let the route ID differ only by case.
+        const string traceId = "jkl-trace";
+        await AddSpanAsync("root", parentId: null);
+        var cut = Render<TraceDetail>(p => p.Add(p => p.TraceId, routeTraceId).AddCascadingValue(viewport));
+
+        try
+        {
+            await initialReadStarted.Task.DefaultTimeout();
+            Assert.NotNull(notifyTraces);
+            await AddSpanAsync("child1", "root");
+            var refresh = notifyTraces();
+            await notifyTraces().DefaultTimeout();
+            Assert.Equal(1, Volatile.Read(ref reads));
+
+            finishInitialRead.SetResult();
+            await liveReadStarted.Task.DefaultTimeout();
+            await AddSpanAsync("child2", "root");
+            var nextRefresh = notifyTraces();
+            await notifyTraces().DefaultTimeout();
+            Assert.Equal(2, Volatile.Read(ref reads));
+
+            finishLiveRead.SetResult();
+            await Task.WhenAll(refresh, nextRefresh).DefaultTimeout();
+            // Three spans plus the header row.
+            cut.WaitForAssertion(() => Assert.Equal(4, cut.FindComponent<FluentDataGrid<SpanWaterfallViewModel>>().FindAll(".fluent-data-grid-row").Count));
+            Assert.Equal(3, Volatile.Read(ref reads));
+        }
+        finally
+        {
+            finishInitialRead.TrySetResult();
+            finishLiveRead.TrySetResult();
+        }
+
+        Task AddSpanAsync(string spanId, string? parentId) => repository.AddTracesAsync(new AddContext(),
+        [
+            new ResourceSpans
+            {
+                Resource = CreateResource(),
+                ScopeSpans =
+                {
+                    new ScopeSpans
+                    {
+                        Scope = CreateScope(),
+                        Spans = { CreateSpan(traceId: traceId, spanId: spanId, parentSpanId: parentId, startTime: s_testTime, endTime: s_testTime.AddSeconds(1)) }
+                    }
+                }
+            }
+        ]);
+    }
+
     [Fact]
     public async Task Render_FocusesAccessibleScrollContainerOnInitialRender()
     {
@@ -326,18 +421,24 @@ public partial class TraceDetailsTests : DashboardTestContext
         var loc = Services.GetRequiredService<IStringLocalizer<Dashboard.Resources.TraceDetail>>();
         var controlsLoc = Services.GetRequiredService<IStringLocalizer<Dashboard.Resources.ControlsStrings>>();
         var header = cut.Find(".trace-header");
+        var breadcrumb = cut.Find("nav.trace-breadcrumb");
+        var currentBreadcrumb = breadcrumb.QuerySelector("h1");
         var filterGroup = cut.Find(".trace-header-filters");
 
         Assert.Equal("0", scrollContainer.GetAttribute("tabindex"));
         Assert.Equal("region", scrollContainer.GetAttribute("role"));
         Assert.Equal(loc[nameof(Dashboard.Resources.TraceDetail.TraceDetailTraceStartHeader)].Value, scrollContainer.GetAttribute("aria-label"));
         Assert.Equal("tracedetails-grid-container", scrollContainer.GetAttribute("class"));
+        Assert.Equal(loc[nameof(Dashboard.Resources.TraceDetail.TraceDetailBreadcrumb)].Value, breadcrumb.GetAttribute("aria-label"));
+        Assert.Equal("/traces", breadcrumb.QuerySelector("a")?.GetAttribute("href"));
+        Assert.Equal("page", currentBreadcrumb?.GetAttribute("aria-current"));
+        Assert.Equal(cut.Instance.GetPageTitle(), breadcrumb.QuerySelector(".trace-breadcrumb-title")?.TextContent);
         Assert.Null(header.GetAttribute("role"));
         Assert.Equal("group", filterGroup.GetAttribute("role"));
         Assert.Equal(controlsLoc[nameof(Dashboard.Resources.ControlsStrings.PageToolbarLandmark)].Value, filterGroup.GetAttribute("aria-label"));
         Assert.True(filterGroup.ClassList.Contains("filter-toolbar"));
-        Assert.Contains(header.Children, element => element.ClassList.Contains("trace-header-details"));
-        Assert.Contains(header.Children, element => element.ClassList.Contains("trace-header-filters"));
+        Assert.True(header.Children[0].ClassList.Contains("trace-header-filters"));
+        Assert.True(header.Children[1].ClassList.Contains("trace-header-details"));
         cut.WaitForAssertion(() =>
         {
             Assert.Contains(JSInterop.Invocations, invocation =>

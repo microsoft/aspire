@@ -215,7 +215,8 @@
                         var copyButtonAttributes = FluentUIExtensions.GetClipboardCopyAdditionalAttributes(
                             string.Join(Environment.NewLine + Environment.NewLine, selectedItem.ItemParts.Select(p => p.TextVisualizerViewModel?.FormattedText ?? string.Empty)),
                             copyButtonLabel,
-                            ControlsStringsLoc[nameof(ControlsStrings.GridValueCopied)]);
+                            ControlsStringsLoc[nameof(ControlsStrings.GridValueCopied)],
+                            ControlsStringsLoc[nameof(ControlsStrings.GridValueCopyFailed)]);
                         copyButtonAttributes["aria-label"] = copyButtonLabel;
 
                         <FluentButton Id="@_copyButtonId"

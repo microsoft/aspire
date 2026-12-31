@@ -15,6 +15,7 @@ using Aspire.Cli.Telemetry;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Hosting;
+using Aspire.Shared;
 using Aspire.Tests;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Configuration;
@@ -105,7 +106,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         using var provider = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
             options.DotNetCliExecutionFactoryFactory = _ =>
-                new ProcessExecutionFactory(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<ProcessExecutionFactory>.Instance);
+                new CliChildProcessFactory(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<CliChildProcessFactory>.Instance);
         }).BuildServiceProvider();
         var runner = provider.GetRequiredService<IDotNetCliRunner>();
 
@@ -118,7 +119,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         Assert.Equal("NuGet.targets", Path.GetFileName(settings.RestoreTargets));
 
         var output = new ConcurrentQueue<string>();
-        var restoreExitCode = await runner.RestoreAsync(projectFile, new ProcessInvocationOptions
+        var restoreExitCode = await runner.RestoreAsync(projectFile, new DotNetCliOptions
         {
             StandardOutputCallback = output.Enqueue,
             StandardErrorCallback = output.Enqueue
@@ -169,7 +170,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         using var provider = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
             options.DotNetCliExecutionFactoryFactory = _ =>
-                new ProcessExecutionFactory(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<ProcessExecutionFactory>.Instance);
+                new CliChildProcessFactory(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<CliChildProcessFactory>.Instance);
         }).BuildServiceProvider();
         var runner = provider.GetRequiredService<IDotNetCliRunner>();
         var cancellationToken = TestContext.Current.CancellationToken;
@@ -178,7 +179,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
             items: [],
             properties: ["RestoreAdditionalProjectSources"],
             targets: [],
-            new ProcessInvocationOptions { NoRestore = true, ExcludeRestorePackageImports = true },
+            new DotNetCliOptions { NoRestore = true, ExcludeRestorePackageImports = true },
             cancellationToken);
 
         Assert.Equal(0, exitCode);
@@ -199,7 +200,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
             items: [],
             properties: ["RestoreAdditionalProjectSources"],
             targets: [],
-            new ProcessInvocationOptions { NoRestore = true, ExcludeRestorePackageImports = true },
+            new DotNetCliOptions { NoRestore = true, ExcludeRestorePackageImports = true },
             cancellationToken);
         Assert.Equal(0, afterExitCode);
         Assert.NotNull(afterOutput);
@@ -594,7 +595,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
         using var provider = services.BuildServiceProvider();
 
-        var options = new ProcessInvocationOptions()
+        var options = new DotNetCliOptions()
         {
             NoLaunchProfile = true,
             LaunchProfile = "E2E"
@@ -666,7 +667,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
             args: [],
             env: null,
             backchannelCompletionSource: null,
-            new ProcessInvocationOptions { LaunchProfile = "--no-build" },
+            new DotNetCliOptions { LaunchProfile = "--no-build" },
             CancellationToken.None).DefaultTimeout();
 
         Assert.Equal(42, exitCode);
@@ -700,7 +701,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
             appHostArguments,
             env: null,
             backchannelCompletionSource: null,
-            new ProcessInvocationOptions(),
+            new DotNetCliOptions(),
             CancellationToken.None).DefaultTimeout();
 
         Assert.Equal(42, exitCode);
@@ -742,7 +743,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
             ["--operation", "inspect"],
             new Dictionary<string, string>(),
             null,
-            new ProcessInvocationOptions(),
+            new DotNetCliOptions(),
             CancellationToken.None).DefaultTimeout();
 
         Assert.Equal(42, exitCode);
@@ -783,7 +784,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
             ["exec", appHostAssembly, "--operation", "inspect"],
             new Dictionary<string, string>(),
             null,
-            new ProcessInvocationOptions(),
+            new DotNetCliOptions(),
             CancellationToken.None).DefaultTimeout();
 
         Assert.Equal(42, exitCode);
@@ -799,7 +800,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
         using var provider = services.BuildServiceProvider();
 
-        var options = new ProcessInvocationOptions();
+        var options = new DotNetCliOptions();
 
         var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
         var runner = DotNetCliRunnerTestHelper.Create(
@@ -815,6 +816,151 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         var exitCode = await runner.BuildAsync(projectFile, noRestore: false, options, CancellationToken.None).DefaultTimeout();
 
         Assert.Equal(0, exitCode);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task BuildAsyncDisposesExecutionWhetherOrNotItStarts(bool starts)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var projectFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.csproj"));
+        var execution = new TestChildProcess("dotnet", [], null, new DotNetCliOptions(),
+            (_, _, _) => Task.FromResult((0, (string?)null)), () => 1)
+        {
+            StartReturnValue = starts
+        };
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.DotNetCliExecutionFactoryFactory = _ => new TestChildProcessFactory
+            {
+                CreateExecutionFromStartInfoCallback = (_, _) => execution
+            };
+        });
+        using var provider = services.BuildServiceProvider();
+        var runner = provider.GetRequiredService<IDotNetCliRunner>();
+
+        await runner.BuildAsync(projectFile, noRestore: false, new DotNetCliOptions(), TestContext.Current.CancellationToken).DefaultTimeout();
+
+        Assert.Equal(1, execution.DisposeCount);
+    }
+
+    [Fact]
+    public async Task BuildAsyncPreservesExecutionAndDisposalFailures()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var projectFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.csproj"));
+        var runFailure = new AggregateException(new OperationCanceledException(), new InvalidOperationException("Failed to stop process."));
+        var cleanupFailure = new InvalidOperationException("Failed to clean up process.");
+        var execution = new TestChildProcess("dotnet", [], null, new DotNetCliOptions(),
+            (_, _, _) => Task.FromResult((0, (string?)null)), () => 1)
+        {
+            WaitForExitAsyncCallback = (_, _) => Task.FromException<int>(runFailure),
+            DisposeCallback = () => throw cleanupFailure
+        };
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.DotNetCliExecutionFactoryFactory = _ => new TestChildProcessFactory
+            {
+                CreateExecutionFromStartInfoCallback = (_, _) => execution
+            };
+        });
+        using var provider = services.BuildServiceProvider();
+        var runner = provider.GetRequiredService<IDotNetCliRunner>();
+
+        var error = await Assert.ThrowsAsync<AggregateException>(() =>
+            runner.BuildAsync(projectFile, noRestore: false, new DotNetCliOptions(), TestContext.Current.CancellationToken).DefaultTimeout());
+
+        Assert.Equal<Exception>([runFailure, cleanupFailure], error.InnerExceptions);
+    }
+
+    [Fact]
+    public async Task BuildAsyncSupportsDataOutputCallbacksWithoutConflictingLineWrappers()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var projectFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.csproj"));
+        await File.WriteAllTextAsync(projectFile.FullName, "Not a real project file.");
+
+        using var stdout = new MemoryStream();
+        using var stderr = new MemoryStream();
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.DotNetCliExecutionFactoryFactory = _ => new TestChildProcessFactory
+            {
+                CreateExecutionWithFileNameCallback = (fileName, args, env, _, processOptions) =>
+                    new TestChildProcess(fileName, args, env, processOptions, (_, _, _) => Task.FromResult((0, (string?)null)), () => 1)
+                    {
+                        WaitForExitAsyncCallback = (effectiveOptions, _) =>
+                        {
+                            Assert.Null(effectiveOptions.StandardOutputCallback);
+                            Assert.Null(effectiveOptions.StandardErrorCallback);
+                            Assert.NotNull(effectiveOptions.StandardOutputDataCallback);
+                            Assert.NotNull(effectiveOptions.StandardErrorDataCallback);
+                            effectiveOptions.StandardOutputDataCallback!("raw\0out"u8);
+                            effectiveOptions.StandardErrorDataCallback!("raw\0err"u8);
+                            return Task.FromResult(0);
+                        }
+                    }
+            };
+        });
+        using var provider = services.BuildServiceProvider();
+        var runner = provider.GetRequiredService<IDotNetCliRunner>();
+
+        var exitCode = await runner.BuildAsync(
+            projectFile,
+            noRestore: true,
+            new DotNetCliOptions
+            {
+                StandardOutputDataCallback = data => stdout.Write(data),
+                StandardErrorDataCallback = data => stderr.Write(data)
+            },
+            TestContext.Current.CancellationToken).DefaultTimeout();
+
+        Assert.Equal(0, exitCode);
+        Assert.Equal("raw\0out"u8.ToArray(), stdout.ToArray());
+        Assert.Equal("raw\0err"u8.ToArray(), stderr.ToArray());
+    }
+
+    [Fact]
+    public async Task BuildAsyncSupportsDiscardStandardErrorWithoutConflictingLineWrapper()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var projectFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.csproj"));
+        await File.WriteAllTextAsync(projectFile.FullName, "Not a real project file.");
+
+        var stdout = new List<string>();
+        var realFactory = new CliChildProcessFactory(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<CliChildProcessFactory>.Instance);
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.DotNetCliExecutionFactoryFactory = _ => new TestChildProcessFactory
+            {
+                CreateExecutionWithFileNameCallback = (fileName, args, env, workingDirectory, processOptions) =>
+                {
+                    // Validate against the real factory so ChildProcess's option checks run.
+                    var validated = realFactory.Create(fileName, args, env, workingDirectory, processOptions);
+                    validated.DisposeAsync().AsTask().GetAwaiter().GetResult();
+                    Assert.True(processOptions.DiscardStandardError);
+                    Assert.Null(processOptions.StandardErrorCallback);
+                    Assert.Null(processOptions.StandardErrorDataCallback);
+                    return new TestChildProcess(fileName, args, env, processOptions, (_, _, _) => Task.FromResult((0, (string?)"line-out")), () => 1);
+                }
+            };
+        });
+        using var provider = services.BuildServiceProvider();
+        var runner = provider.GetRequiredService<IDotNetCliRunner>();
+
+        var exitCode = await runner.BuildAsync(
+            projectFile,
+            noRestore: true,
+            new DotNetCliOptions
+            {
+                DiscardStandardError = true,
+                StandardOutputCallback = stdout.Add
+            },
+            TestContext.Current.CancellationToken).DefaultTimeout();
+
+        Assert.Equal(0, exitCode);
+        Assert.Equal(["line-out"], stdout);
     }
 
     [Fact]
@@ -843,7 +989,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
             projectFile,
             noRestore: false,
             env: new Dictionary<string, string> { ["AspireCliBundlePath"] = "bundle-path" },
-            new ProcessInvocationOptions(),
+            new DotNetCliOptions(),
             CancellationToken.None).DefaultTimeout();
 
         Assert.Equal(0, exitCode);
@@ -877,7 +1023,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
             },
             0);
 
-        var exitCode = await runner.BuildAsync(projectFile, noRestore: false, new ProcessInvocationOptions(), CancellationToken.None).DefaultTimeout();
+        var exitCode = await runner.BuildAsync(projectFile, noRestore: false, new DotNetCliOptions(), CancellationToken.None).DefaultTimeout();
 
         Assert.Equal(0, exitCode);
     }
@@ -971,7 +1117,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
 
         var targets = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "candidate;targets%('literal')@$?.targets"));
         var packages = new DirectoryInfo(Path.Combine(workspace.Path, "restore packages"));
-        var options = new ProcessInvocationOptions
+        var options = new DotNetCliOptions
         {
             NoAutoResponse = noAutoResponse,
             NuGetRestoreTargetsFile = candidate ? targets : null,
@@ -1035,10 +1181,10 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         using var provider = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
             options.DotNetCliExecutionFactoryFactory = _ =>
-                new ProcessExecutionFactory(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<ProcessExecutionFactory>.Instance);
+                new CliChildProcessFactory(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<CliChildProcessFactory>.Instance);
         }).BuildServiceProvider();
         var runner = provider.GetRequiredService<IDotNetCliRunner>();
-        var options = new ProcessInvocationOptions { NoAutoResponse = noAutoResponse };
+        var options = new DotNetCliOptions { NoAutoResponse = noAutoResponse };
 
         var exitCode = build
             ? await runner.BuildAsync(projectFile, noRestore: false, options, TestContext.Current.CancellationToken).DefaultTimeout()
@@ -1068,7 +1214,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         });
         using var provider = services.BuildServiceProvider();
 
-        var options = new ProcessInvocationOptions();
+        var options = new DotNetCliOptions();
 
         var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
         var runner = DotNetCliRunnerTestHelper.Create(
@@ -1100,7 +1246,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
         using var provider = services.BuildServiceProvider();
 
-        var options = new ProcessInvocationOptions { NoAutoResponse = noAutoResponse };
+        var options = new DotNetCliOptions { NoAutoResponse = noAutoResponse };
 
         var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
         var runner = DotNetCliRunnerTestHelper.Create(
@@ -1137,7 +1283,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
         using var provider = services.BuildServiceProvider();
 
-        var options = new ProcessInvocationOptions();
+        var options = new DotNetCliOptions();
 
         var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
         var runner = DotNetCliRunnerTestHelper.Create(
@@ -1174,7 +1320,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
         using var provider = services.BuildServiceProvider();
 
-        var options = new ProcessInvocationOptions();
+        var options = new DotNetCliOptions();
 
         var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
         var runner = DotNetCliRunnerTestHelper.Create(
@@ -1211,7 +1357,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
         using var provider = services.BuildServiceProvider();
 
-        var options = new ProcessInvocationOptions();
+        var options = new DotNetCliOptions();
 
         var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
         var runner = DotNetCliRunnerTestHelper.Create(
@@ -1239,7 +1385,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
         using var provider = services.BuildServiceProvider();
 
-        var options = new ProcessInvocationOptions();
+        var options = new DotNetCliOptions();
 
         var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
         var runner = DotNetCliRunnerTestHelper.Create(
@@ -1276,7 +1422,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
         using var provider = services.BuildServiceProvider();
 
-        var options = new ProcessInvocationOptions();
+        var options = new DotNetCliOptions();
 
         var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
         var runner = DotNetCliRunnerTestHelper.Create(
@@ -1317,7 +1463,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
         using var provider = services.BuildServiceProvider();
 
-        var options = new ProcessInvocationOptions();
+        var options = new DotNetCliOptions();
 
         var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
         var runner = DotNetCliRunnerTestHelper.Create(
@@ -1371,7 +1517,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         var profilingTelemetry = provider.GetRequiredService<ProfilingTelemetry>();
         using var listener = ActivityListenerHelper.Create(profilingTelemetry.ActivitySource);
 
-        var options = new ProcessInvocationOptions();
+        var options = new DotNetCliOptions();
         var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
         var runner = DotNetCliRunnerTestHelper.Create(
             provider,
@@ -1403,6 +1549,110 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
             CancellationToken.None).DefaultTimeout();
 
         Assert.Equal(0, exitCode);
+    }
+
+    [Fact]
+    public async Task RunAsyncOmitsLineCountTelemetryForStreamsReadAsData()
+    {
+        const string sessionId = "data-stream-session";
+        var stoppedActivities = new ConcurrentQueue<Activity>();
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var projectFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.csproj"));
+        await File.WriteAllTextAsync(projectFile.FullName, "Not a real project file.");
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.ConfigurationCallback += config =>
+            {
+                config[ProfilingTelemetry.EnvironmentVariables.Enabled] = "true";
+                config[ProfilingTelemetry.EnvironmentVariables.SessionId] = sessionId;
+            };
+        });
+        using var provider = services.BuildServiceProvider();
+        var profilingTelemetry = provider.GetRequiredService<ProfilingTelemetry>();
+        using var listener = ActivityListenerHelper.Create(profilingTelemetry.ActivitySource, onActivityStopped: stoppedActivities.Enqueue);
+        var runner = DotNetCliRunnerTestHelper.Create(provider, CreateExecutionContext(workspace.WorkspaceRoot), (_, _, _, _) => { }, 0);
+
+        var exitCode = await runner.RunAsync(
+            projectFile: projectFile,
+            watch: false,
+            noBuild: false,
+            noRestore: false,
+            args: [],
+            env: new Dictionary<string, string>(),
+            null,
+            new DotNetCliOptions { StandardOutputDataCallback = _ => { } },
+            CancellationToken.None).DefaultTimeout();
+
+        Assert.Equal(0, exitCode);
+        var processActivity = Assert.Single(stoppedActivities, activity =>
+            activity.OperationName == ProfilingTelemetry.Activities.Process &&
+            activity.Tags.Any(tag => tag.Key == ProfilingTelemetry.Tags.ProfilingSessionId && tag.Value == sessionId));
+        Assert.Null(processActivity.GetTagItem(ProfilingTelemetry.Tags.DotNetStdoutLines));
+        Assert.Equal(0, processActivity.GetTagItem(ProfilingTelemetry.Tags.DotNetStderrLines));
+    }
+
+    [Fact]
+    public async Task RunAsyncStopsConnectingBeforeDisposingExitedProcess()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var projectFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.csproj"));
+        var connecting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var connectStopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var cleanup = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var backchannel = new TestAppHostBackchannel
+        {
+            ConnectAsyncCallback = async (_, cancellationToken) =>
+            {
+                using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, cleanup.Token);
+                connecting.SetResult();
+                try
+                {
+                    await Task.Delay(Timeout.InfiniteTimeSpan, lifetime.Token);
+                }
+                finally
+                {
+                    connectStopped.SetResult();
+                }
+            }
+        };
+        var execution = new TestChildProcess("dotnet", [], null, new DotNetCliOptions(),
+            (_, _, _) => Task.FromResult((0, (string?)null)), () => 1)
+        {
+            WaitForExitAsyncCallback = async (_, cancellationToken) =>
+            {
+                await connecting.Task.WaitAsync(cancellationToken);
+                return 42;
+            },
+            DisposeCallback = () => Assert.True(connectStopped.Task.IsCompletedSuccessfully)
+        };
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.AppHostBackchannelFactory = _ => backchannel;
+            options.DotNetCliExecutionFactoryFactory = _ => new TestChildProcessFactory
+            {
+                CreateExecutionFromStartInfoCallback = (_, _) => execution
+            };
+        });
+        using var provider = services.BuildServiceProvider();
+        var runner = provider.GetRequiredService<IDotNetCliRunner>();
+        var completion = new TaskCompletionSource<IAppHostCliBackchannel>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        try
+        {
+            var exitCode = await runner.RunAsync(projectFile, watch: false, noBuild: false, noRestore: false, args: [],
+                env: new Dictionary<string, string> { [KnownConfigNames.UnixSocketPath] = "cli.sock" },
+                completion, new DotNetCliOptions(), cleanup.Token).DefaultTimeout();
+
+            var error = await Assert.ThrowsAsync<FailedToConnectBackchannelConnection>(() => completion.Task.DefaultTimeout());
+            Assert.Equal(42, exitCode);
+            Assert.Equal(exitCode, error.ExitCode);
+            Assert.Equal(1, execution.DisposeCount);
+        }
+        finally
+        {
+            await cleanup.CancelAsync();
+        }
     }
 
     [Fact]
@@ -1455,7 +1705,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
                     [KnownConfigNames.UnixSocketPath] = "cli.sock"
                 },
                 backchannelCompletionSource,
-                new ProcessInvocationOptions(),
+                new DotNetCliOptions(),
                 CancellationToken.None).DefaultTimeout();
 
             Assert.Equal(0, exitCode);
@@ -1479,7 +1729,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
         using var provider = services.BuildServiceProvider();
 
-        var options = new ProcessInvocationOptions();
+        var options = new DotNetCliOptions();
 
         var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
         var runner = DotNetCliRunnerTestHelper.Create(
@@ -1517,7 +1767,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         });
         using var provider = services.BuildServiceProvider();
 
-        var options = new ProcessInvocationOptions();
+        var options = new DotNetCliOptions();
 
         var runner = DotNetCliRunnerTestHelper.Create(
             provider,
@@ -1557,7 +1807,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         });
         using var provider = services.BuildServiceProvider();
 
-        var options = new ProcessInvocationOptions();
+        var options = new DotNetCliOptions();
 
         var runner = DotNetCliRunnerTestHelper.Create(
             provider,
@@ -1599,7 +1849,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         });
         using var provider = services.BuildServiceProvider();
 
-        var options = new ProcessInvocationOptions();
+        var options = new DotNetCliOptions();
 
         var runner = DotNetCliRunnerTestHelper.Create(
             provider,
@@ -1688,7 +1938,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
                 [KnownConfigNames.UnixSocketPath] = Path.Combine(workspace.WorkspaceRoot.FullName, "cli.sock")
             },
             backchannelCompletionSource,
-            options: new ProcessInvocationOptions
+            options: new DotNetCliOptions
             {
                 ExtensionAppHostLaunchCompletedAsync = () =>
                 {
@@ -1725,7 +1975,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         var outputPath = Path.Combine(workspace.WorkspaceRoot.FullName, "test results");
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
-            options.DotNetCliExecutionFactoryFactory = _ => new TestProcessExecutionFactory
+            options.DotNetCliExecutionFactoryFactory = _ => new TestChildProcessFactory
             {
                 CreateExecutionCallback = (args, env, _, _) =>
                 {
@@ -1751,7 +2001,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         using var provider = services.BuildServiceProvider();
         var runner = provider.GetRequiredService<IDotNetCliRunner>();
         var backchannel = new TaskCompletionSource<IAppHostCliBackchannel>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var invocationOptions = new ProcessInvocationOptions { DisableExtensionLaunch = true }.Clone();
+        var invocationOptions = new DotNetCliOptions { DisableExtensionLaunch = true };
 
         var exitCode = await runner.RunAsync(projectFile, watch: false, noBuild: false, noRestore: false, args: [],
             env: new Dictionary<string, string>
@@ -1805,7 +2055,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
                     [KnownConfigNames.UnixSocketPath] = Path.Combine(workspace.WorkspaceRoot.FullName, "cli.sock")
                 },
                 backchannelCompletionSource,
-                new ProcessInvocationOptions(),
+                new DotNetCliOptions(),
                 CancellationToken.None).DefaultTimeout());
         Assert.Contains("Timed out waiting for AppHost backchannel", exception.Message);
     }
@@ -1819,7 +2069,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
 
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
-            options.DotNetCliExecutionFactoryFactory = _ => new TestProcessExecutionFactory
+            options.DotNetCliExecutionFactoryFactory = _ => new TestChildProcessFactory
             {
                 CreateExecutionCallback = (args, env, _, _) => new ExitedProcessExecution(args, env, exitCode: 0)
             };
@@ -1843,7 +2093,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
                 [KnownConfigNames.UnixSocketPath] = Path.Combine(workspace.WorkspaceRoot.FullName, "cli.sock")
             },
             backchannelCompletionSource,
-            new ProcessInvocationOptions(),
+            new DotNetCliOptions(),
             CancellationToken.None).DefaultTimeout();
 
         Assert.Equal(CliExitCodes.Success, exitCode);
@@ -1861,7 +2111,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
 
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
-            options.DotNetCliExecutionFactoryFactory = _ => new TestProcessExecutionFactory
+            options.DotNetCliExecutionFactoryFactory = _ => new TestChildProcessFactory
             {
                 CreateExecutionCallback = (args, env, _, _) => new ExitedProcessExecution(args, env, exitCode: 42)
             };
@@ -1885,13 +2135,74 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
                 [KnownConfigNames.UnixSocketPath] = Path.Combine(workspace.WorkspaceRoot.FullName, "cli.sock")
             },
             backchannelCompletionSource,
-            new ProcessInvocationOptions(),
+            new DotNetCliOptions(),
             CancellationToken.None).DefaultTimeout();
 
         Assert.Equal(42, exitCode);
         var exception = await Assert.ThrowsAsync<FailedToConnectBackchannelConnection>(
             () => backchannelCompletionSource.Task).DefaultTimeout();
         Assert.Equal("The AppHost process exited unexpectedly with exit code 42", exception.Message);
+    }
+
+    [Fact]
+    public async Task RunAsyncCancelsBackchannelWithoutErrorWhenRunIsCanceledDuringHandshake()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var projectFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.csproj"));
+        await File.WriteAllTextAsync(projectFile.FullName, "Not a real project file.");
+
+        var sink = new TestSink();
+        var handshakeStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.DotNetCliExecutionFactoryFactory = _ => new TestChildProcessFactory
+            {
+                CreateExecutionCallback = (args, env, _, invocationOptions) => new TestChildProcess("dotnet", args, env, invocationOptions, (_, _, _) => Task.FromResult((0, (string?)null)), () => 1)
+                {
+                    WaitForExitAsyncCallback = async (_, ct) =>
+                    {
+                        await Task.Delay(Timeout.Infinite, ct);
+                        return 0;
+                    }
+                }
+            };
+            options.AppHostBackchannelFactory = _ => new TestAppHostBackchannel
+            {
+                // Simulates the socket connect / capabilities RPC observing the run token mid-handshake.
+                ConnectAsyncCallback = async (_, ct) =>
+                {
+                    handshakeStarted.TrySetResult();
+                    await Task.Delay(Timeout.Infinite, ct);
+                }
+            };
+        });
+        services.AddLogging(logging => logging.AddProvider(new TestLoggerProvider(sink)));
+        using var provider = services.BuildServiceProvider();
+        var runner = provider.GetRequiredService<IDotNetCliRunner>();
+        var backchannelCompletionSource = new TaskCompletionSource<IAppHostCliBackchannel>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var cts = new CancellationTokenSource();
+
+        var runTask = runner.RunAsync(
+            projectFile: projectFile,
+            watch: false,
+            noBuild: false,
+            noRestore: false,
+            args: [],
+            env: new Dictionary<string, string>
+            {
+                [KnownConfigNames.UnixSocketPath] = Path.Combine(workspace.WorkspaceRoot.FullName, "cli.sock")
+            },
+            backchannelCompletionSource,
+            new DotNetCliOptions(),
+            cts.Token);
+
+        await handshakeStarted.Task.DefaultTimeout();
+        cts.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => runTask).DefaultTimeout();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => backchannelCompletionSource.Task).DefaultTimeout();
+        Assert.True(backchannelCompletionSource.Task.IsCanceled);
+        Assert.All(sink.Writes, write => Assert.True(write.LogLevel < LogLevel.Error, $"Unexpected {write.LogLevel} log: {write.Message}"));
     }
 
     [Fact]
@@ -1904,7 +2215,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
         using var provider = services.BuildServiceProvider();
 
-        var options = new ProcessInvocationOptions();
+        var options = new DotNetCliOptions();
 
         var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
         var runner = DotNetCliRunnerTestHelper.Create(
@@ -1957,7 +2268,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
         using var provider = services.BuildServiceProvider();
 
-        var options = new ProcessInvocationOptions();
+        var options = new DotNetCliOptions();
 
         var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
         var runner = DotNetCliRunnerTestHelper.Create(
@@ -2024,7 +2335,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
         using var provider = services.BuildServiceProvider();
 
-        var options = new ProcessInvocationOptions();
+        var options = new DotNetCliOptions();
 
         var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
         var runner = DotNetCliRunnerTestHelper.Create(
@@ -2090,7 +2401,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
         using var provider = services.BuildServiceProvider();
 
-        var options = new ProcessInvocationOptions();
+        var options = new DotNetCliOptions();
 
         var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
         var runner = DotNetCliRunnerTestHelper.Create(
@@ -2172,7 +2483,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
         using var provider = services.BuildServiceProvider();
 
-        var options = new ProcessInvocationOptions
+        var options = new DotNetCliOptions
         {
             StandardOutputCallback = (line) => outputHelper.WriteLine($"stdout: {line}")
         };
@@ -2213,7 +2524,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
         using var provider = services.BuildServiceProvider();
 
-        var options = new ProcessInvocationOptions();
+        var options = new DotNetCliOptions();
 
         var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
         var runner = DotNetCliRunnerTestHelper.Create(
@@ -2243,7 +2554,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
         using var provider = services.BuildServiceProvider();
 
-        var options = new ProcessInvocationOptions()
+        var options = new DotNetCliOptions()
         {
             NoLaunchProfile = true
         };
@@ -2290,7 +2601,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
         using var provider = services.BuildServiceProvider();
 
-        var options = new ProcessInvocationOptions()
+        var options = new DotNetCliOptions()
         {
             NoLaunchProfile = false
         };
@@ -2355,7 +2666,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
             args: [],
             env: new Dictionary<string, string>(),
             null,
-            new ProcessInvocationOptions(),
+            new DotNetCliOptions(),
             CancellationToken.None).DefaultTimeout();
 
         Assert.Equal(0, exitCode);
@@ -2392,7 +2703,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
             args: [],
             env: new Dictionary<string, string>(),
             null,
-            new ProcessInvocationOptions(),
+            new DotNetCliOptions(),
             CancellationToken.None).DefaultTimeout();
 
         Assert.Equal(0, exitCode);
@@ -2434,7 +2745,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
             args: [],
             env: new Dictionary<string, string>(),
             null,
-            new ProcessInvocationOptions(),
+            new DotNetCliOptions(),
             CancellationToken.None).DefaultTimeout();
 
         Assert.Equal(0, exitCode);
@@ -2451,7 +2762,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         using var provider = services.BuildServiceProvider();
 
         // Use watch=true and NoLaunchProfile=false to ensure some empty strings are generated
-        var options = new ProcessInvocationOptions()
+        var options = new DotNetCliOptions()
         {
             NoLaunchProfile = false,
             Debug = false
@@ -2495,7 +2806,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
         using var provider = services.BuildServiceProvider();
 
-        var options = new ProcessInvocationOptions()
+        var options = new DotNetCliOptions()
         {
             NoLaunchProfile = false // This will generate an empty string for noProfileSwitch
         };
@@ -2547,7 +2858,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
         using var provider = services.BuildServiceProvider();
 
-        var options = new ProcessInvocationOptions()
+        var options = new DotNetCliOptions()
         {
             NoLaunchProfile = true,
             Debug = true
@@ -2596,7 +2907,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
         using var provider = services.BuildServiceProvider();
 
-        var options = new ProcessInvocationOptions()
+        var options = new DotNetCliOptions()
         {
             NoLaunchProfile = true,
             Debug = false // No debug, so no --verbose
@@ -2634,6 +2945,33 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         Assert.Equal(0, exitCode);
     }
 
+    [Theory]
+    [InlineData(nameof(DotNetCliOptions.StandardOutputDataCallback))]
+    [InlineData(nameof(DotNetCliOptions.StandardErrorDataCallback))]
+    [InlineData(nameof(DotNetCliOptions.DiscardStandardError))]
+    public async Task GetProjectItemsAndPropertiesAsyncRejectsConflictingStreamOptionsBeforeCreatingExecution(string option)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var projectFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.csproj"));
+        var factory = new TestChildProcessFactory();
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper,
+            options => options.DotNetCliExecutionFactoryFactory = _ => factory);
+        using var provider = services.BuildServiceProvider();
+        var runner = provider.GetRequiredService<IDotNetCliRunner>();
+        var processOptions = new DotNetCliOptions
+        {
+            StandardOutputDataCallback = option == nameof(DotNetCliOptions.StandardOutputDataCallback) ? static _ => { } : null,
+            StandardErrorDataCallback = option == nameof(DotNetCliOptions.StandardErrorDataCallback) ? static _ => { } : null,
+            DiscardStandardError = option == nameof(DotNetCliOptions.DiscardStandardError)
+        };
+
+        var error = await Assert.ThrowsAsync<ArgumentException>(() => runner.GetProjectItemsAndPropertiesAsync(
+            projectFile, items: [], properties: ["MSBuildVersion"], targets: [], processOptions, TestContext.Current.CancellationToken));
+
+        Assert.Contains(option, error.Message);
+        Assert.Empty(factory.CreatedExecutions);
+    }
+
     [Fact]
     public async Task GetProjectItemsAndPropertiesAsync_UsesBuild_ForSingleFileAppHost()
     {
@@ -2644,7 +2982,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
         using var provider = services.BuildServiceProvider();
 
-        var options = new ProcessInvocationOptions();
+        var options = new DotNetCliOptions();
 
         var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
         var runner = DotNetCliRunnerTestHelper.Create(
@@ -2697,7 +3035,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
             items: [],
             properties: ["RestoreSources"],
             targets: [],
-            new ProcessInvocationOptions { NoRestore = true, ExcludeRestorePackageImports = true },
+            new DotNetCliOptions { NoRestore = true, ExcludeRestorePackageImports = true },
             TestContext.Current.CancellationToken);
 
         Assert.Equal(0, exitCode);
@@ -2727,13 +3065,14 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
             exitCode: 1,
             logger: logger);
 
-        var (exitCode, output) = await runner.GetProjectItemsAndPropertiesAsync(
+        var result = await runner.GetProjectItemsAndPropertiesAsync(
             projectFile, items: [], properties: ["RestoreSources"], targets: [],
-            new ProcessInvocationOptions { SuppressLogging = suppressLogging },
+            new DotNetCliOptions { SuppressLogging = suppressLogging },
             TestContext.Current.CancellationToken);
 
-        Assert.Equal(1, exitCode);
-        Assert.Null(output);
+        Assert.Equal(1, result.ExitCode);
+        Assert.Null(result.Output);
+        Assert.Equal(suppressLogging ? null : stderr + Environment.NewLine, result.FailureStandardError);
         var error = Assert.Single(logger.Collector.GetSnapshot(), record => record.Level == LogLevel.Error);
         Assert.Equal(
             $"Failed to get items and properties from project. Exit code was: 1. See debug logs for more details. Stderr: {(suppressLogging ? string.Empty : stderr + Environment.NewLine)}, Stdout: {(suppressLogging ? string.Empty : stdout + Environment.NewLine)}",
@@ -2767,7 +3106,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
             ["PackageReference"],
             ["AspireHostingSDKVersion"],
             targets: [],
-            new ProcessInvocationOptions(),
+            new DotNetCliOptions(),
             CancellationToken.None
         );
 
@@ -2814,7 +3153,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
             },
             0);
 
-        var result = await runner.GetAppHostInformationAsync(projectFile, new ProcessInvocationOptions(), CancellationToken.None);
+        var result = await runner.GetAppHostInformationAsync(projectFile, new DotNetCliOptions(), CancellationToken.None);
 
         Assert.Equal(0, result.ExitCode);
         Assert.Equal(expectedHost, result.IsAspireHost);
@@ -2856,7 +3195,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
             },
             0);
 
-        var result = await runner.GetAppHostInformationAsync(projectFile, new ProcessInvocationOptions(), CancellationToken.None);
+        var result = await runner.GetAppHostInformationAsync(projectFile, new DotNetCliOptions(), CancellationToken.None);
 
         Assert.Equal(0, result.ExitCode);
         Assert.True(result.IsAspireHost);
@@ -2873,7 +3212,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
         using var provider = services.BuildServiceProvider();
 
-        var options = new ProcessInvocationOptions();
+        var options = new DotNetCliOptions();
 
         var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
         var runner = DotNetCliRunnerTestHelper.Create(
@@ -2913,7 +3252,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
         using var provider = services.BuildServiceProvider();
 
-        var options = new ProcessInvocationOptions();
+        var options = new DotNetCliOptions();
 
         var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
         var runner = DotNetCliRunnerTestHelper.Create(
@@ -3006,7 +3345,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
         using var provider = services.BuildServiceProvider();
 
-        var options = new ProcessInvocationOptions();
+        var options = new DotNetCliOptions();
 
         var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
         var runner = DotNetCliRunnerTestHelper.Create(
@@ -3077,7 +3416,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
             var result = await runner.SearchPackagesAsync(
                 workspace.WorkspaceRoot, "Aspire.Hosting.SourceProbe", exactMatch, prerelease: false,
                 take, skip: 0, configFile, useCache: true,
-                new ProcessInvocationOptions { SuppressLogging = true }, NuGetTestHelper.CreateClient(), TestContext.Current.CancellationToken);
+                new DotNetCliOptions { SuppressLogging = true }, NuGetTestHelper.CreateClient(), TestContext.Current.CancellationToken);
 
             Assert.Equal(CliExitCodes.Success, result.ExitCode);
             Assert.NotNull(result.Packages);
@@ -3118,7 +3457,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
             logger: logger
         );
 
-        var options = new ProcessInvocationOptions { SuppressLogging = true };
+        var options = new DotNetCliOptions { SuppressLogging = true };
 
         var result = await runner.SearchPackagesAsync(
             workspace.WorkspaceRoot,
@@ -3161,7 +3500,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
             logger: logger
         );
 
-        var options = new ProcessInvocationOptions { SuppressLogging = true };
+        var options = new DotNetCliOptions { SuppressLogging = true };
 
         var result = await runner.SearchPackagesAsync(
             workspace.WorkspaceRoot,
@@ -3204,7 +3543,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
             logger: logger
         );
 
-        var options = new ProcessInvocationOptions { SuppressLogging = true };
+        var options = new DotNetCliOptions { SuppressLogging = true };
 
         var result = await runner.SearchPackagesAsync(
             workspace.WorkspaceRoot,
@@ -3266,7 +3605,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         var result = await runner.SearchPackagesAsync(
             workspace.WorkspaceRoot, "Aspire.Hosting", exactMatch: false, prerelease: false,
             take: 100, skip: 0, nugetConfigFile: configFile, useCache: false,
-            new ProcessInvocationOptions { SuppressLogging = true }, NuGetTestHelper.CreateClient(), TestContext.Current.CancellationToken);
+            new DotNetCliOptions { SuppressLogging = true }, NuGetTestHelper.CreateClient(), TestContext.Current.CancellationToken);
 
         Assert.Equal(CliExitCodes.Success, result.ExitCode);
         Assert.Equal(["https://private.example/v3/index.json"], result.FailedSources);
@@ -3281,7 +3620,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
         using var provider = services.BuildServiceProvider();
 
-        var options = new ProcessInvocationOptions { SuppressLogging = true };
+        var options = new DotNetCliOptions { SuppressLogging = true };
         var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
         var runner = DotNetCliRunnerTestHelper.Create(
             provider,
@@ -3375,7 +3714,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
             nugetConfigFile: null,
             nugetSource: "packages",
             force: true,
-            new ProcessInvocationOptions(),
+            new DotNetCliOptions(),
             CancellationToken.None);
 
         Assert.Equal(0, result.ExitCode);
@@ -3408,7 +3747,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
         using var provider = services.BuildServiceProvider();
 
-        var options = new ProcessInvocationOptions();
+        var options = new DotNetCliOptions();
 
         var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
         var runner = DotNetCliRunnerTestHelper.Create(
@@ -3446,7 +3785,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
         using var provider = services.BuildServiceProvider();
 
-        var options = new ProcessInvocationOptions();
+        var options = new DotNetCliOptions();
 
         var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
         var runner = DotNetCliRunnerTestHelper.Create(
@@ -3484,7 +3823,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
         using var provider = services.BuildServiceProvider();
 
-        var options = new ProcessInvocationOptions();
+        var options = new DotNetCliOptions();
 
         var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
         var runner = DotNetCliRunnerTestHelper.Create(
@@ -3524,7 +3863,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
         using var provider = services.BuildServiceProvider();
 
-        var options = new ProcessInvocationOptions();
+        var options = new DotNetCliOptions();
 
         var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
         var runner = DotNetCliRunnerTestHelper.Create(
@@ -3563,7 +3902,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
         using var provider = services.BuildServiceProvider();
 
-        var options = new ProcessInvocationOptions();
+        var options = new DotNetCliOptions();
 
         Dictionary<string, string>? capturedEnv = null;
         var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
@@ -3595,7 +3934,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
     private sealed class ExitedProcessExecution(
         IReadOnlyList<string> arguments,
         IDictionary<string, string>? environmentVariables,
-        int exitCode) : IProcessExecution
+        int exitCode) : IChildProcess
     {
         private bool _started;
 
