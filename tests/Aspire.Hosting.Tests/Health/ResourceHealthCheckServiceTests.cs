@@ -378,6 +378,67 @@ public class ResourceHealthCheckServiceTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
+    public async Task StateChangeAfterProbeBeforeSnapshotReadTriggersAnotherHealthCheck()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        using var resumeMonitor = new ManualResetEventSlim();
+        var probeFinished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var testSink = new TestSink();
+        builder.Services.AddLogging(logging => logging.AddProvider(new TestLoggerProvider(testSink)));
+
+        // The report log runs after the probe returns, before the monitor reads the snapshot for reporting.
+        testSink.MessageLogged += context =>
+        {
+            if (TestSink.EnableWithTypeName<ResourceHealthCheckService>(context) &&
+                context.State is IReadOnlyList<KeyValuePair<string, object?>> properties &&
+                properties.Any(p => p is { Key: "HealthReportStatus", Value: HealthStatus.Healthy }) &&
+                probeFinished.TrySetResult() &&
+                !resumeMonitor.Wait(TestConstants.LongTimeoutTimeSpan))
+            {
+                throw new TimeoutException("Timed out waiting to resume the health monitor.");
+            }
+        };
+
+        var timeProvider = new RecordingFakeTimeProvider();
+        var checks = Channel.CreateUnbounded<DateTimeOffset>();
+        builder.Services.AddSingleton<TimeProvider>(timeProvider);
+        builder.Services.AddHealthChecks().AddAsyncCheck("resource_check", async cancellationToken =>
+        {
+            await checks.Writer.WriteAsync(timeProvider.GetUtcNow(), cancellationToken);
+            return HealthCheckResult.Healthy();
+        });
+        var resource = builder.AddResource(new ParentResource("resource")).WithHealthCheck("resource_check").Resource;
+
+        await using var app = await builder.BuildAsync().DefaultTimeout();
+        var healthService = app.Services.GetRequiredService<ResourceHealthCheckService>();
+        await app.StartAsync().DefaultTimeout();
+
+        try
+        {
+            await app.ResourceNotifications.PublishUpdateAsync(resource, s => s with { State = KnownResourceStates.Running }).DefaultTimeout();
+            await probeFinished.Task.DefaultTimeout();
+
+            await app.ResourceNotifications.PublishUpdateAsync(resource, s => s with { State = KnownResourceStates.Starting }).DefaultTimeout();
+            await AsyncTestHelpers.AssertIsTrueRetryAsync(
+                () => healthService.GetResourceMonitorState(resource.Name)?.LatestEvent.Snapshot.State?.Text == KnownResourceStates.Starting,
+                "Wait for the health monitor to receive the state change.");
+        }
+        finally
+        {
+            resumeMonitor.Set();
+        }
+
+        var firstCheck = await checks.Reader.ReadAsync().DefaultTimeout();
+        var delay = await timeProvider.ScheduledDelays.ReadAsync().DefaultTimeout();
+        Assert.Equal(TimeSpan.FromSeconds(1), delay);
+        timeProvider.Advance(delay);
+        var secondCheck = await checks.Reader.ReadAsync().DefaultTimeout();
+        Assert.Equal(delay, secondCheck - firstCheck);
+
+        await app.StopAsync().DefaultTimeout();
+    }
+
+    [Fact]
     public async Task ResourcesWithoutHealthCheckAnnotationsGetReadyEventFired()
     {
         using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
