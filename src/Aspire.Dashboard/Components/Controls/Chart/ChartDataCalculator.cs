@@ -301,6 +301,9 @@ internal sealed class ChartDataCalculator
     {
         var hasValue = false;
         var sum = new FiniteSum();
+        // Known limitation: a start before 1970 becomes a huge number, so an interval from before to after the start of 1970 is
+        // empty. It could only happen when imported telemetry has times within moments of 1970-01-01, such as from a device
+        // whose clock wasn't set. This isn't addressed because it's very unlikely and only affects that one interval.
         var startUnixNano = OtlpHelpers.DateTimeToUnixNanoseconds(start.UtcDateTime);
         var endUnixNano = OtlpHelpers.DateTimeToUnixNanoseconds(end.UtcDateTime);
 

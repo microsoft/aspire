@@ -528,6 +528,11 @@ function valuesEqual(left, right, equals = (a, b) => a === b) {
 
 // Gets a time in milliseconds from its written date and time, ignoring the time zone like Plotly does. The time zones can differ:
 // a point has the browser's (2026-12-29T13:21:18.0374086+08:00) and the range has the server's (2026-12-29T13:21:18.0374086Z).
+//
+// Known limitation: points and the axis range are wrong while the graph includes the moment that daylight saving time ends and
+// the clock goes back. 1:59 AM is a minute before the second 1:00 AM, but is written as 59 minutes after it. This isn't addressed
+// because it happens once a year, usually in the early hours of a Sunday, and is over once the graph has moved past that moment.
+// Plotly doesn't support time zones, so a fix would have to use one UTC offset for the whole graph or create the axis labels here.
 function toAxisTime(time) {
     return Date.parse(`${time.replace(/(Z|[+-]\d{2}:\d{2})$/, '')}Z`);
 }

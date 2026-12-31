@@ -533,6 +533,7 @@ public sealed class TelemetryExportService
 
         foreach (var dimension in instrumentData.Dimensions)
         {
+            var seriesPoints = new List<OtlpNumberDataPointJson>();
             MetricValueBase? previousTotal = null;
             var aggregationStartUnixNano = 0UL;
 
@@ -552,6 +553,11 @@ public sealed class TelemetryExportService
                 // Known limitation: the start is later than the real one after the oldest values are removed to stay within the
                 // metrics limit. This isn't addressed because the start stays the same for the values that are left, so they
                 // don't look like resets. A fix would have to store the original start.
+                //
+                // Known limitation: a drop isn't found when the total changes between an integer and a double, such as from 100
+                // to 5.5, so the new total keeps the old start. It could happen when an app is redeployed with a different
+                // number type for the same counter and doesn't send a start time after the last total. This isn't addressed
+                // because it's very unlikely: an instrument has one number type, and OpenTelemetry SDKs send a start time.
                 if (isCumulative && (previousTotal is null || value.StartTimeUnixNano < value.EndTimeUnixNano))
                 {
                     if (previousTotal is null ||
@@ -571,14 +577,18 @@ public sealed class TelemetryExportService
                 {
                     // An exemplar belongs to the point whose interval it was measured in.
                     var exemplars = value.HasExemplars ? value.Exemplars.ToLookup(exemplar => exemplar.TimeUnixNano <= value.FirstEndTimeUnixNano) : null;
-                    dataPoints.Add(ConvertNumberDataPoint(dimension, value, startTimeUnixNano, value.FirstEndTimeUnixNano, exemplars?[true]));
-                    dataPoints.Add(ConvertNumberDataPoint(dimension, value, isCumulative ? startTimeUnixNano : value.FirstEndTimeUnixNano, value.EndTimeUnixNano, exemplars?[false]));
+                    seriesPoints.Add(ConvertNumberDataPoint(dimension, value, startTimeUnixNano, value.FirstEndTimeUnixNano, exemplars?[true]));
+                    seriesPoints.Add(ConvertNumberDataPoint(dimension, value, isCumulative ? startTimeUnixNano : value.FirstEndTimeUnixNano, value.EndTimeUnixNano, exemplars?[false]));
                 }
                 else
                 {
-                    dataPoints.Add(ConvertNumberDataPoint(dimension, value, startTimeUnixNano, value.EndTimeUnixNano, value.HasExemplars ? value.Exemplars : null));
+                    seriesPoints.Add(ConvertNumberDataPoint(dimension, value, startTimeUnixNano, value.EndTimeUnixNano, value.HasExemplars ? value.Exemplars : null));
                 }
             }
+
+            // Other tools compare each total with the one before it. In stored order, a late 110 at 20s comes after 120 at 30s,
+            // which would look like a reset.
+            dataPoints.AddRange(seriesPoints.OrderBy(point => point.TimeUnixNano));
         }
 
         return dataPoints.ToArray();

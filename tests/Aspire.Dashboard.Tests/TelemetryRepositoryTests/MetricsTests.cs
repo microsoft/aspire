@@ -3682,8 +3682,7 @@ public sealed class SqliteMetricsTests : MetricsTests
         var points = Assert.Single(Assert.Single(Assert.Single(exported.ResourceMetrics!).ScopeMetrics!).Metrics!).Sum!.DataPoints!;
         var expectedPoints = new[] { (10, 100L), (20, 120L), (30, 50L), (35, 55L), (40, 60L), (45, 70L), (55, 190L), (60, 200L) }
             .Zip(expectedStartSeconds, (point, start) => (GetTime(start), GetTime(point.Item1), point.Item2));
-        Assert.Equal(expectedPoints, points.OrderBy(point => point.TimeUnixNano)
-            .Select(point => (point.StartTimeUnixNano!.Value, point.TimeUnixNano!.Value, point.AsInt!.Value)));
+        Assert.Equal(expectedPoints, points.Select(point => (point.StartTimeUnixNano!.Value, point.TimeUnixNano!.Value, point.AsInt!.Value)));
 
         static ulong GetTime(int second) => DateTimeToUnixNanoseconds(s_queryTestTime.AddSeconds(second));
     }
