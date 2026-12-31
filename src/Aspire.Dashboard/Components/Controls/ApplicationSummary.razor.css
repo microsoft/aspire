@@ -349,19 +349,60 @@
     column-gap: 0.25em;
 }
 
+/* Segments are taller than the line they draw, so the thin line is easy to point at. The negative margin keeps that
+   extra height from moving the headline and legend apart. */
 .home-health-bar {
     display: flex;
-    gap: 2px;
-    height: 8px;
-    overflow: hidden;
-    border-radius: var(--aspire-radius-small);
-    background: var(--colorNeutralBackground3);
+    height: 20px;
+    margin: -6px 0;
 }
 
 .home-health-segment {
+    display: flex;
+    align-items: center;
     min-width: 6px;
     height: 100%;
+}
+
+/* Neutral statuses come last and share a color, so with no gap between them they read as one stretch of the line while
+   staying separate targets. */
+.home-health-segment:not(.state-neutral) + .home-health-segment {
+    margin-inline-start: 3px;
+}
+
+.home-health-segment::before {
+    content: "";
+    width: 100%;
+    height: 8px;
     background: var(--home-state-color);
+}
+
+.home-health-segment:first-child::before {
+    border-start-start-radius: var(--aspire-radius-small);
+    border-end-start-radius: var(--aspire-radius-small);
+}
+
+.home-health-segment:last-child::before {
+    border-start-end-radius: var(--aspire-radius-small);
+    border-end-end-radius: var(--aspire-radius-small);
+}
+
+.home-health-button {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+}
+
+.home-health-button:hover::before {
+    height: 12px;
+    background: color-mix(in srgb, var(--home-state-color) 80%, var(--colorNeutralForeground1));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .home-health-button::before {
+        transition: height 120ms ease, background-color 120ms ease;
+    }
 }
 
 .home-legend {

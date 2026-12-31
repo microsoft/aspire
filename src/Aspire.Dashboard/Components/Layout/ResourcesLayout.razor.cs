@@ -47,6 +47,9 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     internal const int MaximumPaneWidthPx = 560;
     // Target a 420px pane when the browser viewport spans a 1920px-wide display.
     internal const double DefaultPaneWidthFraction = 420d / 1920;
+    // The menu, the error count, the endpoint link and the commands in a sidebar row. More would leave too little room
+    // for the name.
+    private const int MaxSidebarRowButtons = 3;
     private const string ResourcesSectionKey = "section:resources";
     private const string ParametersSectionKey = "section:parameters";
     private const string TelemetrySectionKey = "section:telemetry";
@@ -2053,16 +2056,33 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         }
     }
 
-    private static IEnumerable<CommandViewModel> GetHighlightedCommands(ResourceViewModel resource) => resource.Commands
+    internal static IEnumerable<CommandViewModel> GetHighlightedCommands(ResourceViewModel resource) => resource.Commands
         .Where(c => c.IsHighlighted && c.State != CommandViewModelState.Hidden)
         .Take(DashboardUIHelpers.MaxHighlightedCommands);
 
-    private IEnumerable<CommandViewModel> GetInlineRowCommands(ResourceViewModel resource) =>
-        _isPaneFullCanvas ? GetHighlightedCommands(resource) : GetSidebarCommands(resource);
-
-    private static IEnumerable<CommandViewModel> GetResourceRowCommands(ResourceViewModel resource)
+    private static IEnumerable<CommandViewModel> GetSidebarCommands(ResourceRowContext item)
     {
-        string[] preferred = resource.KnownState switch
+        // The menu, the error count and the endpoint link come first. Commands get the buttons that are left, because the
+        // menu also has every command.
+        var availableButtons = MaxSidebarRowButtons - 1 - (item.ErrorCount > 0 ? 1 : 0) - (item.PrimaryUrl is not null ? 1 : 0);
+        if (availableButtons == 0)
+        {
+            return [];
+        }
+
+        // Custom highlighted commands are the resource author's primary actions, so they replace the lifecycle shortcut.
+        var visibleCommands = item.Resource.Commands.Where(c => c.State != CommandViewModelState.Hidden).ToArray();
+        var customCommands = visibleCommands
+            .Where(c => c.IsHighlighted &&
+                c.Name is not (CommandViewModel.StartCommand or CommandViewModel.StopCommand or CommandViewModel.RestartCommand))
+            .Take(availableButtons)
+            .ToArray();
+        if (customCommands.Length > 0)
+        {
+            return customCommands;
+        }
+
+        string[] preferred = item.Resource.KnownState switch
         {
             KnownResourceState.Running => [CommandViewModel.StopCommand, CommandViewModel.RestartCommand],
             KnownResourceState.NotStarted or KnownResourceState.Exited or KnownResourceState.Finished or KnownResourceState.FailedToStart =>
@@ -2070,22 +2090,9 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             _ => []
         };
         return preferred
-            .SelectMany(name => resource.Commands.Where(c => c.Name == name && c.State != CommandViewModelState.Hidden))
-            .Concat(GetHighlightedCommands(resource))
-            .DistinctBy(c => c.Name)
-            .Take(DashboardUIHelpers.MaxHighlightedCommands);
-    }
-
-    private static IEnumerable<CommandViewModel> GetSidebarCommands(ResourceViewModel resource)
-    {
-        // A custom highlighted command is the resource author's primary action.
-        // Keep both supported custom highlights before considering generic lifecycle shortcuts.
-        var commands = resource.Commands
-            .Where(c => c.IsHighlighted && c.State != CommandViewModelState.Hidden &&
-                c.Name is not (CommandViewModel.StartCommand or CommandViewModel.StopCommand or CommandViewModel.RestartCommand))
-            .Take(DashboardUIHelpers.MaxHighlightedCommands)
-            .ToArray();
-        return commands.Length > 0 ? commands : GetResourceRowCommands(resource).Take(1);
+            .SelectMany(name => visibleCommands.Where(c => c.Name == name))
+            .Concat(visibleCommands.Where(c => c.IsHighlighted))
+            .Take(1);
     }
 
     private string? GetParentDescription(ResourceViewModel resource)

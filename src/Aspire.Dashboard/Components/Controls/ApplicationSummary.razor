@@ -127,6 +127,7 @@
     private RenderFragment HeroSection(HealthSummary summary) => __builder =>
     {
         var heroState = GetHeroStateClass(summary);
+        var healthBuckets = GetHealthBucketCounts(summary);
         <section class="home-hero @heroState" aria-label="@Loc[nameof(Dashboard.Resources.Resources.HomeSummaryLandmark)]">
             <div class="home-hero-main">
                 <span class="home-hero-icon" aria-hidden="true">
@@ -142,22 +143,20 @@
             </div>
             @if (summary.FilterTotal > 0)
             {
-                <div class="home-health-bar" role="img" aria-label="@Loc[nameof(Dashboard.Resources.Resources.HomeResourceStatesLabel)]">
-                    @HealthBarSegment(summary.Running, summary.FilterTotal, "state-success")
-                    @HealthBarSegment(summary.Pending, summary.FilterTotal, "state-pending")
-                    @HealthBarSegment(summary.FilterAttention, summary.FilterTotal, "state-error")
-                    @HealthBarSegment(summary.Finished + summary.NotStarted + summary.Unknown, summary.FilterTotal, "state-neutral")
+                <div class="home-health-bar" role="@(CanFilterByStatus ? "group" : "img")" aria-label="@Loc[nameof(Dashboard.Resources.Resources.HomeResourceStatesLabel)]">
+                    @foreach (var (bucket, count, stateClass) in healthBuckets)
+                    {
+                        @HealthBarSegment(bucket, count, summary.FilterTotal, stateClass)
+                    }
                 </div>
             }
             @if (summary.FilterTotal > 0 || (CanFilterByStatus && OverviewStatusFilter is not null))
             {
                 <ul class="home-legend" aria-label="@(CanFilterByStatus ? Loc[nameof(Dashboard.Resources.Resources.HomeStatusFilterLabel)].Value : null)">
-                    @HealthLegendItem(HealthBucket.Running, summary.Running, "state-success")
-                    @HealthLegendItem(HealthBucket.Pending, summary.Pending, "state-pending")
-                    @HealthLegendItem(HealthBucket.Attention, summary.FilterAttention, "state-error")
-                    @HealthLegendItem(HealthBucket.Finished, summary.Finished, "state-neutral")
-                    @HealthLegendItem(HealthBucket.NotStarted, summary.NotStarted, "state-neutral")
-                    @HealthLegendItem(HealthBucket.Unknown, summary.Unknown, "state-neutral")
+                    @foreach (var (bucket, count, stateClass) in healthBuckets)
+                    {
+                        @HealthLegendItem(bucket, count, stateClass)
+                    }
                 </ul>
             }
         </section>
@@ -547,11 +546,28 @@
         _ => value.ToString("N0", CultureInfo.CurrentCulture)
     };
 
-    private static RenderFragment HealthBarSegment(int count, int total, string stateClass) => __builder =>
+    private RenderFragment HealthBarSegment(HealthBucket bucket, int count, int total, string stateClass) => __builder =>
     {
         if (count > 0)
         {
-            <span class="home-health-segment @stateClass" style="width: @FormatPercent(count, total)"></span>
+            var width = $"width: {FormatPercent(count, total)}";
+            var label = $"{FormatCount(count)} {Loc[ResourcesLayout.GetHealthBucketLabelKey(bucket)]}";
+            @if (CanFilterByStatus && ResourceLayout is { } layout)
+            {
+                @* The matching legend button is the keyboard path, so the bar doesn't add a second tab stop for every status. *@
+                <button class="home-health-segment home-health-button @stateClass"
+                        style="@width"
+                        type="button"
+                        tabindex="-1"
+                        aria-label="@label"
+                        aria-pressed="@(OverviewStatusFilter == bucket ? "true" : "false")"
+                        data-tooltip="@label"
+                        @onclick="@(() => layout.ToggleOverviewStatusFilterAsync(bucket))"></button>
+            }
+            else
+            {
+                <span class="home-health-segment @stateClass" style="@width" data-tooltip="@label"></span>
+            }
         }
     };
 
