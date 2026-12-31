@@ -6,6 +6,7 @@ using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 
 namespace Aspire.Cli.Tests.Acquisition;
 
@@ -577,23 +578,25 @@ public class InstallationDiscoveryDiscoverAllTests(ITestOutputHelper outputHelpe
 
         using var _ = new EnvVarOverride("PATH", pathDir + Path.PathSeparator + (Environment.GetEnvironmentVariable("PATH") ?? string.Empty));
 
-        var capturedLog = new CapturingLogger<InstallationDiscovery>();
+        var sink = new TestSink();
+        var logger = new TestLogger<InstallationDiscovery>(new TestLoggerFactory(sink, enabled: true));
         var discovery = new InstallationDiscovery(
             channelReader: new FakeIdentityChannelReader("local"),
             sidecarReader: CliTestHelper.CreateSidecarReader(outputHelper),
             peerProbe: new FakePeerInstallProbe(),
             executionContext: CreateExecutionContext(workspace),
             environment: new TestEnvironment(),
-            logger: capturedLog,
+            logger: logger,
             candidateSources: []);
 
         await discovery.DiscoverAllAsync(TestContext.Current.CancellationToken);
 
-        Assert.Contains(capturedLog.Entries, e =>
-            e.Level == LogLevel.Debug &&
-            e.Message.Contains("did not pass install metadata sidecar read", StringComparison.Ordinal) &&
-            e.Message.Contains("NotFound", StringComparison.Ordinal) &&
-            e.Message.Contains("not-probed", StringComparison.Ordinal));
+        Assert.Contains(sink.Writes, e =>
+            e.LogLevel == LogLevel.Debug &&
+            e.Message is { } message &&
+            message.Contains("did not pass install metadata sidecar read", StringComparison.Ordinal) &&
+            message.Contains("NotFound", StringComparison.Ordinal) &&
+            message.Contains("not-probed", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -606,22 +609,24 @@ public class InstallationDiscoveryDiscoverAllTests(ITestOutputHelper outputHelpe
         var staleDogfoodDir = Path.Combine(workspace.WorkspaceRoot.FullName, ".aspire", "dogfood", "pr-9999");
         Directory.CreateDirectory(staleDogfoodDir); // exists, but no bin/aspire inside
 
-        var capturedLog = new CapturingLogger<InstallationDiscovery>();
+        var sink = new TestSink();
+        var logger = new TestLogger<InstallationDiscovery>(new TestLoggerFactory(sink, enabled: true));
         var discovery = new InstallationDiscovery(
             channelReader: new FakeIdentityChannelReader("local"),
             sidecarReader: CliTestHelper.CreateSidecarReader(outputHelper),
             peerProbe: new FakePeerInstallProbe(),
             executionContext: CreateExecutionContext(workspace),
             environment: new TestEnvironment(),
-            logger: capturedLog,
+            logger: logger,
             candidateSources: []);
 
         await discovery.DiscoverAllAsync(TestContext.Current.CancellationToken);
 
-        Assert.Contains(capturedLog.Entries, e =>
-            e.Level == LogLevel.Debug &&
-            e.Message.Contains(staleDogfoodDir, StringComparison.Ordinal) &&
-            e.Message.Contains("not classifying as a real install", StringComparison.Ordinal));
+        Assert.Contains(sink.Writes, e =>
+            e.LogLevel == LogLevel.Debug &&
+            e.Message is { } message &&
+            message.Contains(staleDogfoodDir, StringComparison.Ordinal) &&
+            message.Contains("not classifying as a real install", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -642,24 +647,26 @@ public class InstallationDiscoveryDiscoverAllTests(ITestOutputHelper outputHelpe
         {
             File.SetUnixFileMode(dogfoodRoot, UnixFileMode.None);
 
-            var capturedLog = new CapturingLogger<InstallationDiscovery>();
+            var sink = new TestSink();
+            var logger = new TestLogger<InstallationDiscovery>(new TestLoggerFactory(sink, enabled: true));
             var discovery = new InstallationDiscovery(
                 channelReader: new FakeIdentityChannelReader("local"),
                 sidecarReader: CliTestHelper.CreateSidecarReader(outputHelper),
                 peerProbe: new FakePeerInstallProbe(),
                 executionContext: CreateExecutionContext(workspace),
                 environment: new TestEnvironment(),
-                logger: capturedLog,
+                logger: logger,
                 candidateSources: []);
 
             var results = await discovery.DiscoverAllAsync(TestContext.Current.CancellationToken);
 
             Assert.NotEmpty(results);
             Assert.Equal(InstallationInfoStatus.Ok, results[0].Status);
-            Assert.Contains(capturedLog.Entries, e =>
-                e.Level == LogLevel.Debug &&
-                e.Message.Contains("failed to enumerate directories", StringComparison.Ordinal) &&
-                e.Message.Contains(dogfoodRoot, StringComparison.Ordinal));
+            Assert.Contains(sink.Writes, e =>
+                e.LogLevel == LogLevel.Debug &&
+                e.Message is { } message &&
+                message.Contains("failed to enumerate directories", StringComparison.Ordinal) &&
+                message.Contains(dogfoodRoot, StringComparison.Ordinal));
         }
         finally
         {
@@ -685,14 +692,13 @@ public class InstallationDiscoveryDiscoverAllTests(ITestOutputHelper outputHelpe
         {
             File.SetUnixFileMode(toolStore, UnixFileMode.None);
 
-            var capturedLog = new CapturingLogger<InstallationDiscovery>();
             var discovery = new InstallationDiscovery(
                 channelReader: new FakeIdentityChannelReader("local"),
                 sidecarReader: CliTestHelper.CreateSidecarReader(outputHelper),
                 peerProbe: new FakePeerInstallProbe(),
                 executionContext: CreateExecutionContext(workspace),
                 environment: new TestEnvironment(),
-                logger: capturedLog,
+                logger: NullLogger<InstallationDiscovery>.Instance,
                 candidateSources: []);
 
             var results = await discovery.DiscoverAllAsync(TestContext.Current.CancellationToken);

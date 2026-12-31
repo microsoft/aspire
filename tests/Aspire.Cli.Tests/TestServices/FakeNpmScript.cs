@@ -3,7 +3,6 @@
 
 using System.Diagnostics;
 using System.Globalization;
-using Aspire.Cli.Npm;
 
 namespace Aspire.Cli.Tests.TestServices;
 
@@ -20,10 +19,7 @@ internal sealed class FakeNpmScript : IAsyncDisposable
         _output = output;
         _holderReadyFile = Path.Combine(workspace.WorkspaceRoot.FullName, "holder-ready");
         _releaseFile = Path.Combine(workspace.WorkspaceRoot.FullName, "release");
-        Logger = new CapturingLogger<NpmRunner>();
     }
-
-    public CapturingLogger<NpmRunner> Logger { get; }
 
     public static FakeNpmScript BuildExitThenHoldOutputOpen(ITestOutputHelper outputHelper, string output)
     {

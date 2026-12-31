@@ -14,6 +14,7 @@ using Aspire.Shared;
 using Aspire.Hosting;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 
 namespace Aspire.Cli.Tests.Projects;
 
@@ -374,7 +375,8 @@ public class NativeAppHostServerProjectTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var executable = Path.Combine(workspace.Path, "server");
         await File.WriteAllTextAsync(executable, "");
-        var logger = new CapturingLogger<NativeAppHostServerProject>();
+        var sink = new TestSink();
+        var logger = new TestLogger(nameof(NativeAppHostServerProject), sink, enabled: true);
         var processes = new TestChildProcessFactory
         {
             CreateExecutionFromStartInfoCallback = (start, options) => new TestChildProcess(start.FileName, [], null, options,
@@ -389,8 +391,8 @@ public class NativeAppHostServerProjectTests(ITestOutputHelper outputHelper)
             await result.Execution.DisposeAsync();
             project.Dispose();
 
-            var entry = Assert.Single(logger.Entries);
-            Assert.Equal(Microsoft.Extensions.Logging.LogLevel.Warning, entry.Level);
+            var entry = Assert.Single(sink.Writes);
+            Assert.Equal(Microsoft.Extensions.Logging.LogLevel.Warning, entry.LogLevel);
             Assert.Contains(result.SocketPath, entry.Message);
         }
         finally
@@ -489,7 +491,8 @@ public class NativeAppHostServerProjectTests(ITestOutputHelper outputHelper)
             return new TestChildProcess(start.FileName, [], null, options,
                 (_, _, _) => Task.FromResult((start.FileName == executable ? 0 : exitCode, (string?)null)), () => 1);
         };
-        var logger = new CapturingLogger<NativeAppHostServerProject>();
+        var sink = new TestSink();
+        var logger = new TestLogger(nameof(NativeAppHostServerProject), sink, enabled: true);
         using var project = new NativeAppHostServerProject(workspace.Path, executable, processes, new Aspire.Shared.TemporaryStorage(), logger)
         {
             LayoutLease = new BundleLayoutLease(new LayoutConfiguration { LayoutPath = workspace.Path }, null)
@@ -519,8 +522,8 @@ public class NativeAppHostServerProjectTests(ITestOutputHelper outputHelper)
         {
             project.Dispose();
 
-            var entry = Assert.Single(logger.Entries);
-            Assert.Equal(Microsoft.Extensions.Logging.LogLevel.Warning, entry.Level);
+            var entry = Assert.Single(sink.Writes);
+            Assert.Equal(Microsoft.Extensions.Logging.LogLevel.Warning, entry.LogLevel);
             Assert.Contains(temporaryDirectory, entry.Message);
         }
         finally

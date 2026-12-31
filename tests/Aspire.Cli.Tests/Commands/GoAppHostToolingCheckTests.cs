@@ -10,6 +10,8 @@ using Aspire.Cli.Utils.EnvironmentChecker;
 using Aspire.Shared;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 
 namespace Aspire.Cli.Tests.Commands;
 
@@ -423,7 +425,7 @@ public sealed class GoAppHostToolingCheckTests(ITestOutputHelper outputHelper)
             }
         };
 
-        var output = await RunVersionProbeAsync(childProcessFactory, new CapturingLogger<GoAppHostToolingCheck>());
+        var output = await RunVersionProbeAsync(childProcessFactory, NullLogger.Instance);
 
         Assert.Equal($"go version go1.26.1 windows/amd64{Environment.NewLine}", output);
         var execution = Assert.IsType<TestChildProcess>(Assert.Single(childProcessFactory.CreatedExecutions));
@@ -444,13 +446,14 @@ public sealed class GoAppHostToolingCheckTests(ITestOutputHelper outputHelper)
                 return (2, null);
             }
         };
-        var logger = new CapturingLogger<GoAppHostToolingCheck>();
+        var sink = new TestSink();
+        var logger = new TestLogger(nameof(GoAppHostToolingCheck), sink, enabled: true);
 
         var output = await RunVersionProbeAsync(childProcessFactory, logger);
 
         Assert.Null(output);
-        var entry = Assert.Single(logger.Entries);
-        Assert.Equal(LogLevel.Debug, entry.Level);
+        var entry = Assert.Single(sink.Writes);
+        Assert.Equal(LogLevel.Debug, entry.LogLevel);
         Assert.Equal("'go version' failed with exit code 2: go: cannot find main module", entry.Message);
     }
 
@@ -459,7 +462,7 @@ public sealed class GoAppHostToolingCheckTests(ITestOutputHelper outputHelper)
     {
         var childProcessFactory = CreateProbeFactory(startReturnValue: false);
 
-        var output = await RunVersionProbeAsync(childProcessFactory, new CapturingLogger<GoAppHostToolingCheck>());
+        var output = await RunVersionProbeAsync(childProcessFactory, NullLogger.Instance);
 
         Assert.Null(output);
     }
@@ -472,13 +475,14 @@ public sealed class GoAppHostToolingCheckTests(ITestOutputHelper outputHelper)
     {
         var exception = (Exception)Activator.CreateInstance(exceptionType, "go could not be started")!;
         var childProcessFactory = CreateProbeFactory(startException: exception);
-        var logger = new CapturingLogger<GoAppHostToolingCheck>();
+        var sink = new TestSink();
+        var logger = new TestLogger(nameof(GoAppHostToolingCheck), sink, enabled: true);
 
         var output = await RunVersionProbeAsync(childProcessFactory, logger);
 
         Assert.Null(output);
-        var entry = Assert.Single(logger.Entries);
-        Assert.Equal(LogLevel.Debug, entry.Level);
+        var entry = Assert.Single(sink.Writes);
+        Assert.Equal(LogLevel.Debug, entry.LogLevel);
         Assert.Equal("Could not start 'go version' using '/usr/bin/go'.", entry.Message);
     }
 
@@ -490,13 +494,14 @@ public sealed class GoAppHostToolingCheckTests(ITestOutputHelper outputHelper)
             await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
             return 0;
         });
-        var logger = new CapturingLogger<GoAppHostToolingCheck>();
+        var sink = new TestSink();
+        var logger = new TestLogger(nameof(GoAppHostToolingCheck), sink, enabled: true);
 
         var output = await RunVersionProbeAsync(childProcessFactory, logger, timeout: TimeSpan.FromMilliseconds(100));
 
         Assert.Null(output);
-        var entry = Assert.Single(logger.Entries);
-        Assert.Equal(LogLevel.Debug, entry.Level);
+        var entry = Assert.Single(sink.Writes);
+        Assert.Equal(LogLevel.Debug, entry.LogLevel);
         Assert.Equal("'go version' timed out after 0.1s.", entry.Message);
         var execution = Assert.IsType<TestChildProcess>(Assert.Single(childProcessFactory.CreatedExecutions));
         Assert.Equal(1, execution.DisposeCount);
@@ -512,11 +517,12 @@ public sealed class GoAppHostToolingCheckTests(ITestOutputHelper outputHelper)
             await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
             return 0;
         });
-        var logger = new CapturingLogger<GoAppHostToolingCheck>();
+        var sink = new TestSink();
+        var logger = new TestLogger(nameof(GoAppHostToolingCheck), sink, enabled: true);
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => RunVersionProbeAsync(childProcessFactory, logger, cancellationToken: cts.Token));
 
-        Assert.Empty(logger.Entries);
+        Assert.Empty(sink.Writes);
         var execution = Assert.IsType<TestChildProcess>(Assert.Single(childProcessFactory.CreatedExecutions));
         Assert.Equal(1, execution.DisposeCount);
     }
@@ -593,7 +599,7 @@ public sealed class GoAppHostToolingCheckTests(ITestOutputHelper outputHelper)
 
     private static Task<string?> RunVersionProbeAsync(
         TestChildProcessFactory childProcessFactory,
-        CapturingLogger<GoAppHostToolingCheck> logger,
+        ILogger logger,
         TimeSpan? timeout = null,
         CancellationToken cancellationToken = default) =>
         GoAppHostToolingCheck.RunProbeAsync(
