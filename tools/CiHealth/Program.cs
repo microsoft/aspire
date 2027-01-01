@@ -25,6 +25,8 @@ internal static class Program
         var head = new Option<string>("--expected-head") { Required = true };
         var collect = new Command("collect", "Collect a validated GitHub CI health snapshot without pushing.");
         var publish = new Command("publish", "Publish a validated snapshot only if the remote ref has not changed.");
+        var collectAzure = new Command("collect-azure", "Collect Azure DevOps CI health without pushing.");
+        var publishAzure = new Command("publish-azure", "Publish an Azure snapshot to the internal Aspire repository.");
         foreach (var command in new[] { collect, publish })
         {
             command.Options.Add(config);
@@ -36,17 +38,107 @@ internal static class Program
         collect.Options.Add(sourceUrl);
         publish.Options.Add(file);
         publish.Options.Add(head);
+        collectAzure.Options.Add(output);
+        collectAzure.Options.Add(diagnostic);
+        publishAzure.Options.Add(file);
+        publishAzure.Options.Add(head);
+        publishAzure.Options.Add(diagnostic);
         collect.SetAction((parse, cancellationToken) => RunAsync("collect", parse.GetValue(diagnostic),
             progress => CollectAsync(parse.GetRequiredValue(config), parse.GetRequiredValue(remote), parse.GetRequiredValue(output),
                 parse.GetValue(rebuild), parse.GetValue(sourceUrl), progress, cancellationToken)));
         publish.SetAction((parse, cancellationToken) => RunAsync("publish", parse.GetValue(diagnostic),
             progress => PublishAsync(parse.GetRequiredValue(config), parse.GetRequiredValue(remote), parse.GetRequiredValue(file),
                 parse.GetRequiredValue(head), progress, cancellationToken)));
+        collectAzure.SetAction((parse, cancellationToken) => RunAsync("collect-azure", parse.GetValue(diagnostic),
+            progress => CollectAzureAsync(parse.GetRequiredValue(output), progress, cancellationToken)));
+        publishAzure.SetAction((parse, cancellationToken) => RunAsync("publish-azure", parse.GetValue(diagnostic),
+            progress => PublishAzureAsync(parse.GetRequiredValue(file), parse.GetRequiredValue(head), progress, cancellationToken)));
 
-        var root = new RootCommand("Refresh Aspire's GitHub Actions health history.") { collect, publish };
+        var root = new RootCommand("Refresh Aspire's GitHub Actions and Azure DevOps health history.") { collect, publish, collectAzure, publishAzure };
         var result = root.Parse(args, new ParserConfiguration { ResponseFileTokenReplacer = null });
         var code = await result.InvokeAsync(new InvocationConfiguration { EnableDefaultExceptionHandler = false }).ConfigureAwait(false);
         return result.Action is ParseErrorAction ? 2 : code;
+    }
+
+    private static async Task CollectAzureAsync(string output, Progress progress, CancellationToken cancellationToken)
+    {
+        RequireOutsideGitHubActions();
+        RequireEmptyOutput(output);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(TimeSpan.FromMinutes(10));
+        var token = deadline.Token;
+        var cutoff = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        using var store = new AzureSeedStore(AzureSeedStore.Remote);
+        progress.Stage = "lookup-azure-seed-ref";
+        await store.InitializeAsync(token).ConfigureAwait(false);
+        var expected = await store.LookupAsync(token).ConfigureAwait(false);
+        progress.Stage = "read-prior-azure-snapshot";
+        var prior = await store.ReadAsync(expected, cutoff, token).ConfigureAwait(false);
+        using var client = await CreateAzureClientAsync(progress, token).ConfigureAwait(false);
+        progress.Azure = client;
+        progress.Stage = "select-azure-release";
+        var repositoryId = await client.RepositoryIdAsync(token).ConfigureAwait(false);
+        var release = await store.LatestReleaseAsync(token).ConfigureAwait(false);
+        var snapshot = await AzureCollector.CollectAsync(client, new(repositoryId, release), cutoff, prior, stage => progress.Stage = stage, token)
+            .ConfigureAwait(false);
+        progress.Stage = "write-azure-snapshot";
+        token.ThrowIfCancellationRequested();
+        Directory.CreateDirectory(output);
+        var path = Path.Combine(output, AzureSeedStore.FileName);
+        using (var stream = File.Open(path, FileMode.CreateNew))
+        {
+            SeedCodec.WriteGzip(stream, snapshot);
+        }
+        Console.WriteLine(JsonSerializer.Serialize(new
+        {
+            expected_head = expected, cutoff = AzureSnapshot.Stamp(cutoff), release,
+            http_requests = client.Requests, api_requests = client.ApiRequests,
+            delivery_runs = snapshot["state"]!["records"]!.AsArray().Count, gzip_bytes = new FileInfo(path).Length,
+            seconds = Math.Round(progress.Elapsed.TotalSeconds, 1),
+        }));
+    }
+
+    private static async Task PublishAzureAsync(string file, string expectedHead, Progress progress, CancellationToken cancellationToken)
+    {
+        RequireOutsideGitHubActions();
+        if (expectedHead.Length != 0 && !SeedStore.IsHead(expectedHead))
+        {
+            throw new SeedUsageException("Expected Azure head must be empty or a full commit SHA.");
+        }
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(TimeSpan.FromMinutes(4));
+        using var client = await CreateAzureClientAsync(progress, deadline.Token).ConfigureAwait(false);
+        progress.Azure = client;
+        progress.Stage = "resolve-azure-repository";
+        var repositoryId = await client.RepositoryIdAsync(deadline.Token).ConfigureAwait(false);
+        using var store = new AzureSeedStore(AzureSeedStore.Remote);
+        progress.Stage = "publish-azure-snapshot";
+        await store.InitializeAsync(deadline.Token).ConfigureAwait(false);
+        var head = await store.PublishAsync(file, expectedHead, repositoryId, DateTimeOffset.UtcNow, deadline.Token).ConfigureAwait(false);
+        Console.WriteLine(JsonSerializer.Serialize(new { head }));
+    }
+
+    private static async Task<AzureBuildClient> CreateAzureClientAsync(Progress progress, CancellationToken token)
+    {
+        progress.Stage = "authenticate-azure";
+        var credentials = await AzureBuildClient.GetCredentialsAsync(token).ConfigureAwait(false);
+        return new AzureBuildClient(credentials);
+    }
+
+    private static void RequireOutsideGitHubActions()
+    {
+        if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
+        {
+            throw new SeedUsageException("Azure CI health commands cannot run in GitHub Actions.");
+        }
+    }
+
+    private static void RequireEmptyOutput(string output)
+    {
+        if (Directory.Exists(output) && Directory.EnumerateFileSystemEntries(output).Any())
+        {
+            throw new InvalidDataException("Output directory must be new or empty.");
+        }
     }
 
     private static async Task CollectAsync(string configPath, string remote, string output, bool rebuild, string? sourceUrl,
@@ -59,10 +151,7 @@ internal static class Program
         var token = deadline.Token;
         var now = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
         var config = SeedConfig.Read(configPath, sourceUrl);
-        if (Directory.Exists(output) && Directory.EnumerateFileSystemEntries(output).Any())
-        {
-            throw new InvalidDataException("Output directory must be new or empty.");
-        }
+        RequireEmptyOutput(output);
         progress.Stage = "lookup-seed-ref";
         var store = new SeedStore(remote, githubCredentials: actions);
         var expected = await store.LookupAsync(token).ConfigureAwait(false);
@@ -217,7 +306,8 @@ internal static class Program
             var receipt = JsonSerializer.Serialize(new
             {
                 operation, stage = progress.Stage, exit_code = 1, message,
-                http_requests = progress.Quota?.Requests ?? 0, api_requests = progress.Quota?.ApiRequests ?? 0,
+                http_requests = progress.Quota?.Requests ?? progress.Azure?.Requests ?? 0,
+                api_requests = progress.Quota?.ApiRequests ?? progress.Azure?.ApiRequests ?? 0,
                 seconds = Math.Round(progress.Elapsed.TotalSeconds, 1),
             });
             Console.Error.WriteLine(receipt);
@@ -241,6 +331,7 @@ internal static class Program
         private readonly Stopwatch _timer = Stopwatch.StartNew();
         public string Stage { get; set; } = "configuration";
         public GitHubQuotaHandler? Quota { get; set; }
+        public AzureBuildClient? Azure { get; set; }
         public TimeSpan Elapsed => _timer.Elapsed;
     }
 }

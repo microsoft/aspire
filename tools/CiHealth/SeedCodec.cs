@@ -18,6 +18,20 @@ internal static class SeedCodec
 
     public static JsonObject Read(Stream stream, string repository, DateTimeOffset now)
     {
+        var envelope = ReadGzip(stream, out var json);
+        ValidateEncoding(envelope, json.Span);
+        if (JsonNode.DeepEquals(envelope["schema_version"], JsonValue.Create(2)) &&
+            envelope["state"] is JsonObject state && JsonNode.DeepEquals(state["schema_version"], JsonValue.Create(5)) &&
+            envelope["identity"] is JsonObject identity && JsonNode.DeepEquals(identity["repository"], JsonValue.Create(repository)))
+        {
+            throw new InvalidDataException("This CI health seed uses a retired schema. Dispatch the default-branch CI health workflow with rebuild enabled. Archive the current seed ref and gzip first if historical retention matters.");
+        }
+        SeedValidation.Validate(envelope, repository, now);
+        return envelope;
+    }
+
+    internal static JsonObject ReadGzip(Stream stream, out ReadOnlyMemory<byte> payload)
+    {
         using var compressed = ReadBounded(stream, MaxCompressedBytes);
         var bytes = compressed.GetBuffer().AsSpan(0, (int)compressed.Length);
         if (bytes.Length < 2)
@@ -38,14 +52,7 @@ internal static class SeedCodec
         }
 
         var envelope = ParseObject(json);
-        ValidateEncoding(envelope, json.GetBuffer().AsSpan(0, (int)json.Length));
-        if (JsonNode.DeepEquals(envelope["schema_version"], JsonValue.Create(2)) &&
-            envelope["state"] is JsonObject state && JsonNode.DeepEquals(state["schema_version"], JsonValue.Create(5)) &&
-            envelope["identity"] is JsonObject identity && JsonNode.DeepEquals(identity["repository"], JsonValue.Create(repository)))
-        {
-            throw new InvalidDataException("This CI health seed uses a retired schema. Dispatch the default-branch CI health workflow with rebuild enabled. Archive the current seed ref and gzip first if historical retention matters.");
-        }
-        SeedValidation.Validate(envelope, repository, now);
+        payload = json.GetBuffer().AsMemory(0, (int)json.Length);
         return envelope;
     }
 
@@ -76,6 +83,11 @@ internal static class SeedCodec
         var snapshot = (JsonObject)envelope.DeepClone();
         snapshot["sha256"] = Digest(snapshot);
         SeedValidation.Validate(snapshot, repository, now);
+        WriteGzip(stream, snapshot);
+    }
+
+    internal static void WriteGzip(Stream stream, JsonObject snapshot)
+    {
         var json = Canonicalize(snapshot);
         if (json.Length >= MaxJsonBytes)
         {
