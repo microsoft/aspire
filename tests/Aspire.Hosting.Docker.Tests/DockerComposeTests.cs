@@ -312,6 +312,61 @@ public class DockerComposeTests(ITestOutputHelper outputHelper)
         }
     }
 
+    [Theory]
+    [InlineData("RotatedPassword", null, "RotatedPassword")]
+    [InlineData("rotated/@%$", "", "rotated%2F%40%25%24")]
+    [InlineData("rotated/secret", "rotated%2fsecret", null)]
+    public async Task DeployEncodesShellPasswordOverrideForCompose(string password, string? encodedOverride, string? expectedOverride)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path, step: WellKnownPipelineSteps.Deploy);
+        var runtime = new FakeContainerRuntime();
+        builder.Services.AddFakeContainerRuntime(runtime);
+        builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
+        builder.Services.AddSingleton<IDeploymentStateManager, InMemoryDeploymentStateManager>();
+        builder.AddDockerComposeEnvironment("env").WithDashboard(false);
+
+        // Use a unique key so other AppHosts running in this process cannot pick up the override.
+        var name = $"password-{Guid.NewGuid():N}";
+        var key = name.ToUpperInvariant().Replace('-', '_');
+        var encodedKey = $"{key}_URI_ENCODED";
+        var parameter = builder.AddParameter(name, "original", secret: true);
+        builder.AddContainer("client", "redis:8")
+            .WithEnvironment("PASSWORD", parameter)
+            .WithEnvironment("CACHE_URI", ReferenceExpression.Create($"redis://:{parameter:uri}@cache:6379"));
+        using var app = builder.Build();
+
+        try
+        {
+            Environment.SetEnvironmentVariable(key, password);
+            Environment.SetEnvironmentVariable(encodedKey, encodedOverride);
+            await app.RunAsync();
+
+            var context = Assert.IsType<ComposeOperationContext>(runtime.LastComposeUpContext);
+            if (expectedOverride is null)
+            {
+                // Compose inherits the explicit encoded value directly from the shell.
+                Assert.Empty(context.EnvironmentVariables);
+            }
+            else
+            {
+                var entry = Assert.Single(context.EnvironmentVariables);
+                Assert.Equal(encodedKey, entry.Key);
+                Assert.Equal(expectedOverride, entry.Value);
+            }
+
+            Assert.Equal(encodedOverride, Environment.GetEnvironmentVariable(encodedKey));
+            var file = EnvFile.Load(context.EnvFilePath!);
+            Assert.Equal("original", file.Entries[key].Value);
+            Assert.Equal("${" + key + "-original}", file.Entries[$"{encodedKey}_DEFAULT"].Value);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(key, null);
+            Environment.SetEnvironmentVariable(encodedKey, null);
+        }
+    }
+
     [Fact]
     [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task DockerComposeProjectNameIncludesAppHostShaInArguments()

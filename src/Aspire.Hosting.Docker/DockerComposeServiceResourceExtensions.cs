@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Globalization;
+using System.Text;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Docker;
@@ -10,13 +11,13 @@ using Microsoft.Extensions.Configuration;
 
 internal static class DockerComposeServiceResourceExtensions
 {
-    internal static async Task<object> ProcessValueAsync(this DockerComposeServiceResource resource, object value, IConfiguration configuration)
+    internal static async Task<object> ProcessValueAsync(this DockerComposeServiceResource resource, object value, IConfiguration configuration, int uriEncodingDepth = 0)
     {
         while (true)
         {
             if (value is string s)
             {
-                return s;
+                return EncodeUriComponent(s, uriEncodingDepth);
             }
 
             if (value is EndpointReference ep)
@@ -25,14 +26,17 @@ internal static class DockerComposeServiceResourceExtensions
 
                 var mapping = referencedResource.EndpointMappings[ep.EndpointName];
 
-                var url = GetValue(mapping, EndpointProperty.Url);
-
-                return url;
+                return GetValue(mapping, EndpointProperty.Url, uriEncodingDepth);
             }
 
             if (value is ParameterResource param)
             {
-                return param.AsEnvironmentPlaceholder(resource);
+                // ConfigureEnvFile callbacks still need the original parameter key even
+                // when every reference to it uses :uri.
+                var placeholder = param.AsEnvironmentPlaceholder(resource);
+                return uriEncodingDepth == 0
+                    ? placeholder
+                    : resource.Parent.AddUriEncodedVariable(DockerComposeServiceExtensions.GetEnvironmentVariableName(param), uriEncodingDepth);
             }
 
             if (value is ConnectionStringReference cs)
@@ -59,12 +63,13 @@ internal static class DockerComposeServiceResourceExtensions
 
                 var mapping = referencedResource.EndpointMappings[epExpr.Endpoint.EndpointName];
 
-                return epExpr.Property switch
+                if (epExpr.Property is EndpointProperty.BrowserOrigins or EndpointProperty.PrimaryBrowserOrigin)
                 {
-                    EndpointProperty.BrowserOrigins or EndpointProperty.PrimaryBrowserOrigin =>
-                        GetEndpointInput(epExpr, mapping).AsEnvironmentPlaceholder(resource),
-                    _ => GetValue(mapping, epExpr.Property)
-                };
+                    value = GetEndpointInput(epExpr, mapping);
+                    continue;
+                }
+
+                return GetValue(mapping, epExpr.Property, uriEncodingDepth);
             }
 
             if (value is ReferenceExpression expr)
@@ -79,30 +84,38 @@ internal static class DockerComposeServiceResourceExtensions
                     var branch = string.Equals(conditionStr, expr.MatchValue, StringComparison.OrdinalIgnoreCase)
                         ? expr.WhenTrue!
                         : expr.WhenFalse!;
-                    return await resource.ProcessValueAsync(branch, configuration).ConfigureAwait(false);
+                    value = branch;
+                    continue;
                 }
 
                 if (expr is { Format: "{0}", ValueProviders.Count: 1 })
                 {
-                    return (await resource.ProcessValueAsync(expr.ValueProviders[0], configuration).ConfigureAwait(false)).ToString() ?? string.Empty;
+                    uriEncodingDepth += GetUriEncodingDepth(expr.StringFormats[0]);
+                    value = expr.ValueProviders[0];
+                    continue;
                 }
 
+                // Encode the pieces of a connection string separately. Resolving the resource
+                // itself at prepare time would wait for run-mode endpoint allocation, and
+                // escaping the final string would turn Compose's ${...} inputs into literals.
                 var args = new object[expr.ValueProviders.Count];
-                var index = 0;
-
-                foreach (var vp in expr.ValueProviders)
+                for (var i = 0; i < args.Length; i++)
                 {
-                    var val = await resource.ProcessValueAsync(vp, configuration).ConfigureAwait(false);
-                    args[index++] = val ?? throw new InvalidOperationException("Value is null");
+                    var depth = uriEncodingDepth + GetUriEncodingDepth(expr.StringFormats[i]);
+                    args[i] = await resource.ProcessValueAsync(expr.ValueProviders[i], configuration, depth).ConfigureAwait(false);
                 }
 
-                return string.Format(CultureInfo.InvariantCulture, expr.Format, args);
+                var format = uriEncodingDepth == 0 ? expr.Format : EncodeFormatLiterals(expr.Format, uriEncodingDepth);
+                return string.Format(CultureInfo.InvariantCulture, format, args);
             }
 
             // If we don't know how to process the value, we just return it as an external reference
             if (value is IManifestExpressionProvider r)
             {
-                return r.AsEnvironmentPlaceholder(resource);
+                var placeholder = r.AsEnvironmentPlaceholder(resource);
+                return uriEncodingDepth == 0
+                    ? placeholder
+                    : resource.Parent.AddUriEncodedVariable(DockerComposeServiceExtensions.GetEnvironmentVariableName(r), uriEncodingDepth);
             }
 
             return value; // todo: we need to never get here really...
@@ -132,22 +145,71 @@ internal static class DockerComposeServiceResourceExtensions
         }
     }
 
-    private static string GetValue(DockerComposeServiceResource.EndpointMapping mapping, EndpointProperty property)
+    private static int GetUriEncodingDepth(string? format) => format switch
     {
+        null or "" => 0,
+        _ when format.Equals("uri", StringComparison.OrdinalIgnoreCase) => 1,
+        _ => throw new NotSupportedException($"Docker Compose does not support the reference expression format '{format}'.")
+    };
+
+    internal static string EncodeUriComponent(string value, int depth)
+    {
+        for (var i = 0; i < depth; i++)
+        {
+            value = Uri.EscapeDataString(value);
+        }
+
+        return value;
+    }
+
+    private static string EncodeFormatLiterals(string format, int depth)
+    {
+        // ReferenceExpression emits indexed holes and doubles literal braces. For example,
+        // "Host={0};Password={{{1}}}" must keep {0} and {1} while escaping the surrounding braces.
+        var result = new StringBuilder();
+        var position = 0;
+        while (position < format.Length)
+        {
+            var next = format.AsSpan(position).IndexOfAny('{', '}');
+            if (next != 0)
+            {
+                var end = next < 0 ? format.Length : position + next;
+                result.Append(EncodeUriComponent(format[position..end], depth));
+                position = end;
+            }
+            else if (position + 1 < format.Length && format[position + 1] == format[position])
+            {
+                result.Append(EncodeUriComponent(format[position].ToString(), depth));
+                position += 2;
+            }
+            else
+            {
+                var end = format.IndexOf('}', position);
+                if (format[position] != '{' || end < 0)
+                {
+                    throw new FormatException("Invalid reference expression format.");
+                }
+
+                result.Append(format, position, end - position + 1);
+                position = end + 1;
+            }
+        }
+
+        return result.ToString();
+    }
+
+    private static string GetValue(DockerComposeServiceResource.EndpointMapping mapping, EndpointProperty property, int uriEncodingDepth)
+    {
+        // The port is either digits or a Compose placeholder such as ${API_PORT}.
+        // Escaping the placeholder would prevent Compose from substituting the port.
         return property switch
         {
-            EndpointProperty.Url => GetHostValue($"{mapping.Scheme}://", $":{mapping.InternalPort}"),
-            EndpointProperty.Host or EndpointProperty.IPV4Host => GetHostValue(),
-            EndpointProperty.Port => mapping.InternalPort,
-            EndpointProperty.HostAndPort => GetHostValue(suffix: $":{mapping.InternalPort}"),
-            EndpointProperty.TargetPort => $"{mapping.InternalPort}",
-            EndpointProperty.Scheme => mapping.Scheme,
+            EndpointProperty.Url => EncodeUriComponent($"{mapping.Scheme}://{mapping.Host}:", uriEncodingDepth) + mapping.InternalPort,
+            EndpointProperty.Host or EndpointProperty.IPV4Host => EncodeUriComponent(mapping.Host, uriEncodingDepth),
+            EndpointProperty.Port or EndpointProperty.TargetPort => mapping.InternalPort,
+            EndpointProperty.HostAndPort => EncodeUriComponent($"{mapping.Host}:", uriEncodingDepth) + mapping.InternalPort,
+            EndpointProperty.Scheme => EncodeUriComponent(mapping.Scheme, uriEncodingDepth),
             _ => throw new NotSupportedException(),
         };
-
-        string GetHostValue(string? prefix = null, string? suffix = null)
-        {
-            return $"{prefix}{mapping.Host}{suffix}";
-        }
     }
 }

@@ -41,6 +41,21 @@ Generated input names include a stable suffix for hyphenated endpoint names so d
 
 When publishing updates an existing `.env` file, Aspire preserves values written as either `KEY=value` or `KEY: value` and writes entries using `=`.
 
+### URI-formatted values
+
+When a reference uses `:uri`, `aspire deploy` writes a percent-encoded default to the deployment environment file. For example, `CACHE_PASSWORD_URI_ENCODED_DEFAULT` supplies the password for a Redis URL while Redis itself receives the original `CACHE_PASSWORD`.
+
+If you override `CACHE_PASSWORD` in the shell, `aspire deploy` passes the encoded override to the Compose process without saving the shell password to disk. A nonempty `CACHE_PASSWORD_URI_ENCODED` in the shell takes precedence. Leave it unset or blank for automatic encoding.
+
+`aspire publish` leaves new inputs blank. If you run Docker Compose manually, a missing or blank encoded input falls back to the original value for compatibility with existing URL-safe passwords. For passwords with reserved characters, set both values in `.env` and update them together when rotating the password.
+
+```dotenv
+CACHE_PASSWORD=Ab12/cd34
+CACHE_PASSWORD_URI_ENCODED=Ab12%2Fcd34
+```
+
+Treat both values as secrets. Percent-encoding is reversible.
+
 ### Dashboard login after deployment
 
 After `aspire deploy`, the deployment summary shows the dashboard's mapped host URL and a login entry based on the dashboard's configured frontend authentication:

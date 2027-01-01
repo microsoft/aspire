@@ -28,6 +28,8 @@ public sealed class CapturedEnvironmentVariable
     /// </summary>
     public string? DefaultValue { get; set; }
 
+    internal (string Name, int Depth)? UriEncodedFrom { get; init; }
+
     /// <summary>
     /// Gets or sets the source object that originated this environment variable.
     /// This could be a <see cref="ParameterResource"/>,

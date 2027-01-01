@@ -27,6 +27,7 @@ public sealed class FakeContainerRuntime(bool shouldFail = false, bool isRunning
     public bool WasInspectImageConfigCalled { get; private set; }
     public bool WasInspectImageManifestCalled { get; private set; }
     public bool WasLoginToRegistryCalled { get; private set; }
+    public ComposeOperationContext? LastComposeUpContext { get; private set; }
     public bool WasComposeDownCalled { get; private set; }
     public ComposeOperationContext? LastComposeDownContext { get; private set; }
     public ConcurrentBag<(string localImageName, string targetImageName)> TagImageCalls { get; } = [];
@@ -165,6 +166,7 @@ public sealed class FakeContainerRuntime(bool shouldFail = false, bool isRunning
 
     public Task ComposeUpAsync(ComposeOperationContext context, CancellationToken cancellationToken)
     {
+        LastComposeUpContext = context;
         if (shouldFail)
         {
             throw new DistributedApplicationException("Fake container runtime is configured to fail");

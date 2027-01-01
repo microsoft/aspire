@@ -4,6 +4,7 @@
 #pragma warning disable ASPIREPIPELINES003 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 #pragma warning disable ASPIRECONTAINERRUNTIME001
 
+using System.Globalization;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Docker.Resources;
 using Aspire.Hosting.Pipelines;
@@ -29,6 +30,8 @@ public class DockerComposeEnvironmentResource : Resource, IComputeEnvironmentRes
     public override string ResourceTypeDisplayName => "Docker Compose Environment";
 
     private const string DockerComposeUpTag = "docker-compose-up";
+
+    private readonly HashSet<string> _parameterNames = new(StringComparer.Ordinal);
 
     /// <summary>
     /// The name of an existing network to be used.
@@ -278,6 +281,11 @@ public class DockerComposeEnvironmentResource : Resource, IComputeEnvironmentRes
     private Task PublishAsync(PipelineStepContext context)
     {
         EndpointInputs.ReserveModelNames(context.Model.Resources);
+        foreach (var parameter in context.Model.Resources.OfType<ParameterResource>())
+        {
+            _parameterNames.Add(DockerComposeServiceExtensions.GetEnvironmentVariableName(parameter));
+        }
+
         var outputPath = PublishingContextUtils.GetEnvironmentOutputPath(context, this);
         var imageBuilder = context.Services.GetRequiredService<IResourceContainerImageManager>();
 
@@ -562,15 +570,18 @@ public class DockerComposeEnvironmentResource : Resource, IComputeEnvironmentRes
         // Initialize a new EnvFile for this environment
         var envFile = EnvFile.Create(envFilePath, context.Logger);
 
-        foreach (var entry in CapturedEnvironmentVariables)
+        // Resolve each original input once, including any ConfigureEnvFile overrides.
+        foreach (var (name, envVar) in CapturedEnvironmentVariables)
         {
-            var envVar = entry.Value;
-            var defaultValue = envVar.DefaultValue;
+            if (envVar.UriEncodedFrom is not null)
+            {
+                continue;
+            }
 
-            // Only resolve from the parameter if no static default is already set;
-            // a caller that provides an explicit default intends to skip parameter resolution.
+            var defaultValue = envVar.DefaultValue;
             if (envVar.Source is ParameterResource parameter)
             {
+                // An explicit default supplied by ConfigureEnvFile skips parameter resolution.
                 defaultValue ??= await parameter.GetValueAsync(context.CancellationToken).ConfigureAwait(false);
             }
             else if (envVar.Source is IValueProvider vp)
@@ -579,13 +590,89 @@ public class DockerComposeEnvironmentResource : Resource, IComputeEnvironmentRes
                 defaultValue = await vp.GetValueAsync(context.CancellationToken).ConfigureAwait(false);
             }
 
-            envFile.Add(entry.Key, defaultValue, envVar.Description, onlyIfMissing: false);
+            envFile.Add(name, defaultValue, envVar.Description, onlyIfMissing: false);
         }
 
-        envFile.Save(includeValues: true);
+        var uriDefaults = new List<EnvEntry>();
+        var rawNames = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (name, variable) in CapturedEnvironmentVariables)
+        {
+            if (variable.UriEncodedFrom is not { } input)
+            {
+                continue;
+            }
+
+            rawNames.Add(input.Name);
+            var defaultValue = variable.DefaultValue;
+            if (defaultValue is null && envFile.Entries.TryGetValue(input.Name, out var raw) && raw.Value is { } value)
+            {
+                // Compose expands .env entries in order. Put PASSWORD_URI_ENCODED_DEFAULT=${PASSWORD-a%2Fb}
+                // before PASSWORD=a/b so a shell override (including an empty one) wins over the file default.
+                // https://docs.docker.com/compose/how-tos/environment-variables/variable-interpolation/
+                var encoded = DockerComposeServiceResourceExtensions.EncodeUriComponent(value, input.Depth);
+                defaultValue = "${" + input.Name + "-" + encoded + "}";
+            }
+
+            uriDefaults.Add(new EnvEntry(GetUriDefaultName(name), defaultValue, variable.Description));
+        }
+
+        // Quote only after all derived values have been computed from the original input.
+        // Otherwise Compose can turn e.g. 'abc$token' into 'abc' while the URI contains 'abc%24token'.
+        foreach (var name in rawNames)
+        {
+            if (envFile.Entries.TryGetValue(name, out var raw) && raw.Value is { Length: > 0 } value)
+            {
+                envFile.Entries[name] = raw with { Value = EscapeEnvValue(value) };
+            }
+        }
+
+        envFile.Save(uriDefaults.OrderBy(entry => entry.Key, StringComparer.Ordinal).Concat(envFile.Entries.Values));
     }
 
-    internal string AddEnvironmentVariable(string name, string? description = null, string? defaultValue = null, object? source = null, IResource? resource = null)
+    private static string GetUriDefaultName(string name) => $"{name}_DEFAULT";
+
+    private static string EscapeEnvValue(string value)
+    {
+        // https://docs.docker.com/compose/how-tos/environment-variables/variable-interpolation/#env-file-syntax
+        if (value[0] is not ('\'' or '"') && value.AsSpan().Trim().Length == value.Length &&
+            !value.AsSpan().ContainsAny('$', '\r', '\n') && !value.Contains(" #", StringComparison.Ordinal))
+        {
+            return value;
+        }
+
+        return "\"" + value.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("$", "$$")
+            .Replace("\r", "\\r").Replace("\n", "\\n") + "\"";
+    }
+
+    internal string AddUriEncodedVariable(string rawName, int depth)
+    {
+        var baseName = depth == 1
+            ? $"{rawName}_URI_ENCODED"
+            : $"{rawName}_URI_ENCODED_{depth.ToString(CultureInfo.InvariantCulture)}X";
+        var name = baseName;
+        var suffix = 0;
+        // A declared parameter may be captured later. Reserve its name regardless of traversal order.
+        while (CapturedEnvironmentVariables.TryGetValue(name, out var existing) || _parameterNames.Contains(name) ||
+            CapturedEnvironmentVariables.ContainsKey(GetUriDefaultName(name)) || _parameterNames.Contains(GetUriDefaultName(name)))
+        {
+            if (existing?.UriEncodedFrom == (rawName, depth))
+            {
+                return Placeholder(name);
+            }
+
+            name = $"{baseName}_{(++suffix).ToString(CultureInfo.InvariantCulture)}";
+        }
+
+        AddEnvironmentVariable(name, $"URI-encoded value of {rawName}", uriEncodedFrom: (rawName, depth));
+        return Placeholder(name);
+
+        // A blank shell override shadows the same key in --env-file. Keep the deployment
+        // default separate, falling back to the original input for legacy manual .env files.
+        // https://docs.docker.com/reference/compose-file/interpolation/
+        string Placeholder(string key) => "${" + key + ":-${" + GetUriDefaultName(key) + ":-${" + rawName + ":-}}}";
+    }
+
+    internal string AddEnvironmentVariable(string name, string? description = null, string? defaultValue = null, object? source = null, IResource? resource = null, (string Name, int Depth)? uriEncodedFrom = null)
     {
         CapturedEnvironmentVariables[name] = new CapturedEnvironmentVariable
         {
@@ -593,7 +680,8 @@ public class DockerComposeEnvironmentResource : Resource, IComputeEnvironmentRes
             Description = description,
             DefaultValue = defaultValue,
             Source = source,
-            Resource = resource
+            Resource = resource,
+            UriEncodedFrom = uriEncodedFrom
         };
 
         return $"${{{name}}}";
@@ -611,13 +699,27 @@ public class DockerComposeEnvironmentResource : Resource, IComputeEnvironmentRes
     internal ComposeOperationContext CreateComposeOperationContext(PipelineStepContext context)
     {
         var outputPath = PublishingContextUtils.GetEnvironmentOutputPath(context, this);
-        return new ComposeOperationContext
+        var composeContext = new ComposeOperationContext
         {
             ComposeFilePath = Path.Combine(outputPath, "docker-compose.yaml"),
             ProjectName = GetDockerComposeProjectName(context, this),
             EnvFilePath = GetEnvFilePath(context, this),
             WorkingDirectory = outputPath
         };
+
+        // Compose cannot percent-encode shell overrides. Pass their encoded forms only to
+        // the child process so a developer's shell secrets never get copied to disk.
+        foreach (var (name, variable) in CapturedEnvironmentVariables)
+        {
+            if (variable.UriEncodedFrom is { } input &&
+                string.IsNullOrEmpty(Environment.GetEnvironmentVariable(name)) &&
+                Environment.GetEnvironmentVariable(input.Name) is { } value)
+            {
+                composeContext.EnvironmentVariables[name] = DockerComposeServiceResourceExtensions.EncodeUriComponent(value, input.Depth);
+            }
+        }
+
+        return composeContext;
     }
 
     internal static string GetDockerComposeProjectName(PipelineStepContext context, DockerComposeEnvironmentResource environment)

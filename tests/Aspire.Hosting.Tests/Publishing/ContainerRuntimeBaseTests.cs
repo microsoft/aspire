@@ -15,6 +15,34 @@ namespace Aspire.Hosting.Tests.Publishing;
 [Trait("Partition", "4")]
 public class ContainerRuntimeBaseTests
 {
+    [Fact]
+    public async Task ComposeOperationsPassEnvironmentToChildProcess()
+    {
+        var runner = new TestProcessRunner();
+        var runtime = new TestContainerRuntime(runner);
+        var context = new ComposeOperationContext
+        {
+            ProjectName = "app",
+            WorkingDirectory = AppContext.BaseDirectory,
+            EnvironmentVariables = { ["CACHE_PASSWORD_URI_ENCODED"] = "a%2Fb" }
+        };
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        await runtime.ComposeUpAsync(context, cancellationToken);
+        await runtime.ComposeListServicesAsync(context, cancellationToken);
+        await runtime.ComposeDownAsync(context, cancellationToken);
+
+        // The runtime also probes for its executable before each Compose command.
+        var commands = runner.ProcessSpecs.Where(spec => spec.Arguments?.StartsWith("compose ", StringComparison.Ordinal) is true);
+        Assert.Collection(commands, CheckEnvironment, CheckEnvironment, CheckEnvironment);
+
+        static void CheckEnvironment(ProcessSpec spec)
+        {
+            Assert.True(spec.InheritEnv);
+            Assert.Equal("a%2Fb", spec.EnvironmentVariables["CACHE_PASSWORD_URI_ENCODED"]);
+        }
+    }
+
     public static TheoryData<string> BuildRuntimes => OperatingSystem.IsWindows()
         ? new() { KnownContainerRuntimes.Docker, KnownContainerRuntimes.Podman, KnownContainerRuntimes.Wslc }
         : new() { KnownContainerRuntimes.Docker, KnownContainerRuntimes.Podman };

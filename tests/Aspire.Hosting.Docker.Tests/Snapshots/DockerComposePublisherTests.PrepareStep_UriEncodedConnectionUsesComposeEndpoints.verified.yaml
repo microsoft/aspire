@@ -1,0 +1,17 @@
+﻿services:
+  server:
+    image: "redis:8"
+    expose:
+      - "6379"
+    networks:
+      - "aspire"
+  client:
+    image: "redis:8"
+    environment:
+      ESCAPED_CONNECTION: "server%3A6379%2Cpassword%3D%7B${PASSWORD_URI_ENCODED:-${PASSWORD_URI_ENCODED_DEFAULT:-${PASSWORD:-}}}%7D"
+      ESCAPED_URL: "redis%3A%2F%2F%3A${PASSWORD_URI_ENCODED_2X:-${PASSWORD_URI_ENCODED_2X_DEFAULT:-${PASSWORD:-}}}%40server%3A6379"
+    networks:
+      - "aspire"
+networks:
+  aspire:
+    driver: "bridge"

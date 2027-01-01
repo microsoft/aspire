@@ -721,6 +721,7 @@ internal abstract class ContainerRuntimeBase<TLogger> : IContainerRuntime where 
         {
             Arguments = arguments,
             WorkingDirectory = context.WorkingDirectory,
+            EnvironmentVariables = context.EnvironmentVariables,
             ThrowOnNonZeroReturnCode = false,
             RetainedOutputLineCount = ProcessSpec.DefaultRetainedOutputLineCount,
             InheritEnv = true,
@@ -777,6 +778,7 @@ internal abstract class ContainerRuntimeBase<TLogger> : IContainerRuntime where 
         {
             Arguments = arguments,
             WorkingDirectory = context.WorkingDirectory,
+            EnvironmentVariables = context.EnvironmentVariables,
             ThrowOnNonZeroReturnCode = false,
             InheritEnv = true,
             OnOutputData = output =>
@@ -826,6 +828,7 @@ internal abstract class ContainerRuntimeBase<TLogger> : IContainerRuntime where 
         {
             Arguments = arguments,
             WorkingDirectory = context.WorkingDirectory,
+            EnvironmentVariables = context.EnvironmentVariables,
             ThrowOnNonZeroReturnCode = false,
             InheritEnv = true,
             OnOutputData = output =>

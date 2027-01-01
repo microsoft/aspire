@@ -58,17 +58,17 @@ public static class DockerComposeServiceExtensions
     [AspireExportIgnore(Reason = "IManifestExpressionProvider parameters are not ATS-compatible. Use the parameter-builder overload in polyglot AppHosts.")]
     public static string AsEnvironmentPlaceholder(this IManifestExpressionProvider manifestExpressionProvider, DockerComposeServiceResource dockerComposeService)
     {
-        var env = manifestExpressionProvider.ValueExpression.Replace("{", "")
-                 .Replace("}", "")
-                 .Replace(".", "_")
-                 .Replace("-", "_")
-                 .ToUpperInvariant();
-
         return dockerComposeService.Parent.AddEnvironmentVariable(
-            env,
+            GetEnvironmentVariableName(manifestExpressionProvider),
             source: manifestExpressionProvider
         );
     }
+
+    internal static string GetEnvironmentVariableName(IManifestExpressionProvider provider) =>
+        provider.ValueExpression.Replace("{", "").Replace("}", "").Replace(".", "_").Replace("-", "_").ToUpperInvariant();
+
+    internal static string GetEnvironmentVariableName(ParameterResource parameter) =>
+        parameter.Name.ToUpperInvariant().Replace("-", "_");
 
     /// <summary>
     /// Creates a Docker Compose environment variable placeholder for the specified <see cref="ParameterResource"/>.
@@ -100,12 +100,10 @@ public static class DockerComposeServiceExtensions
         // Placeholder for resolving the actual parameter value
         // https://docs.docker.com/compose/how-tos/environment-variables/variable-interpolation/#interpolation-syntax
 
-        var env = parameter.Name.ToUpperInvariant().Replace("-", "_");
-
         // Treat secrets as environment variable placeholders as for now
         // this doesn't handle generation of parameter values with defaults
         return dockerComposeService.Parent.AddEnvironmentVariable(
-            env,
+            GetEnvironmentVariableName(parameter),
             description: $"Parameter {parameter.Name}",
             defaultValue: null,
             source: parameter
