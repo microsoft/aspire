@@ -13,6 +13,9 @@ Aspire.Hosting.Azure.ApiManagement/Aspire.Hosting.Azure.AzureApiManagementResour
 Aspire.Hosting.Azure.ApiManagement/Aspire.Hosting.Azure.AzureApiManagementSubscriptionResource
 
 # DTO Types
+Aspire.Hosting.Azure.ApiManagement/Aspire.Hosting.Azure.AzureApiManagementApiOptions # Configures an API hosted by an Azure API Management service.
+  DisplayName?: string # Gets the API display name. The Aspire resource name is used when null.
+  SubscriptionRequired?: boolean # Gets whether callers must provide an API Management subscription key. Defaults to `true`.
 Aspire.Hosting.Azure.ApiManagement/Aspire.Hosting.Azure.AzureApiManagementBackendOptions # Configures an Azure API Management backend.
   CircuitBreaker?: Aspire.Hosting.Azure.ApiManagement/Aspire.Hosting.Azure.AzureApiManagementCircuitBreakerOptions # Gets or sets the backend circuit-breaker configuration.
   ManagedIdentityResource?: string # Gets or sets the managed-identity resource URI used to authenticate requests to the backend.
@@ -23,10 +26,10 @@ Aspire.Hosting.Azure.ApiManagement/Aspire.Hosting.Azure.AzureApiManagementBacken
 Aspire.Hosting.Azure.ApiManagement/Aspire.Hosting.Azure.AzureApiManagementCircuitBreakerOptions # Configures a circuit breaker for an Azure API Management backend.
   AcceptRetryAfter?: boolean # Gets or sets whether API Management honors the backend's `Retry-After` header.
   FailureCount?: number # Gets or sets the number of failures that opens the circuit.
-  FailureIntervalSeconds?: number # Gets or sets the interval, in seconds, during which failures are counted.
+  FailureInterval?: timespan # Gets or sets the interval during which failures are counted.
   Name?: string # Gets or sets the circuit-breaker rule name.
   StatusCodeRanges?: Aspire.Hosting.Azure.ApiManagement/Aspire.Hosting.Azure.AzureApiManagementStatusCodeRange[] # Gets or sets the HTTP status-code ranges treated as failures.
-  TripDurationSeconds?: number # Gets or sets how many seconds the circuit remains open.
+  TripDuration?: timespan # Gets or sets how long the circuit remains open.
 Aspire.Hosting.Azure.ApiManagement/Aspire.Hosting.Azure.AzureApiManagementDiagnosticOptions # Configures an Azure API Management Application Insights diagnostic.
   LogClientIp?: boolean # Gets whether the client IP address is included in telemetry.
   SamplingPercentage?: number # Gets the percentage of requests to sample, from 0 to 100.
@@ -61,11 +64,11 @@ enum:Aspire.Hosting.Azure.AzureApiManagementSubscriptionState = Active | Suspend
 enum:Aspire.Hosting.Azure.AzureApiManagementVirtualNetworkMode = External | Internal
 
 # Capabilities
-Aspire.Hosting.Azure.ApiManagement/addApi(name: string, target: Aspire.Hosting/Aspire.Hosting.ApplicationModel.IComputeResource, path: string, displayName?: string, subscriptionRequired?: boolean, apiName?: string) -> Aspire.Hosting.Azure.ApiManagement/Aspire.Hosting.Azure.AzureApiManagementApiResource
+Aspire.Hosting.Azure.ApiManagement/addApi(name: string, target: Aspire.Hosting/Aspire.Hosting.ApplicationModel.IComputeResource, path: string, options?: Aspire.Hosting.Azure.ApiManagement/Aspire.Hosting.Azure.AzureApiManagementApiOptions, apiName?: string) -> Aspire.Hosting.Azure.ApiManagement/Aspire.Hosting.Azure.AzureApiManagementApiResource
 Aspire.Hosting.Azure.ApiManagement/addApiManagementKeyVaultNamedValue(name: string, vault: Aspire.Hosting.Azure.KeyVault/Aspire.Hosting.Azure.AzureKeyVaultResource, secretName: string, displayName?: string, namedValueName?: string, tags?: string[]) -> Aspire.Hosting.Azure.ApiManagement/Aspire.Hosting.Azure.AzureApiManagementNamedValueResource
 Aspire.Hosting.Azure.ApiManagement/addApiManagementNamedValue(name: string, value: string, displayName?: string, namedValueName?: string, tags?: string[]) -> Aspire.Hosting.Azure.ApiManagement/Aspire.Hosting.Azure.AzureApiManagementNamedValueResource
 Aspire.Hosting.Azure.ApiManagement/addApiManagementSecretNamedValue(name: string, value: Aspire.Hosting/Aspire.Hosting.ApplicationModel.ParameterResource, displayName?: string, namedValueName?: string, tags?: string[]) -> Aspire.Hosting.Azure.ApiManagement/Aspire.Hosting.Azure.AzureApiManagementNamedValueResource
-Aspire.Hosting.Azure.ApiManagement/addApiWithoutTarget(name: string, path: string, displayName?: string, subscriptionRequired?: boolean, apiName?: string) -> Aspire.Hosting.Azure.ApiManagement/Aspire.Hosting.Azure.AzureApiManagementApiResource
+Aspire.Hosting.Azure.ApiManagement/addApiWithoutTarget(name: string, path: string, options?: Aspire.Hosting.Azure.ApiManagement/Aspire.Hosting.Azure.AzureApiManagementApiOptions, apiName?: string) -> Aspire.Hosting.Azure.ApiManagement/Aspire.Hosting.Azure.AzureApiManagementApiResource
 Aspire.Hosting.Azure.ApiManagement/addAzureApiManagement(name: string, options: Aspire.Hosting.Azure.ApiManagement/Aspire.Hosting.Azure.AzureApiManagementOptions) -> Aspire.Hosting.Azure.ApiManagement/Aspire.Hosting.Azure.AzureApiManagementResource
 Aspire.Hosting.Azure.ApiManagement/addAzureOpenAIBackend(name: string, deployment: Aspire.Hosting.Azure.CognitiveServices/Aspire.Hosting.ApplicationModel.AzureOpenAIDeploymentResource, backendName?: string) -> Aspire.Hosting.Azure.ApiManagement/Aspire.Hosting.Azure.AzureApiManagementBackendResource
 Aspire.Hosting.Azure.ApiManagement/addBackend(name: string, uri: Aspire.Hosting/Aspire.Hosting.ApplicationModel.ReferenceExpression, options?: Aspire.Hosting.Azure.ApiManagement/Aspire.Hosting.Azure.AzureApiManagementBackendOptions, backendName?: string) -> Aspire.Hosting.Azure.ApiManagement/Aspire.Hosting.Azure.AzureApiManagementBackendResource
@@ -73,7 +76,7 @@ Aspire.Hosting.Azure.ApiManagement/addBackendPool(name: string, displayName?: st
 Aspire.Hosting.Azure.ApiManagement/addBackendPoolMember(backend: Aspire.Hosting.Azure.ApiManagement/Aspire.Hosting.Azure.AzureApiManagementBackendResource, priority?: number, weight?: number) -> Aspire.Hosting.Azure.ApiManagement/Aspire.Hosting.Azure.AzureApiManagementBackendPoolResource
 Aspire.Hosting.Azure.ApiManagement/addBlobStorageBackend(name: string, blobs: Aspire.Hosting.Azure.Storage/Aspire.Hosting.Azure.AzureBlobStorageResource, backendName?: string) -> Aspire.Hosting.Azure.ApiManagement/Aspire.Hosting.Azure.AzureApiManagementBackendResource
 Aspire.Hosting.Azure.ApiManagement/addFoundryBackend(name: string, deployment: Aspire.Hosting.Foundry/Aspire.Hosting.Foundry.FoundryDeploymentResource, backendName?: string) -> Aspire.Hosting.Azure.ApiManagement/Aspire.Hosting.Azure.AzureApiManagementBackendResource
-Aspire.Hosting.Azure.ApiManagement/addOpenAIApi(name: string, path: string, displayName?: string, subscriptionRequired?: boolean, apiName?: string) -> Aspire.Hosting.Azure.ApiManagement/Aspire.Hosting.Azure.AzureApiManagementApiResource
+Aspire.Hosting.Azure.ApiManagement/addOpenAIApi(name: string, path: string, options?: Aspire.Hosting.Azure.ApiManagement/Aspire.Hosting.Azure.AzureApiManagementApiOptions, apiName?: string) -> Aspire.Hosting.Azure.ApiManagement/Aspire.Hosting.Azure.AzureApiManagementApiResource
 Aspire.Hosting.Azure.ApiManagement/addOperation(name: string, method: string, urlTemplate: string, displayName?: string, operationName?: string) -> Aspire.Hosting.Azure.ApiManagement/Aspire.Hosting.Azure.AzureApiManagementOperationResource
 Aspire.Hosting.Azure.ApiManagement/addPolicyFragment(name: string, policyXml: string, description?: string, fragmentName?: string) -> Aspire.Hosting.Azure.ApiManagement/Aspire.Hosting.Azure.AzureApiManagementPolicyFragmentResource
 Aspire.Hosting.Azure.ApiManagement/addProduct(name: string, displayName: string, options?: Aspire.Hosting.Azure.ApiManagement/Aspire.Hosting.Azure.AzureApiManagementProductOptions, productName?: string) -> Aspire.Hosting.Azure.ApiManagement/Aspire.Hosting.Azure.AzureApiManagementProductResource
