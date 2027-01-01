@@ -16,7 +16,6 @@ results_directory=$1
 test_short_name=$2
 shift 2
 
-SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 dotnet_script=${DOTNET_SCRIPT:-./dotnet.sh}
 test_exit_code=0
 
@@ -28,13 +27,11 @@ bash "$dotnet_script" test \
   --report-trx \
   --report-trx-filename "${test_short_name}.trx" \
   --filter-not-trait "quarantined=true" \
+  --ignore-exit-code 8 \
   "$@" || test_exit_code=$?
 
 echo "Test run exit code: $test_exit_code"
 
-normalized_exit_code=0
-bash "$SCRIPT_DIR/normalize-mtp-exit-code.sh" "$test_exit_code" || normalized_exit_code=$?
-
-if [ "$normalized_exit_code" -ne 0 ]; then
+if [ "$test_exit_code" -ne 0 ]; then
   echo "test_failed=true" >> "$GITHUB_OUTPUT"
 fi
