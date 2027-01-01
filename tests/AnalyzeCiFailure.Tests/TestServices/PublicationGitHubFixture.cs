@@ -88,7 +88,7 @@ internal sealed class PublicationGitHubFixture(string workspace, bool failIssueC
             ("POST", "issues/77/comments") => CreateComment(body!, forOverflow: true),
             ("PATCH", _) when IsNumberAfter(endpoint, "issues/comments/") => EditComment(endpoint["issues/comments/".Length..], body!),
             ("POST", _) when endpoint.EndsWith("/labels", StringComparison.Ordinal) && IsNumberAfter(endpoint[..^"/labels".Length], "issues/")
-                => Json(new JsonArray(body!["labels"]!.AsArray().Select(label => new JsonObject { ["name"] = label?.DeepClone() }).ToArray()).ToJsonString()),
+                => AddIssueLabels(body!),
             ("POST", "issues") => WriteIssue(body!, create: true),
             ("PATCH", _) when IsNumberAfter(endpoint, "issues/") => body!["state"]?.GetValue<string>() == "open"
                 ? Json("{}") : WriteIssue(body, create: false),
@@ -151,6 +151,12 @@ internal sealed class PublicationGitHubFixture(string workspace, bool failIssueC
         {
             return Failure();
         }
+        if (!create && text is not null && Exists("persist-issue-effects"))
+        {
+            var detail = JsonNode.Parse(File.ReadAllText(At("issue-details.json")))!.AsObject();
+            detail["body"] = text;
+            File.WriteAllText(At("issue-details.json"), detail.ToJsonString());
+        }
         if (text?.Contains("<!-- ci-failure-overflow:", StringComparison.Ordinal) == true)
         {
             var issues = new JsonArray(new JsonObject
@@ -168,6 +174,30 @@ internal sealed class PublicationGitHubFixture(string workspace, bool failIssueC
         return create
             ? Response(HttpStatusCode.Created, new JsonObject { ["number"] = 77, ["html_url"] = $"{RepositoryUrl}/issues/77" })
             : Json("{}");
+    }
+
+    private HttpResponseMessage AddIssueLabels(JsonObject body)
+    {
+        if (Consume("fail-issue-label-add-once"))
+        {
+            return Failure();
+        }
+        var labels = new JsonArray(body["labels"]!.AsArray().Select(label => new JsonObject { ["name"] = label?.DeepClone() }).ToArray());
+        if (Exists("persist-issue-effects"))
+        {
+            var detail = JsonNode.Parse(File.ReadAllText(At("issue-details.json")))!.AsObject();
+            var existing = detail["labels"]!.AsArray();
+            foreach (var label in labels)
+            {
+                if (!existing.Any(current => JsonNode.DeepEquals(current, label)))
+                {
+                    existing.Add(label!.DeepClone());
+                }
+            }
+            File.WriteAllText(At("issue-details.json"), detail.ToJsonString());
+            return Json(existing.ToJsonString());
+        }
+        return Json(labels.ToJsonString());
     }
 
     private static JsonObject BotUser() => new() { ["login"] = "github-actions[bot]" };
