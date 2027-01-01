@@ -67,9 +67,9 @@ public class ResourceOverviewConsoleTests : DashboardTestContext
         }));
         cut.WaitForAssertion(() =>
         {
-            Assert.True(cut.Instance.IsLoaded);
+            Assert.True(cut.Instance.ViewModel.IsLoaded);
             Assert.Equal(resourceName, cut.FindComponent<TelemetrySourceOverview>().Instance.Name);
-            Assert.Equal(new ResourceKey("api", instanceId), cut.Instance.SelectedTelemetryOnlyResource?.Resource.ResourceKey);
+            Assert.Equal(new ResourceKey("api", instanceId), cut.Instance.ViewModel.SelectedTelemetryOnlyResource?.Resource.ResourceKey);
             Assert.Equal(resourceName, cut.Find("[data-resource-subscription]").GetAttribute("data-resource-subscription"));
         });
         Assert.Empty(subscriptions);
@@ -78,7 +78,7 @@ public class ResourceOverviewConsoleTests : DashboardTestContext
         await resources.Writer.WriteAsync([new(ResourceViewModelChangeType.Upsert, resource)]);
         cut.WaitForAssertion(() =>
         {
-            Assert.Same(resource, cut.Instance.SelectedResource);
+            Assert.Same(resource, cut.Instance.ViewModel.SelectedResource);
             Assert.Equal([resourceName], subscriptions.ToArray());
         });
         await console.Writer.WriteAsync([new ResourceLogLine(1, "first output", false)]);
@@ -87,7 +87,7 @@ public class ResourceOverviewConsoleTests : DashboardTestContext
 
         var updatedResource = ModelTestHelpers.CreateResource(resourceName, state: KnownResourceState.Running);
         await resources.Writer.WriteAsync([new(ResourceViewModelChangeType.Upsert, updatedResource)]);
-        cut.WaitForAssertion(() => Assert.Same(updatedResource, cut.Instance.SelectedResource));
+        cut.WaitForAssertion(() => Assert.Same(updatedResource, cut.Instance.ViewModel.SelectedResource));
         Assert.Equal([resourceName], subscriptions.ToArray());
         Assert.False(disposed.Task.IsCompleted);
 
@@ -154,7 +154,7 @@ public class ResourceOverviewConsoleTests : DashboardTestContext
             await resources.Writer.WriteAsync([new(ResourceViewModelChangeType.Upsert, resource)]);
             cut.WaitForAssertion(() =>
             {
-                Assert.Same(resource, cut.Instance.SelectedResource);
+                Assert.Same(resource, cut.Instance.ViewModel.SelectedResource);
                 Assert.Equal("1", cut.Find("[aria-labelledby='overview-traces-title'] .overview-stat-value").TextContent);
             });
             Assert.False(initialRefresh.IsCompleted);
@@ -205,7 +205,7 @@ public class ResourceOverviewConsoleTests : DashboardTestContext
             builder.AddAttribute(1, nameof(Overview.ResourceName), "api");
             builder.CloseComponent();
         }));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         await apiLogs.Writer.WriteAsync([new ResourceLogLine(99, "old api output", false)]);
         await delivered.Task.WaitAsync(DefaultWaitTimeout);
 

@@ -1,0 +1,8 @@
+@namespace Aspire.Dashboard.Components.Layout
+
+<AspireMenuButton ButtonAppearance="@(IsRow ? ButtonAppearance.Transparent : ButtonAppearance.Default)"
+                  ButtonClass="@(IsRow ? "resource-row-action" : null)"
+                  Icon="@(new Icons.Regular.Size16.MoreHorizontal())"
+                  ItemsProvider="@_itemsProvider"
+                  data-tooltip-positioning="@(IsRow ? "above" : null)"
+                  Title="@string.Format(CultureInfo.CurrentCulture, Loc[nameof(Dashboard.Resources.Layout.ResourcePaneResourceActions)], ResourceName)" />

@@ -284,7 +284,7 @@ public sealed partial class TerminalDock : ComponentBase, IGlobalKeydownListener
             return;
         }
 
-        var selectedNames = ResourcesLayout.ParseLocation(
+        var selectedNames = ResourceNavigation.ParseLocation(
             NavigationManager.ToBaseRelativePath(NavigationManager.Uri)).SelectedResourceNames;
         _activeResourceTerminalName = resources.FirstOrDefault(resource =>
                 selectedNames.Contains(resource.Name, StringComparers.ResourceName) ||

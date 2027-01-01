@@ -1,7 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using Aspire.Dashboard.Components.Layout;
+using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Utils;
 using Microsoft.AspNetCore.Components;
 
@@ -10,7 +10,7 @@ namespace Aspire.Dashboard.Components.Controls.PropertyValues;
 public partial class TraceIdButtonValue
 {
     [CascadingParameter]
-    public ResourcesLayout? ResourcesLayout { get; set; }
+    public TraceDetailUrlProvider? TraceDetailUrlProvider { get; set; }
 
     [Parameter, EditorRequired]
     public required string Value { get; set; }
@@ -32,7 +32,7 @@ public partial class TraceIdButtonValue
         }
         else
         {
-            NavigationManager.NavigateTo(ResourcesLayout?.GetTraceDetailUrl(Value) ?? DashboardUrls.TraceDetailUrl(Value));
+            NavigationManager.NavigateTo(TraceDetailUrlProvider?.Invoke(Value) ?? DashboardUrls.TraceDetailUrl(Value));
         }
     }
 }

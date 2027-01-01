@@ -88,7 +88,7 @@ public class TerminalsTests : DashboardTestContext
         cut.WaitForAssertion(() =>
         {
             Assert.Equal("http://localhost/terminals/resource/first#output", navigation.Uri);
-            Assert.Equal(ResourceTab.Terminal, cut.Instance.CurrentTab);
+            Assert.Equal(ResourceTab.Terminal, cut.Instance.ViewModel.CurrentTab);
             var viewer = cut.FindComponent<TerminalView>().Instance;
             Assert.Equal("first-instance", viewer.ResourceName);
             Assert.False(viewer.Chromeless);
@@ -105,7 +105,7 @@ public class TerminalsTests : DashboardTestContext
         cut.WaitForAssertion(() =>
         {
             Assert.Equal("http://localhost/terminals/resource/second", navigation.Uri);
-            Assert.Equal(["second"], cut.Instance.SelectedResourceNames);
+            Assert.Equal(["second"], cut.Instance.ViewModel.SelectedResourceNames);
             var viewer = cut.FindComponent<TerminalView>().Instance;
             Assert.Equal("second", viewer.ResourceName);
             Assert.False(viewer.AutoFit);
@@ -154,7 +154,7 @@ public class TerminalsTests : DashboardTestContext
         {
             Assert.Equal("hidden-instance", cut.FindComponent<TerminalView>().Instance.ResourceName);
             Assert.Equal(navigation.ToAbsoluteUri(url).AbsoluteUri, navigation.Uri);
-            Assert.Equal(["visible"], cut.Instance.GetPaneRows().Select(r => r.Resource.Name));
+            Assert.Equal(["visible"], cut.Instance.ViewModel.GetPaneRows().Select(r => r.Resource.Name));
         });
     }
 
@@ -178,7 +178,7 @@ public class TerminalsTests : DashboardTestContext
         cut.WaitForAssertion(() => Assert.Equal(Resources.TerminalStrings.TerminalsSelectAResource,
             cut.Find(".resource-terminal-page [role='status']").TextContent.Trim()));
         Assert.Empty(cut.FindComponents<TerminalView>());
-        Assert.Empty(cut.Instance.SelectedResourceNames);
+        Assert.Empty(cut.Instance.ViewModel.SelectedResourceNames);
         Assert.Equal("http://localhost/terminals", navigation.Uri);
     }
 
@@ -202,7 +202,7 @@ public class TerminalsTests : DashboardTestContext
         cut.WaitForAssertion(() => Assert.Equal(Resources.TerminalStrings.TerminalsResourceHasNoTerminal,
             cut.Find(".resource-terminal-page [role='status']").TextContent.Trim()));
         Assert.Empty(cut.FindComponents<TerminalView>());
-        Assert.Equal(["cache"], cut.Instance.SelectedResourceNames);
+        Assert.Equal(["cache"], cut.Instance.ViewModel.SelectedResourceNames);
         Assert.Equal("http://localhost/terminals/resource/cache", navigation.Uri);
     }
 
@@ -319,7 +319,7 @@ public class TerminalsTests : DashboardTestContext
             await channel.Writer.WriteAsync([new(ResourceViewModelChangeType.Upsert, TerminalSetupHelpers.CreateTerminalResource("shell-second", displayName: "shell"))]);
         }
 
-        cut.WaitForAssertion(() => Assert.Equal(2, cut.Instance.GetPaneRows().Count()));
+        cut.WaitForAssertion(() => Assert.Equal(2, cut.Instance.ViewModel.GetPaneRows().Count()));
         // The name is now ambiguous. The page keeps the instance it showed, and doesn't switch to the new one.
         if (firstHasTerminal)
         {
@@ -449,7 +449,7 @@ public class TerminalsTests : DashboardTestContext
             : string.Format(CultureInfo.CurrentCulture, Resources.Resources.ResourceOverviewNotFound, resourceName);
         cut.WaitForAssertion(() => Assert.Equal(expected, GetStatusText(cut)));
         Assert.Empty(cut.FindComponents<TerminalView>());
-        Assert.Equal([resourceName], cut.Instance.SelectedResourceNames);
+        Assert.Equal([resourceName], cut.Instance.ViewModel.SelectedResourceNames);
         Assert.Equal("http://localhost/terminals/resource/test", navigation.Uri);
     }
 
@@ -601,8 +601,8 @@ public class TerminalsTests : DashboardTestContext
         page.WaitForState(() => page.RenderCount > renderCount);
 
         // A disposed page must not stay subscribed, or the layout keeps it alive and keeps calling its handler.
-        var handlers = (typeof(ResourcesLayout).GetField(nameof(ResourcesLayout.ResourcesChanged), BindingFlags.Instance | BindingFlags.NonPublic)!
-            .GetValue(cut.Instance) as Action)?.GetInvocationList() ?? [];
+        var handlers = (typeof(ResourcesLayoutViewModel).GetField(nameof(ResourcesLayoutViewModel.ResourcesChanged), BindingFlags.Instance | BindingFlags.NonPublic)!
+            .GetValue(cut.Instance.ViewModel) as Action)?.GetInvocationList() ?? [];
         Assert.All(handlers, handler => Assert.NotSame(page.Instance, handler.Target));
     }
 

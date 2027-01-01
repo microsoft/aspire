@@ -69,12 +69,12 @@ public partial class ConsoleLogsTests : DashboardTestContext
 
         Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ConsoleLogsUrl("browser"));
         var layout = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
-        layout.WaitForAssertion(() => Assert.True(layout.Instance.IsLoaded));
+        layout.WaitForAssertion(() => Assert.True(layout.Instance.ViewModel.IsLoaded));
 
         var cut = Render<Components.Pages.ConsoleLogs>(builder =>
         {
             builder.Add(p => p.ResourceName, "browser");
-            builder.Add(p => p.ResourcesLayout, layout.Instance);
+            builder.Add(p => p.LayoutViewModel, layout.Instance.ViewModel);
             builder.AddCascadingValue(viewport);
         });
         cut.WaitForAssertion(() => Assert.Single(cut.FindComponents<LogViewer>()));
@@ -124,12 +124,12 @@ public partial class ConsoleLogsTests : DashboardTestContext
             : DashboardUrls.ConsoleLogsUrl("key");
         Services.GetRequiredService<NavigationManager>().NavigateTo(url);
         var layout = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
-        layout.WaitForAssertion(() => Assert.True(layout.Instance.IsParameterOnlySelection));
+        layout.WaitForAssertion(() => Assert.True(layout.Instance.ViewModel.IsParameterOnlySelection));
 
         var cut = Render<Components.Pages.ConsoleLogs>(builder =>
         {
             builder.Add(p => p.ResourceName, multipleParameters ? null : "key");
-            builder.Add(p => p.ResourcesLayout, layout.Instance);
+            builder.Add(p => p.LayoutViewModel, layout.Instance.ViewModel);
             builder.AddCascadingValue(viewport);
         });
 
@@ -179,11 +179,11 @@ public partial class ConsoleLogsTests : DashboardTestContext
         string[] selectedNames = includeParameter ? [.. telemetryNames, "key"] : telemetryNames;
         Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.AddResourceSelection(DashboardUrls.ConsoleLogsUrl(), selectedNames));
         var layout = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
-        layout.WaitForAssertion(() => Assert.True(layout.Instance.IsSelectionWithoutConsoleLogs));
+        layout.WaitForAssertion(() => Assert.True(layout.Instance.ViewModel.IsSelectionWithoutConsoleLogs));
 
         var cut = Render<Components.Pages.ConsoleLogs>(builder =>
         {
-            builder.Add(p => p.ResourcesLayout, layout.Instance);
+            builder.Add(p => p.LayoutViewModel, layout.Instance.ViewModel);
             builder.AddCascadingValue(viewport);
         });
 
@@ -409,7 +409,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
         {
             Assert.Equal(["Hidden output"], cut.FindComponent<LogViewer>().Instance.LogEntries!.GetEntries().Select(e => e.RawContent));
             Assert.Equal(navigation.ToAbsoluteUri(url).AbsoluteUri, navigation.Uri);
-            Assert.Equal(["visible"], cut.Instance.GetPaneRows().Select(r => r.Resource.Name));
+            Assert.Equal(["visible"], cut.Instance.ViewModel.GetPaneRows().Select(r => r.Resource.Name));
         });
 
         resourceName = null;
@@ -1274,7 +1274,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
             item => item.Text == Resources.ControlsStrings.HideHiddenResources);
         await page.InvokeAsync(hideItem.OnClick!);
         page.WaitForAssertion(() => Assert.Equal(["api log"], GetLogs()));
-        Assert.False(cut.Instance.ShowHiddenResources);
+        Assert.False(cut.Instance.ViewModel.ShowHiddenResources);
 
         IEnumerable<string?> GetLogs() => page.Instance._logEntries.GetEntries().Select(entry => entry.RawContent).Order();
     }
@@ -1310,13 +1310,13 @@ public partial class ConsoleLogsTests : DashboardTestContext
         page.WaitForAssertion(() => Assert.Collection(page.Instance._logEntries.GetEntries(),
             entry => Assert.Equal("before clear", entry.RawContent)));
 
-        Assert.Equal(initiallyShowHiddenResources, cut.Instance.ShowHiddenResources);
+        Assert.Equal(initiallyShowHiddenResources, cut.Instance.ViewModel.ShowHiddenResources);
         if (initiallyShowHiddenResources)
         {
             await ResourceSetupHelpers.ToggleHiddenResourcesAsync(cut, show: false);
         }
 
-        Assert.False(cut.Instance.ShowHiddenResources);
+        Assert.False(cut.Instance.ViewModel.ShowHiddenResources);
         Assert.Equal(worker.Name, page.Instance.PageViewModel.SelectedResource.Id?.InstanceId);
         var clearButton = cut.FindComponent<ClearSignalsButton>().FindComponent<AspireMenuButton>();
         var clearItem = Assert.Single(clearButton.Instance.ItemsProvider(), item => item.Id == "clear-menu-resource");

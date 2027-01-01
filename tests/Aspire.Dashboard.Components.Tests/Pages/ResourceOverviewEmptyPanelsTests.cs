@@ -178,7 +178,7 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
         Assert.Equal(["overview-tags-title", "overview-status-title"], GetVisiblePanels(cut));
         Assert.Equal(tabs, cut.FindAll("[role='tab']").Select(t => t.TextContent).ToArray());
         Assert.Equal(initialUrl, navigation.Uri);
-        Assert.Equal(["test"], cut.Instance.SelectedResourceNames);
+        Assert.Equal(["test"], cut.Instance.ViewModel.SelectedResourceNames);
 
         await SelectPanelsAsync(cut, hideEmpty: false);
 
@@ -201,7 +201,7 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
                 resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
         Services.GetRequiredService<NavigationManager>().NavigateTo("/resources/test");
         var cut = RenderOverview(viewport);
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         var selector = cut.Find(".resource-header-controls .overview-panel-selector [role='group']");
         var options = cut.FindAll(".overview-panel-selector button");
         // The choices are icons with tooltips; the group's name is for assistive technologies, not shown.
@@ -319,7 +319,7 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
             Assert.Contains("EMPTY_VALUE", cut.Find("[aria-labelledby='overview-environment-title']").TextContent);
             Assert.Contains("pending-check", cut.Find("[aria-labelledby='overview-health-title']").TextContent);
         });
-        Assert.Equal(["test"], cut.Instance.SelectedResourceNames);
+        Assert.Equal(["test"], cut.Instance.ViewModel.SelectedResourceNames);
 
         await changes.Writer.WriteAsync([new(ResourceViewModelChangeType.Upsert, ModelTestHelpers.CreateResource("test"))]);
         cut.WaitForAssertion(() => Assert.Equal(
@@ -520,7 +520,7 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
         Services.GetRequiredService<NavigationManager>().NavigateTo(resourceName is null ? "/resources" : "/resources/test");
         var cut = RenderOverview(s_viewport, resourceName);
 
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         Assert.Empty(cut.FindAll(".overview-panel-selector"));
     }
 
@@ -621,7 +621,7 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
         var storage = Assert.IsType<TestLocalStorage>(Services.GetRequiredService<ILocalStorage>());
         storage.OnGetUnprotectedAsync = key => key == BrowserStorageKeys.ResourcePaneCollapsed ? (true, true) : (false, null);
         var cut = RenderOverview(s_viewport);
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
 
         await cut.Find("#resourcePanePickerButton").ClickAsync(new());
 
@@ -881,7 +881,7 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
             Assert.Empty(cut.FindComponent<ResourceOverview>().FindComponents<FluentSkeleton>());
         });
         Assert.Equal("true", cut.Find(".overview-panel-selector [aria-label='Hide empty panels']").GetAttribute("aria-pressed"));
-        Assert.Equal(["test-TestId"], cut.Instance.SelectedResourceNames);
+        Assert.Equal(["test-TestId"], cut.Instance.ViewModel.SelectedResourceNames);
     }
 
     [Fact]

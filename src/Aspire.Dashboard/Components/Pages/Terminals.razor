@@ -16,7 +16,7 @@
         ResourceIcon="@ResourceIconHelpers.GetIconForResource(IconResolver, resource, IconSize.Size16)" />;
 }
 
-@if (ResourcesLayout is not null)
+@if (LayoutViewModel is not null)
 {
     <div class="resource-terminal-page">
         @if (GetSelectedResource() is { } resource && resource.HasTerminal())

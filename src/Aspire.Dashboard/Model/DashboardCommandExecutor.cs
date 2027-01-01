@@ -29,6 +29,12 @@ public sealed class DashboardCommandExecutor(
     private readonly HashSet<(string ResourceName, string CommandName)> _executingCommands = [];
     private readonly object _lock = new object();
 
+    /// <summary>
+    /// Raised with the resource's name when one of its commands starts or stops executing. A command can be run from
+    /// several places that show it, and each needs to update. Handlers can be called from any thread.
+    /// </summary>
+    public event Action<string>? ExecutingChanged;
+
     public bool IsExecuting(string resourceName, string commandName)
     {
         lock (_lock)
@@ -69,6 +75,23 @@ public sealed class DashboardCommandExecutor(
         return await ExecuteAsync(resource, command, getResourceName).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Runs a command chosen from a resource's actions. A parameter's set command opens the parameter's overview
+    /// instead, because that's where its editor is.
+    /// </summary>
+    public Task ExecuteResourceActionAsync(ResourceViewModel resource, CommandViewModel command, Func<ResourceViewModel, string> getResourceName)
+    {
+        if (resource.IsParameter &&
+            string.Equals(command.Name, CommandViewModel.SetParameterCommand, StringComparisons.CommandName))
+        {
+            // This does nothing when the parameter's overview is already shown.
+            navigationManager.NavigateTo(DashboardUrls.ResourceOverviewUrl(getResourceName(resource)));
+            return Task.CompletedTask;
+        }
+
+        return ExecuteAsync(resource, command, getResourceName);
+    }
+
     /// <summary>Executes a resource command with confirmation and result notifications.</summary>
     /// <returns>True only when the command completes successfully.</returns>
     public async Task<bool> ExecuteAsync(
@@ -82,6 +105,7 @@ public sealed class DashboardCommandExecutor(
         {
             _executingCommands.Add(executingCommandKey);
         }
+        ExecutingChanged?.Invoke(resource.Name);
 
         try
         {
@@ -122,6 +146,7 @@ public sealed class DashboardCommandExecutor(
             {
                 _executingCommands.Remove(executingCommandKey);
             }
+            ExecutingChanged?.Invoke(resource.Name);
         }
     }
 
