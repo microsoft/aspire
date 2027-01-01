@@ -807,7 +807,8 @@ public class DevTunnelResourceBuilderExtensionsTests
                 // tunnel URL callback itself is bounded by DefaultTimeout.
                 await startTask;
                 await urlCallbackStarted.Task.DefaultTimeout();
-                var stopped = await app.ResourceCommands.ExecuteCommandAsync(tunnel.Resource, "stop", cts.Token).DefaultTimeout();
+                // A Windows executable stop can use the full DCP shutdown budget before its final state is visible.
+                var stopped = await app.ResourceCommands.ExecuteCommandAsync(tunnel.Resource, "stop", cts.Token).WaitAsync(cts.Token);
                 Assert.True(stopped.Success);
                 await app.ResourceNotifications.WaitForResourceAsync(tunnelPort.Name, KnownResourceStates.Finished, cts.Token);
                 if (restartBeforeUrlCallbackCompletes)
