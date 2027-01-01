@@ -469,9 +469,8 @@ public class DocsSearchServiceTests
     private sealed class NullDocsCache : IDocsCache
     {
         public Task<string?> GetAsync(string key, CancellationToken cancellationToken = default) => Task.FromResult<string?>(null);
-        public Task SetAsync(string key, string content, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task SetAsync(string key, string content, string? etag, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task<string?> GetETagAsync(string url, CancellationToken cancellationToken = default) => Task.FromResult<string?>(null);
-        public Task SetETagAsync(string url, string? etag, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task<LlmsDocument[]?> GetIndexAsync(CancellationToken cancellationToken = default) => Task.FromResult<LlmsDocument[]?>(null);
         public Task SetIndexAsync(LlmsDocument[] documents, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task<string?> GetIndexSourceFingerprintAsync(CancellationToken cancellationToken = default) => Task.FromResult<string?>(null);

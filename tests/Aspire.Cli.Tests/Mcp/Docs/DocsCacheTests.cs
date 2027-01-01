@@ -39,8 +39,7 @@ public class DocsCacheTests(ITestOutputHelper outputHelper)
             .ToArray();
 
         var expectedStem = DocsSourceConfiguration.GetContentCacheKey(DocsSourceConfiguration.DefaultLlmsTxtUrl);
-        Assert.Contains($"{expectedStem}.txt", cacheFiles);
-        Assert.DoesNotContain($"https___aspire.dev_{expectedStem}.txt.txt", cacheFiles);
+        Assert.Equal([$"{expectedStem}.json"], cacheFiles);
     }
 
     [Fact]
@@ -51,8 +50,7 @@ public class DocsCacheTests(ITestOutputHelper outputHelper)
         var cache = CreateCache(workspace, memoryCache);
         var contentCache = CreateContentCache(workspace, memoryCache);
 
-        await cache.SetAsync(DefaultLlmsTxtUrl, "# Legacy Content").DefaultTimeout();
-        await cache.SetETagAsync(DefaultLlmsTxtUrl, "\"legacy-etag\"").DefaultTimeout();
+        WriteLegacyDocument(workspace, DefaultLlmsTxtUrl, "# Legacy Content", "\"legacy-etag\"");
         var legacyIndexKey = DocsSourceConfiguration.GetLegacyIndexCacheKey(DefaultLlmsTxtUrl);
         await contentCache.SetJsonAsync(
             legacyIndexKey,
@@ -120,6 +118,70 @@ public class DocsCacheTests(ITestOutputHelper outputHelper)
             d => Assert.Equal("https://aspire.dev/with-source/", d.SourceUrl),
             d => Assert.Null(d.SourceUrl));
     }
+
+    [Fact]
+    public async Task SetAsync_ReplacesSeparateFilesOfEarlierVersions()
+    {
+        const string key = "llms";
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        WriteLegacyDocument(workspace, key, "# Old", "\"old\"");
+
+        await AssertCachedAsync(workspace, key, "# Old", "\"old\"");
+
+        using (var memoryCache = new MemoryCache(new MemoryCacheOptions()))
+        {
+            await CreateCache(workspace, memoryCache).SetAsync(key, "# New", "\"new\"").DefaultTimeout();
+        }
+
+        await AssertCachedAsync(workspace, key, "# New", "\"new\"");
+        Assert.Equal([$"{key}.json"], Directory.GetFiles(GetDocsCacheDirectory(workspace)).Select(Path.GetFileName));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SetAsync_WriteFails_KeepsMatchingContentAndETag(bool legacy)
+    {
+        const string key = "llms";
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        using var memoryCache = new MemoryCache(new MemoryCacheOptions());
+        var cache = CreateCache(workspace, memoryCache);
+        if (legacy)
+        {
+            WriteLegacyDocument(workspace, key, "# Old", "\"old\"");
+        }
+        else
+        {
+            await cache.SetAsync(key, "# Old", "\"old\"").DefaultTimeout();
+        }
+
+        // A directory in place of the temporary file makes the write fail.
+        Directory.CreateDirectory(Path.Combine(GetDocsCacheDirectory(workspace), $"{key}.json.tmp"));
+        await cache.SetAsync(key, "# New", "\"new\"").DefaultTimeout();
+
+        await AssertCachedAsync(workspace, key, "# Old", "\"old\"");
+    }
+
+    private static async Task AssertCachedAsync(TemporaryWorkspace workspace, string key, string content, string etag)
+    {
+        // A fresh memory cache forces the entry to be read back from disk, like in the next CLI run.
+        using var memoryCache = new MemoryCache(new MemoryCacheOptions());
+        var cache = CreateCache(workspace, memoryCache);
+
+        Assert.Equal(content, await cache.GetAsync(key).DefaultTimeout());
+        Assert.Equal(etag, await cache.GetETagAsync(key).DefaultTimeout());
+    }
+
+    // Earlier CLI versions stored the content in "{key}.txt" and the ETag in "{key}.etag.txt".
+    private static void WriteLegacyDocument(TemporaryWorkspace workspace, string key, string content, string etag)
+    {
+        var directory = Directory.CreateDirectory(GetDocsCacheDirectory(workspace)).FullName;
+        File.WriteAllText(Path.Combine(directory, $"{SanitizeForFileName(key)}.txt"), content);
+        File.WriteAllText(Path.Combine(directory, $"{SanitizeForFileName(key)}.etag.txt"), etag);
+    }
+
+    private static string GetDocsCacheDirectory(TemporaryWorkspace workspace)
+        => Path.Combine(workspace.WorkspaceRoot.FullName, ".aspire", "cache", "docs");
 
     private static string SanitizeForFileName(string value)
     {

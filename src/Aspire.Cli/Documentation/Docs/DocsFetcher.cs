@@ -45,35 +45,21 @@ internal sealed class DocsFetcher(HttpClient httpClient, IDocsCache cache, IConf
         }
 
         var currentContent = await _cache.GetAsync(_cacheKey, cancellationToken).ConfigureAwait(false);
-        var currentETag = await _cache.GetETagAsync(_cacheKey, cancellationToken).ConfigureAwait(false);
-        if (currentContent is not null || currentETag is not null)
+        if (currentContent is not null)
         {
             await ClearLegacyCacheAsync(cancellationToken).ConfigureAwait(false);
             return;
         }
 
         var legacyContent = await _cache.GetAsync(_llmsTxtUrl, cancellationToken).ConfigureAwait(false);
-        var legacyETag = await _cache.GetETagAsync(_llmsTxtUrl, cancellationToken).ConfigureAwait(false);
-
         if (legacyContent is not null)
         {
-            await _cache.SetAsync(_cacheKey, legacyContent, cancellationToken).ConfigureAwait(false);
-        }
-
-        if (!string.IsNullOrEmpty(legacyETag))
-        {
-            await _cache.SetETagAsync(_cacheKey, legacyETag, cancellationToken).ConfigureAwait(false);
-        }
-
-        if (legacyContent is not null || !string.IsNullOrEmpty(legacyETag))
-        {
+            var legacyETag = await _cache.GetETagAsync(_llmsTxtUrl, cancellationToken).ConfigureAwait(false);
+            await _cache.SetAsync(_cacheKey, legacyContent, legacyETag, cancellationToken).ConfigureAwait(false);
             await ClearLegacyCacheAsync(cancellationToken).ConfigureAwait(false);
         }
     }
 
-    private async Task ClearLegacyCacheAsync(CancellationToken cancellationToken)
-    {
-        await _cache.InvalidateAsync(_llmsTxtUrl, cancellationToken).ConfigureAwait(false);
-        await _cache.SetETagAsync(_llmsTxtUrl, null, cancellationToken).ConfigureAwait(false);
-    }
+    private Task ClearLegacyCacheAsync(CancellationToken cancellationToken)
+        => _cache.InvalidateAsync(_llmsTxtUrl, cancellationToken);
 }

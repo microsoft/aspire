@@ -127,8 +127,7 @@ sequenceDiagram
 
         alt 200 OK (New Content)
             Web-->>Fetcher: content + new ETag
-            Fetcher->>Cache: SetAsync(content)
-            Fetcher->>Cache: SetETagAsync(etag)
+            Fetcher->>Cache: SetAsync(content, etag)
         else 304 Not Modified
             Web-->>Fetcher: (empty)
             Fetcher->>Cache: GetAsync()
@@ -172,16 +171,15 @@ Provides caching for documentation content with ETag tracking:
 internal interface IDocsCache
 {
     Task<string?> GetAsync(string key, CancellationToken cancellationToken = default);
-    Task SetAsync(string key, string content, CancellationToken cancellationToken = default);
+    Task SetAsync(string key, string content, string? etag, CancellationToken cancellationToken = default);
     Task<string?> GetETagAsync(string url, CancellationToken cancellationToken = default);
-    Task SetETagAsync(string url, string etag, CancellationToken cancellationToken = default);
     Task InvalidateAsync(string key, CancellationToken cancellationToken = default);
 }
 ```
 
 **Implementation details:**
 - Wraps `IMemoryCache` from `Microsoft.Extensions.Caching.Memory`
-- Stores ETags separately from content for conditional request support
+- Stores each ETag together with its content, so conditional requests never use an ETag of other content
 - No TTL-based expiration; cache validity determined by ETag
 
 #### IDocsIndexService

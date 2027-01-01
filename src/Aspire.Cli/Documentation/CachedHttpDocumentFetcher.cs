@@ -55,20 +55,15 @@ internal static class CachedHttpDocumentFetcher
                     return cached;
                 }
 
-                logger.LogDebug("Cached ETag exists but cached content is missing for {Url}; clearing ETag and retrying", url);
-                await cache.SetETagAsync(storageKey, null, cancellationToken).ConfigureAwait(false);
+                logger.LogDebug("Cached ETag exists but cached content is missing for {Url}; retrying without ETag", url);
 
                 using var retryResponse = await httpClient.GetAsync(url, cancellationToken).ConfigureAwait(false);
                 retryResponse.EnsureSuccessStatusCode();
 
                 var retryContent = await retryResponse.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
                 var retryETag = retryResponse.Headers.ETag?.Tag;
-                if (!string.IsNullOrEmpty(retryETag))
-                {
-                    await cache.SetETagAsync(storageKey, retryETag, cancellationToken).ConfigureAwait(false);
-                }
+                await cache.SetAsync(storageKey, retryContent, retryETag, cancellationToken).ConfigureAwait(false);
 
-                await cache.SetAsync(storageKey, retryContent, cancellationToken).ConfigureAwait(false);
                 logger.LogInformation("Fetched content from {Url} after retry, length: {Length} chars", url, retryContent.Length);
                 return retryContent;
             }
@@ -77,13 +72,10 @@ internal static class CachedHttpDocumentFetcher
 
             var content = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
             var newETag = response.Headers.ETag?.Tag;
-            if (!string.IsNullOrEmpty(newETag))
-            {
-                await cache.SetETagAsync(storageKey, newETag, cancellationToken).ConfigureAwait(false);
-                logger.LogDebug("Stored new ETag for {Url}: {ETag}", url, newETag);
-            }
 
-            await cache.SetAsync(storageKey, content, cancellationToken).ConfigureAwait(false);
+            await cache.SetAsync(storageKey, content, newETag, cancellationToken).ConfigureAwait(false);
+            logger.LogDebug("Stored content for {Url}, ETag: {ETag}", url, newETag ?? "(none)");
+
             logger.LogInformation("Fetched content from {Url}, length: {Length} chars", url, content.Length);
             return content;
         }

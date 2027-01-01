@@ -37,8 +37,7 @@ public class ApiDocsCacheTests(ITestOutputHelper outputHelper)
         _ = await fetcher.FetchSitemapAsync().DefaultTimeout();
 
         var cacheFiles = GetCacheFiles(workspace, "api-docs");
-        Assert.Contains("sitemap-0.txt", cacheFiles);
-        Assert.Contains("sitemap-0.etag.txt", cacheFiles);
+        Assert.Contains("sitemap-0.json", cacheFiles);
         Assert.DoesNotContain(cacheFiles, static file => file.StartsWith("https___aspire.dev_", StringComparison.Ordinal));
     }
 
@@ -63,8 +62,7 @@ public class ApiDocsCacheTests(ITestOutputHelper outputHelper)
         _ = await fetcher.FetchPageAsync(DefaultPageUrl).DefaultTimeout();
 
         var cacheFiles = GetCacheFiles(workspace, "api-docs");
-        Assert.Contains($"{ApiDocsSourceConfiguration.GetPageContentCacheKey(DefaultPageUrl, DefaultSitemapUrl)}.txt", cacheFiles);
-        Assert.Contains($"{ApiDocsSourceConfiguration.GetPageContentCacheKey(DefaultPageUrl, DefaultSitemapUrl)}.etag.txt", cacheFiles);
+        Assert.Contains($"{ApiDocsSourceConfiguration.GetPageContentCacheKey(DefaultPageUrl, DefaultSitemapUrl)}.json", cacheFiles);
         Assert.DoesNotContain(cacheFiles, static file => file.StartsWith("https___aspire.dev_", StringComparison.Ordinal));
     }
 

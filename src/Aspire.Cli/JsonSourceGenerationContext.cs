@@ -10,6 +10,7 @@ using Aspire.Cli.Caching;
 using Aspire.Cli.Certificates;
 using Aspire.Cli.Commands;
 using Aspire.Cli.Configuration;
+using Aspire.Cli.Documentation;
 using Aspire.Cli.Documentation.ApiDocs;
 using Aspire.Cli.Documentation.Docs;
 using Aspire.Cli.Mcp.Tools;
@@ -47,6 +48,7 @@ namespace Aspire.Cli;
 [JsonSerializable(typeof(FeatureInfo))]
 [JsonSerializable(typeof(SettingsSchema))]
 [JsonSerializable(typeof(PropertyInfo))]
+[JsonSerializable(typeof(CachedDocument))]
 [JsonSerializable(typeof(LlmsDocument[]))]
 [JsonSerializable(typeof(LlmsSection))]
 [JsonSerializable(typeof(DocsListItem[]))]
