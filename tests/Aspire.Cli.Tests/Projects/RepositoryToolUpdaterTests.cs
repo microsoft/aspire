@@ -413,6 +413,7 @@ public class RepositoryToolUpdaterTests(ITestOutputHelper outputHelper)
         var exception = await Assert.ThrowsAsync<ProjectUpdaterException>(() =>
             updater.UpdateAsync(manifests, CreateChannel("13.5.0-preview.1", "daily"), PromptBinding.CreateDefault(true), CancellationToken.None));
 
+        Assert.Equal(ProjectUpdaterFailureReason.PackageResolution, exception.FailureReason);
         Assert.Contains("@microsoft/aspire-cli", exception.Message);
         Assert.Contains("13.5.0-preview.1", exception.Message);
         Assert.Equal(1, resolutionCalls);
@@ -442,6 +443,7 @@ public class RepositoryToolUpdaterTests(ITestOutputHelper outputHelper)
         var exception = await Assert.ThrowsAsync<ProjectUpdaterException>(() =>
             updater.UpdateAsync(manifests, CreateChannel("13.4.0"), PromptBinding.CreateDefault(true), CancellationToken.None));
 
+        Assert.Equal(ProjectUpdaterFailureReason.PackageResolution, exception.FailureReason);
         Assert.Contains("npm", exception.Message, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(originalDotNet, await File.ReadAllBytesAsync(dotNetPath));
         Assert.Equal(originalNpm, await File.ReadAllBytesAsync(npmPath));
@@ -556,6 +558,7 @@ public class RepositoryToolUpdaterTests(ITestOutputHelper outputHelper)
         var exception = await Assert.ThrowsAsync<ProjectUpdaterException>(() =>
             updater.FindManifestsAsync(root, CancellationToken.None));
 
+        Assert.Equal(ProjectUpdaterFailureReason.ToolManifest, exception.FailureReason);
         Assert.Contains(path, exception.Message);
         Assert.Contains("Failed to read tool manifest", exception.Message);
         Assert.Equal(content, await File.ReadAllTextAsync(path));
@@ -714,6 +717,7 @@ public class RepositoryToolUpdaterTests(ITestOutputHelper outputHelper)
 
         var exception = await Assert.ThrowsAsync<ProjectUpdaterException>(updateStep.Callback);
 
+        Assert.Equal(ProjectUpdaterFailureReason.Transaction, exception.FailureReason);
         Assert.Equal(string.Format(UpdateCommandStrings.ToolManifestChangedFormat, npmPath), exception.Message);
         Assert.Equal(originalDotnet, await File.ReadAllBytesAsync(dotnetPath));
         Assert.Equal(changedManifest, await File.ReadAllTextAsync(npmPath));

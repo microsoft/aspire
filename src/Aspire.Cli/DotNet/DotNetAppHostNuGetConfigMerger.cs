@@ -149,7 +149,7 @@ internal sealed class DotNetAppHostNuGetConfigMerger(BundleNuGetService nuGetSer
                 CultureInfo.CurrentCulture,
                 UpdateCommandStrings.ChannelFeedAlreadyConfiguredFormat,
                 targetFile.FullName,
-                conflictingSourceKey));
+                conflictingSourceKey), ProjectUpdaterFailureReason.NuGetConfiguration);
         }
 
         return proposedContent;
@@ -262,7 +262,7 @@ internal sealed class DotNetAppHostNuGetConfigMerger(BundleNuGetService nuGetSer
                     CultureInfo.CurrentCulture,
                     UpdateCommandStrings.ChannelFeedAlreadyConfiguredFormat,
                     targetFile.FullName,
-                    removed.SourceKey));
+                    removed.SourceKey), ProjectUpdaterFailureReason.NuGetConfiguration);
             }
         }
 

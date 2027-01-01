@@ -299,8 +299,10 @@ public class FallbackProjectParserTests(ITestOutputHelper output)
         var parser = new FallbackProjectParser(NullLogger<FallbackProjectParser>.Instance);
 
         // Act & Assert
-        Assert.Throws<ProjectUpdaterException>(() =>
+        var exception = Assert.Throws<ProjectUpdaterException>(() =>
             parser.ParseProject(new FileInfo(projectFile)));
+        Assert.Equal(ProjectUpdaterFailureReason.ProjectParsing, exception.FailureReason);
+        Assert.IsType<System.Xml.XmlException>(exception.InnerException);
     }
 
     [Theory]
@@ -493,6 +495,7 @@ public class FallbackProjectParserTests(ITestOutputHelper output)
         // Act & Assert
         var exception = Assert.Throws<ProjectUpdaterException>(() =>
             parser.ParseProject(new FileInfo(projectFile)));
+        Assert.Equal(ProjectUpdaterFailureReason.ProjectParsing, exception.FailureReason);
         Assert.Contains("Unsupported project file type", exception.Message);
     }
 }

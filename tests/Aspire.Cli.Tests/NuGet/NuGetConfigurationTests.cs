@@ -65,6 +65,7 @@ public class NuGetConfigurationTests
         var exception = Assert.Throws<ProjectUpdaterException>(() =>
             DotNetAppHostNuGetConfigBuilder.BuildStable(settings, "test", channel));
 
+        Assert.Equal(ProjectUpdaterFailureReason.NuGetConfiguration, exception.FailureReason);
         Assert.Equal(string.Format(CultureInfo.CurrentCulture,
             UpdateCommandStrings.ChannelFeedAlreadyConfiguredFormat, "nuget.config", "aspire-daily"), exception.Message);
     }
@@ -96,6 +97,7 @@ public class NuGetConfigurationTests
         var exception = Assert.Throws<ProjectUpdaterException>(() =>
             DotNetAppHostNuGetConfigBuilder.BuildStable(settings, "test", channel));
 
+        Assert.Equal(ProjectUpdaterFailureReason.NuGetConfiguration, exception.FailureReason);
         Assert.Equal(string.Format(CultureInfo.CurrentCulture,
             UpdateCommandStrings.ChannelFeedAlreadyConfiguredFormat, "nuget.config", "aspire-daily"), exception.Message);
     }

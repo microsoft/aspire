@@ -92,6 +92,7 @@ public class ProjectUpdaterNuGetConfigurationTests(ITestOutputHelper outputHelpe
         {
             var error = await Assert.ThrowsAsync<ProjectUpdaterException>(() =>
                 updater.UpdateProjectAsync(context, TestContext.Current.CancellationToken));
+            Assert.Equal(ProjectUpdaterFailureReason.NuGetConfiguration, error.FailureReason);
             Assert.Contains(overriddenProperty, error.Message);
             Assert.Equal(originalProject, await File.ReadAllBytesAsync(projectFile.FullName));
             var interaction = Assert.IsType<TestInteractionService>(provider.GetRequiredService<IInteractionService>());
@@ -1515,7 +1516,8 @@ public class ProjectUpdaterNuGetConfigurationTests(ITestOutputHelper outputHelpe
             }
             else if (outcome is "restore" or "edit")
             {
-                await Assert.ThrowsAsync<ProjectUpdaterException>(() => updater.UpdateProjectAsync(context, cancellation.Token));
+                var exception = await Assert.ThrowsAsync<ProjectUpdaterException>(() => updater.UpdateProjectAsync(context, cancellation.Token));
+                Assert.Equal(outcome == "restore" ? ProjectUpdaterFailureReason.Restore : ProjectUpdaterFailureReason.ProjectModification, exception.FailureReason);
             }
             else if (outcome == "stale-project")
             {
@@ -1693,9 +1695,10 @@ public class ProjectUpdaterNuGetConfigurationTests(ITestOutputHelper outputHelpe
         using var provider = CreateServices(workspace, runner).BuildServiceProvider();
         var context = await CreateContextAsync(provider, projectFile, "default", hasExplicitChannel: false);
 
-        await Assert.ThrowsAsync<ProjectUpdaterException>(() =>
+        var exception = await Assert.ThrowsAsync<ProjectUpdaterException>(() =>
             provider.GetRequiredService<IProjectUpdater>().UpdateProjectAsync(context, TestContext.Current.CancellationToken));
 
+        Assert.Equal(ProjectUpdaterFailureReason.Restore, exception.FailureReason);
         Assert.Equal(originalProject, await File.ReadAllBytesAsync(projectFile.FullName));
         Assert.Equal(originalProps, await File.ReadAllBytesAsync(propsFile.FullName));
     }
@@ -1783,6 +1786,7 @@ public class ProjectUpdaterNuGetConfigurationTests(ITestOutputHelper outputHelpe
                 var exception = await Assert.ThrowsAsync<ProjectUpdaterException>(() =>
                     updater.UpdateProjectAsync(context, TestContext.Current.CancellationToken));
 
+                Assert.Equal(ProjectUpdaterFailureReason.Restore, exception.FailureReason);
                 Assert.Equal(string.Format(CultureInfo.InvariantCulture,
                     UpdateCommandStrings.FailedToRestoreAfterUpdateFormat, context.Channel.Name, projectFile.FullName), exception.Message);
                 Assert.Equal(

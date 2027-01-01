@@ -109,7 +109,7 @@ internal sealed partial class FallbackProjectParser
             }
             else
             {
-                throw new ProjectUpdaterException($"Unsupported project file type: {projectFile.Extension}. Expected .csproj, .fsproj, .vbproj or .cs file.");
+                throw new ProjectUpdaterException($"Unsupported project file type: {projectFile.Extension}. Expected .csproj, .fsproj, .vbproj or .cs file.", ProjectUpdaterFailureReason.ProjectParsing);
             }
         }
         catch (ProjectUpdaterException)
@@ -120,7 +120,7 @@ internal sealed partial class FallbackProjectParser
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to parse project file '{ProjectFile}' using fallback parser", projectFile.FullName);
-            throw new ProjectUpdaterException($"Failed to parse project file '{projectFile.FullName}' using fallback parser: {ex.Message}", ex);
+            throw new ProjectUpdaterException($"Failed to parse project file '{projectFile.FullName}' using fallback parser: {ex.Message}", ProjectUpdaterFailureReason.ProjectParsing, ex);
         }
     }
 

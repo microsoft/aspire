@@ -194,7 +194,7 @@ internal sealed class RepositoryToolUpdater(INpmRunner npmRunner, IInteractionSe
                 !manifest.References.Select(reference => (reference.Properties.GetPath(), reference.Key, reference.Version))
                     .SequenceEqual(original.References.Select(reference => (reference.Properties.GetPath(), reference.Key, reference.Version))))
             {
-                throw new ProjectUpdaterException(string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.ToolManifestChangedFormat, original.File.FullName));
+                throw new ProjectUpdaterException(string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.ToolManifestChangedFormat, original.File.FullName), ProjectUpdaterFailureReason.Transaction);
             }
 
             originalFiles.Add(manifest.File.FullName, await File.ReadAllBytesAsync(manifest.File.FullName, cancellationToken));
@@ -270,7 +270,7 @@ internal sealed class RepositoryToolUpdater(INpmRunner npmRunner, IInteractionSe
             : null;
         if (npmPackage is null)
         {
-            throw new ProjectUpdaterException(string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.FailedResolveNpmToolFormat, version ?? "latest"));
+            throw new ProjectUpdaterException(string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.FailedResolveNpmToolFormat, version ?? "latest"), ProjectUpdaterFailureReason.PackageResolution);
         }
 
         return npmPackage.Version.ToString();
@@ -314,7 +314,7 @@ internal sealed class RepositoryToolUpdater(INpmRunner npmRunner, IInteractionSe
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or IOException or UnauthorizedAccessException)
         {
-            throw new ProjectUpdaterException(string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.FailedReadToolManifestFormat, path, ex.Message));
+            throw new ProjectUpdaterException(string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.FailedReadToolManifestFormat, path, ex.Message), ProjectUpdaterFailureReason.ToolManifest);
         }
     }
 
@@ -334,7 +334,7 @@ internal sealed record RepositoryToolReference(JsonObject Properties, string Key
 
 internal sealed class RepositoryToolPackageNotFoundException : ProjectUpdaterException
 {
-    public RepositoryToolPackageNotFoundException(string message) : base(message) { }
+    public RepositoryToolPackageNotFoundException(string message) : base(message, ProjectUpdaterFailureReason.PackageResolution) { }
 }
 
 internal enum RepositoryToolUpdateResult
