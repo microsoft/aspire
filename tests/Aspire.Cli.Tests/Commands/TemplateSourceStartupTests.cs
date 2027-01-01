@@ -21,6 +21,7 @@ using RootCommand = Aspire.Cli.Commands.RootCommand;
 
 namespace Aspire.Cli.Tests.Commands;
 
+[Trait("Partition", "Templates")]
 public class TemplateSourceStartupTests(ITestOutputHelper outputHelper)
 {
     [Theory]

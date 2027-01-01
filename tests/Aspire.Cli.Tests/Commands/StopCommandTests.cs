@@ -26,6 +26,7 @@ using StreamJsonRpc;
 
 namespace Aspire.Cli.Tests.Commands;
 
+[Trait("Partition", "Processes")]
 public class StopCommandTests(ITestOutputHelper outputHelper)
 {
     [Fact]

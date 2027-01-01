@@ -16,6 +16,7 @@ using System.Text.Json.Nodes;
 
 namespace Aspire.Cli.Tests.Commands;
 
+[Trait("Partition", "CliLifecycle")]
 public class SdkDumpCommandTests(ITestOutputHelper outputHelper)
 {
     private static readonly RemoteInvokeOptions s_remoteInvokeOptions = new()

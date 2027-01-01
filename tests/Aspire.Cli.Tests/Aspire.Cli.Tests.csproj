@@ -11,6 +11,8 @@
     <RunOnAzdoHelixWindows>false</RunOnAzdoHelixWindows>
     <RunOnAzdoHelixLinux>false</RunOnAzdoHelixLinux>
     <RunOnGithubActionsMacOS>true</RunOnGithubActionsMacOS>
+    <SplitTestsOnCI>true</SplitTestsOnCI>
+    <TestClassNamePrefixForCI>Aspire.Cli.Tests</TestClassNamePrefixForCI>
     <!-- The outerloop-only Maven reactor tests execute fixtures compiled for Java 21. Regular CLI test
          runs exclude those tests, so avoid provisioning a JDK for every CLI job. -->
     <RequiresJava Condition="'$(RunOuterloopTests)' == 'true'">true</RequiresJava>

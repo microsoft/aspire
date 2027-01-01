@@ -18,6 +18,7 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace Aspire.Cli.Tests.Processes;
 
+[Trait("Partition", "Processes")]
 public class ProcessTreeGracefulShutdownServiceTests(ITestOutputHelper outputHelper)
 {
     [Theory]

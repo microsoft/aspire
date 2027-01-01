@@ -42,6 +42,7 @@ namespace Aspire.Cli.Tests;
 /// <see cref="Program.BuildApplicationAsync"/>.
 /// </summary>
 [Collection(EnvVarMutatingTestCollection.Name)]
+[Trait("Partition", "CliLifecycle")]
 public class CliBootstrapTests(ITestOutputHelper outputHelper)
 {
     private static readonly string[] s_fixedChannels = ["stable", "staging", "daily", "local"];

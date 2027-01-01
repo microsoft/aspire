@@ -21,6 +21,7 @@ using NuGet.Versioning;
 
 namespace Aspire.Cli.Tests.NuGet;
 
+[Trait("Partition", "Templates")]
 public class NuGetClientTests(ITestOutputHelper outputHelper)
 {
     [Theory]

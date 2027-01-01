@@ -227,6 +227,11 @@ public class PublishingTests
 
 Tests without a `Partition` trait run in a separate `uncollected` job, ensuring nothing is missed.
 
+`Aspire.Cli.Tests` uses a small set of named partitions for SDK builds, CLI lifecycle,
+process management, and template/package operations. Leave other classes in `uncollected`
+unless they need to move to balance job times. This avoids a separate build job for every
+test class and keeps source-based partition discovery available.
+
 ### Class-Based Splitting (Fallback)
 
 If no `Partition` traits are found, the infrastructure automatically falls back to class-based splitting, creating one CI job per test class. This is less efficient but requires no code changes.

@@ -17,6 +17,7 @@ using static Aspire.Cli.Tests.TestServices.ProcessTestHelpers;
 
 namespace Aspire.Cli.Tests.DotNet;
 
+[Trait("Partition", "Processes")]
 public sealed class ProcessExecutionTests(ITestOutputHelper outputHelper)
 {
     [Theory]

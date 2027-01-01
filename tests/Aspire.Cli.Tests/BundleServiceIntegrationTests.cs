@@ -19,6 +19,7 @@ namespace Aspire.Cli.Tests;
 // The sidecarless extraction tests set process-wide ASPIRE_HOME; serialize with other suites
 // that use CliPathHelper.GetDefaultAspireHomeDirectory.
 [Collection(EnvVarMutatingTestCollection.Name)]
+[Trait("Partition", "CliLifecycle")]
 public class BundleServiceIntegrationTests(ITestOutputHelper outputHelper)
 {
     /// <summary>

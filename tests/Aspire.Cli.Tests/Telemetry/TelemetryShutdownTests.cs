@@ -23,6 +23,7 @@ using OpenTelemetry.Trace;
 
 namespace Aspire.Cli.Tests.Telemetry;
 
+[Trait("Partition", "CliLifecycle")]
 public class TelemetryShutdownTests(ITestOutputHelper outputHelper)
 {
     [Theory]

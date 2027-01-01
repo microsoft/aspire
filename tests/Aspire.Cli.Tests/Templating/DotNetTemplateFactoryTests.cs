@@ -21,6 +21,7 @@ using Spectre.Console.Rendering;
 
 namespace Aspire.Cli.Tests.Templating;
 
+[Trait("Partition", "Templates")]
 public class DotNetTemplateFactoryTests
 {
     private readonly ITestOutputHelper _outputHelper;
