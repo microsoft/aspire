@@ -49,4 +49,11 @@ internal sealed class CreateBuilderOptions
     /// Enables resource logging.
     /// </summary>
     public bool EnableResourceLogging { get; set; }
+
+    /// <summary>
+    /// Whether resources that support watching are watched by default in run mode. The
+    /// <c>AppHost:Run:DefaultResourceWatchEnabled</c> configuration value takes precedence, and integrations can let
+    /// individual resources override the default.
+    /// </summary>
+    public bool? DefaultResourceWatchEnabled { get; set; }
 }

@@ -34,10 +34,13 @@
     <Compile Include="$(SharedDir)MsBuildResponseFile.cs" Link="Utils\MsBuildResponseFile.cs" />
     <Compile Include="$(SharedDir)MsBuildNodeHandshakeSalt.cs" Link="Utils\MsBuildNodeHandshakeSalt.cs" />
     <Compile Include="$(SharedDir)MsBuildPathEnvironmentVariables.cs" Link="Utils\MsBuildPathEnvironmentVariables.cs" />
+    <Compile Include="$(SharedDir)MsBuildPathEnvironmentVariables.LaunchSession.cs" Link="Utils\MsBuildPathEnvironmentVariables.LaunchSession.cs" />
+    <Compile Include="$(SharedDir)AppHostLaunchSession.cs" Link="Utils\AppHostLaunchSession.cs" />
     <Compile Include="$(SharedDir)PathNormalizer.cs" Link="Utils\PathNormalizer.cs" />
     <Compile Include="$(SharedDir)ProjectPathResolver.cs" Link="Utils\ProjectPathResolver.cs" />
     <Compile Include="$(SharedDir)StringComparers.cs" Link="Utils\StringComparers.cs" />
     <Compile Include="$(SharedDir)DebugSessionInfoParser.cs" Link="Utils\DebugSessionInfoParser.cs" />
+    <Compile Include="$(SharedDir)IConfigurationExtensions.cs" Link="Utils\IConfigurationExtensions.cs" />
     <Compile Include="$(SharedDir)ConsoleLogs\TimestampParser.cs" Link="Utils\ConsoleLogs\TimestampParser.cs" />
     <Compile Include="$(SharedDir)\LaunchProfiles\*.cs" />
   </ItemGroup>

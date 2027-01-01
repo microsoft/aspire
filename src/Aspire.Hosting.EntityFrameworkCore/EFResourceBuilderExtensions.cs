@@ -891,10 +891,10 @@ public static class EFResourceBuilderExtensions
                 // The evaluation used the tool's cancellation token and the source resource shares this cache.
                 // Don't leave a canceled or faulted result behind for the source resource to reuse; it should
                 // re-run the callback when it evaluates its own environment.
-                if (callbackAnnotation.TryGetCachedResult(out var cachedTask) &&
+                if (callbackAnnotation.TryGetCachedResult(sourceResource, out var cachedTask) &&
                     cachedTask is { IsCompleted: true, IsCompletedSuccessfully: false })
                 {
-                    callbackAnnotation.ForgetCachedResult();
+                    callbackAnnotation.ForgetCachedResult(sourceResource);
                 }
 
                 throw;

@@ -39,6 +39,7 @@
     <Compile Include="../Shared/DcpConnectionMaterial.cs" Link="Dcp/DcpConnectionMaterial.cs" />
     <Compile Include="../Shared/DcpEnvironmentVariables.cs" Link="Dcp/DcpEnvironmentVariables.cs" />
     <Compile Include="../Shared/MsBuildPathEnvironmentVariables.cs" Link="Dcp/MsBuildPathEnvironmentVariables.cs" />
+    <Compile Include="../Shared/ResourceWatch.cs" Link="Dcp/ResourceWatch.cs" />
     <Compile Include="../Shared/KnownAspNetCoreConfigNames.cs" Link="Dcp/KnownAspNetCoreConfigNames.cs" />
     <Compile Include="../Shared/KnownConfigNames.cs" Link="Dcp/KnownConfigNames.cs" />
     <Protobuf Include="../Aspire.Hosting/Dashboard/proto/dashboard_service.proto" GrpcServices="Both" Access="Internal" />

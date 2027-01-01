@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+#pragma warning disable ASPIRELIFECYCLE001 // Current-state reads are experimental.
+
 using System.Collections.Immutable;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -20,6 +22,29 @@ namespace Aspire.Hosting.Tests;
 [Trait("Partition", "3")]
 public class ResourceNotificationTests
 {
+    [Fact]
+    public async Task GetCurrentStatesReturnsTheStateOfEachInstanceOfTheResource()
+    {
+        var resource = new ExecutableResource("resource", "command", ".");
+        var other = new ExecutableResource("other", "command", ".");
+        var notifications = ResourceNotificationServiceTestHelpers.Create();
+        Assert.Empty(notifications.GetCurrentStates(resource));
+
+        await notifications.PublishUpdateAsync(resource, "instance-a", snapshot => snapshot with { State = KnownResourceStates.Running });
+        await notifications.PublishUpdateAsync(resource, "instance-b", snapshot => snapshot with { State = KnownResourceStates.Waiting });
+        await notifications.PublishUpdateAsync(other, "instance-c", snapshot => snapshot with { State = KnownResourceStates.Finished });
+
+        var states = notifications.GetCurrentStates(resource).OrderBy(state => state.ResourceId, StringComparer.Ordinal).ToArray();
+        Assert.Equal(["instance-a", "instance-b"], states.Select(state => state.ResourceId));
+        Assert.Equal([KnownResourceStates.Running, KnownResourceStates.Waiting], states.Select(state => state.Snapshot.State?.Text));
+        Assert.All(states, state => Assert.Same(resource, state.Resource));
+        Assert.Equal("instance-c", Assert.Single(notifications.GetCurrentStates(other)).ResourceId);
+
+        // Once the resource's instances are known, states of other instances, such as replaced ones, are left out.
+        resource.Annotations.Add(new DcpInstancesAnnotation([new DcpInstance("instance-b", "b", 0)]));
+        Assert.Equal("instance-b", Assert.Single(notifications.GetCurrentStates(resource)).ResourceId);
+    }
+
     [Fact]
     public void InitialStateCanBeSpecified()
     {

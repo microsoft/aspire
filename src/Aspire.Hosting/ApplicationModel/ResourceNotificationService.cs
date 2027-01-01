@@ -775,6 +775,46 @@ public class ResourceNotificationService : IDisposable
     private readonly object _onResourceUpdatedLock = new();
 
     /// <summary>
+    /// Gets the current state of each instance of a resource.
+    /// </summary>
+    /// <param name="resource">The resource whose instances' states are requested.</param>
+    /// <returns>
+    /// A <see cref="ResourceEvent"/> with the last published snapshot of each instance, or an empty list before Aspire
+    /// publishes any.
+    /// </returns>
+    /// <remarks>
+    /// <para>
+    /// The states are read one instance at a time, not as an atomic snapshot of all instances. When Aspire runs
+    /// instances of the resource, only its current instances are included; otherwise, the method returns the states
+    /// published for the resource itself. Each <see cref="ResourceEvent.ResourceId"/> identifies an instance.
+    /// </para>
+    /// <para>
+    /// This is an experimental feature and may change in future releases.
+    /// </para>
+    /// </remarks>
+    [Experimental("ASPIRELIFECYCLE001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public IReadOnlyList<ResourceEvent> GetCurrentStates(IResource resource)
+    {
+        ArgumentNullException.ThrowIfNull(resource);
+
+        var instanceNames = resource.TryGetInstances(out var instances)
+            ? instances.Select(static instance => instance.Name).ToHashSet(StringComparers.ResourceName)
+            : null;
+        var states = new List<ResourceEvent>();
+        foreach (var (resourceId, state) in _resourceNotificationStates)
+        {
+            if (ReferenceEquals(state.Resource, resource) &&
+                (instanceNames is null || instanceNames.Contains(resourceId)) &&
+                state.LastSnapshot is { } snapshot)
+            {
+                states.Add(new ResourceEvent(resource, resourceId, snapshot));
+            }
+        }
+
+        return states;
+    }
+
+    /// <summary>
     /// Attempts to retrieve the current state of a resource by resourceId.
     /// </summary>
     /// <remarks>
@@ -959,6 +999,8 @@ public class ResourceNotificationService : IDisposable
             }
 
             newState = UpdateCommands(resource, newState);
+
+            CommandsConfigurationExtensions.ReportLateLifecycleCommandOverrides(resource, _logger);
 
             newState = UpdateIcons(resource, newState);
 

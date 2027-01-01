@@ -53,12 +53,28 @@ internal sealed class IntegrationHostLauncher : IHostedService, IAsyncDisposable
     public Task ReadyAsync(CancellationToken cancellationToken = default)
         => _readyTcs.Task.WaitAsync(cancellationToken);
 
+    /// <summary>
+    /// Gets whether an integration host failure stopped the AppHost session.
+    /// </summary>
+    internal bool HasFailed => Volatile.Read(ref _failure) is not null;
+
     internal void ThrowIfFailed()
     {
         if (Volatile.Read(ref _failure) is { } failure)
         {
             throw new InvalidOperationException("Integration host recovery failed; the AppHost session was stopped.", failure);
         }
+    }
+
+    /// <summary>
+    /// Records the integration host failure that ends the AppHost session, and stops the server.
+    /// </summary>
+    internal void StopSession(Exception failure)
+    {
+        // Record the failure before the server starts to stop, so that its shutdown can tell a failure from a normal stop
+        // (see HasFailed). The server reports the first failure when it exits.
+        Interlocked.CompareExchange(ref _failure, failure, null);
+        _lifetime.StopApplication();
     }
 
     public Task StartAsync(CancellationToken cancellationToken)
@@ -302,8 +318,7 @@ internal sealed class IntegrationHostLauncher : IHostedService, IAsyncDisposable
                         "Integration host '{Name}' owns callbacks that cannot be restored by restarting the host. " +
                         "Stopping the AppHost session. Restart it to rebuild the resource model.",
                         descriptor.PackageName);
-                    Interlocked.CompareExchange(ref _failure, callbackFailure, null);
-                    _lifetime.StopApplication();
+                    StopSession(callbackFailure);
                     return;
                 }
 
@@ -318,8 +333,7 @@ internal sealed class IntegrationHostLauncher : IHostedService, IAsyncDisposable
                     _logger.LogError(failure,
                         "Integration host '{Name}' failed after {Attempts} restart attempts. Stopping the AppHost session.",
                         descriptor.PackageName, restartAttempts);
-                    Interlocked.CompareExchange(ref _failure, failure, null);
-                    _lifetime.StopApplication();
+                    StopSession(failure!);
                     return;
                 }
 
@@ -345,8 +359,7 @@ internal sealed class IntegrationHostLauncher : IHostedService, IAsyncDisposable
             }
             else
             {
-                Interlocked.CompareExchange(ref _failure, ex, null);
-                _lifetime.StopApplication();
+                StopSession(ex);
             }
         }
     }
@@ -357,12 +370,26 @@ internal sealed class IntegrationHostLauncher : IHostedService, IAsyncDisposable
             $"Integration host supervisor for '{descriptor.PackageName}' (PID {process.ProcessId}, entry '{descriptor.HostEntryPoint}') " +
             $"exited with code {exitCode}. Check IntegrationHost[{descriptor.PackageName}] diagnostics for the runtime's original exit code and stderr.");
 
-    public Task StopAsync(CancellationToken cancellationToken)
+    public async Task StopAsync(CancellationToken cancellationToken)
     {
+        Task stop;
         lock (_lifetimeGate)
         {
-            return (_stopTask ??= StopCoreAsync()).WaitAsync(cancellationToken);
+            stop = _stopTask ??= StopCoreAsync();
         }
+
+        // The server's host passes one token to every hosted service's stop, and cancels it once its shutdown timeout has
+        // passed, for example after the applications that the integration hosts serve used it up. A canceled wait mustn't
+        // fail the server's stop: the integration hosts keep stopping, as a BackgroundService's execution does when its
+        // stop is canceled, and DisposeAsync waits for them when the server is disposed.
+        await stop.WaitAsync(cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        if (!stop.IsCompleted)
+        {
+            _logger.LogWarning("The integration hosts didn't stop within the server's shutdown timeout, so they're stopped when the server is disposed.");
+            return;
+        }
+
+        await stop.ConfigureAwait(false);
     }
 
     private async Task StopCoreAsync()

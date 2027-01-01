@@ -689,7 +689,7 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
         // holds the new reference (secretB) as it would after DCP re-evaluates on restart.
         referencedSecret = secretB;
         var environmentCallback = owner.Resource.Annotations.OfType<EnvironmentCallbackAnnotation>().Single();
-        environmentCallback.AsCallbackAnnotation().ForgetCachedResult();
+        environmentCallback.AsCallbackAnnotation().ForgetCachedResult(owner.Resource);
         await PrimeEnvironmentCallbackCacheAsync(owner.Resource, app.Services).DefaultTimeout();
 
         await notificationService.PublishUpdateAsync(owner.Resource, s => s with
@@ -763,7 +763,7 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
         // carries value-a. Re-point and re-prime the cache so discovery would, on its own, only find secretB.
         referencedSecret = secretB;
         var environmentCallback = owner.Resource.Annotations.OfType<EnvironmentCallbackAnnotation>().Single();
-        environmentCallback.AsCallbackAnnotation().ForgetCachedResult();
+        environmentCallback.AsCallbackAnnotation().ForgetCachedResult(owner.Resource);
         await PrimeEnvironmentCallbackCacheAsync(owner.Resource, app.Services).DefaultTimeout();
 
         await notificationService.PublishUpdateAsync(owner.Resource, s => s with
@@ -1087,7 +1087,7 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
         // Discovery left the cache pristine: nothing was cached, so DCP can still evaluate the callback and it
         // behaves exactly as authored (invoked once, throwing its own exception).
         var annotation = owner.Resource.Annotations.OfType<EnvironmentCallbackAnnotation>().Single();
-        Assert.False(annotation.AsCallbackAnnotation().TryGetCachedResult(out var cached));
+        Assert.False(annotation.AsCallbackAnnotation().TryGetCachedResult(owner.Resource, out var cached));
         Assert.Null(cached);
 
         var executionContext = app.Services.GetRequiredService<DistributedApplicationExecutionContext>();
@@ -1143,7 +1143,7 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
 
         var annotation = owner.Resource.Annotations.OfType<EnvironmentCallbackAnnotation>().Single();
         Assert.Equal(0, invocations);
-        Assert.False(annotation.AsCallbackAnnotation().TryGetCachedResult(out var cached));
+        Assert.False(annotation.AsCallbackAnnotation().TryGetCachedResult(owner.Resource, out var cached));
         Assert.Null(cached);
 
         // The annotation is still evaluable: DCP evaluates it to a successful, cached result. The earlier
@@ -1153,7 +1153,7 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
             .EvaluateOnceAsync(new EnvironmentCallbackContext(executionContext, owner.Resource, new Dictionary<string, object>()))
             .DefaultTimeout();
         Assert.Equal(1, invocations);
-        Assert.True(annotation.AsCallbackAnnotation().TryGetCachedResult(out var cachedAfter));
+        Assert.True(annotation.AsCallbackAnnotation().TryGetCachedResult(owner.Resource, out var cachedAfter));
         Assert.True(cachedAfter!.IsCompletedSuccessfully);
         Assert.Equal("resolved", evaluated["SECRET"]);
     }

@@ -1,10 +1,13 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Collections.Concurrent;
 using System.Text.Json.Nodes;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.TypeSystem;
 using Aspire.Hosting.RemoteHost.Ats;
+using Microsoft.AspNetCore.InternalTesting;
+using Microsoft.Extensions.Hosting;
 using Xunit;
 
 namespace Aspire.Hosting.RemoteHost.Tests;
@@ -213,6 +216,155 @@ public class HandleRegistryTests
         Assert.True(asyncDisposable.Disposed);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DisposeAsync_ShutsDownRunningApplicationOnceBeforeDisposingServices(bool duplicateHandle)
+    {
+        var service = new BlockingHostedService();
+        await using var application = RemoteHostShutdownTestServices.CreateApplication(service);
+        // As a guest's run: the run stops the application, and disposing the registry mustn't stop it a second time.
+        var run = application.RunAsync(CancellationToken.None);
+        await service.Started.Task.DefaultTimeout();
+        var registry = new HandleRegistry();
+        registry.Register(application, "test/Application");
+        if (duplicateHandle)
+        {
+            registry.Register(application, "test/ApplicationAlias");
+        }
+
+        var disposal = registry.DisposeAsync().AsTask();
+        try
+        {
+            await service.Stopping.Task.DefaultTimeout();
+            Assert.False(disposal.IsCompleted);
+            Assert.False(service.Disposed.Task.IsCompleted);
+        }
+        finally
+        {
+            service.ReleaseStopping.TrySetResult();
+            await disposal.DefaultTimeout();
+        }
+
+        await run.DefaultTimeout();
+        Assert.Equal(["started", "stopping", "stopped", "disposed"], service.Events.ToArray());
+        Assert.Equal(0, registry.Count);
+    }
+
+    [Fact]
+    public async Task DisposeAsync_StopsOtherHostsOnceBeforeDisposingThem()
+    {
+        // Disposing a host doesn't run its hosted services' shutdown, even when the host is asynchronously disposable.
+        // An object registered under several handles is stopped and disposed once.
+        var events = new ConcurrentQueue<string>();
+        var host = new RecordingHost(events);
+        var registry = new HandleRegistry();
+        registry.Register(host, "test/Host");
+        registry.Register(host, "test/HostAlias");
+
+        await registry.DisposeAsync().AsTask().DefaultTimeout();
+
+        Assert.Equal(["stop", "dispose"], events.ToArray());
+        Assert.Equal(0, registry.Count);
+    }
+
+    [Fact]
+    public async Task ShutDownHostsAsync_StopsHostsOnceAndLeavesDisposalToDisposeAsync()
+    {
+        // A server that shares its registry shuts the registry's hosts down when it starts to stop, and disposes the
+        // registry later. The disposal doesn't shut those hosts down again, and also shuts down a host registered after
+        // the shutdown.
+        var events = new ConcurrentQueue<string>();
+        var host = new RecordingHost(events);
+        var lateEvents = new ConcurrentQueue<string>();
+        var lateHost = new RecordingHost(lateEvents);
+        var disposable = new TestDisposable();
+        var registry = new HandleRegistry();
+        registry.Register(host, "test/Host");
+        registry.Register(disposable, "test/Disposable");
+
+        await registry.ShutDownHostsAsync().DefaultTimeout();
+        await registry.ShutDownHostsAsync().DefaultTimeout();
+
+        Assert.Equal(["stop"], events.ToArray());
+        Assert.False(disposable.Disposed);
+        Assert.Equal(2, registry.Count);
+
+        registry.Register(lateHost, "test/LateHost");
+        await registry.DisposeAsync().AsTask().DefaultTimeout();
+
+        Assert.Equal(["stop", "dispose"], events.ToArray());
+        Assert.Equal(["stop", "dispose"], lateEvents.ToArray());
+        Assert.True(disposable.Disposed);
+        Assert.Equal(0, registry.Count);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ShutDownHostsAsync_AsksEveryHostToStopBeforeWaitingForAny(bool blocksSynchronously)
+    {
+        // The server bounds the registry's shutdown by its shutdown timeout, and then stops the integration hosts. A host
+        // that's slow to stop, even one whose stop blocks before it yields, mustn't keep the others from being asked to
+        // stop while the integration hosts still run.
+        var first = new BlockingHost { BlocksSynchronously = blocksSynchronously };
+        var second = new BlockingHost { BlocksSynchronously = blocksSynchronously };
+        var registry = new HandleRegistry();
+        registry.Register(first, "test/First");
+        registry.Register(second, "test/Second");
+
+        var shutdown = registry.ShutDownHostsAsync();
+        try
+        {
+            await first.Stopping.Task.DefaultTimeout();
+            await second.Stopping.Task.DefaultTimeout();
+            Assert.False(shutdown.IsCompleted);
+        }
+        finally
+        {
+            first.ReleaseStop.TrySetResult();
+            second.ReleaseStop.TrySetResult();
+        }
+
+        await shutdown.DefaultTimeout();
+    }
+
+    [Fact]
+    public async Task DisposeAsync_PreservesDisposalFailuresAndCleansOtherHandles()
+    {
+        // The run reports a failure of the application's stop to its caller; the registry reports the failures of the
+        // disposals, and still disposes the other handles.
+        var stoppingException = new InvalidOperationException("Application stopping failed.");
+        var disposalException = new IOException("Application disposal failed.");
+        var otherDisposalException = new InvalidOperationException("Other handle disposal failed.");
+        var service = new BlockingHostedService
+        {
+            StoppingException = stoppingException,
+            DisposalException = disposalException
+        };
+        service.ReleaseStopping.TrySetResult();
+        var application = RemoteHostShutdownTestServices.CreateApplication(service);
+        var run = application.RunAsync(CancellationToken.None);
+        await service.Started.Task.DefaultTimeout();
+        using var otherHandle = new CancellationTokenSource();
+        var failingHandle = new BlockingAsyncDisposable { DisposalException = otherDisposalException };
+        failingHandle.ReleaseDisposal.TrySetResult();
+        var registry = new HandleRegistry();
+        registry.Register(application, "test/Application");
+        registry.Register(failingHandle, "test/FailingDisposable");
+        registry.Register(otherHandle, "test/Disposable");
+
+        var exception = await Assert.ThrowsAsync<AggregateException>(
+            () => registry.DisposeAsync().AsTask().DefaultTimeout());
+
+        Assert.Equal([disposalException, otherDisposalException], exception.InnerExceptions);
+        var runException = await Assert.ThrowsAnyAsync<Exception>(() => run.DefaultTimeout());
+        Assert.Contains(stoppingException, runException is AggregateException aggregate ? aggregate.InnerExceptions : [runException]);
+        Assert.True(service.Disposed.Task.IsCompletedSuccessfully);
+        Assert.Throws<ObjectDisposedException>(() => otherHandle.Token);
+        Assert.Equal(0, registry.Count);
+    }
+
     private sealed class TestObject
     {
         public int Value { get; set; }
@@ -231,6 +383,54 @@ public class HandleRegistryTests
         {
             Disposed = true;
             return ValueTask.CompletedTask;
+        }
+    }
+
+    private sealed class RecordingHost(ConcurrentQueue<string> events) : IHost, IAsyncDisposable
+    {
+        public IServiceProvider Services => throw new NotSupportedException();
+
+        public Task StartAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        public Task StopAsync(CancellationToken cancellationToken = default)
+        {
+            events.Enqueue("stop");
+            return Task.CompletedTask;
+        }
+
+        public void Dispose() => events.Enqueue("dispose");
+
+        public ValueTask DisposeAsync()
+        {
+            events.Enqueue("dispose");
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    private sealed class BlockingHost : IHost
+    {
+        public TaskCompletionSource Stopping { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource ReleaseStop { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public bool BlocksSynchronously { get; init; }
+
+        public IServiceProvider Services => throw new NotSupportedException();
+
+        public Task StartAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        public Task StopAsync(CancellationToken cancellationToken = default)
+        {
+            Stopping.TrySetResult();
+            if (BlocksSynchronously)
+            {
+                ReleaseStop.Task.Wait(cancellationToken);
+                return Task.CompletedTask;
+            }
+
+            return ReleaseStop.Task.WaitAsync(cancellationToken);
+        }
+
+        public void Dispose()
+        {
         }
     }
 }

@@ -651,6 +651,7 @@ public sealed class DcpHostNotificationTests
             ["aspire_loglevel"] = "Debug",
             ["MSBuildSDKsPath"] = "/other-sdk/Sdks",
             ["MSBuildExtensionsPath"] = "/other-sdk",
+            ["MSBUILD_EXE_PATH"] = "/other-sdk/MSBuild.dll",
         };
 
         var options = new RemoteInvokeOptions();
@@ -683,6 +684,7 @@ public sealed class DcpHostNotificationTests
                 "aspire_loglevel",
                 "MSBuildSDKsPath",
                 "MSBuildExtensionsPath",
+                "MSBUILD_EXE_PATH",
             ];
 
             foreach (var key in expectedExcluded)
@@ -704,17 +706,21 @@ public sealed class DcpHostNotificationTests
     [InlineData("ide-without-capabilities", false)]
     [InlineData("ide-without-suppress-capability", false)]
     [InlineData("ide-with-suppress-capability", true)]
-    public void CreateDcpProcessSpec_InheritsMsBuildPathsOnlyForIdeSessionsThatDoNotSuppressThem(string session, bool expectRemoved)
+    [InlineData("dotnet-watch", true)]
+    [InlineData("dotnet-watch-with-capabilities", false)]
+    public void CreateDcpProcessSpec_InheritsMsBuildPathsOnlyForIdeSessionsThatEvaluateBuildOutputWithThem(string session, bool expectRemoved)
     {
         var options = new RemoteInvokeOptions();
         options.StartInfo.Environment["MSBuildSDKsPath"] = "/other-sdk/Sdks";
         options.StartInfo.Environment["MSBuildExtensionsPath"] = "/other-sdk";
+        options.StartInfo.Environment["MSBUILD_EXE_PATH"] = "/other-sdk/MSBuild.dll";
         options.StartInfo.Environment["DOTNET_LAUNCH_PROFILE"] = "MyProfile";
 
         RemoteExecutor.Invoke(static (session, expectRemovedValue) =>
         {
             // DEBUG_SESSION_INFO uses the shape the VS Code extension sends:
             //   {"protocols_supported":["2024-03-03"],"supported_launch_configurations":["project", ...]}
+            // `dotnet watch` sets DEBUG_SESSION_PORT and DOTNET_WATCH for the AppHost it runs, but not DEBUG_SESSION_INFO.
             const string debugSessionPort = "12345";
             var settings = session switch
             {
@@ -733,6 +739,17 @@ public sealed class DcpHostNotificationTests
                     [KnownConfigNames.DebugSessionPort] = debugSessionPort,
                     [KnownConfigNames.DebugSessionInfo] = """{"protocols_supported":["2024-03-03"],"supported_launch_configurations":["project","project-with-external-build.v1","build-environment-suppress.v1"]}""",
                 },
+                "dotnet-watch" => new Dictionary<string, string?>
+                {
+                    [KnownConfigNames.DebugSessionPort] = debugSessionPort,
+                    ["DOTNET_WATCH"] = "1",
+                },
+                "dotnet-watch-with-capabilities" => new Dictionary<string, string?>
+                {
+                    [KnownConfigNames.DebugSessionPort] = debugSessionPort,
+                    ["DOTNET_WATCH"] = "1",
+                    [KnownConfigNames.DebugSessionInfo] = """{"protocols_supported":["2024-03-03"],"supported_launch_configurations":["project","project-with-external-build.v1"]}""",
+                },
                 _ => throw new ArgumentOutOfRangeException(nameof(session), session, null)
             };
             var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
@@ -745,7 +762,7 @@ public sealed class DcpHostNotificationTests
             var processSpec = dcpHost.CreateDcpProcessSpec(CreateTestLocations());
 
             var msBuildPaths = processSpec.EnvironmentVariables
-                .Where(variable => variable.Key is "MSBuildSDKsPath" or "MSBuildExtensionsPath")
+                .Where(variable => variable.Key is "MSBuildSDKsPath" or "MSBuildExtensionsPath" or "MSBUILD_EXE_PATH")
                 .OrderBy(variable => variable.Key, StringComparer.Ordinal)
                 .ToArray();
             if (bool.Parse(expectRemovedValue))
@@ -757,6 +774,7 @@ public sealed class DcpHostNotificationTests
                 Assert.Equal(
                     new KeyValuePair<string, string>[]
                     {
+                        new("MSBUILD_EXE_PATH", "/other-sdk/MSBuild.dll"),
                         new("MSBuildExtensionsPath", "/other-sdk"),
                         new("MSBuildSDKsPath", "/other-sdk/Sdks"),
                     },

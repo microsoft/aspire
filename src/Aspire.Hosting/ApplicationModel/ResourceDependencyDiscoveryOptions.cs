@@ -16,7 +16,7 @@ public sealed class ResourceDependencyDiscoveryOptions
 
     /// <summary>
     /// When true, unresolved values from annotation callbacks will be cached and reused 
-    /// on subsequent evaluations of the same annotation, rather than re-evaluating the callback each time.
+    /// on subsequent evaluations of the same annotation for the same resource, rather than re-evaluating the callback each time.
     /// </summary>
     public bool CacheAnnotationCallbackResults { get; init; }
 

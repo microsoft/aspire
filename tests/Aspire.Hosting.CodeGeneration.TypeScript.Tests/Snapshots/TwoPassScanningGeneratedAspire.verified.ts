@@ -981,6 +981,8 @@ export interface CreateBuilderOptions {
     allowUnsecuredTransport?: boolean;
     /** Enables resource logging. */
     enableResourceLogging?: boolean;
+    /** Whether resources that support watching are watched by default in run mode. The `AppHost:Run:DefaultResourceWatchEnabled` configuration value takes precedence, and integrations can let individual resources override the default. */
+    defaultResourceWatchEnabled?: boolean | null;
     /** When false, pre-flush rejected promises are not re-thrown by build(). Default: true. */
     throwOnPendingRejections?: boolean;
 }
@@ -1384,12 +1386,18 @@ export interface ResourceUrlAnnotation {
  */
 export interface RunConfiguration {
     /**
-     * Indicates that resources should start in watch mode if able.
+     * Gets a value indicating whether resources that support watching are watched by default in this run.
      *
-     * Integrations that support watch can launch their resources so that source changes are hot-reloaded.
-     * This is a hint: integrations that cannot watch their resources should start them in normal fashion.
+     * Integrations that support watching launch their resources so that source changes are applied while they run,
+     * unless a resource makes its own choice. The value is a default, not a requirement: an integration that can't
+     * watch a resource starts it normally.
+     * The value is resolved once, when the application builder is created. The first of these applies:
+     * - A request from the tool that launched the AppHost to turn the default off for this run.
+     * - The `AppHost:Run:DefaultResourceWatchEnabled` configuration value from any configuration source, when it is `true`, `false`, or an integer (`0` is `false`). Any other value is ignored with a warning.
+     * - `DefaultResourceWatchEnabled`.
+     * - The built-in default, `false`.
      */
-    watchEnabled?: boolean;
+    defaultResourceWatchEnabled?: boolean;
 }
 
 /** Options for configuring a terminal session. */

@@ -16,10 +16,6 @@ internal class EnvironmentVariablesExecutionConfigurationGatherer : IExecutionCo
         if (resource.TryGetEnvironmentVariables(out var envVarAnnotations))
         {
             var envVars = new Dictionary<string, object>(context.EnvironmentVariables);
-            var callbackContext = new EnvironmentCallbackContext(executionContext, resource, envVars, cancellationToken: cancellationToken)
-            {
-                Logger = resourceLogger,
-            };
 
             // The OTLP exporter callback puts service.instance.id in OTEL_RESOURCE_ATTRIBUTES, and the dashboard needs it
             // to match telemetry to the resource and to tell replicas apart. AddProject registers that callback before any
@@ -30,10 +26,16 @@ internal class EnvironmentVariablesExecutionConfigurationGatherer : IExecutionCo
             var keepServiceInstanceId = executionContext.IsRunMode && resource.HasAnnotationOfType<OtlpExporterAnnotation>();
             string? serviceInstanceId = null;
 
+            // Every callback shares one dictionary; see CallbackAnnotationEvaluationExtensions for how cached callbacks
+            // contribute to it.
+            var callbackContext = new EnvironmentCallbackContext(executionContext, resource, envVars, cancellationToken: cancellationToken)
+            {
+                Logger = resourceLogger,
+            };
+
             foreach (var ann in envVarAnnotations)
             {
-                // Each annotation operates on a shared context.
-                envVars = await ann.AsCallbackAnnotation().EvaluateOnceAsync(callbackContext).ConfigureAwait(false);
+                await ann.AsCallbackAnnotation().EvaluateOnceIntoContextAsync(callbackContext).ConfigureAwait(false);
 
                 if (keepServiceInstanceId)
                 {

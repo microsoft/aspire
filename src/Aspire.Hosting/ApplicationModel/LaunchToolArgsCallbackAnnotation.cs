@@ -33,8 +33,7 @@ using IArgCallbackAnnotation = ICallbackResourceAnnotation<CommandLineArgsCallba
 /// </remarks>
 internal sealed class LaunchToolArgsCallbackAnnotation : IResourceAnnotation, IArgCallbackAnnotation
 {
-    private Task<IList<object>>? _callbackTask;
-    private readonly object _lock = new();
+    private readonly CallbackResultCache<IList<object>> _results = new();
 
     /// <summary>
     /// Initializes a new instance of the <see cref="LaunchToolArgsCallbackAnnotation"/> class.
@@ -90,31 +89,13 @@ internal sealed class LaunchToolArgsCallbackAnnotation : IResourceAnnotation, IA
 
     internal IArgCallbackAnnotation AsCallbackAnnotation() => this;
 
-    Task<IList<object>> IArgCallbackAnnotation.EvaluateOnceAsync(CommandLineArgsCallbackContext context)
-    {
-        lock (_lock)
-        {
-            _callbackTask ??= ExecuteCallbackAsync(context);
-            return _callbackTask;
-        }
-    }
+    Task<IList<object>> IArgCallbackAnnotation.EvaluateOnceAsync(CommandLineArgsCallbackContext context) =>
+        _results.GetOrAdd(context.Resource, () => ExecuteCallbackAsync(context));
 
-    void IArgCallbackAnnotation.ForgetCachedResult()
-    {
-        lock (_lock)
-        {
-            _callbackTask = null;
-        }
-    }
+    void IArgCallbackAnnotation.ForgetCachedResult(IResource resource) => _results.Forget(resource);
 
-    bool IArgCallbackAnnotation.TryGetCachedResult(out Task<IList<object>>? result)
-    {
-        lock (_lock)
-        {
-            result = _callbackTask;
-            return result is not null;
-        }
-    }
+    bool IArgCallbackAnnotation.TryGetCachedResult(IResource resource, out Task<IList<object>>? result) =>
+        _results.TryGet(resource, out result);
 
     private async Task<IList<object>> ExecuteCallbackAsync(CommandLineArgsCallbackContext context)
     {

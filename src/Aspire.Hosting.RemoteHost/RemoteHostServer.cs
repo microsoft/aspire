@@ -108,6 +108,9 @@ public static class RemoteHostServer
             // Integration hosts resolve handles created by the guest, so opted-in sessions
             // share capability tokens and clean them up when the server shuts down.
             services.AddSingleton<HandleRegistry>();
+            // The integration hosts can own callbacks in the applications that the shared registry holds, and they stop
+            // with the server, so the applications shut down first, unless an integration host failure stopped the session.
+            services.AddHostedService<SharedHandleRegistryShutdown>();
         }
         else
         {

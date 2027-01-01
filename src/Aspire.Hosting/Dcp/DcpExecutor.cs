@@ -1337,7 +1337,7 @@ internal sealed class DcpExecutor : IDcpExecutor, IDcpObjectFactory, IAsyncDispo
     }
 
     /// <summary>
-    /// Clears cached callback results on resource annotations so they are re-evaluated on restart.
+    /// Clears the callback results cached for <paramref name="resource"/> so they are re-evaluated on restart.
     /// </summary>
     private static void ForgetCachedCallbackResults(IResource resource)
     {
@@ -1345,7 +1345,7 @@ internal sealed class DcpExecutor : IDcpExecutor, IDcpObjectFactory, IAsyncDispo
         {
             foreach (var callback in envCallbacks)
             {
-                ((ICallbackResourceAnnotation<EnvironmentCallbackContext, Dictionary<string, object>>)callback).ForgetCachedResult();
+                ((ICallbackResourceAnnotation<EnvironmentCallbackContext, Dictionary<string, object>>)callback).ForgetCachedResult(resource);
             }
         }
 
@@ -1353,7 +1353,7 @@ internal sealed class DcpExecutor : IDcpExecutor, IDcpObjectFactory, IAsyncDispo
         {
             foreach (var callback in argsCallbacks)
             {
-                ((ICallbackResourceAnnotation<CommandLineArgsCallbackContext, IList<object>>)callback).ForgetCachedResult();
+                ((ICallbackResourceAnnotation<CommandLineArgsCallbackContext, IList<object>>)callback).ForgetCachedResult(resource);
             }
         }
 
@@ -1361,7 +1361,7 @@ internal sealed class DcpExecutor : IDcpExecutor, IDcpObjectFactory, IAsyncDispo
         {
             foreach (var callback in launchToolArgsCallbacks)
             {
-                ((ICallbackResourceAnnotation<CommandLineArgsCallbackContext, IList<object>>)callback).ForgetCachedResult();
+                ((ICallbackResourceAnnotation<CommandLineArgsCallbackContext, IList<object>>)callback).ForgetCachedResult(resource);
             }
         }
     }
