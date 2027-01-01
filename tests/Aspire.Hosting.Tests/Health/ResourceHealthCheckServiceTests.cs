@@ -791,6 +791,221 @@ public class ResourceHealthCheckServiceTests(ITestOutputHelper testOutputHelper)
         await app.StopAsync().TimeoutAfter(TestConstants.LongTimeoutTimeSpan);
     }
 
+    [Fact]
+    public async Task CompletedResourceCommandStateCancellationDoesNotStopHealthMonitoring()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        using var commandCancellation = new CancellationTokenSource();
+        commandCancellation.Cancel();
+        var migrations = builder.AddResource(new ParentResource("migrations"))
+            .WithAnnotation(new WaitForCompletionByDefaultAnnotation())
+            .WithCommand("custom", "Custom", _ => Task.FromResult(CommandResults.Success()), new CommandOptions
+            {
+                UpdateState = context => context.ResourceSnapshot.ResourceReadyEvent is null
+                    ? ResourceCommandState.Enabled
+                    : throw new OperationCanceledException(commandCancellation.Token)
+            });
+        var other = builder.AddResource(new ParentResource("other"));
+        using var app = builder.Build();
+        using var health = app.Services.GetRequiredService<ResourceHealthCheckService>();
+        var notifications = app.ResourceNotifications;
+        var token = TestContext.Current.CancellationToken;
+        await health.StartAsync(token).DefaultTimeout();
+
+        await notifications.PublishUpdateAsync(migrations.Resource, s => s with { State = KnownResourceStates.Finished }).DefaultTimeout();
+        var ready = await notifications.WaitForResourceAsync(migrations.Resource.Name, e => e.Snapshot.ResourceReadyEvent is not null, token).DefaultTimeout();
+        await ready.Snapshot.ResourceReadyEvent!.EventTask.DefaultTimeout();
+
+        await notifications.PublishUpdateAsync(other.Resource, s => s with { State = KnownResourceStates.Running }).DefaultTimeout();
+        await notifications.WaitForResourceHealthyAsync(other.Resource.Name, token).DefaultTimeout();
+    }
+
+    [Fact]
+    public async Task InvalidatingCompletedResourceReadinessCancelsOnlyThatCallback()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var callbackTokens = Channel.CreateUnbounded<CancellationToken>();
+        var callbackCount = 0;
+        var migrations = builder.AddResource(new ParentResource("migrations"))
+            .WithAnnotation(new WaitForCompletionByDefaultAnnotation())
+            .OnResourceReady((_, _, ct) =>
+            {
+                var first = Interlocked.Increment(ref callbackCount) == 1;
+                callbackTokens.Writer.TryWrite(ct);
+                return first ? Task.Delay(Timeout.InfiniteTimeSpan, ct) : Task.CompletedTask;
+            });
+        using var app = builder.Build();
+        using var health = app.Services.GetRequiredService<ResourceHealthCheckService>();
+        var notifications = app.ResourceNotifications;
+        var token = TestContext.Current.CancellationToken;
+        await health.StartAsync(token).DefaultTimeout();
+
+        await notifications.PublishUpdateAsync(migrations.Resource, s => s with { State = KnownResourceStates.Finished }).DefaultTimeout();
+        var firstToken = await callbackTokens.Reader.ReadAsync(token).DefaultTimeout();
+        Assert.True(notifications.TryGetCurrentState(migrations.Resource.Name, out var first));
+        var firstTask = first.Snapshot.ResourceReadyEvent!.EventTask;
+
+        await notifications.PublishUpdateAsync(migrations.Resource, s => s with { State = KnownResourceStates.Waiting }).DefaultTimeout();
+        Assert.True(firstToken.IsCancellationRequested);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => firstTask).DefaultTimeout();
+
+        await notifications.PublishUpdateAsync(migrations.Resource, s => s with { State = KnownResourceStates.Finished }).DefaultTimeout();
+        var retryToken = await callbackTokens.Reader.ReadAsync(token).DefaultTimeout();
+        Assert.NotEqual(firstToken, retryToken);
+        Assert.False(retryToken.IsCancellationRequested);
+        var retry = await notifications.WaitForResourceAsync(migrations.Resource.Name, e => e.Snapshot.ResourceReadyEvent is not null, token).DefaultTimeout();
+        await retry.Snapshot.ResourceReadyEvent!.EventTask.DefaultTimeout();
+    }
+
+    [Fact]
+    public async Task CompletedResourceCannotReuseHealthReportsAfterRetry()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        builder.Services.AddHealthChecks().AddCheck("schema", () => HealthCheckResult.Healthy());
+        var migrations = builder.AddResource(new ParentResource("migrations"))
+            .WithAnnotation(new WaitForCompletionByDefaultAnnotation())
+            .WithHealthCheck("schema");
+        using var app = builder.Build();
+        var notifications = app.ResourceNotifications;
+
+        await notifications.PublishUpdateAsync(migrations.Resource, s => s with
+        {
+            State = KnownResourceStates.Finished,
+            ExitCode = 0,
+            HealthReports = [new HealthReportSnapshot("schema", HealthStatus.Healthy, null, null)]
+        }).DefaultTimeout();
+        await notifications.PublishUpdateAsync(migrations.Resource, s => s with
+        {
+            State = KnownResourceStates.Waiting,
+            ExitCode = null
+        }).DefaultTimeout();
+        await notifications.PublishUpdateAsync(migrations.Resource, s => s with
+        {
+            State = KnownResourceStates.Finished,
+            ExitCode = 0
+        }).DefaultTimeout();
+
+        Assert.True(notifications.TryGetCurrentState(migrations.Resource.Name, out var completed));
+        using var claim = notifications.TryClaimCompletedResourceReadyEvent(completed, TestContext.Current.CancellationToken);
+        Assert.Null(claim);
+    }
+
+    [Fact]
+    public async Task CompletedResourceRejectsInFlightHealthCheckFromPreviousAttempt()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var timeProvider = new RecordingFakeTimeProvider();
+        builder.Services.AddSingleton<TimeProvider>(timeProvider);
+        var token = TestContext.Current.CancellationToken;
+        var oldCheckStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var freshCheckStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseOldCheck = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFreshCheck = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var checkCount = 0;
+        builder.Services.AddHealthChecks().AddAsyncCheck("schema", async () =>
+        {
+            var first = Interlocked.Increment(ref checkCount) == 1;
+            (first ? oldCheckStarted : freshCheckStarted).TrySetResult();
+            await (first ? releaseOldCheck : releaseFreshCheck).Task.WaitAsync(token).DefaultTimeout();
+            return HealthCheckResult.Healthy();
+        });
+        var migrations = builder.AddResource(new ParentResource("migrations"))
+            .WithAnnotation(new WaitForCompletionByDefaultAnnotation())
+            .WithHealthCheck("schema");
+        var worker = builder.AddContainer("worker", "image").WaitFor(migrations);
+        using var app = builder.Build();
+        using var health = app.Services.GetRequiredService<ResourceHealthCheckService>();
+        var notifications = app.ResourceNotifications;
+
+        await notifications.PublishUpdateAsync(migrations.Resource, s => s with { State = KnownResourceStates.Finished }).DefaultTimeout();
+        await health.StartAsync(token).DefaultTimeout();
+        await oldCheckStarted.Task.DefaultTimeout();
+        await notifications.PublishUpdateAsync(migrations.Resource, s => s with { State = KnownResourceStates.Waiting }).DefaultTimeout();
+        await notifications.PublishUpdateAsync(migrations.Resource, s => s with { State = KnownResourceStates.Finished }).DefaultTimeout();
+
+        var dependent = notifications.WaitForDependenciesAsync(worker.Resource, token);
+        var healthy = notifications.WaitForResourceAsync(migrations.Resource.Name,
+            e => e.Snapshot.HealthReports.Any(r => r.Status == HealthStatus.Healthy), token);
+        releaseOldCheck.SetResult();
+        // A healthy result from the old attempt must not postpone checking the new attempt.
+        var delay = await timeProvider.ScheduledDelays.ReadAsync(token).DefaultTimeout();
+        Assert.Equal(health.MinNonHealthyHealthCheckInterval, delay);
+        timeProvider.Advance(delay);
+        Assert.Same(freshCheckStarted.Task, await Task.WhenAny(freshCheckStarted.Task, healthy).DefaultTimeout());
+        Assert.False(healthy.IsCompleted);
+        Assert.False(dependent.IsCompleted);
+
+        releaseFreshCheck.SetResult();
+        await dependent.DefaultTimeout();
+    }
+
+    [Fact]
+    public async Task CompletedResourceWaitsForRegisteredHealthChecksOnReplay()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var schemaReady = 0;
+        builder.Services.AddHealthChecks().AddCheck("schema", () => Volatile.Read(ref schemaReady) == 0
+            ? HealthCheckResult.Unhealthy()
+            : HealthCheckResult.Healthy());
+        var callback = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var migrations = builder.AddResource(new ParentResource("migrations"))
+            .WithAnnotation(new WaitForCompletionByDefaultAnnotation())
+            .WithHealthCheck("schema")
+            .OnResourceReady((_, _, _) =>
+            {
+                callback.SetResult();
+                return Task.CompletedTask;
+            });
+        using var app = builder.Build();
+        using var health = app.Services.GetRequiredService<ResourceHealthCheckService>();
+        var notifications = app.ResourceNotifications;
+        var token = TestContext.Current.CancellationToken;
+        await notifications.PublishUpdateAsync(migrations.Resource, s => s with { State = KnownResourceStates.Finished }).DefaultTimeout();
+        await health.StartAsync(token).DefaultTimeout();
+
+        var unhealthy = await notifications.WaitForResourceAsync(migrations.Resource.Name,
+            e => e.Snapshot.HealthReports.Any(r => r.Status == HealthStatus.Unhealthy), token).DefaultTimeout();
+        Assert.Null(unhealthy.Snapshot.ResourceReadyEvent);
+        Assert.False(callback.Task.IsCompleted);
+
+        Volatile.Write(ref schemaReady, 1);
+        await callback.Task.DefaultTimeout();
+        Assert.True(notifications.TryGetCurrentState(migrations.Resource.Name, out var ready));
+        Assert.Equal(HealthStatus.Healthy, Assert.Single(ready.Snapshot.HealthReports).Status);
+        Assert.NotNull(ready.Snapshot.ResourceReadyEvent);
+    }
+
+    [Fact]
+    public async Task CompletingReadyCallbackRefreshesCommandState()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var releaseCallback = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var migrations = builder.AddResource(new ParentResource("migrations"))
+            .WithAnnotation(new WaitForCompletionByDefaultAnnotation())
+            .OnResourceReady((_, _, ct) => releaseCallback.Task.WaitAsync(ct))
+            .WithCommand("custom", "Custom", _ => Task.FromResult(CommandResults.Success()), new CommandOptions
+            {
+                UpdateState = context => context.ResourceSnapshot.ResourceReadyEvent?.EventTask.IsCompletedSuccessfully == true
+                    ? ResourceCommandState.Enabled
+                    : ResourceCommandState.Disabled
+            });
+        using var app = builder.Build();
+        using var health = app.Services.GetRequiredService<ResourceHealthCheckService>();
+        var notifications = app.ResourceNotifications;
+        var token = TestContext.Current.CancellationToken;
+        await health.StartAsync(token).DefaultTimeout();
+
+        await notifications.PublishUpdateAsync(migrations.Resource, s => s with { State = KnownResourceStates.Finished }).DefaultTimeout();
+        var claimed = await notifications.WaitForResourceAsync(migrations.Resource.Name, e => e.Snapshot.ResourceReadyEvent is not null, token).DefaultTimeout();
+        Assert.Equal(ResourceCommandState.Disabled, Assert.Single(claimed.Snapshot.Commands).State);
+
+        releaseCallback.SetResult();
+        var refreshed = await notifications.WaitForResourceAsync(migrations.Resource.Name,
+            e => e.Snapshot.Commands.Any(command => command.State == ResourceCommandState.Enabled), token).DefaultTimeout();
+        Assert.Same(claimed.Snapshot.ResourceReadyEvent, refreshed.Snapshot.ResourceReadyEvent);
+        Assert.True(refreshed.Snapshot.ResourceReadyEvent!.EventTask.IsCompletedSuccessfully);
+    }
+
     [Theory]
     [InlineData("Running", true)]
     [InlineData("Starting", false)]

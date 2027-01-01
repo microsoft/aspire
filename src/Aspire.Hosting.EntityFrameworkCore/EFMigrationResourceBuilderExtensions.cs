@@ -30,14 +30,23 @@ public static class EFMigrationResourceBuilderExtensions
     /// has no effect during publish or deployment.
     /// </para>
     /// <para>
-    /// A health check is automatically registered for this resource, allowing other resources to use
-    /// <c>.WaitFor()</c> to wait until migrations complete before starting.
+    /// In run mode, <c>WaitFor(migrations)</c> waits for a successful database update.
+    /// A dependent that starts after a successful update can proceed immediately.
+    /// If the update fails, <see cref="WaitBehavior.WaitOnResourceUnavailable"/> keeps
+    /// the dependent waiting for a successful retry. <see cref="WaitBehavior.StopOnResourceUnavailable"/>
+    /// and <c>WaitForCompletion(migrations)</c> fail the wait instead.
     /// </para>
     /// </remarks>
     [AspireExport]
     public static IResourceBuilder<EFMigrationResource> RunDatabaseUpdateOnStart(this IResourceBuilder<EFMigrationResource> builder)
     {
         var migrationResource = builder.Resource;
+
+        if (builder.ApplicationBuilder.ExecutionContext.IsRunMode)
+        {
+            // Running means dotnet-ef is still applying changes. Only Finished indicates success.
+            builder.WithAnnotation(new WaitForCompletionByDefaultAnnotation());
+        }
 
         // AddEFMigrations marks migration resources as explicit-start because they otherwise only run from
         // their commands. Migrations that run on startup do start automatically, so clients such as

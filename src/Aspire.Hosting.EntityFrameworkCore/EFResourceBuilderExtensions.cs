@@ -764,6 +764,7 @@ public static class EFResourceBuilderExtensions
                 context,
                 "Update Database",
                 migrationResource,
+                DatabaseOperation.Update,
                 executor => executor.UpdateDatabaseAsync()),
             commandOptions: new CommandOptions
             {
@@ -780,6 +781,7 @@ public static class EFResourceBuilderExtensions
                 context,
                 "Drop Database",
                 migrationResource,
+                DatabaseOperation.Drop,
                 executor => executor.DropDatabaseAsync()),
             commandOptions: new CommandOptions
             {
@@ -797,6 +799,7 @@ public static class EFResourceBuilderExtensions
                 context,
                 "Reset Database",
                 migrationResource,
+                DatabaseOperation.Update,
                 executor => executor.ResetDatabaseAsync()),
             commandOptions: new CommandOptions
             {
@@ -929,12 +932,13 @@ public static class EFResourceBuilderExtensions
         ExecuteCommandContext context,
         string operationDisplayName,
         EFMigrationResource migrationResource,
+        DatabaseOperation operation,
         Func<EFCoreOperationExecutor, Task<EFOperationResult>> executeOperation) =>
         ExecuteWithStateManagementAsync(
             context,
             operationDisplayName,
             migrationResource,
-            waitForDependencies: true,
+            operation,
             async (executor, logger, _) =>
             {
                 var result = await executeOperation(executor).ConfigureAwait(false);
@@ -956,13 +960,14 @@ public static class EFResourceBuilderExtensions
         ExecuteCommandContext context,
         string operationDisplayName,
         EFMigrationResource migrationResource,
-        bool waitForDependencies,
+        DatabaseOperation operation,
         Func<EFCoreOperationExecutor, ILogger, IInteractionService?, Task<ExecuteCommandResult>> executeOperation)
     {
         var resourceLoggerService = context.Services.GetRequiredService<ResourceLoggerService>();
         var resourceNotificationService = context.Services.GetRequiredService<ResourceNotificationService>();
         var interactionService = context.Services.GetService<IInteractionService>();
         var logger = resourceLoggerService.GetLogger(migrationResource);
+        var trackStartup = migrationResource.HasAnnotationOfType<WaitForCompletionByDefaultAnnotation>();
 
         if (migrationResource.IsExecutingCommand)
         {
@@ -973,13 +978,13 @@ public static class EFResourceBuilderExtensions
 
         try
         {
-            if (waitForDependencies)
+            if (operation is not DatabaseOperation.None)
             {
-                await UpdateStateAsync(resourceNotificationService, migrationResource, KnownResourceStates.Waiting, KnownResourceStateStyles.Info).ConfigureAwait(false);
+                await UpdateStateAsync(KnownResourceStates.Waiting, KnownResourceStateStyles.Info).ConfigureAwait(false);
                 await resourceNotificationService.WaitForDependenciesAsync(migrationResource, context.CancellationToken).ConfigureAwait(false);
             }
 
-            await UpdateStateAsync(resourceNotificationService, migrationResource, KnownResourceStates.Running, KnownResourceStateStyles.Info).ConfigureAwait(false);
+            await UpdateStateAsync(KnownResourceStates.Running, KnownResourceStateStyles.Info).ConfigureAwait(false);
 
             logger.LogInformation("Executing EF Core {Operation} command...", operationDisplayName);
 
@@ -995,11 +1000,11 @@ public static class EFResourceBuilderExtensions
             migrationResource.IsExecutingCommand = false;
             if (result.Success)
             {
-                await UpdateStateAsync(resourceNotificationService, migrationResource, KnownResourceStates.Finished, KnownResourceStateStyles.Info).ConfigureAwait(false);
+                await UpdateStateAsync(KnownResourceStates.Finished, KnownResourceStateStyles.Info).ConfigureAwait(false);
             }
             else
             {
-                await UpdateStateAsync(resourceNotificationService, migrationResource, KnownResourceStates.FailedToStart, KnownResourceStateStyles.Error).ConfigureAwait(false);
+                await UpdateStateAsync(KnownResourceStates.FailedToStart, KnownResourceStateStyles.Error).ConfigureAwait(false);
             }
 
             return result;
@@ -1007,33 +1012,35 @@ public static class EFResourceBuilderExtensions
         catch (OperationCanceledException)
         {
             migrationResource.IsExecutingCommand = false;
-            await UpdateStateAsync(resourceNotificationService, migrationResource, KnownResourceStates.NotStarted, KnownResourceStateStyles.Info).ConfigureAwait(false);
+            await UpdateStateAsync(KnownResourceStates.NotStarted, KnownResourceStateStyles.Info).ConfigureAwait(false);
             logger.LogWarning("EF Core {Operation} command was cancelled.", operationDisplayName);
             return CommandResults.Canceled();
         }
         catch (Exception ex)
         {
             migrationResource.IsExecutingCommand = false;
-            await UpdateStateAsync(resourceNotificationService, migrationResource, KnownResourceStates.FailedToStart, KnownResourceStateStyles.Error).ConfigureAwait(false);
+            await UpdateStateAsync(KnownResourceStates.FailedToStart, KnownResourceStateStyles.Error).ConfigureAwait(false);
             logger.LogError(ex, "EF Core {Operation} command failed with exception.", operationDisplayName);
             return CommandResults.Failure(ex);
         }
-    }
 
-    private static Task UpdateStateAsync(
-        ResourceNotificationService resourceNotificationService,
-        EFMigrationResource migrationResource,
-        string state,
-        string style) =>
-        resourceNotificationService.PublishUpdateAsync(migrationResource, s => s with
-        {
-            State = new ResourceStateSnapshot(state, style),
-            // Finished is only published after a successful operation. Clients such as `aspire wait` treat a
-            // Finished resource as successfully completed only when it reports exit code 0. Every other state
-            // clears the exit code so a previous operation's result is not reported for the operation that is
-            // now waiting, running, canceled, or failed.
-            ExitCode = state == KnownResourceStates.Finished ? 0 : null
-        });
+        Task UpdateStateAsync(string state, string style) =>
+            resourceNotificationService.PublishUpdateAsync(migrationResource, s => s with
+            {
+                State = new ResourceStateSnapshot(state, style),
+                // Only update and reset apply migrations. A successful status query must not
+                // release dependents after a failed update, and dropping invalidates the schema.
+                StartupTaskState = !trackStartup ? null : operation switch
+                {
+                    DatabaseOperation.None => s.StartupTaskState ?? KnownResourceStates.NotStarted,
+                    DatabaseOperation.Drop when state == KnownResourceStates.Finished => KnownResourceStates.FailedToStart,
+                    _ => state
+                },
+                // Clients such as `aspire wait` require exit code 0 for successful completion.
+                // Clear it when a new operation starts so the previous result cannot satisfy a wait.
+                ExitCode = state == KnownResourceStates.Finished ? 0 : null
+            });
+    }
 
     private static Task<ExecuteCommandResult> ExecuteAddMigrationCommandAsync(
         ExecuteCommandContext context,
@@ -1042,7 +1049,7 @@ public static class EFResourceBuilderExtensions
             context,
             "Add Migration",
             migrationResource,
-            waitForDependencies: false,
+            DatabaseOperation.None,
             async (executor, logger, interaction) =>
             {
                 var migrationName = context.Arguments.GetString("name")!;
@@ -1089,7 +1096,7 @@ public static class EFResourceBuilderExtensions
             context,
             "Remove Migration",
             migrationResource,
-            waitForDependencies: false,
+            DatabaseOperation.None,
             async (executor, logger, interactionService) =>
             {
                 var result = await executor.RemoveMigrationAsync().ConfigureAwait(false);
@@ -1131,7 +1138,7 @@ public static class EFResourceBuilderExtensions
             context,
             "Get Database Status",
             migrationResource,
-            waitForDependencies: false,
+            DatabaseOperation.None,
             async (executor, logger, interactionService) =>
             {
                 var result = await executor.GetDatabaseStatusAsync().ConfigureAwait(false);
@@ -1162,4 +1169,11 @@ public static class EFResourceBuilderExtensions
                 logger.LogError("Get Database Status command failed: {Error}", result.ErrorMessage);
                 return CommandResults.Failure(result.ErrorMessage);
             });
+
+    private enum DatabaseOperation
+    {
+        None,
+        Update,
+        Drop
+    }
 }

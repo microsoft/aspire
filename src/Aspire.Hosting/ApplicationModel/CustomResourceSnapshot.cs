@@ -91,6 +91,10 @@ public sealed record CustomResourceSnapshot
     /// </summary>
     public int? ExitCode { get; init; }
 
+    // A resource can run other commands after its startup task. Keep the startup result
+    // in the snapshot so dependents observe the same outcome during replay and live updates.
+    internal string? StartupTaskState { get; init; }
+
     /// <summary>
     /// A snapshot of the event that indicates the resource is ready.
     /// </summary>
@@ -212,6 +216,7 @@ public sealed record CustomResourceSnapshot
             StopTimeStamp != other.StopTimeStamp ||
             State != other.State ||
             ExitCode != other.ExitCode ||
+            StartupTaskState != other.StartupTaskState ||
             ResourceReadyEvent != other.ResourceReadyEvent ||
             IsHidden != other.IsHidden ||
             SupportsDetailedTelemetry != other.SupportsDetailedTelemetry ||
