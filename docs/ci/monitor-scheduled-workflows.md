@@ -21,9 +21,16 @@ manual dispatch accepts a `dry_run` boolean that logs the issue actions it
 *would* take without mutating anything on GitHub.
 
 Each run fetches recent completed scheduled runs and processes the runs updated
-in a three-hour polling window, oldest to newest. That prevents an hourly
+in a three-hour polling window, in the order they started. That prevents an hourly
 workflow failure from being hidden by a later success before the next watchdog
 tick; the per-run comment marker still deduplicates repeat observations.
+
+Runs that started more than 35 days (GitHub's maximum workflow run time) before
+the window are skipped even when their `updated_at` falls inside it. GitHub can
+move `updated_at` forward months after a run completed, and such a run must not
+count as the latest result: an old success would close a live failure issue, and
+an old failure would be recorded as new. This relies on that bump arriving more
+than 35 days after the run started; the observed gaps were 90 to 183 days.
 
 ## What it watches
 

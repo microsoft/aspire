@@ -42,7 +42,7 @@ public sealed class MonitorScheduledWorkflowsIntegrationTests : IDisposable
     public void Dispose() => _workspace.Dispose();
 
     // `id` is the stable run identifier the runner uses as the comment dedup key.
-    private static object FailingRun(int id = 9, int runNumber = 9, string? updatedAt = null) => new
+    private static object FailingRun(int id = 9, int runNumber = 9, string? updatedAt = null, string? runStartedAt = null) => new
     {
         id,
         conclusion = "failure",
@@ -50,9 +50,10 @@ public sealed class MonitorScheduledWorkflowsIntegrationTests : IDisposable
         run_number = runNumber,
         head_sha = "abcdef1234567890",
         updated_at = updatedAt ?? MinutesAgo(30),
+        run_started_at = runStartedAt,
     };
 
-    private static object SucceedingRun(int id = 10, int runNumber = 10, string? updatedAt = null) => new
+    private static object SucceedingRun(int id = 10, int runNumber = 10, string? updatedAt = null, string? runStartedAt = null) => new
     {
         id,
         conclusion = "success",
@@ -60,6 +61,7 @@ public sealed class MonitorScheduledWorkflowsIntegrationTests : IDisposable
         run_number = runNumber,
         head_sha = "0123456789abcdef",
         updated_at = updatedAt ?? MinutesAgo(30),
+        run_started_at = runStartedAt,
     };
 
     private static object StartupFailureRun(int id = 11, int runNumber = 11, string? updatedAt = null) => new
@@ -73,6 +75,8 @@ public sealed class MonitorScheduledWorkflowsIntegrationTests : IDisposable
     };
 
     private static string MinutesAgo(int minutes) => DateTimeOffset.UtcNow.AddMinutes(-minutes).ToString("O");
+
+    private static string DaysAgo(int days) => DateTimeOffset.UtcNow.AddDays(-days).ToString("O");
 
     [Fact]
     [RequiresTools(["node"])]
@@ -333,6 +337,110 @@ public sealed class MonitorScheduledWorkflowsIntegrationTests : IDisposable
         var issue = Assert.Single(result.Issues);
         Assert.Equal("open", issue.State);
         Assert.DoesNotContain(issue.Comments, comment => comment.Contains("Latest run succeeded", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    [RequiresTools(["node"])]
+    public async Task DoesNotCloseIssueWhenGreenRunInWindowStartedMonthsAgo()
+    {
+        // GitHub can move updated_at on a months-old run into the polling window.
+        // Such a run is not the latest result: its success must not close the issue
+        // for the scheduled run that just failed.
+        var result = await InvokeAsync(new
+        {
+            dryRun = false,
+            runsByFile = new Dictionary<string, object>
+            {
+                [WatchedFile] = new[]
+                {
+                    SucceedingRun(id: 10, runNumber: 10, updatedAt: MinutesAgo(15), runStartedAt: DaysAgo(90)),
+                    FailingRun(id: 11, runNumber: 11, updatedAt: MinutesAgo(95), runStartedAt: MinutesAgo(115)),
+                },
+            },
+            issues = new[]
+            {
+                new { number = 55, body = $"{Marker}\n<!-- autoclose:true -->", state = "open", comments = Array.Empty<string>() },
+            },
+        });
+
+        var issue = Assert.Single(result.Issues);
+        Assert.Equal("open", issue.State);
+        var comment = Assert.Single(issue.Comments);
+        Assert.Contains("<!-- run:11 -->", comment);
+    }
+
+    [Fact]
+    [RequiresTools(["node"])]
+    public async Task DoesNotRecordFailedRunThatStartedMonthsAgo()
+    {
+        // A failed run whose updated_at moved into the window months later was
+        // already reported when it completed; it must not file or reopen an issue.
+        var result = await InvokeAsync(new
+        {
+            dryRun = false,
+            runsByFile = new Dictionary<string, object>
+            {
+                [WatchedFile] = FailingRun(id: 9, runNumber: 9, updatedAt: MinutesAgo(15), runStartedAt: DaysAgo(180)),
+            },
+            issues = new[]
+            {
+                new { number = 55, body = $"{Marker}\n<!-- autoclose:true -->", state = "closed", comments = Array.Empty<string>() },
+            },
+        });
+
+        Assert.Equal(["createLabel"], result.Calls);
+        var issue = Assert.Single(result.Issues);
+        Assert.Equal("closed", issue.State);
+        Assert.Empty(issue.Comments);
+    }
+
+    [Fact]
+    [RequiresTools(["node"])]
+    public async Task DoesNotCloseWhenLaterStartedRunFailedButEarlierStartedRunUpdatedLast()
+    {
+        // The newest run is the one that started last. A run whose updated_at moved
+        // later must not count as newer than a run that started after it.
+        var result = await InvokeAsync(new
+        {
+            dryRun = false,
+            runsByFile = new Dictionary<string, object>
+            {
+                [WatchedFile] = new[]
+                {
+                    SucceedingRun(id: 10, runNumber: 10, updatedAt: MinutesAgo(10), runStartedAt: MinutesAgo(170)),
+                    FailingRun(id: 11, runNumber: 11, updatedAt: MinutesAgo(50), runStartedAt: MinutesAgo(60)),
+                },
+            },
+            issues = new[]
+            {
+                new { number = 55, body = $"{Marker}\n<!-- autoclose:true -->", state = "open", comments = Array.Empty<string>() },
+            },
+        });
+
+        var issue = Assert.Single(result.Issues);
+        Assert.Equal("open", issue.State);
+        var comment = Assert.Single(issue.Comments);
+        Assert.Contains("<!-- run:11 -->", comment);
+    }
+
+    [Fact]
+    [RequiresTools(["node"])]
+    public async Task RecordsFailedRunThatStartedBeforeWindowButWithinMaximumRunTime()
+    {
+        // A long run (for example one that hit a multi-hour timeout) starts before
+        // the polling window and completes inside it; it is still a new result.
+        var result = await InvokeAsync(new
+        {
+            dryRun = false,
+            runsByFile = new Dictionary<string, object>
+            {
+                [WatchedFile] = FailingRun(id: 9, runNumber: 9, updatedAt: MinutesAgo(15), runStartedAt: DaysAgo(2)),
+            },
+        });
+
+        var issue = Assert.Single(result.Issues);
+        var comment = Assert.Single(issue.Comments);
+        Assert.Contains("<!-- run:9 -->", comment);
     }
 
     [Fact]

@@ -34,6 +34,17 @@ const WORKFLOW_RUN_PAGE_SIZE = 100;
 // The watchdog runs every two hours. Look back three hours so ordinary GitHub
 // schedule/queue delay cannot create a gap where a completed run is never seen.
 const POLLING_WINDOW_MS = 3 * 60 * 60 * 1000;
+// GitHub cancels any workflow run 35 days after it starts, so a run that started
+// earlier than that before the polling window cannot have completed inside it.
+// Old runs still reach the window because GitHub moves `updated_at` forward long
+// after completion, apparently when retention processes the run: observed gaps
+// were 90 to 183 days (run 37140176521 started 2026-10-03 and showed updated_at
+// 2027-01-01), and runs cited the same way were deleted shortly after. Without
+// this bound such a run looked like the newest scheduled run: an old success
+// closed a live failure issue and an old failure was recorded as new. The bound
+// holds only while that bump arrives more than 35 days after a run starts.
+// https://docs.github.com/en/actions/reference/limits
+const MAX_RUN_DURATION_MS = 35 * 24 * 60 * 60 * 1000;
 
 // Backstop set for `selfReports` entries: workflows that file their own failure
 // issues in-pipeline via an `if: failure()` reporter job. That reporter cannot
@@ -110,15 +121,40 @@ function getRunTimestamp(run) {
     return Number.isNaN(timestamp) ? null : timestamp;
 }
 
+function getRunStartTimestamp(run) {
+    const value = run?.run_started_at ?? run?.created_at;
+    if (typeof value !== 'string') {
+        return null;
+    }
+
+    const timestamp = Date.parse(value);
+    return Number.isNaN(timestamp) ? null : timestamp;
+}
+
 function selectRunsForPollingWindow(runs, { now = new Date(), pollingWindowMs = POLLING_WINDOW_MS } = {}) {
     const nowTimestamp = now.getTime();
     const cutoff = nowTimestamp - pollingWindowMs;
+    const earliestPossibleStart = cutoff - MAX_RUN_DURATION_MS;
     return (runs ?? [])
         .filter(run => {
             const timestamp = getRunTimestamp(run);
-            return timestamp !== null && timestamp >= cutoff && timestamp <= nowTimestamp;
+            if (timestamp === null || timestamp < cutoff || timestamp > nowTimestamp) {
+                return false;
+            }
+
+            // A run without a start time cannot be shown to be stale, so only the
+            // updated_at window applies to it. Real API runs always carry created_at.
+            const startTimestamp = getRunStartTimestamp(run);
+            return startTimestamp === null || startTimestamp >= earliestPossibleStart;
         })
-        .sort((left, right) => getRunTimestamp(left) - getRunTimestamp(right));
+        // Order by start time so the newest run is the one scheduled last, which a
+        // later updated_at bump cannot change. Runs without a start time fall back
+        // to updated_at.
+        .sort((left, right) => getRunOrderTimestamp(left) - getRunOrderTimestamp(right));
+}
+
+function getRunOrderTimestamp(run) {
+    return getRunStartTimestamp(run) ?? getRunTimestamp(run);
 }
 
 function formatIssueReference(issue) {
