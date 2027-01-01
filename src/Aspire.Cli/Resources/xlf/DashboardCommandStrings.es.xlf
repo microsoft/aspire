@@ -113,9 +113,9 @@
         <note>Help for dashboard run --otlp-http-url. Describes a telemetry ingestion endpoint, not the browser URL. Keep OTLP/HTTP, OTLP, Protobuf and HTTP unchanged.</note>
       </trans-unit>
       <trans-unit id="PersistenceModeOptionDescription">
-        <source>The dashboard data persistence mode: None, Run, or Resume</source>
-        <target state="translated">Modo de persistencia de datos del panel: Ninguno, Ejecutar o Reanudar</target>
-        <note>Help for dashboard run --persistence. None, Run and Resume are accepted mode values; keep them unchanged.</note>
+        <source>The dashboard data persistence mode: None, Run, Resume, or Memory</source>
+        <target state="needs-review-translation">Modo de persistencia de datos del panel: Ninguno, Ejecutar o Reanudar</target>
+        <note>Help for dashboard run --persistence. None, Run, Resume and Memory are accepted mode values; keep them unchanged.</note>
       </trans-unit>
       <trans-unit id="RunDescription">
         <source>Start the Aspire dashboard (Preview)</source>

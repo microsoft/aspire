@@ -99,6 +99,7 @@ public sealed partial class SqliteTelemetryRepository : ITelemetryRepository, IT
 
         if (!database.IsReadOnly)
         {
+            database.DataEvicted += OnDataEvicted;
             foreach (var resolver in _outgoingPeerResolvers)
             {
                 _outgoingPeerSubscriptions.Add(resolver.OnPeerChanges(async () =>
@@ -312,6 +313,14 @@ public sealed partial class SqliteTelemetryRepository : ITelemetryRepository, IT
         RaiseSubscriptionChanged(_resourceSubscriptions);
     }
 
+    private void OnDataEvicted()
+    {
+        // The ingestion state caches the latest point and the point count of each dimension, which can now be wrong.
+        // The write lock is held, so no ingestion is using it.
+        _metricIngestionState.Clear();
+        _otlpContext.Logger.LogInformation("The dashboard reached its memory limit and removed the oldest data.");
+    }
+
     private void EnsureWritable()
     {
         _database.EnsureWritable("Historical dashboard telemetry is read-only.");
@@ -324,6 +333,7 @@ public sealed partial class SqliteTelemetryRepository : ITelemetryRepository, IT
             return;
         }
 
+        _database.DataEvicted -= OnDataEvicted;
         foreach (var subscription in _outgoingPeerSubscriptions)
         {
             subscription.Dispose();

@@ -123,6 +123,7 @@ public sealed partial class SqliteTelemetryRepository
             MarkResourcesHaveTraces(connection, transaction, resourcesWithTraces);
             TrimTracesToCapacity(connection, transaction);
             transaction.Commit();
+            _database.EnforceMemoryLimit(connection);
         }
 
         return addedSpans;
@@ -1022,6 +1023,8 @@ public sealed partial class SqliteTelemetryRepository
             // span's attributes contiguous, which lets the loop finalize one span when its identity
             // changes instead of buffering all spans and attributes. A separate connection keeps the
             // unbuffered reader open while completed spans are written in batches through the transaction.
+            // That relies on the snapshot WAL gives the reader. In-memory databases don't support WAL, so read all
+            // rows before writing instead of iterating over tables that are being changed.
             var rows = readConnection.Query<PeerRecalculationRowRecord>("""
                 WITH parents AS (
                     SELECT DISTINCT trace_id, parent_span_id AS span_id
@@ -1049,7 +1052,7 @@ public sealed partial class SqliteTelemetryRepository
                     ON attributes.trace_id = spans.trace_id
                    AND attributes.span_id = spans.span_id
                 ORDER BY spans.trace_id, spans.span_id, attributes.ordinal;
-                """, buffered: false);
+                """, buffered: _database.IsInMemory);
             var spanUpdates = new List<PeerSpanUpdateRecord>(MaxSpanDetailBatchSize);
             var traceResourceDeltas = new List<TraceResourceDelta>(MaxSpanDetailBatchSize * 2);
             var uninstrumentedPeerResourceIds = new HashSet<long>();
@@ -1242,6 +1245,7 @@ public sealed partial class SqliteTelemetryRepository
             DeleteOrphanedUninstrumentedPeers(connection, transaction);
             DeleteOrphanedScopes(connection, transaction);
             transaction.Commit();
+            _database.ReleaseUnusedMemory(connection);
             ClearMetadataCache();
         }
     }

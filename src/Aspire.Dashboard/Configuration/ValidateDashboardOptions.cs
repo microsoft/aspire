@@ -9,6 +9,9 @@ namespace Aspire.Dashboard.Configuration;
 
 public sealed class ValidateDashboardOptions : IValidateOptions<DashboardOptions>
 {
+    // Leaves room for data that isn't evicted, such as resource snapshots.
+    private const int MinMemoryLimitMegabytes = 16;
+
     private readonly ILogger _logger;
 
     public ValidateDashboardOptions() : this(NullLogger<ValidateDashboardOptions>.Instance)
@@ -38,6 +41,11 @@ public sealed class ValidateDashboardOptions : IValidateOptions<DashboardOptions
         else if (!Enum.IsDefined(options.Data.PersistenceMode))
         {
             errorMessages.Add($"Unexpected dashboard persistence mode: {options.Data.PersistenceMode}");
+        }
+
+        if (options.Data.MemoryLimitMegabytes < MinMemoryLimitMegabytes)
+        {
+            errorMessages.Add($"Dashboard memory limit must be at least {MinMemoryLimitMegabytes} MB. {DashboardConfigNames.DashboardDataMemoryLimitMegabytesName.ConfigKey} is {options.Data.MemoryLimitMegabytes}.");
         }
 
         if (!options.Frontend.TryParseOptions(out var frontendParseErrorMessage))

@@ -381,6 +381,39 @@ public sealed class SqliteTelemetryPersistenceTests(ITestOutputHelper testOutput
     }
 
     [Fact]
+    public async Task InMemory_PeerRecalculation_UpdatesSpansAcrossWriteBatches()
+    {
+        // More spans than one write batch, so rows are still being consumed after the first batch is written.
+        const int spanCount = 120;
+        var resolvePeer = false;
+        var backend = ModelTestHelpers.CreateResource(resourceName: "backend-TestId", displayName: "backend");
+        using var outgoingPeerResolver = new TestOutgoingPeerResolver(onResolve: _ => resolvePeer ? (backend.Name, backend) : (null, null));
+        using var repositoryContext = await SqliteRepositoryTestHelpers.CreateInMemoryTelemetryRepositoryAsync([outgoingPeerResolver], memoryLimitBytes: long.MaxValue);
+        var scopeSpans = new ScopeSpans { Scope = CreateScope() };
+        for (var i = 0; i < spanCount; i++)
+        {
+            scopeSpans.Spans.Add(CreateSpan(
+                traceId: "peer-trace",
+                spanId: $"span-{i:D3}",
+                startTime: DateTime.UnixEpoch,
+                endTime: DateTime.UnixEpoch.AddSeconds(1),
+                attributes: [KeyValuePair.Create(OtlpSpan.PeerServiceAttributeKey, "backend")],
+                kind: Span.Types.SpanKind.Client));
+        }
+        await repositoryContext.Repository.AddTracesAsync(new AddContext(), new RepeatedField<ResourceSpans>
+        {
+            new ResourceSpans { Resource = CreateResource(name: "frontend", instanceId: "TestId"), ScopeSpans = { scopeSpans } }
+        });
+
+        resolvePeer = true;
+        await outgoingPeerResolver.InvokePeerChanges();
+
+        var spans = repositoryContext.Repository.GetTrace(GetHexId("peer-trace"))!.Spans;
+        Assert.Equal(spanCount, spans.Count);
+        Assert.All(spans, span => Assert.Equal("backend", span.UninstrumentedPeer?.ResourceName));
+    }
+
+    [Fact]
     public async Task Cache_ReusesPersistedMetadata()
     {
         using var workspace = TemporaryWorkspace.Create(testOutputHelper);

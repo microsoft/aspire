@@ -27,6 +27,7 @@ internal sealed class DashboardStartupTelemetry
             { PersistenceMode: DashboardPersistenceMode.None } => "none",
             { PersistenceMode: DashboardPersistenceMode.Run } => "run",
             { PersistenceMode: DashboardPersistenceMode.Resume } => "resume",
+            { PersistenceMode: DashboardPersistenceMode.Memory } => "memory",
             _ => "unknown"
         };
         _launchContext = options.LaunchContext?.Trim().ToLowerInvariant() switch

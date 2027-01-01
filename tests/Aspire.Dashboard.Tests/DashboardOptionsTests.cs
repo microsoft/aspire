@@ -128,7 +128,23 @@ public sealed class DashboardOptionsTests
 
         Assert.False(result.Succeeded);
         Assert.Equal(
-            $"Failed to parse dashboard persistence mode '{persistenceMode}'. Possible values: None, Run, Resume.",
+            $"Failed to parse dashboard persistence mode '{persistenceMode}'. Possible values: None, Run, Resume, Memory.",
+            result.FailureMessage);
+    }
+
+    [Theory]
+    [InlineData(15, false)]
+    [InlineData(16, true)]
+    public void DataOptions_MemoryLimit_HasMinimum(int memoryLimitMegabytes, bool isValid)
+    {
+        var options = GetValidOptions();
+        options.Data.MemoryLimitMegabytes = memoryLimitMegabytes;
+
+        var result = new ValidateDashboardOptions().Validate(null, options);
+
+        Assert.Equal(isValid, result.Succeeded);
+        Assert.Equal(
+            isValid ? null : "Dashboard memory limit must be at least 16 MB. Dashboard:Data:MemoryLimitMegabytes is 15.",
             result.FailureMessage);
     }
 

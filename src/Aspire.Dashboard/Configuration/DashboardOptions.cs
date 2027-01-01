@@ -35,6 +35,9 @@ public sealed class DashboardDataOptions
     public string? Directory { get; set; }
     public DashboardPersistenceMode PersistenceMode { get; set; }
 
+    // Only used by DashboardPersistenceMode.Memory. The oldest data is removed when the database reaches this size.
+    public int MemoryLimitMegabytes { get; set; } = 1024;
+
     internal string? PersistenceModeParseError { get; set; }
 }
 
@@ -42,7 +45,8 @@ public enum DashboardPersistenceMode
 {
     None,
     Run,
-    Resume
+    Resume,
+    Memory
 }
 
 // Don't set values after validating/parsing options.

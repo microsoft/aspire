@@ -130,6 +130,22 @@ internal static class SqliteRepositoryTestHelpers
         }
     }
 
+    public static async Task<SqliteRepositoryTestContext<SqliteTelemetryRepository>> CreateInMemoryTelemetryRepositoryAsync(
+        IEnumerable<IOutgoingPeerResolver> outgoingPeerResolvers,
+        long memoryLimitBytes)
+    {
+        var database = DashboardSqliteDatabase.CreateInMemory(memoryLimitBytes);
+        await database.InitializeSchemaAsync(CancellationToken.None);
+
+        return CreateTelemetryRepository(
+            database,
+            loggerFactory: null,
+            dashboardOptions: null,
+            pauseManager: null,
+            timeProvider: null,
+            outgoingPeerResolvers);
+    }
+
     private static SqliteRepositoryTestContext<SqliteTelemetryRepository> CreateTelemetryRepository(
         DashboardSqliteDatabase database,
         ILoggerFactory? loggerFactory,

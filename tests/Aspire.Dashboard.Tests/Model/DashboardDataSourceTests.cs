@@ -442,6 +442,26 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
+    public async Task MemoryMode_DoesNotCreateFiles()
+    {
+        using var workspace = TemporaryWorkspace.Create(testOutputHelper);
+        var options = CreateOptions(workspace, persistenceMode: DashboardPersistenceMode.Memory);
+        using var runStore = CreateRunStore(options);
+        using var dataSourcePool = new DashboardDataSourcePool(runStore, CreateRepositoryFactory(options));
+
+        await dataSourcePool.InitializeAsync(CancellationToken.None);
+        dataSourcePool.PublishRun();
+        dataSourcePool.PruneExpiredRuns();
+
+        Assert.True(dataSourcePool.Current.Database.IsInMemory);
+        Assert.Empty(dataSourcePool.Current.TelemetryRepository.GetResources());
+        Assert.False(runStore.SupportsRunSelection);
+        Assert.True(Assert.Single(runStore.GetRuns()).IsCurrent);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(workspace.Path));
+        Assert.False(File.Exists(dataSourcePool.Current.Database.DatabasePath));
+    }
+
+    [Fact]
     public void NoneMode_DeletesAbandonedTemporaryDirectories()
     {
         using var workspace = TemporaryWorkspace.Create(testOutputHelper);
