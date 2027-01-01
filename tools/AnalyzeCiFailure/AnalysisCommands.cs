@@ -30,6 +30,10 @@ internal static class AnalysisCommands
         repositoryOption.Required = true;
 
         var observedAtOption = CreateSingleUseStringOption("--observed-at", "Observation timestamp. Defaults to the current UTC time.");
+        var dryRunOption = new Option<bool>("--dry-run")
+        {
+            Description = "Read current GitHub state and history, then preview publication in dry_run_dir without writing to GitHub or pushing history.",
+        };
 
         var collectCommand = new CliCommand("collect", "Fetch CI failure evidence from GitHub and generate analysis views.");
         var replayCommand = new CliCommand("replay", "Regenerate analysis views from captured evidence without contacting GitHub.");
@@ -61,6 +65,7 @@ internal static class AnalysisCommands
         publishCommand.Options.Add(historyDirectoryOption);
         publishCommand.Options.Add(repositoryOption);
         publishCommand.Options.Add(observedAtOption);
+        publishCommand.Options.Add(dryRunOption);
 
         collectCommand.SetAction((parseResult, ct) => ExecuteAsync(
             parseResult.GetValue(workingDirectoryOption),
@@ -125,7 +130,8 @@ internal static class AnalysisCommands
         {
             var analysisDirectory = GetAnalysisDirectory(parseResult.GetValue(analysisDirectoryOption), workingDirectory);
             var evidencePaths = GetEvidencePaths(parseResult.GetValue(evidenceDirectoryOption), workingDirectory);
-            using var invocation = new AnalysisInvocation();
+            var preview = parseResult.GetValue(dryRunOption) ? new PublicationDryRun() : null;
+            using var invocation = new AnalysisInvocation { DryRun = preview is not null };
             await invocation.WritePathsAsync(
                 "publication",
                 parseResult.GetValue(githubOutputOption) is { } output
@@ -140,7 +146,10 @@ internal static class AnalysisCommands
             var capture = invocation.Capture;
             try
             {
-                using var github = createGitHubClient();
+                using var apiClient = createGitHubClient();
+                // The dry run intercepts writes in the transport beneath every client, including the check-run client below.
+                using var dryRunClient = preview is null ? null : apiClient.WithHandler(preview);
+                var github = dryRunClient ?? apiClient;
                 // The app token puts the check run in the app's own check suite. Without it, the check run is created
                 // with the default token and GitHub files it under an unrelated GitHub Actions workflow on the commit.
                 using var checksGitHub = AnalysisCommandContext.GetEnvironmentVariable(AnalysisCheckRun.TokenEnvironmentVariable) is { } checksToken &&
@@ -169,13 +178,19 @@ internal static class AnalysisCommands
                     progress.Diagnostics,
                     github,
                     checksGitHub ?? github)
+                    { DryRun = preview is not null }
                     .PublishAsync(analysis, ct);
-                await invocation.WriteDiagnosticsAsync("published");
+                if (preview is not null)
+                {
+                    await preview.WriteAsync(invocation.DryRunDirectory, ct);
+                }
+                await invocation.WriteDiagnosticsAsync(preview is null ? "published" : "dry-run");
             }
             catch (Exception error)
             {
                 capture.Failure = error;
                 progress.RecordProblem(AnalysisProblemCategory.Fatal, progress.Stage, error.Message);
+                await (preview?.WriteBestEffortAsync(invocation.DryRunDirectory) ?? Task.CompletedTask);
                 await invocation.WriteRecoveryBestEffortAsync("publication", "failed");
                 await invocation.WriteDiagnosticsBestEffortAsync("failed");
                 throw;
