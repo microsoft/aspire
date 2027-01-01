@@ -421,14 +421,13 @@ internal sealed class AddCommand : BaseCommand
                 }
             }
 
-            // Native --source excludes other SDK and dependency feeds. Named picker selections instead
-            // use persistent NuGet configuration; polyglot restores already compose exact overrides.
+            // Explicit --source applies only to this invocation. Named picker selections use
+            // persistent NuGet configuration for C# and an exact override for polyglot restores.
             var restoreSource = source ?? (project.LanguageId == KnownLanguageId.CSharp ? null : selection.SourceOverride);
             DotNetAppHostNuGetConfigMergerCandidate? configurationCandidate = null;
             if (source is null && selectedNuGetPackage.Channel.IntegrationSource?.Source is { } integrationSource)
             {
                 // Prepare an exact package mapping so later builds can still restore the integration.
-                // Unlike --source, this keeps ambient feeds available for the SDK and dependencies.
                 var configuration = _nugetService.BuildAppHostConfiguration(
                     effectiveAppHostProjectFile.Directory!,
                     "integration-add",

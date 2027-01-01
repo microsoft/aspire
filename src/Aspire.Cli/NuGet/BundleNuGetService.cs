@@ -456,6 +456,32 @@ internal sealed class BundleNuGetService : INuGetService
             !relativePath.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparisons.FileSystemPath);
     }
 
+    internal Task<NuGetPackageOperationConfiguration> CreatePackageAddConfigurationAsync(
+        DirectoryInfo workingDirectory,
+        string packageId,
+        string source,
+        CancellationToken cancellationToken)
+    {
+        var settings = GetNuGetSettings(workingDirectory.FullName, protectIntegrationSources: false, cancellationToken);
+
+        // An exact ID takes precedence over wildcard mappings. Only append the feed for
+        // dependencies when NuGet hasn't already restricted which sources can supply them.
+        // https://learn.microsoft.com/nuget/consume-packages/package-source-mapping#package-pattern-requirements
+        var allowDependenciesFromSource = settings.PackageSourceMappings.Count == 0;
+        var mappings = allowDependenciesFromSource
+            ? PackageSourceOverrideMappings.Create(source, requestedChannel: null, packagePattern: packageId)
+            : [new PackageMapping(packageId, source)];
+        var configuration = NuGetConfigurationBuilder.Build(
+            settings,
+            "integration-add",
+            mappings,
+            restrictToSelectedSources: false,
+            packageScopedAppendSource: allowDependenciesFromSource ? source : null,
+            hasAuthoritativeAspirePolicy: false);
+
+        return CreateConfigurationPreviewAsync(workingDirectory, configuration, globalPackagesFolder: null, cancellationToken);
+    }
+
     internal async Task<NuGetPackageOperationConfiguration> CreatePackageOperationConfigurationAsync(
         DirectoryInfo workingDirectory,
         IReadOnlyList<PackageMapping>? mappings,

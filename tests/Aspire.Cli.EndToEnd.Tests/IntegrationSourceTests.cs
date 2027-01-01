@@ -50,6 +50,71 @@ public sealed class IntegrationSourceTests(ITestOutputHelper output)
             Assert.Equal(["*"], source.Elements("package").Select(package => (string?)package.Attribute("pattern"))));
     }
 
+    [Fact]
+    [CaptureWorkspaceOnFailure]
+    public async Task Add_WithExplicitSourceRestoresTransitiveDependencyFromConfiguredFeed()
+    {
+        const string packageId = "CommunityToolkit.Aspire.Hosting.SourceAppendProbe";
+        const string dependencyId = "Contoso.Dependency";
+        const string version = "1.0.0";
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var repoRoot = CliE2ETestHelpers.GetRepoRoot();
+        var strategy = CliInstallStrategy.Detect(output.WriteLine);
+        Assert.SkipUnless(
+            strategy.Mode is CliInstallMode.LocalHive or CliInstallMode.LocalArchive or CliInstallMode.PullRequest,
+            "Explicit source composition requires a current source build.");
+
+        using var workspace = TemporaryWorkspace.Create(output);
+        var root = workspace.WorkspaceRoot.FullName;
+        var integrationFeed = workspace.CreateDirectory("integration-feed");
+        var dependencyFeed = workspace.CreateDirectory("dependency-feed");
+        await CreatePackageAsync(integrationFeed, packageId, version, dependencyId);
+        await CreatePackageAsync(dependencyFeed, dependencyId, version, dependencyId: null);
+
+        // Keep the entire restore local so only the configured feed can satisfy the dependency.
+        var projectPath = Path.Combine(root, "AppHost.csproj");
+        await File.WriteAllTextAsync(projectPath, """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFramework>net10.0</TargetFramework>
+                <IsAspireHost>true</IsAspireHost>
+                <DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>
+                <NuGetAudit>false</NuGetAudit>
+              </PropertyGroup>
+            </Project>
+            """, cancellationToken);
+        var configPath = Path.Combine(root, "NuGet.Config");
+        const string configuration = """
+            <configuration>
+              <packageSources>
+                <clear />
+                <add key="dependencies" value="dependency-feed" />
+              </packageSources>
+            </configuration>
+            """;
+        await File.WriteAllTextAsync(configPath, configuration, cancellationToken);
+
+        using var terminal = CliE2ETestHelpers.CreateDockerTestTerminal(repoRoot, strategy, output, workspace: workspace);
+        var counter = new SequenceCounter();
+        var auto = new Hex1bTerminalAutomator(terminal, defaultTimeout: TimeSpan.FromSeconds(500));
+        await using var terminalRun = CliE2ETestHelpers.StartRun(terminal, workspace, auto, counter, output, cancellationToken);
+
+        await auto.PrepareDockerEnvironmentAsync(counter, workspace);
+        await auto.InstallAspireCliAsync(strategy, counter);
+        await auto.RunCommandAsync("export NUGET_PACKAGES=\"$ASPIRE_E2E_WORKSPACE/.nuget-packages\"", counter);
+        await auto.RunCommandAsync(
+            $"aspire add {packageId} --version {version} --source integration-feed --apphost AppHost.csproj --non-interactive",
+            counter, TimeSpan.FromMinutes(3));
+
+        var reference = Assert.Single(XDocument.Load(projectPath).Descendants("PackageReference"));
+        Assert.Equal(packageId, (string?)reference.Attribute("Include"), ignoreCase: true);
+        Assert.Equal(version, (string?)reference.Attribute("Version"));
+        Assert.Equal(configuration, await File.ReadAllTextAsync(configPath, cancellationToken));
+        var metadataPath = Path.Combine(root, ".nuget-packages", dependencyId.ToLowerInvariant(), version, ".nupkg.metadata");
+        var metadata = JsonNode.Parse(await File.ReadAllTextAsync(metadataPath, cancellationToken))!;
+        Assert.Equal(CliE2ETestHelpers.ToContainerPath(dependencyFeed.FullName, workspace), metadata["source"]!.GetValue<string>().TrimEnd('/'));
+    }
+
     [Theory]
     [InlineData("csharp", false)]
     [InlineData("csharp", true)]
@@ -74,25 +139,7 @@ public sealed class IntegrationSourceTests(ITestOutputHelper output)
         var containerFeed = CliE2ETestHelpers.ToContainerPath(feed.FullName, workspace);
         // This package exists only in the configured feed. A private, initially empty package
         // cache ensures a successful add cannot be satisfied by an earlier restore.
-        using (var archive = ZipFile.Open(Path.Combine(feed.FullName, $"{packageId}.{packageVersion}.nupkg"), ZipArchiveMode.Create))
-        {
-            await using (var writer = new StreamWriter(archive.CreateEntry($"{packageId}.nuspec").Open()))
-            {
-                await writer.WriteAsync($"""
-                    <?xml version="1.0"?>
-                    <package>
-                      <metadata>
-                        <id>{packageId}</id>
-                        <version>{packageVersion}</version>
-                        <authors>Aspire Tests</authors>
-                        <description>Local integration source fixture.</description>
-                        <tags>aspire integration hosting polyglot</tags>
-                      </metadata>
-                    </package>
-                    """);
-            }
-            archive.CreateEntry("lib/net10.0/_._");
-        }
+        await CreatePackageAsync(feed, packageId, packageVersion, dependencyId: null);
 
         using var terminal = CliE2ETestHelpers.CreateDockerTestTerminal(repoRoot, strategy, output, workspace: workspace);
         var counter = new SequenceCounter();
@@ -175,6 +222,31 @@ public sealed class IntegrationSourceTests(ITestOutputHelper output)
 
         var metadata = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(packageCacheDirectory, ".nupkg.metadata"), cancellationToken))!;
         Assert.Equal(containerFeed, metadata["source"]!.GetValue<string>().TrimEnd('/'));
+    }
+
+    private static async Task CreatePackageAsync(DirectoryInfo feed, string packageId, string version, string? dependencyId)
+    {
+        using var archive = ZipFile.Open(Path.Combine(feed.FullName, $"{packageId}.{version}.nupkg"), ZipArchiveMode.Create);
+        var dependencies = dependencyId is null
+            ? ""
+            : $"""<dependencies><dependency id="{dependencyId}" version="[{version}]" /></dependencies>""";
+        await using (var writer = new StreamWriter(archive.CreateEntry($"{packageId}.nuspec").Open()))
+        {
+            await writer.WriteAsync($"""
+                <?xml version="1.0"?>
+                <package>
+                  <metadata>
+                    <id>{packageId}</id>
+                    <version>{version}</version>
+                    <authors>Aspire Tests</authors>
+                    <description>Local integration source fixture.</description>
+                    <tags>aspire integration hosting polyglot</tags>
+                    {dependencies}
+                  </metadata>
+                </package>
+                """);
+        }
+        archive.CreateEntry("lib/net10.0/_._");
     }
 
     private static XDocument CreateMappedNuGetConfiguration(XDocument? originalConfig)

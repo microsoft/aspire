@@ -15,6 +15,7 @@ using Aspire.Cli.DotNet;
 using Aspire.Cli.Exceptions;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Layout;
+using Aspire.Cli.NuGet;
 using Aspire.Cli.Processes;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Telemetry;
@@ -55,6 +56,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
     private readonly CliExecutionContext _executionContext;
     private readonly IEnvironment _environment;
     private readonly ITemporaryStorage _temporaryStorage;
+    private readonly BundleNuGetService _nuGetService;
     private readonly AppHostConfigurationProjector _appHostConfigurationProjector;
 
     private static readonly string[] s_detectionPatterns = ["*.csproj", "*.fsproj", "*.vbproj", "apphost.cs"];
@@ -88,6 +90,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         IBundleService bundleService,
         IEnvironment environment,
         ITemporaryStorage temporaryStorage,
+        BundleNuGetService nuGetService,
         AppHostConfigurationProjector appHostConfigurationProjector,
         ILogger<DotNetAppHostProject> logger,
         Diagnostics.FileLoggerProvider fileLoggerProvider,
@@ -110,6 +113,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         _bundleService = bundleService;
         _environment = environment;
         _temporaryStorage = temporaryStorage;
+        _nuGetService = nuGetService;
         _appHostConfigurationProjector = appHostConfigurationProjector;
         _logger = logger;
         _fileLoggerProvider = fileLoggerProvider;
@@ -2614,16 +2618,26 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         var outputCollector = new OutputCollector(_fileLoggerProvider, CliLogFormat.Categories.Package);
         context.OutputCollector = outputCollector;
 
+        // Passing --source to dotnet package add would restrict the entire restore to that
+        // feed. Let NuGet inherit the AppHost's configuration under a temporary overlay.
+        using var configuration = context.Source is { } source
+            ? await _nuGetService.CreatePackageAddConfigurationAsync(
+                context.AppHostFile.Directory!, context.PackageId, source, cancellationToken)
+            : null;
         var options = new DotNetCliOptions
         {
             StandardOutputCallback = outputCollector.AppendOutput,
             StandardErrorCallback = outputCollector.AppendError,
+            EnvironmentVariables = configuration is null ? null : new Dictionary<string, string>
+            {
+                ["RestoreRootConfigDirectory"] = configuration.EffectiveWorkingDirectory.FullName
+            }
         };
         var result = await _runner.AddPackageAsync(
             context.AppHostFile,
             context.PackageId,
             context.PackageVersion,
-            context.Source,
+            nugetSource: null,
             noRestore: false,
             options,
             cancellationToken);
