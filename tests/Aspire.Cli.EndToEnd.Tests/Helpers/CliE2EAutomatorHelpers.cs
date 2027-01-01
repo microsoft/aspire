@@ -174,19 +174,26 @@ internal static class CliE2EAutomatorHelpers
 
     /// <summary>
     /// Installs the Aspire CLI inside a Docker container using the given install strategy.
-    /// Handles all modes: LocalHive, PullRequest, and InstallScript.
     /// </summary>
+    /// <param name="auto">The terminal automator.</param>
+    /// <param name="strategy">The CLI install strategy.</param>
+    /// <param name="counter">The prompt sequence counter.</param>
+    /// <param name="configureLocalHive">Whether to write package and channel settings for local-hive installs.</param>
     internal static async Task InstallAspireCliAsync(
         this Hex1bTerminalAutomator auto,
         CliInstallStrategy strategy,
-        SequenceCounter counter)
+        SequenceCounter counter,
+        bool configureLocalHive = true)
     {
         switch (strategy.Mode)
         {
             case CliInstallMode.LocalHive:
                 await auto.ExtractLocalHiveArchiveAsync("/tmp/aspire-localhive.tar.gz", counter);
                 await auto.SourceAspireCliEnvironmentAsync(counter);
-                await auto.ConfigureLocalHiveAsync(counter);
+                if (configureLocalHive)
+                {
+                    await auto.ConfigureLocalHiveAsync(counter);
+                }
                 break;
 
             case CliInstallMode.Preinstalled:
@@ -199,6 +206,9 @@ internal static class CliE2EAutomatorHelpers
                     counter,
                     TimeSpan.FromSeconds(300));
                 await auto.SourceAspireBundleEnvironmentAsync(counter);
+                // The PR installer keeps its bin directory separate from the shared CLI on PATH.
+                var prBin = $"$HOME/.aspire/dogfood/pr-{prNumber.ToString(CultureInfo.InvariantCulture)}/bin";
+                await auto.RunCommandAsync($"test -x \"{prBin}/aspire\" && export PATH=\"{prBin}:$PATH\"", counter);
                 break;
 
             case CliInstallMode.LocalArchive:
@@ -207,7 +217,7 @@ internal static class CliE2EAutomatorHelpers
                     counter,
                     TimeSpan.FromSeconds(120));
                 await auto.SourceAspireBundleEnvironmentAsync(counter);
-                if (strategy.LocalArchiveHiveLabel == "local")
+                if (configureLocalHive && strategy.LocalArchiveHiveLabel == "local")
                 {
                     await auto.ConfigureLocalHiveAsync(counter);
                 }

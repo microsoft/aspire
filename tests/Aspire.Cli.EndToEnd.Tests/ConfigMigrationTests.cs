@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Text.Json;
 using Aspire.Cli.EndToEnd.Tests.Helpers;
 using Aspire.TestUtilities;
 using Hex1b;
@@ -505,10 +506,10 @@ public sealed class ConfigMigrationTests(ITestOutputHelper output)
     /// <summary>
     /// Full end-to-end upgrade test: installs a released (legacy) CLI version that
     /// predates the aspire.config.json consolidation, sets global config values using the
-    /// old format, then upgrades to the new CLI and verifies all settings are migrated.
+    /// old format, then upgrades to the new CLI and verifies the feature setting is
+    /// migrated and the legacy global channel is dropped.
     /// </summary>
     [Fact]
-    [ActiveIssue("https://github.com/microsoft/aspire/issues/15937")]
     [OuterloopTest("Requires downloading two separate CLI versions from GitHub")]
     public async Task FullUpgrade_LegacyCliToNewCli_MigratesGlobalSettings()
     {
@@ -516,8 +517,8 @@ public sealed class ConfigMigrationTests(ITestOutputHelper output)
         var strategy = CliInstallStrategy.Detect(output.WriteLine);
         var workspace = TemporaryWorkspace.Create(output);
 
-        var (aspireHomeDir, terminal) = CreateMigrationTerminal(repoRoot, strategy, workspace);
-        using var _ = terminal;
+        var (_, migrationTerminal) = CreateMigrationTerminal(repoRoot, strategy, workspace);
+        using var terminal = migrationTerminal;
         var counter = new SequenceCounter();
         var auto = new Hex1bTerminalAutomator(terminal, defaultTimeout: TimeSpan.FromSeconds(500));
         await using var terminalRun = CliE2ETestHelpers.StartRun(terminal, workspace, auto, counter, output, TestContext.Current.CancellationToken);
@@ -555,29 +556,30 @@ public sealed class ConfigMigrationTests(ITestOutputHelper output)
         await auto.EnterAsync();
         await auto.WaitForSuccessPromptAsync(counter);
 
-        // Step 3: Install the new CLI (from this PR), overwriting the legacy CLI.
-        await auto.InstallAspireCliAsync(strategy, counter);
+        // Local hive setup sets the global channel explicitly, masking the migration result.
+        await auto.InstallAspireCliAsync(strategy, counter, configureLocalHive: false);
 
         // Step 4: Run the new CLI to trigger global migration.
         await auto.TypeAsync("aspire --version");
         await auto.EnterAsync();
         await auto.WaitForSuccessPromptAsync(counter);
 
-        // Step 5: Verify aspire.config.json exists with migrated values (host-side).
+        // Step 5: Global migration drops the channel from the legacy settings.
         var exportedConfigPath = await ExportGlobalConfigurationAsync(auto, counter, workspace);
-        AssertFileContains(exportedConfigPath, "staging", "polyglotSupportEnabled");
+        using var migratedConfig = JsonDocument.Parse(File.ReadAllText(exportedConfigPath));
+        Assert.False(migratedConfig.RootElement.TryGetProperty("channel", out _));
+        Assert.True(migratedConfig.RootElement.GetProperty("features").GetProperty("polyglotSupportEnabled").GetBoolean());
 
-        // Step 6: Verify values are still accessible via the new CLI.
+        // Step 6: Verify the migrated feature is readable and the legacy channel is not.
         await auto.ClearScreenAsync(counter);
-        await auto.TypeAsync("aspire config get channel");
+        await auto.TypeAsync("aspire config get features.polyglotSupportEnabled");
         await auto.EnterAsync();
-        await auto.WaitUntilTextAsync("staging", timeout: TimeSpan.FromSeconds(10));
+        await auto.WaitUntilTextAsync(bool.TrueString, timeout: TimeSpan.FromSeconds(10));
         await auto.WaitForSuccessPromptAsync(counter);
+
+        await auto.RunCommandAsync($"aspire config get channel; test $? -eq {CliExitCodes.ConfigNotFound}", counter);
 
         // Cleanup.
-        await auto.TypeAsync("aspire config delete channel -g");
-        await auto.EnterAsync();
-        await auto.WaitForSuccessPromptAsync(counter);
         await auto.TypeAsync("aspire config delete features.polyglotSupportEnabled -g");
         await auto.EnterAsync();
         await auto.WaitForSuccessPromptAsync(counter);
