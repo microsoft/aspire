@@ -304,6 +304,47 @@ public class NuGetPackagePrefetcherTests(ITestOutputHelper outputHelper)
             parseResult: parseResult);
     }
 
+    [Theory]
+    [InlineData(false, ".", false)]
+    [InlineData(true, ".", false)]
+    [InlineData(true, "separate", true)]
+    public async Task NewKeepsTemplatePrefetchOffOnlyForInPlaceOutput(bool useTemplateSubcommand, string output, bool expectedTemplatePrefetch)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        using var provider = CliTestHelper.CreateServiceCollection(workspace, outputHelper).BuildServiceProvider();
+        workspace.CreateDirectory("separate");
+
+        var newCommand = provider.GetRequiredService<NewCommand>();
+        BaseCommand command = useTemplateSubcommand
+            ? Assert.IsType<TemplateCommand>(newCommand.Subcommands.First())
+            : newCommand;
+        var commandLine = useTemplateSubcommand ? $"new {command.Name} --output {output}" : $"new --output {output}";
+
+        await AssertPrefetchingAsync(provider, command, commandLine,
+            expectedTemplatePrefetch, expectedCliPrefetch: true, parseResult: newCommand.Parse(commandLine));
+    }
+
+    [Fact]
+    public async Task NewOutputThroughDirectoryLinkSkipsTemplatePrefetch()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var workingDirectory = workspace.CreateDirectory("working");
+        var linkDirectory = Path.Combine(workspace.WorkspaceRoot.FullName, "link");
+        ReparsePoint.CreateOrReplace(linkDirectory, workingDirectory.FullName);
+        try
+        {
+            using var provider = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+                options.WorkingDirectory = workingDirectory).BuildServiceProvider();
+            var command = provider.GetRequiredService<NewCommand>();
+            await AssertPrefetchingAsync(provider, command, "new --output ../link/",
+                expectedTemplatePrefetch: false, expectedCliPrefetch: true);
+        }
+        finally
+        {
+            Directory.Delete(linkDirectory);
+        }
+    }
+
     [Fact]
     public async Task DetachedRunStartsNoPackageMetadataPrefetching()
     {

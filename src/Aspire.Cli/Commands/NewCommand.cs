@@ -6,6 +6,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Aspire.Cli.Agents;
+using Aspire.Cli.Backchannel;
 using Aspire.Cli.Bundles;
 using Aspire.Cli.Configuration;
 using Aspire.Cli.Interaction;
@@ -160,15 +161,46 @@ internal sealed class NewCommand : BaseCommand
 
     internal override void PrepareForExecution(ParseResult parseResult)
     {
-        if (!string.IsNullOrWhiteSpace(parseResult.GetValue(s_sourceOption)) ||
-            parseResult.GetValue(s_templatePathOption) is not null ||
+        if (parseResult.GetValue(s_templatePathOption) is not null ||
             parseResult.GetValue(s_templateRepositoryOption) is not null ||
-            parseResult.GetValue(s_templateRepositoryRefOption) is not null)
+            parseResult.GetValue(s_templateRepositoryRefOption) is not null ||
+            ShouldSkipTemplatePrefetch(parseResult, ExecutionContext.WorkingDirectory.FullName))
         {
-            // Directory/repository templates do not use feeds, and --source limits foreground package lookup.
-            // Background prefetch does not know about either override and would contact fallback feeds.
+            // Directory/repository templates do not use feeds.
             DisableTemplatePackageMetadataPrefetchingForInvocation();
         }
+    }
+
+    internal static bool ShouldSkipTemplatePrefetch(ParseResult parseResult, string workingDirectory)
+    {
+        // Only the foreground lookup honors --source.
+        if (!string.IsNullOrWhiteSpace(parseResult.GetValue(s_sourceOption)))
+        {
+            return true;
+        }
+
+        var output = parseResult.GetValue(s_outputOption);
+        if (string.IsNullOrWhiteSpace(output))
+        {
+            return false;
+        }
+
+        string outputDirectory;
+        try
+        {
+            outputDirectory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(output, workingDirectory));
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            // Leave error reporting to the command's output validation.
+            return false;
+        }
+
+        // Channel prefetch can put a temporary NuGet overlay directly in the working
+        // directory while the foreground command is checking that --output is empty.
+        workingDirectory = Path.TrimEndingDirectorySeparator(workingDirectory);
+        return StringComparer.Ordinal.Equals(outputDirectory, workingDirectory) ||
+            (Directory.Exists(outputDirectory) && AppHostPathComparer.PathsEqual(outputDirectory, workingDirectory));
     }
 
     private static string NormalizeLanguageId(string languageId)

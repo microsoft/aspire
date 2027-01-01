@@ -28,10 +28,8 @@ internal sealed class TemplateCommand : BaseCommand
 
     internal override void PrepareForExecution(ParseResult parseResult)
     {
-        if (!string.IsNullOrWhiteSpace(parseResult.GetValue(NewCommand.s_sourceOption)))
+        if (NewCommand.ShouldSkipTemplatePrefetch(parseResult, ExecutionContext.WorkingDirectory.FullName))
         {
-            // The foreground template lookup applies --source. Background prefetch does not know
-            // about invocation options, so letting it run would still contact fallback feeds.
             DisableTemplatePackageMetadataPrefetchingForInvocation();
         }
     }
