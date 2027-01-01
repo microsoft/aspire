@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The .NET watch host: 'proxy' launches one watched service replica through the .NET watcher, and 'server' runs the
+       watcher in a contained process tree (see src/Shared/DotnetWatch/DotnetWatchHostProtocol.cs). It is started with
+       'dotnet exec', so its output has no native executable and runs on every platform. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>$(AspireDotnetWatchToolTargetFramework)</TargetFramework>
+    <UseAppHost>false</UseAppHost>
+    <!-- Runs with the runtime of whichever SDK runs the watcher, including SDKs of newer majors. -->
+    <RollForward>Major</RollForward>
+    <IsPackable>false</IsPackable>
+    <!-- Not a hosting integration, despite its name: no integration analyzers and no 'polyglot' package tag. -->
+    <SkipAspireIntegrationAnalyzersReference>true</SkipAspireIntegrationAnalyzersReference>
+    <!-- The shared process files use LibraryImport. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="System.IO.Hashing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Aspire.Hosting.Dotnet.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="$(SharedDir)DotnetWatch\DotnetWatchHostProtocol.cs" Link="Shared\DotnetWatchHostProtocol.cs" />
+    <!-- The shared process supervisor that contains the watcher's process tree: this assembly re-executed as a guardian
+         that holds the tree in its own Unix process group or Windows job object and ends it when its owner exits. -->
+    <Compile Include="$(SharedDir)IChildProcess.cs" Link="Processes\IChildProcess.cs" />
+    <Compile Include="$(SharedDir)ChildProcess.cs" Link="Processes\ChildProcess.cs" />
+    <Compile Include="$(SharedDir)ChildProcessFactory.cs" Link="Processes\ChildProcessFactory.cs" />
+    <Compile Include="$(SharedDir)ChildProcessOptions.cs" Link="Processes\ChildProcessOptions.cs" />
+    <Compile Include="$(SharedDir)ProcessSupervisor.cs" Link="Processes\ProcessSupervisor.cs" />
+    <Compile Include="$(SharedDir)ProcessSupervisorLogger.cs" Link="Processes\ProcessSupervisorLogger.cs" />
+    <Compile Include="$(SharedDir)ProcessSupervisor.Windows.cs" Link="Processes\ProcessSupervisor.Windows.cs" />
+    <Compile Include="$(SharedDir)ParentProcessLivenessMonitor.cs" Link="Utils\ParentProcessLivenessMonitor.cs" />
+    <Compile Include="$(SharedDir)ProcessStartTimeHelper.cs" Link="Utils\ProcessStartTimeHelper.cs" />
+    <Compile Include="$(SharedDir)ProcessSignaler.cs" Link="Utils\ProcessSignaler.cs" />
+    <Compile Include="$(SharedDir)KnownConfigNames.cs" Link="Utils\KnownConfigNames.cs" />
+    <Compile Include="$(SharedDir)TemporaryStorage.cs" Link="Shared\TemporaryStorage.cs" />
+  </ItemGroup>
+
+</Project>

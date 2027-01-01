@@ -219,6 +219,9 @@
   <ImportGroup Condition="'$(RepoRoot)' != 'null' and '$(TestsRunningOutsideOfRepo)' != 'true' and '$(IsAspireHost)' == 'true'">
     <Import Project="$(RepoRoot)src\Aspire.Hosting.AppHost\build\Aspire.Hosting.AppHost.in.targets" Condition="Exists('$(RepoRoot)src\Aspire.Hosting.AppHost\build\Aspire.Hosting.AppHost.in.targets')" />
     <Import Project="$(RepoRoot)src\Aspire.AppHost.Sdk\SDK\Sdk.in.targets" Condition="Exists('$(RepoRoot)src\Aspire.AppHost.Sdk\SDK\Sdk.in.targets')" />
+    <!-- The Aspire.Hosting.Dotnet package's buildTransitive targets: they record the in-repo .NET watch layout
+         (Directory.Build.props) on the AppHost. -->
+    <Import Project="$(RepoRoot)src\Aspire.Hosting.Dotnet\build\Aspire.Hosting.Dotnet.targets" Condition="Exists('$(RepoRoot)src\Aspire.Hosting.Dotnet\build\Aspire.Hosting.Dotnet.targets')" />
   </ImportGroup>
 
   <!-- Run-argument inspection can execute before the AppHost's project references are built. -->

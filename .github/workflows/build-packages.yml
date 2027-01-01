@@ -26,6 +26,8 @@ jobs:
           python3 .github/workflows/parse-command-line.py --format nul VERSION_OVERRIDE_ARG > "$args_file"
           version_args=()
           while IFS= read -r -d '' arg; do version_args+=("$arg"); done < "$args_file"
+          # IncludeDotnetWatchPayloads packs the .NET watchers, the watch host, and their buildTransitive targets into
+          # Aspire.Hosting.Dotnet; official builds leave it off.
           ./build.sh \
             -restore \
             -build \
@@ -36,6 +38,7 @@ jobs:
             -p:SkipTestProjects=true \
             -p:SkipBundleDeps=true \
             -p:SkipNativeBuild=true \
+            -p:IncludeDotnetWatchPayloads=true \
             "${version_args[@]}"
 
       - name: Generate template component manifest

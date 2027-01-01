@@ -1,0 +1,4 @@
+<!-- Queried with 'dotnet msbuild <this file> -getProperty:...' to learn which SDK and dotnet executable 'dotnet build'
+     selects in a directory. It imports nothing, so the query evaluates no project, Directory.Build.* file, or SDK, and
+     runs no target. -->
+<Project />

@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Stands in for the .NET watcher in the watch host's process tests (tests/Aspire.Hosting.Dotnet.Tests/WatchHost).
+       The test project references it, so it is copied into the test output and runs with 'dotnet exec' like the
+       real watcher. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>$(DefaultTargetFramework)</TargetFramework>
+    <UseAppHost>false</UseAppHost>
+    <IsPackable>false</IsPackable>
+    <!-- The linked ProcessStartTimeHelper uses LibraryImport. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Process identities (PID and start time) in the same form the tests check them with. -->
+    <Compile Include="$(SharedDir)ProcessStartTimeHelper.cs" Link="Shared\ProcessStartTimeHelper.cs" />
+  </ItemGroup>
+
+</Project>

@@ -75,6 +75,7 @@
     <Compile Include="$(TestsSharedDir)WindowsTrayTestPayload.cs" Link="shared/WindowsTrayTestPayload.cs" />
     <Compile Include="$(TestsSharedDir)LinuxTrayTestPayload.cs" Link="shared/LinuxTrayTestPayload.cs" />
     <Compile Include="$(TestsSharedDir)TestProcesses.cs" Link="shared\TestProcesses.cs" />
+    <Compile Include="$(TestsSharedDir)WindowsConsoleSignal.cs" Link="shared\WindowsConsoleSignal.cs" />
     <Compile Include="$(TestsSharedDir)Processes\*.cs" LinkBase="shared/Processes" />
   </ItemGroup>
 
