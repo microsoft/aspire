@@ -73,6 +73,54 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
     }
 
     [Theory]
+    [InlineData("missing-artifact", "success", "skipped", "failure", true)]
+    [InlineData("missing-artifact", "failure", "skipped", "failure", false)]
+    [InlineData("missing-artifact", "skipped", "skipped", "failure", false)]
+    [InlineData("missing-artifact", "success", "success", "failure", false)]
+    [InlineData("missing-artifact", "success", "skipped", "success", false)]
+    [InlineData("other-exit-code-missing-artifact", "success", "skipped", "failure", false)]
+    [InlineData("mixed-errors-missing-artifact", "success", "skipped", "failure", false)]
+    [InlineData("expired-artifact", "success", "skipped", "failure", false)]
+    [InlineData("unknown-attempt-window", "success", "skipped", "failure", false)]
+    [InlineData("invalid-artifact-timestamp", "success", "skipped", "failure", false)]
+    [InlineData("stale-artifact", "success", "skipped", "failure", true)]
+    [InlineData("present-artifact", "success", "skipped", "failure", true)]
+    [RequiresTools(["git"])]
+    public async Task WindowsPostTestFailureExplainsOnlyMissingReports(
+        string scenario, string testConclusion, string ignoredResultsConclusion, string uploadConclusion, bool ready)
+    {
+        var job = AnalyzeCiFailureFixtures.CreatePreTestFailureJob();
+        job["name"] = "Tests / No-package tests / Hosting.Browsers (windows-latest)";
+        job["check_run_url"] = "https://api.github.com/repos/microsoft/aspire/check-runs/88";
+        var steps = job["steps"]!.AsArray();
+        steps[0]!["conclusion"] = "success";
+        steps[4]!["conclusion"] = testConclusion;
+        steps[5]!["conclusion"] = uploadConclusion;
+        steps[5]!["number"] = 9;
+        steps.Insert(5, new JsonObject { ["number"] = 6, ["name"] = "Mark ignored test results", ["status"] = "completed", ["conclusion"] = ignoredResultsConclusion });
+        steps.Insert(6, new JsonObject { ["number"] = 7, ["name"] = "Verify test results exist", ["status"] = "completed", ["conclusion"] = "skipped" });
+        steps.Insert(7, new JsonObject { ["number"] = 8, ["name"] = "Check for hang dump files", ["status"] = "completed", ["conclusion"] = "failure" });
+
+        var result = await RunCollectionAsync("windows-post-test-" + scenario, useWorkflowAdapter: true, testJob: job);
+
+        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.Contains(ready ? "analysis_ready=true" : "analysis_ready=false",
+            await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "workflow-output")));
+        var evidence = AnalyzeCiFailure.TransientJson.Read<AnalyzeCiFailure.EvidenceBundle>(
+            await File.ReadAllTextAsync(Path.Combine(EvidenceDirectory, "evidence.json")));
+        if (scenario == "present-artifact")
+        {
+            Assert.Equal(AnalyzeCiFailure.EvidenceState.Complete, evidence.TestEvidence.State);
+            Assert.Equal("Browser.Failure", Assert.Single(evidence.TestEvidence.Failures).Name);
+        }
+        else
+        {
+            Assert.Equal(ready ? AnalyzeCiFailure.EvidenceState.NotApplicable : AnalyzeCiFailure.EvidenceState.Unavailable, evidence.TestEvidence.State);
+            Assert.Empty(evidence.TestEvidence.Failures);
+        }
+    }
+
+    [Theory]
     [InlineData("missing-test")]
     [InlineData("extra-test-failure")]
     [InlineData("bare-test-ran")]

@@ -29,6 +29,7 @@ public abstract partial class AnalyzeCiFailureScenario
     {
         var responses = Directory.CreateDirectory(Path.Combine(_workspace.Path, "responses")).FullName;
         var runnerFailure = scenario.StartsWith("runner-", StringComparison.Ordinal);
+        var windowsPostTest = scenario.StartsWith("windows-post-test-", StringComparison.Ordinal);
         var mocha = scenario.Contains("mocha", StringComparison.Ordinal) || runnerFailure;
         var jobName = scenario == "cancelled-build" ? "Build" :
             scenario == "runner-confirmed-loss-completed-missing-artifact" ? "Tests / No-package tests / Infrastructure (ubuntu-latest)" :
@@ -38,8 +39,8 @@ public abstract partial class AnalyzeCiFailureScenario
             ["id"] = scenario == "wrong-run" ? 999 : 123,
             ["run_attempt"] = scenario == "wrong-attempt" ? 3 : 2,
             ["path"] = ".github/workflows/ci.yml",
-            ["event"] = scenario == "main" ? "push" : "pull_request",
-            ["head_branch"] = scenario == "main" ? "main" : "feature",
+            ["event"] = scenario == "main" || windowsPostTest ? "push" : "pull_request",
+            ["head_branch"] = scenario == "main" || windowsPostTest ? "main" : "feature",
             ["head_sha"] = "failed-sha",
             ["workflow_id"] = 7,
             ["created_at"] = "2026-09-04T12:00:00Z",
@@ -52,6 +53,10 @@ public abstract partial class AnalyzeCiFailureScenario
             ["run_started_at"] = "2026-09-04T12:00:00Z",
             ["updated_at"] = "2026-09-04T12:02:00Z",
         };
+        if (scenario == "windows-post-test-unknown-attempt-window")
+        {
+            run.Remove("updated_at");
+        }
         var jobs = JsonNode.Parse(
             $$"""
             [{"jobs":[{"id":77,"name":{{JsonSerializer.Serialize(jobName)}},"conclusion":"failure","check_run_url":"https://api.github.com/repos/microsoft/aspire/check-runs/88","steps":[{"name":"Run tests","conclusion":"failure"}]}]},
@@ -145,6 +150,7 @@ public abstract partial class AnalyzeCiFailureScenario
                     scenario.StartsWith("pre-test-", StringComparison.Ordinal) ? "Build.binlog" :
                     scenario == "missing-trx" ? "ignored.txt" : mocha ? "nested/mocha.json" : "nested/failure.trx",
                     scenario is "malformed-trx" or "malformed-mocha" ? "malformed" :
+                    windowsPostTest ? FrameworkResult("Browser.Failure", "browser-execution", "real assertion") :
                     """
                     <TestRun><TestDefinitions><UnitTest id="duplicate"/><UnitTest id="duplicate"/></TestDefinitions><Results><UnitTestResult testName="Suite.Case(value: a/b)" outcome="Failed"><Output><ErrorInfo><Message>Assertion failed</Message><StackTrace>frame</StackTrace></ErrorInfo><StdErr>stderr evidence</StdErr></Output></UnitTestResult></Results></TestRun>
                     """);
@@ -177,22 +183,27 @@ public abstract partial class AnalyzeCiFailureScenario
         var artifact = new JsonObject
         {
             ["id"] = 10,
-            ["name"] = mocha ? "extension-e2e-diagnostics-linux-x64-debug-attempt2" : "logs-Infrastructure-ubuntu-latest",
+            ["name"] = windowsPostTest ? "logs-Hosting.Browsers-windows-latest" :
+                mocha ? "extension-e2e-diagnostics-linux-x64-debug-attempt2" : "logs-Infrastructure-ubuntu-latest",
             ["expired"] = false,
             ["created_at"] = "2026-09-04T12:01:00Z",
             ["size_in_bytes"] = new FileInfo(zip).Length,
             ["workflow_run"] = new JsonObject { ["id"] = scenario == "wrong-artifact-run" ? 999 : 123, ["head_sha"] = scenario == "wrong-artifact-sha" ? "other-sha" : "failed-sha" },
         };
         var artifacts = new JsonArray();
-        if (scenario == "pre-test-stale")
+        if (scenario is "pre-test-stale" or "windows-post-test-stale-artifact")
         {
             artifact["created_at"] = "2026-09-04T11:59:00Z";
+        }
+        if (scenario == "windows-post-test-invalid-artifact-timestamp")
+        {
+            artifact["created_at"] = "unknown";
         }
         if (scenario == "runner-confirmed-loss-invalid-size")
         {
             artifact["size_in_bytes"] = "invalid";
         }
-        if (scenario == "runner-confirmed-loss-expired")
+        if (scenario is "runner-confirmed-loss-expired" or "windows-post-test-expired-artifact")
         {
             artifact["expired"] = true;
         }

@@ -15,6 +15,12 @@ internal sealed partial class AspireCiWorkflowConventions : IGitHubWorkflowConve
     internal const string FinalResultsJob = "Final Results";
     internal const string CiWorkflowPath = ".github/workflows/ci.yml";
 
+    private const string WindowsTestStep = "Run tests (Windows)";
+    private const string WindowsPackageTestStep = "Run nuget dependent tests (Windows)";
+    private const string MarkIgnoredResultsStep = "Mark ignored test results";
+    private const string VerifyIgnoredResultsStep = "Verify test results exist";
+    private const string WindowsProcessInitializationError = "Process completed with exit code -1073741502.";
+
     public string WorkflowPath => CiWorkflowPath;
 
     public bool IsAggregationJob(JsonObject job)
@@ -81,35 +87,82 @@ internal sealed partial class AspireCiWorkflowConventions : IGitHubWorkflowConve
                 ? TestEvidencePolicy.RequiredForInterruptedExecution : TestEvidencePolicy.OptionalDiagnostics)];
     }
 
+    public bool IsPostTestUploadFailure(JsonObject job, JsonArray annotations)
+    {
+        var match = TestArtifactJobNameRegex().Match(Text(job["name"]) ?? "");
+        if (!match.Groups["runner"].Value.StartsWith("windows-", StringComparison.Ordinal) ||
+            Text(job["conclusion"]) != "failure" || job["steps"] is not JsonArray steps ||
+            !HasCompletedStepInventory(job, steps) || steps.Any(step => string.IsNullOrWhiteSpace(Text(Field(step, "name")))))
+        {
+            return false;
+        }
+
+        var testSteps = KnownTestSteps(steps);
+        var executed = steps.Where(step => IsTestExecutionOrUnnamed(step) && Text(Field(step, "conclusion")) != "skipped").ToArray();
+        var upload = steps.Where(step => Text(Field(step, "name")) == ResultsUploadStep).ToArray();
+        if (!HasCompleteTestInventory(testSteps) ||
+            executed is not [var test] || Text(Field(test, "name")) is not (WindowsTestStep or WindowsPackageTestStep) ||
+            Text(Field(test, "conclusion")) != "success" ||
+            upload is not [var uploadStep] || Text(Field(uploadStep, "conclusion")) != "failure" ||
+            !WasSkipped(MarkIgnoredResultsStep) || !WasSkipped(VerifyIgnoredResultsStep))
+        {
+            return false;
+        }
+
+        // An exit-code annotation by itself could come from a test or setup step. The
+        // step timeline must show only failures after the successful test execution.
+        var testNumber = StepNumber(test);
+        if (steps.Any(step => IsFailureOrInterruption(Text(Field(step, "conclusion"))) &&
+            (StepNumber(step) <= testNumber || Text(Field(step, "conclusion")) != "failure")))
+        {
+            return false;
+        }
+
+        var errors = annotations.Where(annotation => Text(Field(annotation, "annotation_level")) == "failure").ToArray();
+        return errors.Length > 0 && errors.All(annotation => Text(Field(annotation, "message")) == WindowsProcessInitializationError);
+
+        // With ignored outcomes enabled, a successful shell step would not prove the tests passed.
+        bool WasSkipped(string name) => steps.Where(step => Text(Field(step, "name")) == name).ToArray()
+            is [var step] && Text(Field(step, "conclusion")) == "skipped";
+    }
+
     private static bool TestsWereSkippedAfterFailure(JsonObject job, JsonArray steps)
     {
-        if (Text(job["status"]) != "completed" || !IsFailureOrInterruption(Text(job["conclusion"])) ||
-            steps.Any(step => Text(Field(step, "status")) != "completed" ||
-                !IsKnownStepConclusion(Text(Field(step, "conclusion"))) ||
-                Field(step, "number") is not JsonValue number || !number.TryGetValue<int>(out var value) || value <= 0))
+        if (!IsFailureOrInterruption(Text(job["conclusion"])) || !HasCompletedStepInventory(job, steps))
         {
             return false;
         }
 
-        // Require the complete execution-step inventory from run-tests.yml. Missing or
-        // renamed steps cannot prove non-execution. GitHub gives skipped steps a
-        // started_at too: {"status":"completed","conclusion":"skipped",...}.
-        var tests = steps.Where(step => Text(Field(step, "name")) is
-            "Run tests (Linux/macOS)" or "Run tests (Windows)" or
-            "Run nuget dependent tests (Linux/macOS)" or "Run nuget dependent tests (Windows)").ToArray();
-        if (tests.Length != 4 || tests.Select(step => Text(Field(step, "name"))).Distinct().Count() != 4 ||
-            steps.Any(step => Text(Field(step, "conclusion")) != "skipped" && IsTestExecutionOrUnnamed(step)) ||
-            steps.Select(step => Field(step, "number")!.GetValue<int>()).Distinct().Count() != steps.Count)
+        var tests = KnownTestSteps(steps);
+        if (!HasCompleteTestInventory(tests) ||
+            steps.Any(step => Text(Field(step, "conclusion")) != "skipped" && IsTestExecutionOrUnnamed(step)))
         {
             return false;
         }
 
-        var firstTest = tests.Min(step => Field(step, "number")!.GetValue<int>());
+        var firstTest = tests.Min(StepNumber);
 
         // A later diagnostics upload can fail even when setup prevented test execution.
-        return steps.Any(step => IsFailureOrInterruption(Text(Field(step, "conclusion"))) &&
-            Field(step, "number")!.GetValue<int>() < firstTest);
+        return steps.Any(step => IsFailureOrInterruption(Text(Field(step, "conclusion"))) && StepNumber(step) < firstTest);
     }
+
+    private static bool HasCompletedStepInventory(JsonObject job, JsonArray steps) =>
+        Text(job["status"]) == "completed" &&
+        steps.All(step => Text(Field(step, "status")) == "completed" &&
+            IsKnownStepConclusion(Text(Field(step, "conclusion"))) &&
+            Field(step, "number") is JsonValue number && number.TryGetValue<int>(out var value) && value > 0) &&
+        steps.Select(StepNumber).Distinct().Count() == steps.Count;
+
+    // Require all four execution steps from run-tests.yml. GitHub gives skipped steps a
+    // started_at too: {"status":"completed","conclusion":"skipped",...}.
+    private static JsonNode?[] KnownTestSteps(JsonArray steps) => steps.Where(step => Text(Field(step, "name")) is
+        "Run tests (Linux/macOS)" or WindowsTestStep or
+        "Run nuget dependent tests (Linux/macOS)" or WindowsPackageTestStep).ToArray();
+
+    private static bool HasCompleteTestInventory(JsonNode?[] tests) =>
+        tests.Length == 4 && tests.Select(step => Text(Field(step, "name"))).Distinct().Count() == 4;
+
+    private static int StepNumber(JsonNode? step) => Field(step, "number")!.GetValue<int>();
 
     private static bool IsKnownStepConclusion(string? conclusion) =>
         conclusion is "success" or "skipped" || IsFailureOrInterruption(conclusion);

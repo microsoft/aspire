@@ -174,6 +174,14 @@ test execution requires TRX just like any other non-skipped test execution.
 producer identity. Current-attempt filtering and run/SHA validation still apply
 to optional diagnostic archives; stale uploads cannot contribute observations.
 
+A missing Windows TRX archive does not block analysis if the completed job's
+step metadata shows that one Windows test step passed without ignoring test
+outcomes, only post-test steps failed (including the upload), and the failure
+annotations report only `0xC0000142` (`-1073741502`). The expected archive is
+still required if a listed archive may belong to the attempt but cannot be
+read or its attempt cannot be established.
+Other jobs' artifact requirements and retry policy are unchanged.
+
 These are inherited safety limits, not financial or analysis quotas: at most
 20 selected artifacts, 100 MiB per archive, 1 GiB cumulative downloaded archives,
 10,000 ZIP entries per archive, and 1 GiB cumulative expanded result data.

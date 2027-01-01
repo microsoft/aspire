@@ -59,6 +59,13 @@ internal static class CollectionGitHubFixture
                 "check-runs/88/annotations" when scenario == "runner-missing-diagnostics" => Failure(),
                 "check-runs/88/annotations" when scenario.StartsWith("runner-confirmed-loss", StringComparison.Ordinal)
                     => fixture.Pages(request, """[[{"message":"The hosted runner lost communication with the server."}],[]]"""),
+                "check-runs/88/annotations" when scenario.StartsWith("windows-post-test-", StringComparison.Ordinal)
+                    => fixture.Pages(request, scenario switch
+                    {
+                        "windows-post-test-other-exit-code-missing-artifact" => """[[{"annotation_level":"failure","message":"Process completed with exit code 1."}],[]]""",
+                        "windows-post-test-mixed-errors-missing-artifact" => """[[{"annotation_level":"failure","message":"Process completed with exit code -1073741502."}],[{"annotation_level":"failure","message":"Hang dump file(s) detected"}]]""",
+                        _ => """[[{"annotation_level":"failure","message":"Process completed with exit code -1073741502."}],[{"annotation_level":"failure","message":"Process completed with exit code -1073741502."}]]""",
+                    }),
                 "check-runs/88/annotations" when scenario == "runner-fail-fast" => fixture.Pages(request, """[[{"message":"Cancelled after another matrix job failed"}],[]]"""),
                 "check-runs/88/annotations" when scenario.StartsWith("runner-", StringComparison.Ordinal) => fixture.Pages(request, """[[{"message":"Runner lost communication"}],[]]"""),
                 "check-runs/88/annotations" => fixture.Pages(request, "[[],[]]"),
@@ -109,6 +116,15 @@ internal static class CollectionGitHubFixture
 
     private static HttpResponseMessage JobLog(string scenario)
     {
+        if (scenario == "windows-post-test-missing-artifact")
+        {
+            return Json("""
+                2026-09-04T12:01:00Z Test run summary: Passed!
+                2026-09-04T12:01:01Z ##[error]Process completed with exit code -1073741502.
+                2026-09-04T12:01:02Z ##[error]Process completed with exit code -1073741502.
+                """);
+        }
+
         var text = scenario == "failed-noisy-logs"
             ? string.Concat(Enumerable.Range(1, 300).Select(i => $"Build FAILED: earlier failure {i}\n"))
             : "Error: token=collector-secret\n";
