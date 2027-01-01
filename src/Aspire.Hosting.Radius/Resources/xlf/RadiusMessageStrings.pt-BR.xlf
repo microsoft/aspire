@@ -1,0 +1,12 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="1.2" xsi:schemaLocation="urn:oasis:names:tc:xliff:document:1.2 xliff-core-1.2-transitional.xsd">
+  <file datatype="xml" source-language="en" target-language="pt-BR" original="../RadiusMessageStrings.resx">
+    <body>
+      <trans-unit id="UnsupportedCloudManagedAzureReference">
+        <source>Radius does not support cloud-managed Azure resources. Resource '{0}' references Azure output '{1}'. Supply the connection information for an independently provisioned service, or use a supported recipe-backed resource: Redis, SQL Server, PostgreSQL, MongoDB, RabbitMQ, or Dapr state stores and pub/sub.</source>
+        <target state="new">Radius does not support cloud-managed Azure resources. Resource '{0}' references Azure output '{1}'. Supply the connection information for an independently provisioned service, or use a supported recipe-backed resource: Redis, SQL Server, PostgreSQL, MongoDB, RabbitMQ, or Dapr state stores and pub/sub.</target>
+        <note>CLI error when publishing to Radius fails because a workload references a cloud-managed Azure resource. {0} is the workload resource name (for example, consumer). {1} is the Azure output or secret reference (for example, {vault.outputs.vaultUri}); keep the expression unchanged. Keep product names unchanged.</note>
+      </trans-unit>
+    </body>
+  </file>
+</xliff>

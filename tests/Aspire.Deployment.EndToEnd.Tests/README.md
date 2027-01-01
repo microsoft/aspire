@@ -352,7 +352,7 @@ Aspire.Deployment.EndToEnd.Tests/
 ├── AzureStorageRunModeTests.cs            # Run-mode resource commands against live Azure
 ├── PythonFastApiDeploymentTests.cs        # Python FastAPI to Azure Container Apps
 ├── RadiusStarterDeploymentTests.cs        # Starter template to Radius on AKS (rad deploy)
-├── RadiusAzureResourcesDeploymentTests.cs # Gap: cloud-managed Azure resource refs on Radius
+├── RadiusAzureResourcesDeploymentTests.cs # Publish rejects cloud-managed Azure references on Radius
 ├── TypeScriptAzureContainerAppJobDeploymentTests.cs # TypeScript AppHost ACA jobs
 ├── xunit.runner.json                  # Test runner config
 └── README.md                          # This file
@@ -423,26 +423,12 @@ Radius-specific notes:
   the recipe-created Service exists on the container port, then asserts the direct
   `webfrontend` → `apiservice` diagnostic endpoint and the `/weather` page.
 
-## Radius Azure resource injection (gap)
+## Radius publishing with unsupported Azure references
 
-`RadiusAzureResourcesDeploymentTests.PublishWithAzureKeyVaultReferenceDocumentsCurrentRadiusGap`
-documents a **current gap**, not working coverage. The Aspire Radius publisher does not translate
-cloud-managed Azure resources (Key Vault, Storage, Service Bus, Azure Managed Redis) into Radius
-resources — only portable recipe-backed resources such as `AddRedis` are mapped. When a Radius
-container `WithReference`s an Azure resource, `aspire publish` currently **hangs** resolving
-`Azure.BicepOutputReference.GetValueAsync` inside `RadiusInfrastructureBuilder.ResolveEnvironmentAsync`
-and produces no `app.bicep`. The tracking issue is
-[#18802](https://github.com/microsoft/aspire/issues/18802).
-
-Because that hang is the bug being tracked, the test is marked `[ActiveIssue("…/18802")]` and is
-**skipped** in CI. Its body asserts the **intended fail-fast behavior** — `aspire publish` should
-exit non-zero within a bounded timeout and emit no `app.bicep` — rather than the current hang, so it
-starts passing only once the gap is closed. It needs only the current-build Aspire CLI (no
-AKS/Azure deployment). When Azure resource injection is implemented (or publish is made to fail
-fast), **remove the `[ActiveIssue]` attribute** so the test runs and guards the behavior; do not
-expect it to fail automatically while skipped. Product follow-up: add Azure resource mappings, or a
-deploy-time bridge from Azure Bicep outputs to Radius container env/connections, and fail fast
-instead of hanging.
+`RadiusAzureResourcesDeploymentTests.PublishWithAzureKeyVaultReferenceFailsFast` verifies that
+`aspire publish` rejects a Radius workload's Azure Key Vault reference with an actionable
+diagnostic before writing `app.bicep`. The test needs the current-build Aspire CLI, but doesn't
+deploy to Azure or require a Radius cluster.
 
 ## TypeScript deployment coverage
 

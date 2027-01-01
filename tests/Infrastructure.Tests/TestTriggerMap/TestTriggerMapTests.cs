@@ -768,6 +768,7 @@ public sealed class TestTriggerMapTests
     [Theory]
     [InlineData("src/Aspire.Hosting.Dotnet/Aspire.Hosting.Dotnet.csproj", "Aspire.Hosting.Dotnet")]
     [InlineData("src/Aspire.Hosting.Foundry/Aspire.Hosting.Foundry.csproj", "Aspire.Hosting.Foundry")]
+    [InlineData("src/Aspire.Hosting.Radius/Publishing/RadiusInfrastructureBuilder.cs", "Aspire.Hosting.Radius")]
     public void DeploymentE2eIsSelectedWhenRuntimeHostingDependencyIsAffected(string path, string affectedProject)
     {
         var result = SelectWithRealMap(path, affectedProject);
