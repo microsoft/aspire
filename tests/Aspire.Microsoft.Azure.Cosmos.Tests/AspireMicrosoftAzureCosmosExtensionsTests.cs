@@ -133,6 +133,80 @@ public class AspireMicrosoftAzureCosmosExtensionsTests
     }
 
     [Fact]
+    public void AddAzureCosmosContainer_ReadsNamesFromConfigSectionConnectionString()
+    {
+        var builder = Host.CreateEmptyApplicationBuilder(null);
+        var expectedEndpoint = "https://localhost:8081/";
+
+        // Azure Functions projects get the connection string in the config section, not in ConnectionStrings.
+        builder.Configuration.AddInMemoryCollection([
+            new KeyValuePair<string, string?>(
+                "Aspire:Microsoft:Azure:Cosmos:cosmos:ConnectionString",
+                $"AccountKey=fake;AccountEndpoint={expectedEndpoint};Database=testdb;Container=testcontainer")
+        ]);
+
+        builder.AddAzureCosmosContainer("cosmos");
+
+        using var host = builder.Build();
+        var container = host.Services.GetRequiredService<Container>();
+
+        Assert.Equal("testcontainer", container.Id);
+        Assert.Equal("testdb", container.Database.Id);
+        Assert.Equal(expectedEndpoint, container.Database.Client.Endpoint.ToString());
+    }
+
+    [Theory]
+    [InlineData("placeholder")]
+    [InlineData("AccountKey=a;AccountKey=b")]
+    public void AddAzureCosmosClient_ConfigureSettingsReplacesUnparseableConfigSectionConnectionString(string placeholder)
+    {
+        var builder = Host.CreateEmptyApplicationBuilder(null);
+        var expectedEndpoint = "https://localhost:8081/";
+
+        builder.Configuration.AddInMemoryCollection([
+            new KeyValuePair<string, string?>("Aspire:Microsoft:Azure:Cosmos:cosmos:ConnectionString", placeholder)
+        ]);
+
+        builder.AddAzureCosmosClient("cosmos", settings =>
+        {
+            Assert.Equal(placeholder, settings.ConnectionString);
+            settings.ConnectionString = $"AccountEndpoint={expectedEndpoint};AccountKey=fake;";
+        });
+
+        using var host = builder.Build();
+        var client = host.Services.GetRequiredService<CosmosClient>();
+
+        Assert.Equal(expectedEndpoint, client.Endpoint.ToString());
+    }
+
+    [Fact]
+    public void AddAzureCosmosContainer_ConfigureSettingsOverridesConfigSectionConnectionString()
+    {
+        var builder = Host.CreateEmptyApplicationBuilder(null);
+        var expectedEndpoint = "https://localhost:8082/";
+
+        builder.Configuration.AddInMemoryCollection([
+            new KeyValuePair<string, string?>(
+                "Aspire:Microsoft:Azure:Cosmos:cosmos:ConnectionString",
+                "AccountKey=fake;AccountEndpoint=https://localhost:8081/;Database=testdb;Container=testcontainer")
+        ]);
+
+        builder.AddAzureCosmosContainer("cosmos", settings =>
+        {
+            settings.ConnectionString = $"AccountEndpoint={expectedEndpoint};AccountKey=fake;";
+            settings.DatabaseName = "otherdb";
+            settings.ContainerName = "othercontainer";
+        });
+
+        using var host = builder.Build();
+        var container = host.Services.GetRequiredService<Container>();
+
+        Assert.Equal("othercontainer", container.Id);
+        Assert.Equal("otherdb", container.Database.Id);
+        Assert.Equal(expectedEndpoint, container.Database.Client.Endpoint.ToString());
+    }
+
+    [Fact]
     public void AddKeyedAzureCosmosDatabase_RegistersDatabaseService()
     {
         var builder = Host.CreateEmptyApplicationBuilder(null);

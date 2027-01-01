@@ -197,6 +197,16 @@ public static class AspireMicrosoftAzureCosmosExtensions
         configSection.Bind(settings);
         namedConfigSection.Bind(settings);
 
+        // Azure Functions projects get no ConnectionStrings entry; the hosting integration puts the
+        // connection string, with the database and container names, in the configuration section.
+        // A value that doesn't parse is left alone: configureSettings may replace it.
+        if (cosmosConnectionInfo is null &&
+            !string.IsNullOrEmpty(settings.ConnectionString) &&
+            StableConnectionStringBuilder.TryParse(settings.ConnectionString, out _))
+        {
+            cosmosConnectionInfo = CosmosUtils.ParseConnectionString(settings.ConnectionString);
+        }
+
         if (cosmosConnectionInfo is { AccountEndpoint: { } accountEndpoint })
         {
             settings.AccountEndpoint = accountEndpoint;
