@@ -1181,6 +1181,15 @@ namespace Aspire.Hosting
         public static ApplicationModel.IResourceBuilder<T> PublishAsDockerFile<T>(this ApplicationModel.IResourceBuilder<T> builder, System.Action<ApplicationModel.IResourceBuilder<ApplicationModel.ContainerResource>>? configure = null)
             where T : ApplicationModel.ProjectResource { throw null; }
 
+        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPROJECTS001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        [AspireExportIgnore(Reason = "Integration-authoring endpoint policy; not an AppHost SDK export.")]
+        public static bool ShouldInjectEndpointEnvironment(this ApplicationModel.IResource resource, ApplicationModel.EndpointReference endpoint) { throw null; }
+
+        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPROJECTS001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        [AspireExportIgnore(Reason = "Integration-authoring API that requires .NET project metadata; not an AppHost SDK export.")]
+        public static ApplicationModel.IResourceBuilder<TResource> WithDotnetBaseDefaults<TResource>(this ApplicationModel.IResourceBuilder<TResource> builder, ProjectResourceOptions options)
+            where TResource : class, ApplicationModel.IResourceWithEnvironment, ApplicationModel.IResourceWithEndpoints, ApplicationModel.IResourceWithArgs { throw null; }
+
         [AspireExportIgnore(Reason = "Uses Func<EndpointAnnotation, bool> which is not ATS-compatible. The ATS-friendly implementation is in src/Aspire.Hosting/Ats/CoreExports.cs and accepts endpoint names instead of a predicate.")]
         public static ApplicationModel.IResourceBuilder<ApplicationModel.ProjectResource> WithEndpointsInEnvironment(this ApplicationModel.IResourceBuilder<ApplicationModel.ProjectResource> builder, System.Func<ApplicationModel.EndpointAnnotation, bool> filter) { throw null; }
 
@@ -3729,6 +3738,30 @@ namespace Aspire.Hosting.ApplicationModel
         public static readonly NetworkIdentifier PublicInternet;
     }
 
+    public static partial class KnownParameterValueSources
+    {
+        [AspireValue("KnownParameterValueSources")]
+        public const string Code = "code";
+        [AspireValue("KnownParameterValueSources")]
+        public const string CommandLine = "command-line";
+        [AspireValue("KnownParameterValueSources")]
+        public const string ConfigurationFile = "configuration-file";
+        [AspireValue("KnownParameterValueSources")]
+        public const string DefaultValue = "default-value";
+        [AspireValue("KnownParameterValueSources")]
+        public const string EnvironmentVariable = "environment-variable";
+        [AspireValue("KnownParameterValueSources")]
+        public const string Generated = "generated";
+        [AspireValue("KnownParameterValueSources")]
+        public const string InMemoryConfiguration = "in-memory-configuration";
+        [AspireValue("KnownParameterValueSources")]
+        public const string OtherConfigurationProvider = "other-configuration-provider";
+        [AspireValue("KnownParameterValueSources")]
+        public const string UserInput = "user-input";
+        [AspireValue("KnownParameterValueSources")]
+        public const string UserSecrets = "user-secrets";
+    }
+
     public static partial class KnownResourceCommands
     {
         public static readonly string DeleteParameterCommand;
@@ -3955,6 +3988,9 @@ namespace Aspire.Hosting.ApplicationModel
 
         public string ValueExpression { get { throw null; } }
 
+        [AspireExportIgnore(Reason = "Raw callback delegate is not ATS-compatible.")]
+        public static ParameterResource Create(string name, System.Func<ParameterDefault?, ParameterValue> callback, bool secret = false) { throw null; }
+
         public System.Threading.Tasks.ValueTask<string?> GetValueAsync(ValueProviderContext context, System.Threading.CancellationToken cancellationToken) { throw null; }
 
         public System.Threading.Tasks.ValueTask<string?> GetValueAsync(System.Threading.CancellationToken cancellationToken) { throw null; }
@@ -3970,6 +4006,19 @@ namespace Aspire.Hosting.ApplicationModel
         public bool TrySetException(System.Exception exception) { throw null; }
 
         public bool TrySetValue(string? value) { throw null; }
+    }
+
+    public readonly partial struct ParameterValue
+    {
+        private readonly object _dummy;
+        private readonly int _dummyPrimitive;
+        public ParameterValue(string? value, string? source, string? sourcePath = null) { }
+
+        public string? Source { get { throw null; } }
+
+        public string? SourcePath { get { throw null; } }
+
+        public string? Value { get { throw null; } }
     }
 
     [System.Diagnostics.DebuggerDisplay("Type = {GetType().Name,nq}, Mode = {Mode}")]
@@ -4102,6 +4151,10 @@ namespace Aspire.Hosting.ApplicationModel
         [System.Text.Json.Serialization.JsonPropertyName("build_environment")]
         [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         public System.Collections.Generic.Dictionary<string, string>? BuildEnvironment { get { throw null; } set { } }
+
+        [System.Text.Json.Serialization.JsonPropertyName("build_environment_suppress")]
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public string[]? BuildEnvironmentSuppress { get { throw null; } set { } }
 
         [System.Text.Json.Serialization.JsonPropertyName("build_working_directory")]
         [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
@@ -5769,6 +5822,10 @@ namespace Aspire.Hosting.Publishing
     [System.Diagnostics.CodeAnalysis.Experimental("ASPIRECONTAINERRUNTIME001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public sealed partial class ComposeServicePort
     {
+        public string? HostAddress { get { throw null; } init { } }
+
+        public string? Protocol { get { throw null; } init { } }
+
         public int? PublishedPort { get { throw null; } init { } }
 
         public int? TargetPort { get { throw null; } init { } }
