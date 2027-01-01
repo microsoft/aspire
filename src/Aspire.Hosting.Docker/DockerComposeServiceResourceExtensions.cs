@@ -43,7 +43,7 @@ internal static class DockerComposeServiceResourceExtensions
 
             if (value is IResourceWithConnectionString csrs)
             {
-                value = csrs.ConnectionStringExpression;
+                value = csrs.GetConnectionStringExpression();
                 continue;
             }
 

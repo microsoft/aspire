@@ -69,7 +69,7 @@ public class PostgresServerResource : ContainerResource, IResourceWithConnection
         {
             if (this.TryGetLastAnnotation<ConnectionStringRedirectAnnotation>(out var connectionStringAnnotation))
             {
-                return connectionStringAnnotation.Resource.ConnectionStringExpression;
+                return connectionStringAnnotation.Resource.GetConnectionStringExpression();
             }
 
             return ConnectionString;
@@ -85,7 +85,7 @@ public class PostgresServerResource : ContainerResource, IResourceWithConnection
     {
         if (this.TryGetLastAnnotation<ConnectionStringRedirectAnnotation>(out var connectionStringAnnotation))
         {
-            return connectionStringAnnotation.Resource.GetConnectionStringAsync(cancellationToken);
+            return connectionStringAnnotation.Resource.GetValueProvider<IResourceWithConnectionString>().GetValueAsync(cancellationToken);
         }
 
         return ConnectionStringExpression.GetValueAsync(cancellationToken);
@@ -112,6 +112,11 @@ public class PostgresServerResource : ContainerResource, IResourceWithConnection
     internal void AddDatabase(string name, string databaseName)
     {
         _databases.TryAdd(name, databaseName);
+    }
+
+    internal void AddDatabase(PostgresDatabaseResource database)
+    {
+        AddDatabase(database.Name, database.DatabaseName);
     }
 
     // Expose Host and Port properties for convenience,

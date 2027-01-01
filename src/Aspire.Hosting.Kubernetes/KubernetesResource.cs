@@ -683,7 +683,7 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
 
             if (value is IResourceWithConnectionString csrs)
             {
-                value = csrs.ConnectionStringExpression;
+                value = csrs.GetConnectionStringExpression();
                 continue;
             }
 
@@ -984,7 +984,7 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
             EndpointReferenceExpression => false,
             ParameterResource => false,
             ConnectionStringReference cs => IsUnresolvedAtPublishTime(cs.ConnectionStringExpression),
-            IResourceWithConnectionString csrs => IsUnresolvedAtPublishTime(csrs.ConnectionStringExpression),
+            IResourceWithConnectionString csrs => IsUnresolvedAtPublishTime(csrs.GetConnectionStringExpression()),
             ReferenceExpression expr => expr.ValueProviders.Any(IsUnresolvedAtPublishTime),
             // Any other IManifestExpressionProvider that also implements IValueProvider
             // is a deferred source (e.g., BicepOutputReference)

@@ -4,6 +4,7 @@
 #pragma warning disable ASPIREDURABLETASK001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Azure.DurableTask;
 using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
 
@@ -28,7 +29,11 @@ public class DurableTaskResourceExtensionsTests(ITestOutputHelper testOutputHelp
             });
 
         var connectionString = await dts.Resource.ConnectionStringExpression.GetValueAsync(default);
+        var provider = dts.Resource.GetEffectiveCapability<IResourceWithConnectionString>();
+        var projection = Assert.IsType<DurableTaskSchedulerEmulatorResource>(provider);
 
+        Assert.Same(dts.Resource, projection.GetOwnerOrSelf());
+        Assert.Equal(dts.Resource.ConnectionStringExpression.ValueExpression, provider.ConnectionStringExpression.ValueExpression);
         Assert.Equal(expectedConnectionString, connectionString);
     }
 
@@ -201,8 +206,9 @@ public class DurableTaskResourceExtensionsTests(ITestOutputHelper testOutputHelp
     {
         using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
+        DurableTaskSchedulerEmulatorResource? projection = null;
         var dts = builder.AddDurableTaskScheduler("dts")
-            .RunAsEmulator();
+            .RunAsEmulator(container => projection = container.Resource);
 
         Assert.True(dts.Resource.IsEmulator);
 
@@ -230,6 +236,7 @@ public class DurableTaskResourceExtensionsTests(ITestOutputHelper testOutputHelp
         Assert.NotNull(dashboard);
         Assert.Equal(8082, dashboard.TargetPort);
         Assert.Equal("http", dashboard.UriScheme);
+        ProjectionTestHelpers.AssertProjection(dts, Assert.IsType<DurableTaskSchedulerEmulatorResource>(projection));
     }
 
     [Fact]

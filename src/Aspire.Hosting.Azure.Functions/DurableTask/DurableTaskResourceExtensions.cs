@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+#pragma warning disable ASPIREPROJECTIONS001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
+
 using System.Diagnostics.CodeAnalysis;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure.DurableTask;
@@ -154,21 +156,13 @@ public static class DurableTaskResourceExtensions
                {
                    c.DisplayText = "Manage";
                    c.DisplayOrder = 1;
-               })
-               .WithAnnotation(new ContainerImageAnnotation
-               {
-                   Registry = DurableTaskSchedulerEmulatorContainerImageTags.Registry,
-                   Image = DurableTaskSchedulerEmulatorContainerImageTags.Image,
-                   Tag = DurableTaskSchedulerEmulatorContainerImageTags.Tag
                });
 
-        var emulatorResource = new DurableTaskSchedulerEmulatorResource(builder.Resource);
-
-        var surrogateBuilder =
-            builder
-                .ApplicationBuilder
-                .CreateResourceBuilder(emulatorResource)
-                .WithEnvironment(
+        return builder.RunAsContainerImage<DurableTaskSchedulerResource, DurableTaskSchedulerEmulatorResource>(
+            $"{DurableTaskSchedulerEmulatorContainerImageTags.Registry}/{DurableTaskSchedulerEmulatorContainerImageTags.Image}:{DurableTaskSchedulerEmulatorContainerImageTags.Tag}",
+            container =>
+            {
+                container.WithEnvironment(
                     context =>
                     {
                         ReferenceExpressionBuilder namesBuilder = new();
@@ -191,13 +185,11 @@ public static class DurableTaskResourceExtensions
 
                             namesBuilder.AppendFormatted(durableTaskHubNames[i]);
                         }
-
                         context.EnvironmentVariables["DTS_TASK_HUB_NAMES"] = namesBuilder.Build();
                     });
 
-        configureContainer?.Invoke(surrogateBuilder);
-
-        return builder;
+                configureContainer?.Invoke(container);
+            });
     }
 
     /// <summary>

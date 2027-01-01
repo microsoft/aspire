@@ -229,7 +229,7 @@ internal sealed class AzureAppServiceWebsiteContext(
 
         if (value is IResourceWithConnectionString csrs)
         {
-            return ProcessValue(csrs.ConnectionStringExpression, secretType, parent, isSlot);
+            return ProcessValue(csrs.GetConnectionStringExpression(), secretType, parent, isSlot);
         }
 
         if (value is BicepOutputReference output)

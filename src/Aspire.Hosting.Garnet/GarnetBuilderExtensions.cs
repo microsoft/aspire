@@ -115,7 +115,7 @@ public static class GarnetBuilderExtensions
 
         builder.Eventing.Subscribe<ConnectionStringAvailableEvent>(garnet, async (@event, ct) =>
         {
-            connectionString = await garnet.ConnectionStringExpression.GetValueAsync(
+            connectionString = await garnet.GetValueProvider<IResourceWithConnectionString>().GetValueAsync(
                 ValueProviderContext.ForHost(builder.ExecutionContext, garnet), ct).ConfigureAwait(false);
 
             if (connectionString == null)

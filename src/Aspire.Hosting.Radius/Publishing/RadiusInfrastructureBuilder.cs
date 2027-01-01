@@ -1719,8 +1719,8 @@ internal sealed class RadiusInfrastructureBuilder
             resolved[resource] = resolvedType;
             var resourceType = resolvedType.ResourceType;
 
-            if (resource is IDotnetProgramResource ||
-                (resource is ContainerResource && resourceType == RadiusResourceTypes.Containers))
+            if ((resource is IDotnetProgramResource && !resource.IsContainer()) ||
+                (resource.IsContainer() && resourceType == RadiusResourceTypes.Containers))
             {
                 compute.Add(resource);
             }
@@ -2052,21 +2052,8 @@ internal sealed class RadiusInfrastructureBuilder
 
     private static string GetContainerImage(IResource resource)
     {
-        var imageAnnotation = resource.Annotations.OfType<ContainerImageAnnotation>().FirstOrDefault();
-
-        if (imageAnnotation is not null)
+        if (resource.TryGetContainerImageName(useBuiltImage: false, out var image))
         {
-            var image = imageAnnotation.Image;
-            if (!string.IsNullOrEmpty(imageAnnotation.Tag))
-            {
-                image = $"{image}:{imageAnnotation.Tag}";
-            }
-
-            if (!string.IsNullOrEmpty(imageAnnotation.Registry))
-            {
-                image = $"{imageAnnotation.Registry}/{image}";
-            }
-
             return image;
         }
 
@@ -3083,7 +3070,8 @@ internal sealed class RadiusInfrastructureBuilder
                     continue;
                 }
 
-                foreach (var (propertyName, connectionProperty) in withConnectionString.GetConnectionProperties())
+                var connectionStringProvider = withConnectionString.GetEffectiveCapability<IResourceWithConnectionString>() ?? withConnectionString;
+                foreach (var (propertyName, connectionProperty) in connectionStringProvider.GetConnectionProperties())
                 {
                     if (KeyMatchesSplattedProperty(key, propertyName, prefixes) &&
                         string.Equals(connectionProperty.ValueExpression, valueExpression, StringComparison.Ordinal))
@@ -3315,7 +3303,8 @@ internal sealed class RadiusInfrastructureBuilder
 
     private static ReferenceExpression? FindConnectionProperty(IResourceWithConnectionString resource, string key)
     {
-        foreach (var property in resource.GetConnectionProperties())
+        var provider = resource.GetEffectiveCapability<IResourceWithConnectionString>() ?? resource;
+        foreach (var property in provider.GetConnectionProperties())
         {
             if (string.Equals(property.Key, key, StringComparison.OrdinalIgnoreCase))
             {
@@ -4193,7 +4182,7 @@ internal sealed class RadiusInfrastructureBuilder
                 return;
             case IResourceWithConnectionString resourceWithConnectionString:
                 RecordConnectionStringConsumption(resourceWithConnectionString, owner);
-                await ResolveEnvPartsAsync(resourceWithConnectionString.ConnectionStringExpression, owner, parts, ResolveToParent(resourceWithConnectionString), allowRecipeSubstitutions).ConfigureAwait(false);
+                await ResolveEnvPartsAsync(resourceWithConnectionString.GetConnectionStringExpression(), owner, parts, ResolveToParent(resourceWithConnectionString), allowRecipeSubstitutions).ConfigureAwait(false);
                 return;
             case ReferenceExpression referenceExpression:
                 RecordConnectionStringExpressionConsumption(referenceExpression, owner);
@@ -4579,7 +4568,7 @@ internal sealed class RadiusInfrastructureBuilder
                 return IsDeploymentSubstituted(connectionStringReference.ConnectionStringExpression, visited);
 
             case IResourceWithConnectionString resourceWithConnectionString:
-                return IsDeploymentSubstituted(resourceWithConnectionString.ConnectionStringExpression, visited);
+                return IsDeploymentSubstituted(resourceWithConnectionString.GetConnectionStringExpression(), visited);
 
             case IFormattable:
                 return false;

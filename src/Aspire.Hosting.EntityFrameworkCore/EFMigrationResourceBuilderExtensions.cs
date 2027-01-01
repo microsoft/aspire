@@ -7,7 +7,6 @@ using Aspire.Hosting.ApplicationModel;
 using System.Globalization;
 using Aspire.Hosting.EntityFrameworkCore;
 using Aspire.Hosting.EntityFrameworkCore.Resources;
-using Aspire.Hosting.Pipelines;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -348,11 +347,6 @@ public static class EFMigrationResourceBuilderExtensions
         builder.WithImage(migrationResource.Name);
         builder.WithDockerfileFactory(buildContext, _ => Task.FromResult(GenerateDockerfile(migrationResource)));
 
-        // WithDockerfileFactory replaces any existing PipelineStepAnnotation on the resource with
-        // its build/push annotation (via EnsureBuildAndPushPipelineAnnotations' Replace mode). That
-        // wipes the migration step factory registered by AddEFMigrationsCore, so re-register it.
-        builder.WithPipelineStepFactory(EFResourceBuilderExtensions.CreateMigrationPipelineStep);
-
         // Once the application model is finalized we know which IResourceWithConnectionString
         // dependencies the user declared via WithReference or WaitFor.
         // Forward them through the standard environment callback so the compute environment
@@ -362,7 +356,7 @@ public static class EFMigrationResourceBuilderExtensions
         {
             var connectionStringResource = GetSingleConnectionStringResource(migrationResource);
             var envVar = ConnectionStringEnvironmentVariableNames
-                .Create(connectionStringResource, connectionStringResource.Name)
+                .Create(connectionStringResource.GetEffectiveCapability<IResourceWithConnectionString>() ?? connectionStringResource, connectionStringResource.Name)
                 .PortableName;
 
             migrationResource.Annotations.Add(new EnvironmentCallbackAnnotation(context =>
@@ -549,7 +543,7 @@ public static class EFMigrationResourceBuilderExtensions
         var primary = GetSingleConnectionStringResource(migrationResource);
 
         var envVarName = ConnectionStringEnvironmentVariableNames
-            .Create(primary, primary.Name)
+            .Create(primary.GetEffectiveCapability<IResourceWithConnectionString>() ?? primary, primary.Name)
             .PortableName;
 
         var baseImage = ResolveBaseImage(migrationResource);

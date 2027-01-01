@@ -218,8 +218,17 @@ public class ReferenceExpression : IExpressionValue, IManifestExpressionProvider
         }
     }
 
-    private static ValueTask<string?> ResolveValueProviderAsync(IValueProvider provider, ValueProviderContext context, CancellationToken cancellationToken) =>
-        provider.GetValueAsync(context.EnterResolution(provider), cancellationToken);
+    private static ValueTask<string?> ResolveValueProviderAsync(IValueProvider provider, ValueProviderContext context, CancellationToken cancellationToken)
+    {
+        // A connection-string resource nested in an expression must honor the projection selected for it. The
+        // reference shares the resource's resolution identity, so cycle detection is unchanged.
+        if (provider is IResourceWithConnectionString resource and not ConnectionStringParameterResource)
+        {
+            provider = new ConnectionStringReference(resource, optional: true);
+        }
+
+        return provider.GetValueAsync(context.EnterResolution(provider), cancellationToken);
+    }
 
     /// <summary>
     /// Gets the value of the expression. The final string value after evaluating the format string and its parameters.

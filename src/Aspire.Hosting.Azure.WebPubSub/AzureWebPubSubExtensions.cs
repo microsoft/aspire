@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIREAZURE003 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
+#pragma warning disable ASPIREPROJECTIONS001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 
 using System.Globalization;
 using System.Text;
@@ -144,75 +145,72 @@ public static class AzureWebPubSubExtensions
             return builder;
         }
 
-        builder.WithAnnotation(new EmulatorResourceAnnotation())
-            .WithEndpoint(name: "emulator", targetPort: 8080, scheme: "http")
-            .WithAnnotation(new ContainerImageAnnotation
-            {
-                Registry = WebPubSubEmulatorContainerImageTags.Registry,
-                Image = WebPubSubEmulatorContainerImageTags.Image,
-                Tag = WebPubSubEmulatorContainerImageTags.Tag
-            });
-
         // Hubs are configured inside the emulator container rather than provisioned in Azure.
         foreach (var hub in builder.Resource.Hubs.Values)
         {
             MarkHubAsEmulated(hub);
         }
 
-        var surrogate = new AzureWebPubSubEmulatorResource(builder.Resource);
-        var surrogateBuilder = builder.ApplicationBuilder.CreateResourceBuilder(surrogate);
-        surrogateBuilder.WithEnvironment("WebPubSub__AccessKey", AzureWebPubSubResource.EmulatorAccessKey)
-            .WithEnvironment(context =>
+        // The projection shares the owner's annotation collection, so configuration applied through either builder
+        // is observed by both. The owner stays the only member of the application model.
+        builder.RunAsContainerImage<AzureWebPubSubResource, AzureWebPubSubEmulatorResource>(
+            $"{WebPubSubEmulatorContainerImageTags.Registry}/{WebPubSubEmulatorContainerImageTags.Image}:{WebPubSubEmulatorContainerImageTags.Tag}",
+            container =>
             {
-                // File callbacks are opaque to dependency discovery. Expose the URL expressions so
-                // Aspire allocates the callback endpoints on the container network before creating files.
-                var index = 0;
-                foreach (var hub in builder.Resource.Hubs.Values)
-                {
-                    foreach (var handler in hub.EventHandlers)
+                container
+                    // Mark this resource as an emulator for consistent resource identification and tooling support.
+                    .WithAnnotation(new EmulatorResourceAnnotation())
+                    .WithEndpoint(name: "emulator", targetPort: 8080, scheme: "http")
+                    .WithEnvironment("WebPubSub__AccessKey", AzureWebPubSubResource.EmulatorAccessKey)
+                    .WithEnvironment(context =>
                     {
-                        context.EnvironmentVariables[$"WEBPUBSUB_EVENT_HANDLER_URL_{index++}"] = handler.url;
-                    }
-                }
-            })
-            .WithContainerFiles("/app", async (_, cancellationToken) =>
-            {
-                // JSON preserves hub names containing '__', which environment configuration treats as separators.
-                // Read settings at startup so AddHub/AddEventHandler can follow RunAsEmulator.
-                var hubs = new JsonObject();
-                var valueContext = new ValueProviderContext
-                {
-                    Caller = builder.Resource,
-                    ExecutionContext = builder.ApplicationBuilder.ExecutionContext
-                };
-                foreach (var hub in builder.Resource.Hubs.Values)
-                {
-                    var handlers = new JsonArray();
-                    foreach (var (url, userEvents, systemEvents, auth) in hub.EventHandlers)
-                    {
-                        if (auth is not null)
+                        // File callbacks are opaque to dependency discovery. Expose the URL expressions so
+                        // Aspire allocates the callback endpoints on the container network before creating files.
+                        var index = 0;
+                        foreach (var hub in builder.Resource.Hubs.Values)
                         {
-                            throw new NotSupportedException($"The Web PubSub emulator does not support event handler authentication for hub '{hub.HubName}'.");
+                            foreach (var handler in hub.EventHandlers)
+                            {
+                                context.EnvironmentVariables[$"WEBPUBSUB_EVENT_HANDLER_URL_{index++}"] = handler.url;
+                            }
+                        }
+                    })
+                    .WithContainerFiles("/app", async (_, cancellationToken) =>
+                    {
+                        // JSON preserves hub names containing '__', which environment configuration treats as separators.
+                        // Read settings at startup so AddHub/AddEventHandler can follow RunAsEmulator.
+                        var hubs = new JsonObject();
+                        var valueContext = new ValueProviderContext
+                        {
+                            Caller = builder.Resource,
+                            ExecutionContext = builder.ApplicationBuilder.ExecutionContext
+                        };
+                        foreach (var hub in builder.Resource.Hubs.Values)
+                        {
+                            var handlers = new JsonArray();
+                            foreach (var (url, userEvents, systemEvents, auth) in hub.EventHandlers)
+                            {
+                                if (auth is not null)
+                                {
+                                    throw new NotSupportedException($"The Web PubSub emulator does not support event handler authentication for hub '{hub.HubName}'.");
+                                }
+
+                                handlers.Add(new JsonObject
+                                {
+                                    ["UrlTemplate"] = await url.GetValueAsync(valueContext, cancellationToken).ConfigureAwait(false),
+                                    ["EventPattern"] = userEvents,
+                                    ["SystemEvents"] = new JsonArray((systemEvents ?? []).Select(e => (JsonNode?)JsonValue.Create(e)).ToArray())
+                                });
+                            }
+                            hubs[hub.HubName] = new JsonObject { ["EventHandlers"] = handlers };
                         }
 
-                        handlers.Add(new JsonObject
-                        {
-                            ["UrlTemplate"] = await url.GetValueAsync(valueContext, cancellationToken).ConfigureAwait(false),
-                            ["EventPattern"] = userEvents,
-                            ["SystemEvents"] = new JsonArray((systemEvents ?? []).Select(e => (JsonNode?)JsonValue.Create(e)).ToArray())
-                        });
-                    }
-                    hubs[hub.HubName] = new JsonObject { ["EventHandlers"] = handlers };
-                }
+                        var config = new JsonObject { ["WebPubSub"] = new JsonObject { ["Hubs"] = hubs } };
+                        return [new ContainerFile { Name = "appsettings.json", Contents = config.ToJsonString() }];
+                    });
 
-                var config = new JsonObject { ["WebPubSub"] = new JsonObject { ["Hubs"] = hubs } };
-                return [new ContainerFile { Name = "appsettings.json", Contents = config.ToJsonString() }];
+                configureContainer?.Invoke(container);
             });
-
-        if (configureContainer is not null)
-        {
-            configureContainer(surrogateBuilder);
-        }
 
         return builder.WithHttpHealthCheck("/api/health", endpointName: "emulator");
     }

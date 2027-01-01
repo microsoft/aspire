@@ -46,7 +46,7 @@ public static class RabbitMQBuilderExtensions
 
         builder.Eventing.Subscribe<ConnectionStringAvailableEvent>(rabbitMq, async (@event, ct) =>
         {
-            connectionString = await rabbitMq.ConnectionStringExpression.GetValueAsync(
+            connectionString = await rabbitMq.GetValueProvider<IResourceWithConnectionString>().GetValueAsync(
                 ValueProviderContext.ForHost(builder.ExecutionContext, rabbitMq), ct).ConfigureAwait(false);
 
             if (connectionString == null)

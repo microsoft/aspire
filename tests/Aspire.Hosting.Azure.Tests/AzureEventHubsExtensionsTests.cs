@@ -20,11 +20,26 @@ namespace Aspire.Hosting.Azure.Tests;
 public class AzureEventHubsExtensionsTests(ITestOutputHelper testOutputHelper)
 {
     [Fact]
+    public void EmulatorProjectionProvidesChildConnectionStrings()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var eventHubs = builder.AddAzureEventHubs("eventhubs").RunAsEmulator();
+        var hub = eventHubs.AddHub("hub");
+        var consumerGroup = hub.AddConsumerGroup("consumer");
+
+        var provider = eventHubs.Resource.GetEffectiveCapability<IResourceWithConnectionString>();
+
+        Assert.IsType<AzureEventHubsEmulatorResource>(provider);
+        Assert.Equal($"{provider.ConnectionStringExpression.ValueExpression};EntityPath=hub", hub.Resource.ConnectionStringExpression.ValueExpression);
+        Assert.Equal($"{provider.ConnectionStringExpression.ValueExpression};EntityPath=hub;ConsumerGroup=consumer", consumerGroup.Resource.ConnectionStringExpression.ValueExpression);
+    }
+
+    [Fact]
     public void RunAsEmulatorWaitsForBackingStorage()
     {
         using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         var eventHubs = builder.AddAzureEventHubs("eventhubs").RunAsEmulator();
-        var storage = Assert.Single(builder.Resources.OfType<AzureStorageResource>());
+        var storage = Assert.Single(builder.Resources.GetResourceOwners().OfType<AzureStorageResource>());
         var wait = Assert.Single(eventHubs.Resource.Annotations.OfType<WaitAnnotation>());
         Assert.Same(storage, wait.Resource);
         Assert.Equal(WaitType.WaitUntilHealthy, wait.WaitType);
@@ -357,7 +372,7 @@ public class AzureEventHubsExtensionsTests(ITestOutputHelper testOutputHelper)
 
         using var app = builder.Build();
 
-        var eventHubsEmulatorResource = builder.Resources.OfType<AzureEventHubsResource>().Single(x => x is { } eventHubsResource && eventHubsResource.IsEmulator);
+        var eventHubsEmulatorResource = builder.Resources.OfType<AzureEventHubsEmulatorResource>().Single();
         var configAnnotation = eventHubsEmulatorResource.Annotations.OfType<ContainerFileSystemCallbackAnnotation>().Single();
 
         Assert.Equal("/Eventhubs_Emulator/ConfigFiles", configAnnotation.DestinationPath);
@@ -414,7 +429,7 @@ public class AzureEventHubsExtensionsTests(ITestOutputHelper testOutputHelper)
 
         using var app = builder.Build();
 
-        var eventHubsEmulatorResource = builder.Resources.OfType<AzureEventHubsResource>().Single(x => x is { } eventHubsResource && eventHubsResource.IsEmulator);
+        var eventHubsEmulatorResource = builder.Resources.OfType<AzureEventHubsEmulatorResource>().Single();
         var configAnnotation = eventHubsEmulatorResource.Annotations.OfType<ContainerFileSystemCallbackAnnotation>().Single();
 
         Assert.Equal("/Eventhubs_Emulator/ConfigFiles", configAnnotation.DestinationPath);
@@ -484,7 +499,7 @@ public class AzureEventHubsExtensionsTests(ITestOutputHelper testOutputHelper)
 
         using var app = builder.Build();
 
-        var eventHubsEmulatorResource = builder.Resources.OfType<AzureEventHubsResource>().Single(x => x is { } eventHubsResource && eventHubsResource.IsEmulator);
+        var eventHubsEmulatorResource = builder.Resources.OfType<AzureEventHubsEmulatorResource>().Single();
         var configAnnotation = eventHubsEmulatorResource.Annotations.OfType<ContainerFileSystemCallbackAnnotation>().Single();
 
         Assert.Equal("/Eventhubs_Emulator/ConfigFiles", configAnnotation.DestinationPath);
@@ -643,12 +658,14 @@ public class AzureEventHubsExtensionsTests(ITestOutputHelper testOutputHelper)
     public void RunAsEmulatorAppliesEmulatorResourceAnnotation()
     {
         using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        AzureEventHubsEmulatorResource? projection = null;
         var eventHubs = builder.AddAzureEventHubs("eventhubs")
-                              .RunAsEmulator();
+                              .RunAsEmulator(container => projection = container.Resource);
 
         // Verify that the EmulatorResourceAnnotation is applied
         Assert.True(eventHubs.Resource.IsEmulator());
         Assert.Contains(eventHubs.Resource.Annotations, a => a is EmulatorResourceAnnotation);
+        ProjectionTestHelpers.AssertProjection(eventHubs, Assert.IsType<AzureEventHubsEmulatorResource>(projection));
     }
 
     [Fact]

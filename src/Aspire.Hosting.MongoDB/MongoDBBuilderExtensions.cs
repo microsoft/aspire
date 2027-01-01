@@ -99,7 +99,7 @@ public static class MongoDBBuilderExtensions
             })
             .OnConnectionStringAvailable(async (resource, @event, ct) =>
             {
-                connectionString = await resource.ConnectionStringExpression.GetValueAsync(
+                connectionString = await resource.GetValueProvider<IResourceWithConnectionString>().GetValueAsync(
                     ValueProviderContext.ForHost(builder.ExecutionContext, resource), ct).ConfigureAwait(false)
                     ?? throw new DistributedApplicationException($"ConnectionStringAvailableEvent was published for the '{resource.Name}' resource but the connection string was null.");
             })
@@ -274,7 +274,7 @@ public static class MongoDBBuilderExtensions
 
         builder.ApplicationBuilder.Eventing.Subscribe<ConnectionStringAvailableEvent>(mongoDBDatabase, async (@event, ct) =>
         {
-            connectionString = await mongoDBDatabase.ConnectionStringExpression.GetValueAsync(
+            connectionString = await mongoDBDatabase.GetValueProvider<IResourceWithConnectionString>().GetValueAsync(
                 ValueProviderContext.ForHost(builder.ApplicationBuilder.ExecutionContext, mongoDBDatabase), ct).ConfigureAwait(false);
 
             if (connectionString == null)

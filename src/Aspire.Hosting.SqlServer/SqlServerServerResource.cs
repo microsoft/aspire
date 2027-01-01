@@ -107,7 +107,7 @@ public class SqlServerServerResource : ContainerResource, IResourceWithConnectio
         {
             if (this.TryGetLastAnnotation<ConnectionStringRedirectAnnotation>(out var connectionStringAnnotation))
             {
-                return connectionStringAnnotation.Resource.ConnectionStringExpression;
+                return connectionStringAnnotation.Resource.GetConnectionStringExpression();
             }
 
             return ConnectionString;
@@ -123,7 +123,7 @@ public class SqlServerServerResource : ContainerResource, IResourceWithConnectio
     {
         if (this.TryGetLastAnnotation<ConnectionStringRedirectAnnotation>(out var connectionStringAnnotation))
         {
-            return connectionStringAnnotation.Resource.GetConnectionStringAsync(cancellationToken);
+            return connectionStringAnnotation.Resource.GetValueProvider<IResourceWithConnectionString>().GetValueAsync(cancellationToken);
         }
 
         return ConnectionString.GetValueAsync(cancellationToken);
@@ -141,7 +141,6 @@ public class SqlServerServerResource : ContainerResource, IResourceWithConnectio
     }
 
     private readonly Dictionary<string, string> _databases = new(StringComparers.ResourceName);
-    private readonly List<SqlServerDatabaseResource> _databaseResources = [];
 
     /// <summary>
     /// A dictionary where the key is the resource name and the value is the database name.
@@ -158,10 +157,7 @@ public class SqlServerServerResource : ContainerResource, IResourceWithConnectio
     internal void AddDatabase(SqlServerDatabaseResource database)
     {
         _databases.TryAdd(database.Name, database.DatabaseName);
-        _databaseResources.Add(database);
     }
-
-    internal IReadOnlyList<SqlServerDatabaseResource> DatabaseResources => _databaseResources;
 
     IEnumerable<KeyValuePair<string, ReferenceExpression>> IResourceWithConnectionString.GetConnectionProperties()
     {

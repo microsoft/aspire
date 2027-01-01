@@ -680,7 +680,7 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
         builder.AddAzureContainerAppEnvironment("env");
 
         builder.AddExecutable("api", "node", ".")
-            .PublishAsDockerFile()
+            .PublishAsDockerFile(container => container.WithEntrypoint("/app/api"))
             .WithHttpEndpoint(env: "PORT");
 
         using var app = builder.Build();
@@ -1211,6 +1211,44 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
 #pragma warning restore CS0618
                .WithHttpEndpoint()
                .WithHttpsEndpoint();
+
+        using var app = builder.Build();
+
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        var project = Assert.Single(model.GetProjectResources());
+
+        project.TryGetLastAnnotation<DeploymentTargetAnnotation>(out var target);
+
+        var resource = target?.DeploymentTarget as AzureProvisioningResource;
+
+        Assert.NotNull(resource);
+
+        var (manifest, bicep) = await GetManifestWithBicep(resource);
+
+        await Verify(manifest.ToString(), "json")
+              .AppendContentAsFile(bicep, "bicep");
+    }
+
+    [Fact]
+    public async Task LegacyAnnotationBasedProjectRetainsProjectContainerAppDefaults()
+    {
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+
+        builder.AddAzureContainerAppEnvironment("env");
+
+#pragma warning disable CS0618 // Retain legacy ProjectResource Azure publishing/provisioning contracts with synthetic metadata.
+        builder.AddProject<Project>("api", launchProfileName: null)
+#pragma warning restore CS0618
+            .WithAnnotation(new ContainerImageAnnotation
+            {
+                Image = "legacy-image",
+                Tag = "latest"
+            })
+            .WithHttpEndpoint()
+            .WithHttpsEndpoint();
 
         using var app = builder.Build();
 

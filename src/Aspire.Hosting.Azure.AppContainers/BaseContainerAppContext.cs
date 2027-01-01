@@ -277,7 +277,7 @@ internal abstract class BaseContainerAppContext(IResource resource, ContainerApp
 
         if (value is IResourceWithConnectionString csrs)
         {
-            return ProcessValue(csrs.ConnectionStringExpression, secretType: secretType, parent: parent);
+            return ProcessValue(csrs.GetConnectionStringExpression(), secretType: secretType, parent: parent);
         }
 
         if (value is BicepOutputReference output)
@@ -451,7 +451,8 @@ internal abstract class BaseContainerAppContext(IResource resource, ContainerApp
 
     protected void SetEntryPoint(ContainerAppContainer container)
     {
-        if (Resource is ContainerResource containerResource && containerResource.Entrypoint is { } entrypoint)
+        var entrypoint = Resource.AsContainer()?.Entrypoint;
+        if (entrypoint is not null)
         {
             container.Command = [entrypoint];
         }

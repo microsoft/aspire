@@ -728,6 +728,8 @@ public static partial class AzureFunctionsProjectResourceExtensions
     {
         var storageResourceName = builder.CreateDefaultStorageName();
         var storage = builder.Resources
+            // Resource enumeration exposes effective projections, but host storage remains a logical owner reference.
+            .Select(static resource => resource.GetOwnerOrSelf())
             .OfType<AzureStorageResource>()
             .FirstOrDefault(r => r.Name == storageResourceName);
 
@@ -758,7 +760,7 @@ public static partial class AzureFunctionsProjectResourceExtensions
             var removeStorage = true;
             // Look at all of the resources and if none of them use the default storage, then we can remove it.
             // This is because we're unable to cleanly add a resource to the builder from within a callback.
-            foreach (var item in data.Model.Resources.OfType<IAzureFunctionsResource>())
+            foreach (var item in data.Model.Resources.GetResourceOwners().OfType<IAzureFunctionsResource>())
             {
                 if (item.HostStorage == storage)
                 {
@@ -772,7 +774,7 @@ public static partial class AzureFunctionsProjectResourceExtensions
                 }
             }
 
-            foreach (var item in data.Model.Resources.Where(r => r is not IAzureFunctionsResource))
+            foreach (var item in data.Model.Resources.GetResourceOwners().Where(r => r is not IAzureFunctionsResource))
             {
                 if (!item.TryGetLastAnnotation<AzureFunctionsHostStorageAnnotation>(out var annotation))
                 {

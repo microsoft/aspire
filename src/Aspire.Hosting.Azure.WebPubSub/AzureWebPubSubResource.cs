@@ -49,12 +49,25 @@ public class AzureWebPubSubResource(string name, Action<AzureResourceInfrastruct
     /// <summary>
     /// Gets the connection string template for the manifest for Azure Web PubSub.
     /// </summary>
-    public ReferenceExpression ConnectionStringExpression =>
-        IsEmulator ? ServiceConnectionStringExpression : ReferenceExpression.Create($"{Endpoint}");
+    public ReferenceExpression ConnectionStringExpression
+    {
+        get
+        {
+            // Direct owner access remains supported, but the selected projection is authoritative for connection behavior.
+            var provider = this.GetEffectiveCapability<IResourceWithConnectionString>();
+            if (!ReferenceEquals(provider, this))
+            {
+                return provider!.ConnectionStringExpression;
+            }
 
+            return ReferenceExpression.Create($"{Endpoint}");
+        }
+    }
+
+    // Hubs append their name to the service connection string, which carries credentials only for the emulator.
     internal ReferenceExpression ServiceConnectionStringExpression =>
         IsEmulator ?
-            ReferenceExpression.Create($"Endpoint={UriExpression};AccessKey={EmulatorAccessKey};Version=1.0") :
+            AzureWebPubSubEmulatorResource.CreateConnectionString(this) :
             ReferenceExpression.Create($"Endpoint={Endpoint}");
 
     /// <summary>
@@ -65,7 +78,7 @@ public class AzureWebPubSubResource(string name, Action<AzureResourceInfrastruct
     /// <c>https://{name}.webpubsub.azure.com</c> when using Azure.
     /// </remarks>
     public ReferenceExpression UriExpression =>
-        IsEmulator ? ReferenceExpression.Create($"{EmulatorEndpoint.Property(EndpointProperty.Url)}") : ReferenceExpression.Create($"{Endpoint}");
+        IsEmulator ? AzureWebPubSubEmulatorResource.CreateUriExpression(this) : ReferenceExpression.Create($"{Endpoint}");
 
     /// <inheritdoc/>
     public override ProvisionableResource AddAsExistingResource(AzureResourceInfrastructure infra)
@@ -98,6 +111,17 @@ public class AzureWebPubSubResource(string name, Action<AzureResourceInfrastruct
 
     IEnumerable<KeyValuePair<string, ReferenceExpression>> IResourceWithConnectionString.GetConnectionProperties()
     {
+        var provider = this.GetEffectiveCapability<IResourceWithConnectionString>();
+        if (!ReferenceEquals(provider, this))
+        {
+            foreach (var property in provider!.GetConnectionProperties())
+            {
+                yield return property;
+            }
+
+            yield break;
+        }
+
         yield return new("Uri", UriExpression);
     }
 
