@@ -3,6 +3,7 @@
 
 using System.CommandLine;
 using System.Globalization;
+using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Secrets;
 
@@ -97,7 +98,16 @@ internal sealed class SecretSetCommand : BaseCommand
         var projectFile = parseResult.GetValue(SecretCommand.s_appHostOption);
         var environment = parseResult.GetValue(SecretCommand.s_environmentOption);
 
-        var result = await _secretsStoreResolver.ResolveAsync(projectFile, environment, autoInitDevelopmentUserSecrets: true, cancellationToken);
+        AspireSecretsStoreResult? result;
+        try
+        {
+            result = await _secretsStoreResolver.ResolveAsync(projectFile, environment, autoInitDevelopmentUserSecrets: true, cancellationToken);
+        }
+        catch (ProjectLocatorException ex)
+        {
+            return SecretCommand.GetExplicitDirectoryFailure(ex) ?? HandleProjectLocatorException(ex);
+        }
+
         if (result is null)
         {
             return CommandResult.Failure(CliExitCodes.FailedToFindProject, SecretCommandStrings.CouldNotFindAppHost);

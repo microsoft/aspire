@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.CommandLine;
+using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
 using Aspire.Shared.UserSecrets;
 
@@ -44,5 +45,18 @@ internal sealed class SecretCommand : ParentCommand
         Subcommands.Add(listCommand);
         Subcommands.Add(pathCommand);
         Subcommands.Add(deleteCommand);
+    }
+
+    internal static CommandResult? GetExplicitDirectoryFailure(ProjectLocatorException ex)
+    {
+        if (!ex.WasProjectOptionSpecifiedAsDirectory ||
+            ex.FailureReason is not (ProjectLocatorFailureReason.NoProjectFileFoundInDirectory or
+                ProjectLocatorFailureReason.ProjectFileDoesntExist or ProjectLocatorFailureReason.ProjectFileNotAppHostProject))
+        {
+            return null;
+        }
+
+        var (exitCode, errorMessage) = ProjectLocatorErrorHelper.GetExitCodeAndMessage(ex, projectOptionSpecifiedAsDirectory: true);
+        return CommandResult.Failure(exitCode, errorMessage);
     }
 }
