@@ -14,6 +14,7 @@ internal sealed class AnalysisInvocation : IDisposable
     internal EvidencePaths Replay { get; }
     internal InvocationCapture Capture { get; } = new();
     internal AnalysisProgress Progress { get; } = new();
+    internal bool IsLocalUrlAnalysis { get; init; }
     internal string DiagnosticsDirectory => Path.Combine(RootDirectory, "diagnostics");
 
     internal AnalysisInvocation()

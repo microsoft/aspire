@@ -13,6 +13,7 @@ internal sealed class CauseHistoryStore(
     AnalysisDiagnostics diagnostics)
 {
     internal const string BranchName = "memory/ci-failure-analysis";
+    internal bool UseRepositoryUrl { get; init; }
 
     private async Task<bool> OpenAsync(bool create)
     {
@@ -21,8 +22,15 @@ internal sealed class CauseHistoryStore(
         {
             throw new ValidationException("History checkout destination already exists. Use a new directory to read current history.");
         }
-        var remote = await git.GetOriginUrlAsync();
-        var url = remote.ExitCode == 0 ? remote.Output.Trim() : $"https://github.com/{repository}.git";
+        var url = $"https://github.com/{repository}.git";
+        if (!UseRepositoryUrl)
+        {
+            var remote = await git.GetOriginUrlAsync();
+            if (remote.ExitCode == 0)
+            {
+                url = remote.Output.Trim();
+            }
+        }
         var reference = await git.FindRemoteBranchAsync(url, BranchName);
         // ls-remote exit 2 means a successful request with no matching reference.
         // Authentication, transport, and malformed responses must not erase history.
@@ -62,7 +70,17 @@ internal sealed class CauseHistoryStore(
         await git.ConfigureCommitIdentityAsync(directory, "github-actions[bot]", "github-actions[bot]@users.noreply.github.com");
         await git.ConfigureGitHubCredentialsAsync(directory);
     }
-    internal Task<bool> OpenForReadAsync() => OpenAsync(create: false);
+    internal Task<bool> OpenForReadAsync()
+    {
+        // Only the tool's upstream history is trusted for URL-driven analysis.
+        if (UseRepositoryUrl && !repository.Equals("microsoft/aspire", StringComparison.OrdinalIgnoreCase))
+        {
+            diagnostics.Record("history", "skipped", new { reason = "repository-not-upstream" });
+            return Task.FromResult(false);
+        }
+
+        return OpenAsync(create: false);
+    }
 
     internal async Task OpenForPublicationAsync() => await OpenAsync(create: true);
 
