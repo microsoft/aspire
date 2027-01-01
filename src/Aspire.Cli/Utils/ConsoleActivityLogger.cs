@@ -11,6 +11,7 @@ using Aspire.Cli.Resources;
 using Aspire.Cli.Utils.Markdown;
 using Aspire.Shared;
 using Spectre.Console;
+using Spectre.Console.Rendering;
 
 namespace Aspire.Cli.Utils;
 
@@ -41,6 +42,11 @@ internal sealed class ConsoleActivityLogger
     private Task? _spinnerTask;
     private readonly char[] _spinnerChars = ['|', '/', '-', '\\'];
     private int _spinnerIndex;
+
+    // In-progress task status text shown next to the spinner, in update order. The most recent entry is displayed.
+    private readonly List<(string TaskId, string Text)> _liveTaskStatuses = [];
+    // Number of cells currently drawn on the spinner row (spinner character plus optional status text).
+    private int _spinnerRowWidth;
 
     private string? _finalStatusHeader;
     private bool _pipelineSucceeded;
@@ -128,8 +134,6 @@ internal sealed class ConsoleActivityLogger
             {
                 while (_spinning)
                 {
-                    var spinChar = _spinnerChars[_spinnerIndex % _spinnerChars.Length];
-
                     // Take the same lock used by WriteLine so the spinner write and the
                     // corresponding MoveLeft are atomic relative to other console output.
                     // Without this, a concurrent WriteLine could land between the Write
@@ -140,8 +144,7 @@ internal sealed class ConsoleActivityLogger
                     // console's buffer size in that dimension. (Parameter 'left')".
                     lock (_lock)
                     {
-                        _console.Write(spinChar.ToString());
-                        SafeMoveCursorLeft();
+                        RenderSpinnerRow();
                     }
 
                     _spinnerIndex++;
@@ -152,20 +155,157 @@ internal sealed class ConsoleActivityLogger
             {
                 lock (_lock)
                 {
-                    // Clear spinner character
-                    _console.Write(" ");
-                    SafeMoveCursorLeft();
+                    // Clear the spinner character and any task status shown next to it.
+                    EraseSpinnerRow();
                     SafeSetCursorVisible(visible: true);
                 }
             }
         });
     }
 
-    private void SafeMoveCursorLeft()
+    /// <summary>
+    /// Shows the latest status text of an in-progress task.
+    /// </summary>
+    /// <remarks>
+    /// While the spinner is running the status is drawn next to the spinner and is never written to the scrollback,
+    /// so frequent updates don't flood the terminal. Without a running spinner (CI, redirected output, --non-interactive)
+    /// there is no way to update a line in place, so each update is appended as a progress line.
+    /// </remarks>
+    /// <param name="stepKey">The key of the step that owns the task, used when the status has to be appended as a line.</param>
+    /// <param name="taskId">The unique id of the task.</param>
+    /// <param name="message">The new status text, as Spectre markup.</param>
+    public void UpdateTaskStatus(string stepKey, string taskId, string message)
+    {
+        lock (_lock)
+        {
+            if (_spinning)
+            {
+                var text = ToSingleLinePlainText(message);
+                _liveTaskStatuses.RemoveAll(s => s.TaskId == taskId);
+                if (text.Length > 0)
+                {
+                    _liveTaskStatuses.Add((taskId, text));
+                }
+
+                RenderSpinnerRow();
+                return;
+            }
+        }
+
+        Progress(stepKey, message);
+    }
+
+    /// <summary>
+    /// Stops showing the live status of a task, for example because the task completed.
+    /// </summary>
+    public void ClearTaskStatus(string taskId)
+    {
+        lock (_lock)
+        {
+            if (_liveTaskStatuses.RemoveAll(s => s.TaskId == taskId) > 0 && _spinning)
+            {
+                RenderSpinnerRow();
+            }
+        }
+    }
+
+    // Draws "<spinner> <latest task status>" on the row below the last written line and leaves the cursor at
+    // column 0 of that row, so the next line written by WriteLine overwrites it. Callers must hold _lock.
+    private void RenderSpinnerRow()
+    {
+        var spinChar = _spinnerChars[_spinnerIndex % _spinnerChars.Length];
+        var statusText = _liveTaskStatuses.Count > 0
+            ? TruncateToCells(_liveTaskStatuses[^1].Text, GetMaxStatusCells())
+            : null;
+
+        int rowWidth;
+        if (string.IsNullOrEmpty(statusText))
+        {
+            _console.Write(spinChar.ToString());
+            rowWidth = 1;
+        }
+        else
+        {
+            _console.Write($"{spinChar} ");
+            _console.Write(statusText, _enableColor ? new Style(decoration: Decoration.Dim) : Style.Plain);
+            rowWidth = 2 + GetCellCount(statusText);
+        }
+
+        // Blank out whatever a previous, longer status left behind.
+        var padding = Math.Max(0, _spinnerRowWidth - rowWidth);
+        if (padding > 0)
+        {
+            _console.Write(new string(' ', padding));
+        }
+
+        SafeMoveCursorLeft(rowWidth + padding);
+        _spinnerRowWidth = rowWidth;
+    }
+
+    // Callers must hold _lock.
+    private void EraseSpinnerRow()
+    {
+        var width = Math.Max(1, _spinnerRowWidth);
+        _console.Write(new string(' ', width));
+        SafeMoveCursorLeft(width);
+        _spinnerRowWidth = 0;
+    }
+
+    // A permanent line is written starting at column 0 of the spinner row. The spinner character it overwrites
+    // is only one cell wide, but task status text can be longer than the line being written, so blank it first.
+    // Callers must hold _lock.
+    private void ClearSpinnerRowForPermanentOutput()
+    {
+        if (_spinnerRowWidth > 1)
+        {
+            EraseSpinnerRow();
+        }
+
+        // The permanent line moves the cursor to a fresh row, which has nothing drawn on it yet.
+        _spinnerRowWidth = 0;
+    }
+
+    // Leave the last column free: writing into it makes some terminals wrap the cursor to the next row,
+    // which would break the "move back to column 0" step. Two more cells are taken by the spinner and its trailing space.
+    private int GetMaxStatusCells() => _console.Profile.Width - 1 - 2;
+
+    private static int GetCellCount(string text) => Segment.CellCount([new Segment(text)]);
+
+    internal static string ToSingleLinePlainText(string markup)
+    {
+        var text = StringUtils.RemoveMarkup(markup);
+        var builder = new StringBuilder(text.Length);
+        foreach (var c in text)
+        {
+            builder.Append(char.IsControl(c) ? ' ' : c);
+        }
+
+        return builder.ToString().Trim();
+    }
+
+    internal static string? TruncateToCells(string text, int maxCells)
+    {
+        const string Ellipsis = "...";
+
+        if (maxCells <= Ellipsis.Length)
+        {
+            return null;
+        }
+
+        if (GetCellCount(text) <= maxCells)
+        {
+            return text;
+        }
+
+        var truncated = Segment.Truncate(new Segment(text), maxCells - Ellipsis.Length)?.Text ?? string.Empty;
+        return truncated.TrimEnd() + Ellipsis;
+    }
+
+    private void SafeMoveCursorLeft(int count)
     {
         try
         {
-            _console.Cursor.MoveLeft();
+            _console.Cursor.MoveLeft(count);
         }
         catch (ArgumentOutOfRangeException)
         {
@@ -264,6 +404,8 @@ internal sealed class ConsoleActivityLogger
     {
         lock (_lock)
         {
+            ClearSpinnerRowForPermanentOutput();
+
             // Continuation lines: indent with two spaces relative to the symbol column for readability
             const string continuationPrefix = "  ";
             foreach (var line in SplitLinesPreserve(message))
@@ -278,6 +420,8 @@ internal sealed class ConsoleActivityLogger
     {
         lock (_lock)
         {
+            ClearSpinnerRowForPermanentOutput();
+
             var totalDuration = _summaryElapsedOverride ?? _stopwatch.Elapsed;
             var totalSeconds = totalDuration.TotalSeconds;
             var line = new string('-', 60);
@@ -738,6 +882,8 @@ internal sealed class ConsoleActivityLogger
     {
         lock (_lock)
         {
+            ClearSpinnerRowForPermanentOutput();
+
             var time = DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
             var stepColor = GetOrAssignStepColor(taskKey);
             var displayKey = _displayNames.TryGetValue(taskKey, out var dn) ? dn : taskKey;
