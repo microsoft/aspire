@@ -5,7 +5,7 @@ import * as path from 'path';
 import type { AspireResourceExtendedDebugConfiguration, ProjectLaunchConfiguration } from '../dcp/types';
 import { waitForRepositoryIdle } from './helpers/assertions';
 import { executeE2eControlCommand, removePath, restoreWorkspaceFoldersForE2E, writeFileWithRetry } from './helpers/fixtures';
-import { getWorkspaceRoot } from './helpers/paths';
+import { getRunRoot, getWorkspaceRoot } from './helpers/paths';
 import { openAspireView } from './helpers/vscode';
 
 suite('Aspire coordinated build E2E', function () {
@@ -171,58 +171,57 @@ suite('Aspire coordinated build E2E', function () {
         await openAspireView();
         await waitForRepositoryIdle();
 
-        const projectDirectory = path.join(getWorkspaceRoot(), 'CoordinatedCustomRunProject');
+        const runRoot = getRunRoot();
+        assert.ok(runRoot, 'ASPIRE_EXTENSION_E2E_RUN_ROOT is required to isolate the custom run project fixture.');
+        // MSBuild queries this project by absolute path, so keep it out of workspace discovery.
+        // Leave deletion to the runner's post-run cleanup, which reports persistent Windows locks.
+        const projectDirectory = fs.mkdtempSync(path.join(runRoot, 'custom-run-'));
         const projectPath = path.join(projectDirectory, 'CoordinatedCustomRunProject.csproj');
         const programPath = path.join(projectDirectory, 'Program.cs');
-        fs.mkdirSync(projectDirectory, { recursive: true });
 
-        try {
-            writeFileWithRetry(projectPath, `
-                <Project Sdk="Microsoft.NET.Sdk">
-                  <PropertyGroup>
-                    <OutputType>Exe</OutputType>
-                    <TargetFramework>net10.0</TargetFramework>
-                  </PropertyGroup>
-                  <Target Name="CustomizeRunCommand" AfterTargets="ComputeRunArguments">
-                    <PropertyGroup>
-                      <RunCommand>custom-launcher</RunCommand>
-                      <RunArguments>--from-msbuild</RunArguments>
-                      <RunWorkingDirectory>relative-run-directory</RunWorkingDirectory>
-                    </PropertyGroup>
-                  </Target>
-                </Project>
-            `);
-            // ComputeRunArguments can select an unrelated launcher without producing TargetPath. Invalid
-            // source also makes the test fail if the extension attempts to replace the coordinated build.
-            writeFileWithRetry(programPath, 'this does not compile\n');
-            const launchConfig: ProjectLaunchConfiguration = {
-                type: 'project-with-external-build.v1',
-                project_path: projectPath,
-                build_working_directory: projectDirectory,
-                suppress_build: true,
-            };
-            const controlStatus = await executeE2eControlCommand({
-                name: 'createResourceDebugConfiguration',
-                launchConfig,
-                args: ['--from-session'],
-                debug: true,
-                isApphost: true,
-            }, { timeoutMs: 180000 });
-            const debugConfiguration = controlStatus.result as {
-                program?: string;
-                cwd?: string;
-                noDebug?: boolean;
-            };
+        writeFileWithRetry(projectPath, `
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <OutputType>Exe</OutputType>
+                <TargetFramework>net10.0</TargetFramework>
+              </PropertyGroup>
+              <Target Name="CustomizeRunCommand" AfterTargets="ComputeRunArguments">
+                <PropertyGroup>
+                  <RunCommand>custom-launcher</RunCommand>
+                  <RunArguments>--from-msbuild</RunArguments>
+                  <RunWorkingDirectory>relative-run-directory</RunWorkingDirectory>
+                </PropertyGroup>
+              </Target>
+            </Project>
+        `);
+        // ComputeRunArguments can select an unrelated launcher without producing TargetPath. Invalid
+        // source also makes the test fail if the extension attempts to replace the coordinated build.
+        writeFileWithRetry(programPath, 'this does not compile\n');
+        const launchConfig: ProjectLaunchConfiguration = {
+            type: 'project-with-external-build.v1',
+            project_path: projectPath,
+            build_working_directory: projectDirectory,
+            suppress_build: true,
+        };
+        const controlStatus = await executeE2eControlCommand({
+            name: 'createResourceDebugConfiguration',
+            launchConfig,
+            args: ['--from-session'],
+            debug: true,
+            isApphost: true,
+        }, { timeoutMs: 180000 });
+        const debugConfiguration = controlStatus.result as {
+            program?: string;
+            cwd?: string;
+            noDebug?: boolean;
+        };
 
-            assert.strictEqual(debugConfiguration.program, 'custom-launcher');
-            assert.strictEqual(debugConfiguration.cwd, path.join(projectDirectory, 'relative-run-directory'));
-            assert.strictEqual(debugConfiguration.noDebug, true);
-            assert.strictEqual(
-                fs.existsSync(path.join(projectDirectory, 'bin', 'Debug', 'net10.0', 'CoordinatedCustomRunProject.dll')),
-                false);
-        } finally {
-            fs.rmSync(projectDirectory, { recursive: true, force: true });
-        }
+        assert.strictEqual(debugConfiguration.program, 'custom-launcher');
+        assert.strictEqual(debugConfiguration.cwd, path.join(projectDirectory, 'relative-run-directory'));
+        assert.strictEqual(debugConfiguration.noDebug, true);
+        assert.strictEqual(
+            fs.existsSync(path.join(projectDirectory, 'bin', 'Debug', 'net10.0', 'CoordinatedCustomRunProject.dll')),
+            false);
     });
 
     test('uses the requested file-app configuration instead of a source Configuration property', async () => {
