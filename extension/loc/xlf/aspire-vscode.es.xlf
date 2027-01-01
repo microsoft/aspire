@@ -1532,6 +1532,10 @@
         <note>{0} is the CLI command.</note>
         <target state="translated">{0} devolvió una respuesta no válida del comando de ejecución.</target>
       </trans-unit>
+      <trans-unit id="++CODE++2a1c8afd23543e50de7fd972a77f445e4386e9d8ffd871a66e452ba103d7d014">
+        <source xml:lang="en">Select the Aspire launch configuration to update</source>
+        <note>Placeholder of a picker that lists the Aspire configurations in launch.json when there are several. The chosen one is changed to start the selected AppHost.</note>
+      </trans-unit>
     </body>
   </file>
   <file original="package" source-language="en" datatype="plaintext" target-language="es">
