@@ -1800,25 +1800,32 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
         Assert.Empty(Directory.GetDirectories(workspace.WorkspaceRoot.FullName, "download-*"));
     }
 
-    [Fact]
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
     [SkipOnPlatform(TestPlatforms.Windows, "The self-update archive contains a POSIX shell executable.")]
-    public async Task UpdateCommand_SelfUpdate_PersistsSelectedChannelInInstallSidecar()
+    public async Task UpdateCommand_SelfUpdate_PersistsSelectedChannelInInstallSidecar(bool existingSidecar)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        var installDirectory = workspace.CreateDirectory("install");
+        var context = workspace.CreateExecutionContext();
+        var installDirectory = existingSidecar ? workspace.CreateDirectory("install") : context.AspireHomeDirectory.CreateSubdirectory("bin");
         var processPath = Path.Combine(installDirectory.FullName, "aspire");
         await File.WriteAllTextAsync(processPath, "#!/bin/sh\nexit 0\n");
         SetUnixExecutableMode(processPath);
 
         var sidecarPath = Path.Combine(installDirectory.FullName, InstallSidecarReader.SidecarFileName);
-        await File.WriteAllTextAsync(
-            sidecarPath,
-            """{"source":"script","channel":"stable","version":"13.4.6","commit":"01234567","futureField":"preserved"}""");
+        if (existingSidecar)
+        {
+            await File.WriteAllTextAsync(
+                sidecarPath,
+                """{"source":"script","channel":"stable","version":"13.4.6","commit":"01234567","futureField":"preserved"}""");
+        }
 
         var archivePath = await CreateSelfUpdateArchiveAsync(workspace);
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
-            UseProcessPath(options, processPath);
+            options.CliExecutionContextFactory = _ => context;
+            options.ProcessPathProviderFactory = _ => new TestProcessPathProvider(processPath) { IsNativeAot = true };
             options.CliDownloaderFactory = _ => new TestCliDownloader(workspace.WorkspaceRoot)
             {
                 DownloadLatestCliAsyncCallback = (_, _) => Task.FromResult(archivePath)
@@ -1839,7 +1846,10 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
         // override the new binary's assembly metadata and make update routing use stale identity.
         Assert.False(document.RootElement.TryGetProperty("version", out _));
         Assert.False(document.RootElement.TryGetProperty("commit", out _));
-        Assert.Equal("preserved", document.RootElement.GetProperty("futureField").GetString());
+        if (existingSidecar)
+        {
+            Assert.Equal("preserved", document.RootElement.GetProperty("futureField").GetString());
+        }
     }
 
     [Theory]

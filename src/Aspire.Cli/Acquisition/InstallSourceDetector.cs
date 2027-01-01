@@ -50,34 +50,53 @@ internal sealed class InstallSourceDetector(
                 return source;
             }
 
-            // WinGet does not stamp a sidecar until bundle extraction or doctor runs. Read the
-            // registry directly so even the first --version invocation works on a read-only install.
-            if (environment.IsWindows() && registryReader.HasWingetAspireUninstallEntry(resolvedPath))
-            {
-                return InstallSourceExtensions.WingetWire;
-            }
-
-            if (NpmInstallDetection.IsNpmPackage(environment.GetEnvironmentVariable(NpmInstallDetection.PackageEnvironmentVariableName)))
-            {
-                return "npm";
-            }
-
-            if (IsMiseInstall(binaryDirectory, comparison))
-            {
-                return "mise";
-            }
-
-            if (DotNetToolDetection.IsRunningAsDotNetTool(resolvedPath))
-            {
-                return InstallSourceExtensions.DotnetToolWire;
-            }
+            return DetectPackageManager(resolvedPath, binaryDirectory, comparison) ?? "unknown";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or SecurityException)
         {
             logger.LogDebug(ex, "Could not detect the CLI install source.");
+            return "unknown";
+        }
+    }
+
+    internal bool CanAdoptScriptLayout(CliExecutionContext context)
+    {
+        // A successful archive update can take ownership of the default installer layout.
+        // Don't change where a redirected ASPIRE_HOME or a linked installation stores state.
+        var comparison = environment.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var home = CliPathHelper.GetDefaultAspireHomeDirectory(null, context.HomeDirectory.FullName);
+        var bin = Path.Combine(home, "bin");
+        var executable = Path.Combine(bin, environment.IsWindows() ? "aspire.exe" : "aspire");
+        return processPathProvider.IsNativeAot
+            && string.Equals(processPathProvider.ProcessPath, executable, comparison)
+            && string.Equals(context.AspireHomeDirectory.FullName, home, comparison)
+            && !Path.Exists(Path.Combine(bin, InstallSidecarReader.SidecarFileName))
+            && new DirectoryInfo(home).LinkTarget is null
+            && new DirectoryInfo(bin).LinkTarget is null
+            && new FileInfo(executable).LinkTarget is null
+            && DetectPackageManager(executable, bin, comparison) is null;
+    }
+
+    private string? DetectPackageManager(string resolvedPath, string binaryDirectory, StringComparison comparison)
+    {
+        // WinGet does not stamp a sidecar until bundle extraction or doctor runs. Read the
+        // registry directly so even the first --version invocation works on a read-only install.
+        if (environment.IsWindows() && registryReader.HasWingetAspireUninstallEntry(resolvedPath))
+        {
+            return InstallSourceExtensions.WingetWire;
         }
 
-        return "unknown";
+        if (NpmInstallDetection.IsNpmPackage(environment.GetEnvironmentVariable(NpmInstallDetection.PackageEnvironmentVariableName)))
+        {
+            return "npm";
+        }
+
+        if (IsMiseInstall(binaryDirectory, comparison))
+        {
+            return "mise";
+        }
+
+        return DotNetToolDetection.IsRunningAsDotNetTool(resolvedPath) ? InstallSourceExtensions.DotnetToolWire : null;
     }
 
     private bool IsMiseInstall(string binaryDirectory, StringComparison comparison)

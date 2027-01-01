@@ -28,10 +28,16 @@ sidecar after replacing and verifying the executable, while preserving
 `source` and fields unrelated to executable identity. Existing `version` and
 `commit` values are removed so the resolver reads those values from the
 replacement binary rather than retaining identity from the executable that was
-replaced. A legacy sidecar-less install remains sidecar-less because self-update
-cannot infer its original route. Persisting the selected channel is required
+replaced. Persisting the selected channel is required
 when a staging download contains a ship-candidate binary that is deliberately
 stamped `stable`.
+
+For legacy native installations without a sidecar, a successful archive self-update
+adopts the script layout at `~/.aspire/bin/aspire` (`aspire.exe` on Windows) and
+writes `source: "script"` and the selected channel. This describes the updated
+installation, not how the original executable got there. Self-update skips this
+migration for other paths, a redirected Aspire home, linked installations, or
+detected package-manager installs. Discovery alone never infers the script route.
 
 | `source` value | Install route                                          |
 |----------------|--------------------------------------------------------|

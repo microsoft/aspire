@@ -43,7 +43,7 @@ internal sealed record PanelSettings(TrayStartupState? Startup, string? StartupE
             var current = settings.Read();
             if (enabled && !current.CanEnable)
             {
-                error = TraySettingsText.StableNativeInstallationRequired;
+                error = TraySettingsText.GetStartupRequirement(current);
             }
             else if (settings.SetEnabled(enabled).Enabled != enabled)
             {

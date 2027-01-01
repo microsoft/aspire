@@ -6,7 +6,10 @@ namespace Aspire.Tray;
 /// <summary>
 /// Describes the current user's launch-at-sign-in registration.
 /// </summary>
-internal sealed record TrayStartupState(bool Enabled, bool CanEnable, string? Detail);
+internal sealed record TrayStartupState(bool Enabled, bool CanEnable, string? Detail)
+{
+    internal string? UnavailableReason { get; init; }
+}
 
 /// <summary>
 /// Reads and updates an opt-in startup registration without starting AppHosts.

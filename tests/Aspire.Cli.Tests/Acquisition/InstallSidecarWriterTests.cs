@@ -3,6 +3,7 @@
 
 using System.Text.Json;
 using Aspire.Cli.Acquisition;
+using Aspire.Cli.Tests.Utils;
 
 namespace Aspire.Cli.Tests.Acquisition;
 
@@ -25,7 +26,7 @@ public class InstallSidecarWriterTests(ITestOutputHelper outputHelper)
             }
             """);
 
-        using var update = InstallSidecarWriter.PrepareForSelfUpdate(workspace.Path, "staging");
+        using var update = InstallSidecarWriter.PrepareForSelfUpdate(workspace.Path, "staging", createScriptSidecar: false);
 
         Assert.NotNull(update);
         using (var originalDocument = JsonDocument.Parse(File.ReadAllBytes(sidecarPath)))
@@ -45,15 +46,45 @@ public class InstallSidecarWriterTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public void PrepareForSelfUpdate_WhenSidecarIsMissing_LeavesSidecarAbsent()
+    public void PrepareForSelfUpdate_OutsideScriptLayout_LeavesMissingSidecarAbsent()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
 
-        using var update = InstallSidecarWriter.PrepareForSelfUpdate(workspace.Path, "daily");
+        using var update = InstallSidecarWriter.PrepareForSelfUpdate(workspace.Path, "daily", createScriptSidecar: false);
 
         var sidecarPath = Path.Combine(workspace.Path, InstallSidecarReader.SidecarFileName);
         Assert.Null(update);
         Assert.False(File.Exists(sidecarPath));
+    }
+
+    [Fact]
+    public void PrepareForSelfUpdate_CreatesScriptSidecarOnlyOnCommit()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var sidecarPath = Path.Combine(workspace.Path, InstallSidecarReader.SidecarFileName);
+        using var update = InstallSidecarWriter.PrepareForSelfUpdate(workspace.Path, "daily", createScriptSidecar: true);
+
+        Assert.NotNull(update);
+        Assert.False(File.Exists(sidecarPath));
+        update.Commit();
+
+        var reader = CliTestHelper.CreateSidecarReader(outputHelper);
+        var result = Assert.IsType<InstallSidecarReadResult.Ok>(reader.TryRead(workspace.Path));
+        Assert.Equal(InstallSource.Script, result.Info.Source);
+        Assert.Equal("daily", result.Info.Channel);
+    }
+
+    [Fact]
+    public void PrepareForSelfUpdate_DoesNotOverwriteANewInstallerSidecar()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var sidecarPath = Path.Combine(workspace.Path, InstallSidecarReader.SidecarFileName);
+        using var update = InstallSidecarWriter.PrepareForSelfUpdate(workspace.Path, "daily", createScriptSidecar: true);
+        Assert.NotNull(update);
+        File.WriteAllText(sidecarPath, """{"source":"winget"}""");
+
+        Assert.Throws<IOException>(update.Commit);
+        Assert.Equal("winget", InstallSidecarReader.ReadSourceField(sidecarPath));
     }
 
     [Fact]
@@ -64,7 +95,7 @@ public class InstallSidecarWriterTests(ITestOutputHelper outputHelper)
         const string malformedContent = """{"source":"script","channel":""";
         File.WriteAllText(sidecarPath, malformedContent);
 
-        Assert.ThrowsAny<JsonException>(() => InstallSidecarWriter.PrepareForSelfUpdate(workspace.Path, "staging"));
+        Assert.ThrowsAny<JsonException>(() => InstallSidecarWriter.PrepareForSelfUpdate(workspace.Path, "staging", createScriptSidecar: false));
 
         Assert.Equal(malformedContent, File.ReadAllText(sidecarPath));
         Assert.Empty(Directory.GetFiles(workspace.Path, $"{InstallSidecarReader.SidecarFileName}.*.tmp"));
@@ -83,7 +114,7 @@ public class InstallSidecarWriterTests(ITestOutputHelper outputHelper)
         Assert.InRange(new FileInfo(sidecarPath).Length, 1, InstallSidecarReader.MaxSidecarBytes);
 
         var exception = Assert.Throws<InvalidDataException>(
-            () => InstallSidecarWriter.PrepareForSelfUpdate(workspace.Path, "staging"));
+            () => InstallSidecarWriter.PrepareForSelfUpdate(workspace.Path, "staging", createScriptSidecar: false));
 
         Assert.Contains("exceeds", exception.Message);
         Assert.Equal(originalContent, File.ReadAllText(sidecarPath));
@@ -98,7 +129,7 @@ public class InstallSidecarWriterTests(ITestOutputHelper outputHelper)
         const string originalContent = """{"source":"script","channel":"stable"}""";
         File.WriteAllText(sidecarPath, originalContent);
 
-        InstallSidecarWriter.PrepareForSelfUpdate(workspace.Path, "staging")!.Dispose();
+        InstallSidecarWriter.PrepareForSelfUpdate(workspace.Path, "staging", createScriptSidecar: false)!.Dispose();
 
         Assert.Equal(originalContent, File.ReadAllText(sidecarPath));
         Assert.Empty(Directory.GetFiles(workspace.Path, $"{InstallSidecarReader.SidecarFileName}.*.tmp"));

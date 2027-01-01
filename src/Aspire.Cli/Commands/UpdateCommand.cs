@@ -45,6 +45,7 @@ internal sealed class UpdateCommand : BaseCommand
     private readonly IConfiguration _configuration;
     private readonly IEnumerable<IMigration> _migrations;
     private readonly IProcessPathProvider _processPathProvider;
+    private readonly InstallSourceDetector _installSourceDetector;
     private readonly RepositoryToolUpdater _repositoryToolUpdater;
 
     private static readonly OptionWithLegacy<FileInfo?> s_appHostOption = new("--apphost", "--project", UpdateCommandStrings.ProjectArgumentDescription);
@@ -87,6 +88,7 @@ internal sealed class UpdateCommand : BaseCommand
         IConfiguration configuration,
         IEnumerable<IMigration> migrations,
         IProcessPathProvider processPathProvider,
+        InstallSourceDetector installSourceDetector,
         RepositoryToolUpdater repositoryToolUpdater,
         ITemporaryStorage temporaryStorage,
         CommonCommandServices services)
@@ -105,6 +107,7 @@ internal sealed class UpdateCommand : BaseCommand
         _configuration = configuration;
         _migrations = migrations;
         _processPathProvider = processPathProvider;
+        _installSourceDetector = installSourceDetector;
         _repositoryToolUpdater = repositoryToolUpdater;
         _temporaryStorage = temporaryStorage;
 
@@ -996,7 +999,8 @@ internal sealed class UpdateCommand : BaseCommand
             // serialization can load framework assemblies lazily, and after replacement the
             // bundle loader could resolve those assemblies from the new executable instead of
             // the bundle used by this process.
-            using var sidecarUpdate = InstallSidecarWriter.PrepareForSelfUpdate(installDir, channel);
+            using var sidecarUpdate = InstallSidecarWriter.PrepareForSelfUpdate(
+                installDir, channel, _installSourceDetector.CanAdoptScriptLayout(ExecutionContext));
 
             // Backup current executable if it exists
             var exeDir = Path.GetDirectoryName(targetExePath)!;

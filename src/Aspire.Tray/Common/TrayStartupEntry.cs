@@ -12,7 +12,7 @@ namespace Aspire.Tray;
 /// </summary>
 internal static class TrayStartupEntry
 {
-    internal const string Unavailable = "Launch at sign-in requires a verified stable native CLI installation. Start the tray from a script/PR-installed Aspire CLI; package-manager, unmanaged, and development paths cannot be registered automatically.";
+    internal const string Unavailable = "Use the Aspire CLI install script, then restart the tray. Package-manager, unmanaged, and development paths cannot be registered automatically.";
 
     internal static string? GetUnavailableReason(TrayOptions options, bool nativeFrontend, bool windows, bool linux)
     {

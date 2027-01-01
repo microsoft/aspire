@@ -12,6 +12,38 @@ namespace Aspire.Cli.Tests.Acquisition;
 public class InstallSourceDetectorTests(ITestOutputHelper outputHelper)
 {
     [Theory]
+    [InlineData(true, false, true)]
+    [InlineData(false, false, true)]
+    [InlineData(true, true, false)]
+    public void CanAdoptScriptLayout_RequiresAnUnclaimedDefaultInstall(bool windows, bool winget, bool expected)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var context = workspace.CreateExecutionContext();
+        var bin = context.AspireHomeDirectory.CreateSubdirectory("bin");
+        var executable = Path.Combine(bin.FullName, windows ? "aspire.exe" : "aspire");
+        File.WriteAllText(executable, "");
+        var environment = windows ? TestEnvironment.CreateWindows() : TestEnvironment.CreateLinux();
+        var detector = CreateDetector(executable, environment, new TestWindowsRegistryReader(winget));
+
+        Assert.Equal(expected, detector.CanAdoptScriptLayout(context));
+        Assert.False(detector.CanAdoptScriptLayout(workspace.CreateExecutionContext(aspireHomeDirectory: workspace.WorkspaceRoot)));
+        File.WriteAllText(Path.Combine(bin.FullName, InstallSidecarReader.SidecarFileName), """{"source":"pr"}""");
+        Assert.False(detector.CanAdoptScriptLayout(context));
+    }
+
+    [Fact]
+    public void CanAdoptScriptLayout_RejectsCustomBinDirectory()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var bin = workspace.CreateDirectory("bin");
+        var executable = Path.Combine(bin.FullName, "aspire");
+        File.WriteAllText(executable, "");
+        var detector = CreateDetector(executable, TestEnvironment.CreateLinux());
+
+        Assert.False(detector.CanAdoptScriptLayout(workspace.CreateExecutionContext(aspireHomeDirectory: workspace.WorkspaceRoot)));
+    }
+
+    [Theory]
     [InlineData("script")]
     [InlineData("pr")]
     [InlineData("winget")]
@@ -275,7 +307,7 @@ public class InstallSourceDetectorTests(ITestOutputHelper outputHelper)
     private InstallSourceDetector CreateDetector(string? processPath, IEnvironment environment, IWindowsRegistryReader? registry = null)
     {
         return new InstallSourceDetector(
-            new TestProcessPathProvider(processPath),
+            new TestProcessPathProvider(processPath) { IsNativeAot = true },
             CliTestHelper.CreateSidecarReader(outputHelper),
             registry ?? new TestWindowsRegistryReader(),
             environment,
