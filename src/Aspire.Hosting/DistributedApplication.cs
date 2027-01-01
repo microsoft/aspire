@@ -787,7 +787,7 @@ public class DistributedApplication : IHost, IAsyncDisposable
         if (computeEnvironments.Count == 1)
         {
             var environment = computeEnvironments[0];
-            foreach (var computeResource in appModel.Resources.OfType<IComputeResource>())
+            foreach (var computeResource in appModel.Resources.OfType<IComputeResource>().Where(r => !r.IsContainerImageOnly()))
             {
                 // Skip resources that already have an explicit compute environment binding so we
                 // never override a developer's intentional choice.
