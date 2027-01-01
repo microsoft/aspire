@@ -3,9 +3,11 @@
 
 using System.Text.RegularExpressions;
 using Aspire.Hosting;
+using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Tests.Utils;
 using Aspire.TestUtilities;
 using Microsoft.AspNetCore.InternalTesting;
+using Microsoft.Extensions.DependencyInjection;
 using SamplesIntegrationTests;
 using SamplesIntegrationTests.Infrastructure;
 using Xunit;
@@ -16,17 +18,35 @@ namespace Aspire.Playground.Tests;
 public class ProjectSpecificTests(ITestOutputHelper _testOutput)
 {
     [Fact]
-    [QuarantinedTest("https://github.com/microsoft/aspire/issues/9171")]
     public async Task WithDockerfileTest()
     {
         var appHost = await DistributedApplicationTestFactory.CreateAsync(typeof(Projects.WithDockerfile_AppHost), _testOutput);
         await using var app = await appHost.BuildAsync();
 
         await app.StartAsync();
-        await app.WaitForResources().WaitAsync(TestConstants.ExtraLongTimeoutTimeSpan);
+        var waitingFor = "resources to start";
+        try
+        {
+            await app.WaitForResources().WaitAsync(TestConstants.ExtraLongTimeoutTimeSpan);
 
-        await app.WaitForTextAsync($"I'm Batman. - Batman")
+            waitingFor = "the Batman quote";
+            await app.WaitForTextAsync("I'm Batman. - Batman")
                 .WaitAsync(TestConstants.ExtraLongTimeoutTimeSpan);
+        }
+        catch (TimeoutException)
+        {
+            // Keep the timeout details at the end of the test output, after the verbose resource logs.
+            _testOutput.WriteLine($"WithDockerfileTest timed out waiting for {waitingFor}.");
+            foreach (var resource in app.Services.GetRequiredService<DistributedApplicationModel>().Resources)
+            {
+                var snapshot = app.ResourceNotifications.TryGetCurrentState(resource.Name, out var resourceEvent)
+                    ? $"state={resourceEvent.Snapshot.State?.Text ?? "(none)"}, hidden={resourceEvent.Snapshot.IsHidden}"
+                    : "no matching snapshot";
+                _testOutput.WriteLine($"{resource.Name}: {snapshot}");
+            }
+
+            throw;
+        }
 
         app.EnsureNoErrorsLogged();
         await app.StopAsync();
