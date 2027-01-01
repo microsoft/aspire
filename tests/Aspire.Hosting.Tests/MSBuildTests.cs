@@ -12,7 +12,7 @@ using Aspire.Shared;
 
 namespace Aspire.Hosting.Tests;
 
-[Trait("Partition", "6")]
+[Trait("Partition", "7")]
 public class MSBuildTests(ITestOutputHelper outputHelper)
 {
     [Theory]
