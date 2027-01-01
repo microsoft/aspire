@@ -210,21 +210,48 @@ public class AzureWebPubSubExtensionsTests(ITestOutputHelper output)
         Assert.Equal("{serviceA-containerapp.outputs.https_url}/notifications/{event}", notificationsManifest["params"]!["notifications_url_0"]!.ToString());
     }
 
-    [Fact]
-    public async Task EventHandlerUsingEndpointHostDoesNotRequestDeployedUrl()
+    [Theory]
+    [InlineData("container-app", EndpointProperty.Host)]
+    [InlineData("container-app", EndpointProperty.HostAndPort)]
+    [InlineData("container-app", EndpointProperty.IPV4Host)]
+    [InlineData("app-service-slot", EndpointProperty.Host)]
+    [InlineData("app-service-slot", EndpointProperty.HostAndPort)]
+    [InlineData("front-door", EndpointProperty.Host)]
+    [InlineData("front-door", EndpointProperty.HostAndPort)]
+    public async Task EventHandlerUsingEndpointHostFailsToPublish(string deployment, EndpointProperty property)
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
-        builder.AddAzureContainerAppEnvironment("env");
+        if (deployment == "app-service-slot")
+        {
+            builder.AddAzureAppServiceEnvironment("env").WithDeploymentSlot("stage");
+        }
+        else
+        {
+            builder.AddAzureContainerAppEnvironment("env");
+        }
+
         var serviceA = builder.AddProject<ProjectA>("serviceA", o => o.ExcludeLaunchProfile = true)
             .WithHttpsEndpoint()
             .WithExternalHttpEndpoints();
+
+        if (deployment == "container-app")
+        {
+            serviceA.PublishAsAzureContainerApp((_, containerApp) => containerApp.Name = "renamed-app");
+        }
+        else if (deployment == "front-door")
+        {
+            builder.AddAzureFrontDoor("frontdoor").WithOrigin(serviceA);
+        }
+
         builder.AddAzureWebPubSub("wps1").AddHub("chat")
-            .AddEventHandler($"https://{serviceA.GetEndpoint("https").Property(EndpointProperty.Host)}/chat/{{event}}");
+            .AddEventHandler($"https://{serviceA.GetEndpoint("https").Property(property)}/chat/{{event}}");
 
         using var app = builder.Build();
-        await ExecuteBeforeStartHooksAsync(app, default);
-
-        Assert.Empty(serviceA.Resource.Annotations.OfType<AzureDeployedEndpointUrlAnnotation>());
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => ExecuteBeforeStartHooksAsync(app, default));
+        Assert.Equal(
+            $"The Web PubSub event handler cannot use property '{property}' of endpoint 'https' on resource 'serviceA' when publishing. " +
+            "Use the full endpoint URL, for example $\"{endpoint}/events\", or supply an explicit callback URL.",
+            exception.Message);
     }
 
     [Fact]

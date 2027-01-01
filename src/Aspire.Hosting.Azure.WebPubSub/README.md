@@ -94,6 +94,8 @@ chat.AddEventHandler($"{web.GetEndpoint("http")}/callbacks/{{hub}}/{{event}}",
 
 An app that references a hub depends only on the Web PubSub service, and Web PubSub role assignments for the app are made on the service. A hub whose handlers call an app depends on that app. When publishing to Azure Container Apps or App Service, Aspire therefore provisions the Web PubSub service first, then the app, and finally the hub with its handlers. The callback uses the app's deployed URL; appended paths, query strings, and Web PubSub placeholders are preserved.
 
+Use the full endpoint URL when building a callback to a deployed app. Publishing rejects the endpoint properties `Host`, `HostAndPort`, and `IPV4Host` in these callbacks because the deployed hostname can differ from the compute environment's prediction.
+
 To avoid a dependency on the app, use a literal URL or a parameter:
 
 ```csharp
