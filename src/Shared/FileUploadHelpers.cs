@@ -20,4 +20,9 @@ internal static class FileUploadHelpers
     {
         return configuration.GetValue<long?>(KnownConfigNames.MaxFileUploadSize) ?? DefaultMaxFileUploadSize;
     }
+
+    internal static long GetEffectiveMaxFileSize(long? inputMaxFileSize, long maxUploadSize)
+    {
+        return inputMaxFileSize is { } configuredMax ? Math.Min(configuredMax, maxUploadSize) : maxUploadSize;
+    }
 }

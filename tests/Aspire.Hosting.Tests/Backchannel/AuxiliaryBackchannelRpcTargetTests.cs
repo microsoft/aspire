@@ -2989,6 +2989,542 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task ExecuteResourceCommandAsync_TransfersFileArguments()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+
+        byte[]? capturedContents = null;
+        string? capturedName = null;
+        var custom = builder.AddResource(new CustomResource("boardadmin"));
+        custom.WithCommand(
+            name: "import-squares",
+            displayName: "Import squares",
+            executeCommand: async context =>
+            {
+                using var files = context.Arguments["file"].GetFiles();
+                var file = Assert.Single(files);
+                capturedName = file.Name;
+                capturedContents = await file.ReadAllBytesAsync(context.CancellationToken);
+                return CommandResults.Success();
+            },
+            commandOptions: new CommandOptions
+            {
+                Arguments =
+                [
+                    new InteractionInput
+                    {
+                        Name = "file",
+                        InputType = InputType.File,
+                        Required = true,
+                        FileFilter = ".json"
+                    }
+                ]
+            });
+
+        using var app = builder.Build();
+        await app.StartAsync().DefaultTimeout();
+
+        var target = new AuxiliaryBackchannelRpcTarget(
+            NullLogger<AuxiliaryBackchannelRpcTarget>.Instance,
+            app.Services.GetRequiredService<IConfiguration>(),
+            app.Services.GetRequiredService<ProfilingTelemetry>(),
+            app.Services);
+
+        var response = await target.ExecuteResourceCommandAsync(new ExecuteResourceCommandRequest
+        {
+            ResourceName = "boardadmin",
+            CommandName = "import-squares",
+            Arguments = new JsonObject(),
+            Files =
+            [
+                new ResourceCommandFileArgument
+                {
+                    ArgumentName = "file",
+                    FileName = "aspire-13.5-bingo-squares.json",
+                    Data = """{"squares":["one","two"]}"""u8.ToArray()
+                }
+            ]
+        }).DefaultTimeout();
+
+        Assert.True(response.Success, response.Message);
+        Assert.Equal("aspire-13.5-bingo-squares.json", capturedName);
+        Assert.Equal("""{"squares":["one","two"]}"""u8.ToArray(), capturedContents);
+
+        await app.StopAsync().DefaultTimeout();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ExecuteResourceCommandAsync_LoadsFileDependentArgumentOnlyWhenFileIsAttached(bool attachFile)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+
+        InteractionInput? capturedMode = null;
+        var loadCount = 0;
+        var custom = builder.AddResource(new CustomResource("boardadmin"));
+        custom.WithCommand(
+            name: "import-squares",
+            displayName: "Import squares",
+            executeCommand: context =>
+            {
+                using var files = context.Arguments["file"].GetFiles();
+                capturedMode = context.Arguments["mode"];
+                return Task.FromResult(CommandResults.Success());
+            },
+            commandOptions: new CommandOptions
+            {
+                Arguments =
+                [
+                    new InteractionInput
+                    {
+                        Name = "file",
+                        InputType = InputType.File
+                    },
+                    new InteractionInput
+                    {
+                        Name = "mode",
+                        InputType = InputType.Choice,
+                        Required = true,
+                        Disabled = true,
+                        DynamicLoading = new InputLoadOptions
+                        {
+                            DependsOnInputs = ["file"],
+                            LoadCallback = context =>
+                            {
+                                loadCount++;
+                                context.Input.Disabled = context.AllInputs["file"].GetFiles().Count == 0;
+                                context.Input.Options = [new("merge", "Merge")];
+                                return Task.CompletedTask;
+                            }
+                        }
+                    }
+                ]
+            });
+
+        await using var app = builder.Build();
+        await app.StartAsync().DefaultTimeout();
+
+        var response = await CreateRpcTarget(app).ExecuteResourceCommandAsync(new ExecuteResourceCommandRequest
+        {
+            ResourceName = "boardadmin",
+            CommandName = "import-squares",
+            Arguments = attachFile ? new JsonObject { ["mode"] = "merge" } : new JsonObject(),
+            Files = attachFile
+                ? [new ResourceCommandFileArgument { ArgumentName = "file", FileName = "squares.json", Data = "{}"u8.ToArray() }]
+                : []
+        }).DefaultTimeout();
+
+        Assert.Equal(attachFile ? 1 : 0, loadCount);
+        Assert.True(response.Success, response.Message);
+        Assert.NotNull(capturedMode);
+        Assert.Equal(!attachFile, capturedMode.Disabled);
+        Assert.Equal(attachFile ? "merge" : null, capturedMode.Value);
+    }
+
+    [Theory]
+    [InlineData(true, true, false, "file", "FILE", true)]
+    [InlineData(true, true, false, "file", null, false)]
+    [InlineData(true, true, true, "file", null, true)]
+    [InlineData(true, true, false, "source", "source", false)]
+    [InlineData(true, true, false, "unknown", "unknown", false)]
+    [InlineData(true, false, false, "file", "file", false)]
+    [InlineData(false, true, false, "file", "file", false)]
+    public async Task ExecuteResourceCommandAsync_FileSelectionsOnlyAffectMetadataDependencyLoading(
+        bool validateOnly, bool returnArgumentInputs, bool attachFile, string dependency, string? selectedName, bool expectLoad)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+        var loadCount = 0;
+        var executed = false;
+        builder.AddResource(new CustomResource("boardadmin")).WithCommand(
+            name: "import-squares",
+            displayName: "Import squares",
+            executeCommand: _ =>
+            {
+                executed = true;
+                return Task.FromResult(CommandResults.Success());
+            },
+            commandOptions: new CommandOptions
+            {
+                Arguments =
+                [
+                    new InteractionInput { Name = "file", InputType = InputType.File, Required = true },
+                    new InteractionInput { Name = "source", InputType = InputType.Text },
+                    new InteractionInput
+                    {
+                        Name = "mode",
+                        InputType = InputType.Choice,
+                        Disabled = true,
+                        DynamicLoading = new InputLoadOptions
+                        {
+                            DependsOnInputs = [dependency],
+                            LoadCallback = context =>
+                            {
+                                loadCount++;
+                                var file = context.AllInputs["file"];
+                                Assert.Null(file.Value);
+                                Assert.Equal(attachFile ? 1 : 0, file.GetFiles().Count);
+                                context.Input.Disabled = false;
+                                context.Input.Options = [new("merge", "Merge")];
+                                return Task.CompletedTask;
+                            }
+                        }
+                    }
+                ]
+            });
+
+        await using var app = builder.Build();
+        await app.StartAsync().DefaultTimeout();
+
+        var response = await CreateRpcTarget(app).ExecuteResourceCommandAsync(new ExecuteResourceCommandRequest
+        {
+            ResourceName = "boardadmin",
+            CommandName = "import-squares",
+            ValidateOnly = validateOnly,
+            ReturnArgumentInputs = returnArgumentInputs,
+            SelectedFileArgumentNames = selectedName is null ? null : [selectedName],
+            Files = attachFile
+                ? [new ResourceCommandFileArgument { ArgumentName = "file", FileName = "squares.json", Data = "{}"u8.ToArray() }]
+                : null
+        }).DefaultTimeout();
+
+        Assert.False(executed);
+        Assert.Equal(expectLoad ? 1 : 0, loadCount);
+        Assert.Equal(attachFile, response.Success);
+        if (!attachFile)
+        {
+            Assert.Equal("file", Assert.Single(response.ValidationErrors).ArgumentName);
+        }
+
+        if (validateOnly && returnArgumentInputs)
+        {
+            var mode = Assert.Single(response.ArgumentInputs!, input => input.Name == "mode");
+            Assert.Equal(!expectLoad, mode.Disabled);
+            if (expectLoad)
+            {
+                Assert.Equal("merge", Assert.Single(mode.Options!).Key);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(false, false, true)]
+    [InlineData(false, true, false)]
+    [InlineData(false, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, false)]
+    [InlineData(true, true, true)]
+    public async Task ExecuteResourceCommandAsync_DisposesUploadsOnPreHandoffFailure(bool validateOnly, bool failInLoader, bool cancel)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var failure = new InvalidOperationException("Could not prepare the import.");
+        var contents = "sample"u8.ToArray();
+        InteractionFileCollection? uploadedFiles = null;
+        var executed = false;
+
+        async Task AbortBeforeHandoffAsync(InteractionInputCollection inputs, CancellationToken cancellationToken)
+        {
+            Assert.Equal(cts.Token, cancellationToken);
+            uploadedFiles = inputs["file"].GetFiles();
+            var upload = Assert.Single(uploadedFiles);
+            Assert.True(File.Exists(upload.FilePath));
+            Assert.Equal(contents, await upload.ReadAllBytesAsync(cancellationToken));
+            if (cancel)
+            {
+                await cts.CancelAsync();
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            throw failure;
+        }
+
+        var custom = builder.AddResource(new CustomResource("boardadmin"));
+        custom.WithCommand(
+            name: "import",
+            displayName: "Import",
+            executeCommand: _ =>
+            {
+                executed = true;
+                return Task.FromResult(CommandResults.Success());
+            },
+            commandOptions: new CommandOptions
+            {
+                Arguments =
+                [
+                    new InteractionInput
+                    {
+                        Name = "file",
+                        InputType = InputType.File,
+                        Required = true,
+                        DynamicLoading = failInLoader
+                            ? new InputLoadOptions { LoadCallback = context => AbortBeforeHandoffAsync(context.AllInputs, context.CancellationToken) }
+                            : null
+                    }
+                ],
+                ValidateArguments = failInLoader ? null : context => AbortBeforeHandoffAsync(context.Inputs, context.CancellationToken)
+            });
+
+        await using var app = builder.Build();
+        await app.StartAsync().DefaultTimeout();
+
+        var request = new ExecuteResourceCommandRequest
+        {
+            ResourceName = "boardadmin",
+            CommandName = "import",
+            Arguments = new JsonObject(),
+            ValidateOnly = validateOnly,
+            Files = [new ResourceCommandFileArgument { ArgumentName = "file", FileName = "fixture.txt", Data = contents }]
+        };
+        var execution = CreateRpcTarget(app).ExecuteResourceCommandAsync(request, cts.Token).DefaultTimeout();
+
+        try
+        {
+            if (!validateOnly)
+            {
+                var response = await execution;
+                Assert.False(response.Success);
+                Assert.Equal(cancel, response.Canceled);
+                Assert.Equal(cancel ? null : failure.Message, response.Message);
+            }
+            else if (cancel)
+            {
+                var exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => execution);
+                Assert.Equal(cts.Token, exception.CancellationToken);
+            }
+            else
+            {
+                Assert.Same(failure, await Assert.ThrowsAsync<InvalidOperationException>(() => execution));
+            }
+
+            Assert.False(executed);
+            Assert.Equal(cancel, cts.IsCancellationRequested);
+            Assert.NotNull(uploadedFiles);
+            Assert.False(File.Exists(Assert.Single(uploadedFiles).FilePath));
+        }
+        finally
+        {
+            uploadedFiles?.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task ExecuteResourceCommandAsync_FailedCallbackRetainsUploadOwnership()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+
+        const string message = "Import failed.";
+        var contents = "sample"u8.ToArray();
+        InteractionFileCollection? callbackFiles = null;
+        var custom = builder.AddResource(new CustomResource("boardadmin"));
+        custom.WithCommand(
+            name: "import",
+            displayName: "Import",
+            executeCommand: context =>
+            {
+                callbackFiles = context.Arguments["file"].GetFiles();
+                return Task.FromResult(CommandResults.Failure(message));
+            },
+            commandOptions: new CommandOptions
+            {
+                Arguments = [new InteractionInput { Name = "file", InputType = InputType.File, Required = true }]
+            });
+
+        await using var app = builder.Build();
+        await app.StartAsync().DefaultTimeout();
+
+        var response = await CreateRpcTarget(app).ExecuteResourceCommandAsync(new ExecuteResourceCommandRequest
+        {
+            ResourceName = "boardadmin",
+            CommandName = "import",
+            Arguments = new JsonObject(),
+            Files = [new ResourceCommandFileArgument { ArgumentName = "file", FileName = "fixture.txt", Data = contents }]
+        }, TestContext.Current.CancellationToken).DefaultTimeout();
+
+        using var files = callbackFiles;
+        Assert.False(response.Success);
+        Assert.False(response.Canceled);
+        Assert.Equal(message, response.Message);
+        Assert.NotNull(files);
+        var upload = Assert.Single(files);
+        Assert.True(File.Exists(upload.FilePath));
+        Assert.Equal(contents, await upload.ReadAllBytesAsync(TestContext.Current.CancellationToken));
+
+        files.Dispose();
+        Assert.False(File.Exists(upload.FilePath));
+    }
+
+    [Theory]
+    [InlineData("squares.txt", 1024, "does not match the accepted file types")]
+    [InlineData("squares.json", 1, "exceeds the maximum size")]
+    public async Task ExecuteResourceCommandAsync_RejectsInvalidFileArguments(string fileName, long maxFileSize, string expectedError)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+
+        var executed = false;
+        var custom = builder.AddResource(new CustomResource("boardadmin"));
+        custom.WithCommand(
+            name: "import-squares",
+            displayName: "Import squares",
+            executeCommand: _ =>
+            {
+                executed = true;
+                return Task.FromResult(CommandResults.Success());
+            },
+            commandOptions: new CommandOptions
+            {
+                Arguments =
+                [
+                    new InteractionInput
+                    {
+                        Name = "file",
+                        InputType = InputType.File,
+                        Required = true,
+                        FileFilter = ".json",
+                        MaxFileSize = maxFileSize
+                    }
+                ]
+            });
+
+        using var app = builder.Build();
+        await app.StartAsync().DefaultTimeout();
+
+        var target = new AuxiliaryBackchannelRpcTarget(
+            NullLogger<AuxiliaryBackchannelRpcTarget>.Instance,
+            app.Services.GetRequiredService<IConfiguration>(),
+            app.Services.GetRequiredService<ProfilingTelemetry>(),
+            app.Services);
+
+        var response = await target.ExecuteResourceCommandAsync(new ExecuteResourceCommandRequest
+        {
+            ResourceName = "boardadmin",
+            CommandName = "import-squares",
+            Arguments = new JsonObject(),
+            Files =
+            [
+                new ResourceCommandFileArgument
+                {
+                    ArgumentName = "file",
+                    FileName = fileName,
+                    Data = "{}"u8.ToArray()
+                }
+            ]
+        }).DefaultTimeout();
+
+        Assert.False(response.Success);
+        Assert.False(executed);
+        Assert.Contains(expectedError, response.Message);
+
+        await app.StopAsync().DefaultTimeout();
+    }
+
+    [Theory]
+    [InlineData(".json", "data.JSON", true)]
+    [InlineData("application/json", "data.json", true)]
+    [InlineData("image/*", "photo.png", true)]
+    [InlineData(".json,image/*", "photo.png", true)]
+    [InlineData(".json,image/*", "data.json", true)]
+    [InlineData(".json,image/*", "data.txt", false)]
+    [InlineData("image/*", "data.unknown", false)]
+    [InlineData("application/json", "photo.png", false)]
+    public void ExecuteResourceCommandAsync_MatchesFileFilter(string filter, string fileName, bool expectedSuccess)
+    {
+        Assert.Equal(expectedSuccess, AuxiliaryBackchannelRpcTarget.MatchesFileFilter(fileName, filter));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task ExecuteResourceCommandAsync_RejectsFilesForDisabledFileArgument(bool dynamicLoading, bool supplySource)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+
+        var executed = false;
+        var loadCount = 0;
+        var custom = builder.AddResource(new CustomResource("boardadmin"));
+        custom.WithCommand(
+            name: "import-squares",
+            displayName: "Import squares",
+            executeCommand: _ =>
+            {
+                executed = true;
+                return Task.FromResult(CommandResults.Success());
+            },
+            commandOptions: new CommandOptions
+            {
+                Arguments =
+                [
+                    new InteractionInput
+                    {
+                        Name = "source",
+                        InputType = InputType.Text
+                    },
+                    new InteractionInput
+                    {
+                        Name = "file",
+                        InputType = InputType.File,
+                        Disabled = true,
+                        DynamicLoading = dynamicLoading
+                            ? new InputLoadOptions
+                            {
+                                DependsOnInputs = ["source"],
+                                LoadCallback = _ =>
+                                {
+                                    loadCount++;
+                                    return Task.CompletedTask;
+                                }
+                            }
+                            : null
+                    }
+                ]
+            });
+
+        using var app = builder.Build();
+        await app.StartAsync().DefaultTimeout();
+
+        var target = new AuxiliaryBackchannelRpcTarget(
+            NullLogger<AuxiliaryBackchannelRpcTarget>.Instance,
+            app.Services.GetRequiredService<IConfiguration>(),
+            app.Services.GetRequiredService<ProfilingTelemetry>(),
+            app.Services);
+
+        var response = await target.ExecuteResourceCommandAsync(new ExecuteResourceCommandRequest
+        {
+            ResourceName = "boardadmin",
+            CommandName = "import-squares",
+            Arguments = supplySource ? new JsonObject { ["source"] = "local" } : new JsonObject(),
+            Files =
+            [
+                new ResourceCommandFileArgument
+                {
+                    ArgumentName = "file",
+                    FileName = "squares.json",
+                    Data = "{}"u8.ToArray()
+                }
+            ]
+        }).DefaultTimeout();
+
+        Assert.Equal(supplySource ? 1 : 0, loadCount);
+        Assert.False(response.Success);
+        Assert.False(executed);
+        if (dynamicLoading)
+        {
+            var error = Assert.Single(response.ValidationErrors);
+            Assert.Equal("file", error.ArgumentName);
+            Assert.Equal("Argument is disabled.", error.ErrorMessage);
+        }
+        else
+        {
+            Assert.Equal("Argument 'file' is disabled.", response.Message);
+        }
+
+        await app.StopAsync().DefaultTimeout();
+    }
+
+    [Fact]
     public async Task ExecuteResourceCommandAsync_UnknownJsonArgument_ReturnsFailure()
     {
         using var builder = TestDistributedApplicationBuilder.Create(outputHelper);

@@ -14,6 +14,17 @@ import {
 } from '../views/ResourceCommandArguments';
 import { createResourceCommandArgumentLoader } from '../views/ResourceCommandArgumentsLoader';
 import { ResourceCommandArgumentInputJson } from '../data/AppHostDataRepository';
+import { parseCliJsonOutput } from '../data/appHostCliRunner';
+import {
+    resourceCommandArgumentInputTitle,
+    resourceCommandArgumentsTitle,
+    resourceCommandFileFilterLabel,
+    resourceCommandFileInputsUnsupported,
+    resourceCommandFileLocationUnsupported,
+    resourceCommandSelectFiles,
+    resourceCommandSkipFile,
+    selectFileTitle,
+} from '../loc/strings';
 import { extensionLogOutputChannel } from '../utils/logging';
 import { workspaceFolderCliPathTarget } from '../utils/cliPathVariables';
 
@@ -67,6 +78,217 @@ class TestMemento implements vscode.Memento {
 }
 
 suite('ResourceCommandArguments', () => {
+    suite('file inputs', () => {
+        let sandbox: sinon.SinonSandbox;
+
+        setup(() => {
+            sandbox = sinon.createSandbox();
+        });
+
+        teardown(() => {
+            sandbox.restore();
+        });
+
+        function makeFileInput(required: boolean, maxFileCount = 1): ResourceCommandArgumentInputJson {
+            return parseCliJsonOutput<ResourceCommandArgumentInputJson>(JSON.stringify({
+                ...makeInput({ name: 'attachments', label: 'Attachments', required }),
+                inputType: 'File',
+                fileFilter: '.txt',
+                maxFileCount,
+            }));
+        }
+
+        function selectFileAction(label: string) {
+            return sandbox.stub(vscode.window, 'showQuickPick').callsFake(async items => {
+                const choices = await items as readonly vscode.QuickPickItem[];
+                const selected = choices.find(item => item.label === label);
+                assert.ok(selected, `Expected file action: ${label}`);
+                return selected;
+            });
+        }
+
+        test('selects one file and submits its path as one option', async () => {
+            const file = vscode.Uri.file('/workspace/report.txt');
+            const picker = sandbox.stub(vscode.window, 'showOpenDialog').resolves([file]);
+
+            const result = await collectResourceCommandArguments('import', {
+                description: null,
+                argumentInputs: [makeFileInput(true)],
+            });
+
+            sinon.assert.calledOnce(picker);
+            const options = picker.firstCall.args[0];
+            assert.strictEqual(options?.canSelectMany ?? false, false);
+            assert.strictEqual(options?.canSelectFiles ?? true, true);
+            assert.strictEqual(options?.canSelectFolders ?? false, false);
+            assert.strictEqual(options?.title, resourceCommandArgumentInputTitle(resourceCommandArgumentsTitle('import'), 'Attachments'));
+            assert.strictEqual(options?.openLabel, selectFileTitle);
+            assert.deepStrictEqual(options?.filters, { [resourceCommandFileFilterLabel]: ['txt'] });
+            assert.deepStrictEqual(result, { args: ['--', `--attachments=${file.fsPath}`], containsSecret: false });
+        });
+
+        test('selects multiple files and submits one option per path', async () => {
+            const first = vscode.Uri.file('/workspace/first report.txt');
+            const second = vscode.Uri.file('/workspace/second.txt');
+            const picker = sandbox.stub(vscode.window, 'showOpenDialog').resolves([first, second]);
+
+            const result = await collectResourceCommandArguments('import', {
+                description: null,
+                argumentInputs: [makeFileInput(true, 2)],
+            });
+
+            sinon.assert.calledOnce(picker);
+            assert.strictEqual(picker.firstCall.args[0]?.canSelectMany, true);
+            assert.strictEqual(picker.firstCall.args[0]?.openLabel, resourceCommandSelectFiles);
+            assert.deepStrictEqual(result, {
+                args: ['--', `--attachments=${first.fsPath}`, `--attachments=${second.fsPath}`],
+                containsSecret: false,
+            });
+        });
+
+        test('skips an optional file without opening the picker', async () => {
+            const action = selectFileAction(resourceCommandSkipFile);
+            const picker = sandbox.stub(vscode.window, 'showOpenDialog').resolves(undefined);
+
+            const result = await collectResourceCommandArguments('import', {
+                description: null,
+                argumentInputs: [makeFileInput(false)],
+            });
+
+            sinon.assert.calledOnce(action);
+            sinon.assert.notCalled(picker);
+            assert.deepStrictEqual(result, { args: [], containsSecret: false });
+        });
+
+        test('cancels the command when the optional file picker is dismissed', async () => {
+            const action = selectFileAction(selectFileTitle);
+            const picker = sandbox.stub(vscode.window, 'showOpenDialog').resolves(undefined);
+
+            const result = await collectResourceCommandArguments('import', {
+                description: null,
+                argumentInputs: [makeFileInput(false)],
+            });
+
+            sinon.assert.calledOnce(action);
+            sinon.assert.calledOnce(picker);
+            assert.strictEqual(result, undefined);
+        });
+
+        test('cancels when no optional file action is chosen', async () => {
+            sandbox.stub(vscode.window, 'showQuickPick').resolves(undefined);
+            const picker = sandbox.stub(vscode.window, 'showOpenDialog');
+
+            const result = await collectResourceCommandArguments('import', {
+                description: null,
+                argumentInputs: [makeFileInput(false)],
+            });
+
+            sinon.assert.notCalled(picker);
+            assert.strictEqual(result, undefined);
+        });
+
+        test('cancels when the file picker returns an empty selection', async () => {
+            sandbox.stub(vscode.window, 'showOpenDialog').resolves([]);
+
+            const result = await collectResourceCommandArguments('import', {
+                description: null,
+                argumentInputs: [makeFileInput(true)],
+            });
+
+            assert.strictEqual(result, undefined);
+        });
+
+        test('does not apply a partial file filter', async () => {
+            const picker = sandbox.stub(vscode.window, 'showOpenDialog').resolves([vscode.Uri.file('/workspace/report.txt')]);
+
+            for (const fileFilter of ['.txt, image/*', 'text/plain', '.tar.gz, .txt']) {
+                await collectResourceCommandArguments('import', {
+                    description: null,
+                    argumentInputs: [{ ...makeFileInput(true), fileFilter }],
+                });
+                assert.strictEqual(picker.lastCall.args[0]?.filters, undefined, fileFilter);
+            }
+        });
+
+        test('rejects a non-file URI instead of submitting a path', async () => {
+            sandbox.stub(vscode.window, 'showOpenDialog').resolves([vscode.Uri.parse('untitled:report.txt')]);
+            const warning = sandbox.stub(vscode.window, 'showWarningMessage').resolves(undefined);
+
+            const result = await collectResourceCommandArguments('import', {
+                description: null,
+                argumentInputs: [makeFileInput(true)],
+            });
+
+            sinon.assert.calledWith(warning, resourceCommandFileLocationUnsupported);
+            assert.strictEqual(result, undefined);
+        });
+
+        test('warns when the CLI omits file selection metadata', async () => {
+            const picker = sandbox.stub(vscode.window, 'showOpenDialog');
+            const warning = sandbox.stub(vscode.window, 'showWarningMessage').resolves(undefined);
+
+            const result = await collectResourceCommandArguments('import', {
+                description: null,
+                argumentInputs: [makeInput({ inputType: 'File', required: true })],
+            });
+
+            sinon.assert.notCalled(picker);
+            sinon.assert.calledWith(warning, resourceCommandFileInputsUnsupported);
+            assert.strictEqual(result, undefined);
+        });
+
+        test('keeps multiple file paths on a compatible dynamic reload', async () => {
+            const first = vscode.Uri.file('/workspace/first report.txt');
+            const second = vscode.Uri.file('/workspace/second.txt');
+            const picker = sandbox.stub(vscode.window, 'showOpenDialog').resolves([first, second]);
+            sandbox.stub(vscode.window, 'createQuickPick').returns(createLoadingQuickPick() as unknown as vscode.QuickPick<vscode.QuickPickItem>);
+            const input = {
+                ...makeFileInput(true),
+                maxFileCount: undefined,
+                allowMultipleFiles: true,
+                dynamicLoading: { alwaysLoadOnStart: true },
+            };
+            const expectedArgs = ['--', `--attachments=${first.fsPath}`, `--attachments=${second.fsPath}`];
+            const reloadArgs: string[][] = [];
+
+            const result = await collectResourceCommandArguments('import', {
+                description: null,
+                argumentInputs: [input],
+            }, {
+                loadDynamicArguments: async values => {
+                    reloadArgs.push(buildResourceCommandCliArgs(values));
+                    return [{ ...input, label: 'Updated attachments', value: null }];
+                },
+            });
+
+            sinon.assert.calledOnce(picker);
+            assert.strictEqual(picker.firstCall.args[0]?.canSelectMany, true);
+            assert.deepStrictEqual(reloadArgs, [[], expectedArgs]);
+            assert.deepStrictEqual(result, { args: expectedArgs, containsSecret: false });
+        });
+
+        test('prompts again if reloaded metadata no longer allows the selected file count', async () => {
+            const first = vscode.Uri.file('/workspace/first.txt');
+            const second = vscode.Uri.file('/workspace/second.txt');
+            const picker = sandbox.stub(vscode.window, 'showOpenDialog');
+            picker.onFirstCall().resolves([first, second]);
+            picker.onSecondCall().resolves([second]);
+            sandbox.stub(vscode.window, 'createQuickPick').returns(createLoadingQuickPick() as unknown as vscode.QuickPick<vscode.QuickPickItem>);
+            const input = { ...makeFileInput(true, 2), dynamicLoading: { alwaysLoadOnStart: true } };
+
+            const result = await collectResourceCommandArguments('import', {
+                description: null,
+                argumentInputs: [input],
+            }, {
+                loadDynamicArguments: async values => [{ ...input, maxFileCount: values.length > 0 ? 1 : 2 }],
+            });
+
+            sinon.assert.calledTwice(picker);
+            assert.strictEqual(picker.secondCall.args[0]?.canSelectMany, false);
+            assert.deepStrictEqual(result, { args: ['--', `--attachments=${second.fsPath}`], containsSecret: false });
+        });
+    });
+
     test('builds exact-name command options after delimiter', () => {
         const values: ResourceCommandArgumentValue[] = [
             { input: makeInput({ name: 'LogLevel', inputType: 'Choice' }), value: 'Debug' },
@@ -450,8 +672,10 @@ suite('ResourceCommandArguments', () => {
                 appHostPath: '/repo/AppHost.csproj',
             });
 
+            const path = vscode.Uri.file('/workspace/fruit report.txt').fsPath;
             const loadedInputs = await loader([
                 { input: makeInput({ name: 'category', inputType: 'Choice' }), value: 'fruit' },
+                { input: makeInput({ name: 'attachments', inputType: 'File', allowMultipleFiles: true }), value: [path] },
             ]);
 
             assert.strictEqual(capturedCommand, 'aspire');
@@ -466,6 +690,7 @@ suite('ResourceCommandArguments', () => {
                 '--nologo',
                 '--',
                 '--category=fruit',
+                `--attachments=${path}`,
             ]);
             assert.deepStrictEqual(capturedEnv, [{ name: 'ASPIRE_NON_INTERACTIVE', value: 'true' }]);
             assert.strictEqual(stdinEnd.calledOnce, true);

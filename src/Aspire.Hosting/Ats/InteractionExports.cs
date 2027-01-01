@@ -569,8 +569,12 @@ internal sealed class CreateInteractionInputOptions
     public bool? AllowMultipleFiles { get; init; }
 
     /// <summary>
-    /// Gets or sets the file type filter for file inputs. Uses the same format as the HTML accept attribute.
-    /// The CLI validates only dot-prefixed extension filters and does not validate MIME type patterns such as "image/*".
+    /// Gets or sets the file type filter for file inputs.
+    /// Uses the same format as the HTML <c>accept</c> attribute, e.g. <c>".pem,.pfx,.crt"</c> or <c>"image/*"</c>.
+    /// CLI publishing prompts validate only dot-prefixed extension entries. When a filter contains only MIME entries,
+    /// the filter does not restrict file types in those prompts.
+    /// For resource command uploads over the CLI backchannel, the AppHost matches extensions or MIME types,
+    /// with MIME types inferred from the file name, not its contents.
     /// </summary>
     public string? FileFilter { get; init; }
 }

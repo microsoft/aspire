@@ -13,6 +13,7 @@ using Aspire.Cli.Telemetry;
 using Aspire.Cli.Tests.Telemetry;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
+using Aspire.Dashboard.Utils;
 using Aspire.Hosting.Backchannel;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
@@ -711,6 +712,196 @@ public class ResourceCommandTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(CliExitCodes.Success, exitCode);
         AssertJsonObject(backchannel.ExecuteResourceCommandArguments, ("text", "Submitted Aspire!"), ("timeoutMilliseconds", "500"));
+    }
+
+    [Fact]
+    public async Task ResourceCommand_TransfersFileArgumentContents()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var filePath = Path.Combine(workspace.WorkspaceRoot.FullName, "aspire-13.5-bingo-squares.json");
+        await File.WriteAllTextAsync(filePath, """{"squares":["one","two"]}""");
+
+        var backchannel = new TestAppHostAuxiliaryBackchannel
+        {
+            ExecuteResourceCommandResult = new ExecuteResourceCommandResponse { Success = true },
+            ResourceSnapshots =
+            [
+                CreateResourceSnapshot(
+                    "boardadmin",
+                    CreateCommand(
+                        "import-squares",
+                        CreateArgument("file", inputType: "File", required: true, fileFilter: ".json")))
+            ]
+        };
+        await using var provider = CreateServiceProvider(workspace, outputHelper, backchannel);
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse(["resource", "boardadmin", "import-squares", "--file", filePath]);
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        AssertJsonObject(backchannel.ExecuteResourceCommandArguments);
+        var file = Assert.Single(backchannel.ExecuteResourceCommandOptions!.Files!);
+        Assert.Equal("file", file.ArgumentName);
+        Assert.Equal("aspire-13.5-bingo-squares.json", file.FileName);
+        Assert.Equal("""{"squares":["one","two"]}""", System.Text.Encoding.UTF8.GetString(file.Data));
+    }
+
+    [Fact]
+    public async Task ResourceCommand_FileArgumentRequiresCompatibleAppHost()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var interactionService = new TestInteractionService();
+        var filePath = Path.Combine(workspace.WorkspaceRoot.FullName, "missing.json");
+
+        var backchannel = new TestAppHostAuxiliaryBackchannel
+        {
+            SupportsResourceCommandFilesV1 = false,
+            ResourceSnapshots =
+            [
+                CreateResourceSnapshot(
+                    "boardadmin",
+                    CreateCommand(
+                        "import-squares",
+                        CreateArgument("file", inputType: "File", required: true)))
+            ]
+        };
+        await using var provider = CreateServiceProvider(workspace, outputHelper, backchannel, interactionService);
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse(["resource", "boardadmin", "import-squares", "--file", filePath]);
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
+        Assert.Equal(0, backchannel.ExecuteResourceCommandCallCount);
+        Assert.Equal(ResourceCommandStrings.FileArgumentsNotSupported, Assert.Single(interactionService.DisplayedErrors));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ResourceCommand_ReportsInvalidOrMissingFilePath(bool invalidPath)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var interactionService = new TestInteractionService();
+        var filePath = invalidPath ? "invalid\0.json" : Path.Combine(workspace.WorkspaceRoot.FullName, "missing.json");
+        var backchannel = new TestAppHostAuxiliaryBackchannel
+        {
+            ResourceSnapshots =
+            [
+                CreateResourceSnapshot("boardadmin", CreateCommand("import-squares", CreateArgument("file", inputType: "File", required: true)))
+            ]
+        };
+        await using var provider = CreateServiceProvider(workspace, outputHelper, backchannel, interactionService);
+        var result = provider.GetRequiredService<RootCommand>().Parse(["resource", "boardadmin", "import-squares", "--file", filePath]);
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        var format = invalidPath ? ResourceCommandStrings.FileArgumentInvalidPath : ResourceCommandStrings.FileArgumentNotFound;
+        Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
+        Assert.Equal(0, backchannel.ExecuteResourceCommandCallCount);
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, format, filePath), Assert.Single(interactionService.DisplayedErrors));
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData(1L, false)]
+    [InlineData(2L, true)]
+    [InlineData(200000000L, true)]
+    public async Task ResourceCommand_UsesAppHostUploadLimit(long? limit, bool expectedSuccess)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var interactionService = new TestInteractionService();
+        var firstFilePath = Path.Combine(workspace.WorkspaceRoot.FullName, "first.json");
+        var secondFilePath = Path.Combine(workspace.WorkspaceRoot.FullName, "second.json");
+        await File.WriteAllTextAsync(firstFilePath, "1");
+        await File.WriteAllTextAsync(secondFilePath, "2");
+        var backchannel = new TestAppHostAuxiliaryBackchannel
+        {
+            MaxResourceCommandFileUploadSize = limit,
+            ExecuteResourceCommandResult = new ExecuteResourceCommandResponse { Success = true },
+            ResourceSnapshots =
+            [
+                CreateResourceSnapshot("boardadmin", CreateCommand("import-squares", CreateArgument("files", inputType: "File", required: true, allowMultipleFiles: true)))
+            ]
+        };
+        await using var provider = CreateServiceProvider(workspace, outputHelper, backchannel, interactionService);
+        var result = provider.GetRequiredService<RootCommand>().Parse(
+        [
+            "resource", "boardadmin", "import-squares",
+            "--files", firstFilePath,
+            "--files", secondFilePath
+        ]);
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(expectedSuccess ? CliExitCodes.Success : CliExitCodes.InvalidCommand, exitCode);
+        Assert.Equal(expectedSuccess ? 1 : 0, backchannel.ExecuteResourceCommandCallCount);
+
+        if (expectedSuccess)
+        {
+            Assert.Empty(interactionService.DisplayedErrors);
+        }
+        else
+        {
+            var expectedError = limit is long uploadLimit
+                ? string.Format(CultureInfo.CurrentCulture, ResourceCommandStrings.FileArgumentsUploadLimitExceeded, FormatHelpers.FormatFileSize(uploadLimit))
+                : ResourceCommandStrings.FileArgumentsNotSupported;
+            Assert.Equal(expectedError, Assert.Single(interactionService.DisplayedErrors));
+        }
+    }
+
+    [Fact]
+    public async Task ResourceCommand_TransfersMultipleFileArguments()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var firstFilePath = Path.Combine(workspace.WorkspaceRoot.FullName, "first.json");
+        var secondFilePath = Path.Combine(workspace.WorkspaceRoot.FullName, "second.json");
+        await File.WriteAllTextAsync(firstFilePath, """{"id":1}""");
+        await File.WriteAllTextAsync(secondFilePath, """{"id":2}""");
+
+        var backchannel = new TestAppHostAuxiliaryBackchannel
+        {
+            ExecuteResourceCommandResult = new ExecuteResourceCommandResponse { Success = true },
+            ResourceSnapshots =
+            [
+                CreateResourceSnapshot(
+                    "boardadmin",
+                    CreateCommand(
+                        "import-squares",
+                        CreateArgument("files", inputType: "File", required: true, allowMultipleFiles: true)))
+            ]
+        };
+        await using var provider = CreateServiceProvider(workspace, outputHelper, backchannel);
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse(
+        [
+            "resource", "boardadmin", "import-squares",
+            "--files", firstFilePath,
+            "--files", secondFilePath
+        ]);
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        AssertJsonObject(backchannel.ExecuteResourceCommandArguments);
+        Assert.Collection(
+            backchannel.ExecuteResourceCommandOptions!.Files!,
+            file =>
+            {
+                Assert.Equal("files", file.ArgumentName);
+                Assert.Equal("first.json", file.FileName);
+                Assert.Equal("""{"id":1}"""u8.ToArray(), file.Data);
+            },
+            file =>
+            {
+                Assert.Equal("files", file.ArgumentName);
+                Assert.Equal("second.json", file.FileName);
+                Assert.Equal("""{"id":2}"""u8.ToArray(), file.Data);
+            });
     }
 
     [Fact]
@@ -1953,6 +2144,49 @@ public class ResourceCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task ResourceCommand_LoadArgumentsSendsSelectedFileNamesWithoutPathsOrUploads()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        using var output = new StringWriter();
+        var firstPath = Path.Combine(workspace.WorkspaceRoot.FullName, "missing-first.json");
+        var secondPath = Path.Combine(workspace.WorkspaceRoot.FullName, "missing-second.json");
+
+        var backchannel = new TestAppHostAuxiliaryBackchannel
+        {
+            ExecuteResourceCommandResult = new ExecuteResourceCommandResponse { Success = true, ArgumentInputs = [] },
+            ResourceSnapshots =
+            [
+                CreateResourceSnapshot(
+                    "boardadmin",
+                    CreateCommand(
+                        "import-squares",
+                        CreateArgument("inputFile", inputType: "File"),
+                        CreateArgument("files", inputType: "File", allowMultipleFiles: true),
+                        CreateArgument("unselected", inputType: "File", value: "default.json"),
+                        CreateArgument("mode")))
+            ]
+        };
+        await using var provider = CreateServiceProvider(workspace, outputHelper, backchannel);
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse(
+        [
+            "resource", "boardadmin", "import-squares", "--load-arguments", "--",
+            "--input-file", firstPath, "--files", firstPath, "--files", secondPath, "--mode", "merge"
+        ]);
+
+        var exitCode = await result.InvokeAsync(new InvocationConfiguration { Output = output }).DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        var options = backchannel.ExecuteResourceCommandOptions;
+        Assert.NotNull(options);
+        Assert.True(options.ValidateOnly);
+        Assert.True(options.ReturnArgumentInputs);
+        Assert.Equal(new[] { "inputFile", "files" }, options.SelectedFileArgumentNames);
+        Assert.Null(options.Files);
+        AssertJsonObject(backchannel.ExecuteResourceCommandArguments, ("mode", "merge"));
+    }
+
+    [Fact]
     public async Task ResourceCommand_LoadArgumentsDoesNotWriteJsonWhenArgumentInputsAreMissing()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
@@ -2548,7 +2782,10 @@ public class ResourceCommandTests(ITestOutputHelper outputHelper)
         Dictionary<string, string?>? options = null,
         bool allowCustomChoice = false,
         bool disabled = false,
-        ResourceSnapshotCommandArgumentDynamicLoading? dynamicLoading = null)
+        ResourceSnapshotCommandArgumentDynamicLoading? dynamicLoading = null,
+        bool allowMultipleFiles = false,
+        string? fileFilter = null,
+        long? maxFileSize = null)
     {
         return new ResourceSnapshotCommandArgument
         {
@@ -2560,7 +2797,10 @@ public class ResourceCommandTests(ITestOutputHelper outputHelper)
             Options = options,
             AllowCustomChoice = allowCustomChoice,
             Disabled = disabled,
-            DynamicLoading = dynamicLoading
+            DynamicLoading = dynamicLoading,
+            AllowMultipleFiles = allowMultipleFiles,
+            FileFilter = fileFilter,
+            MaxFileSize = maxFileSize
         };
     }
 }

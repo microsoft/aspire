@@ -40,6 +40,8 @@ internal sealed class TestAppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackcha
     public bool SupportsV3 { get; set; }
     public bool SupportsTerminalsV1 { get; set; } = true;
     public bool SupportsResourceSnapshotVersionsV1 { get; set; }
+    public bool SupportsResourceCommandFilesV1 { get; set; } = true;
+    public long? MaxResourceCommandFileUploadSize { get; set; } = 100 * 1024 * 1024;
     public bool SupportsStopResourceCleanupV1 { get; set; } = true;
     public bool SupportsConsoleLogSnapshotsV1 { get; set; }
     public bool SendsConsoleLogsInOrder { get; set; }

@@ -260,6 +260,7 @@ internal static class ResourceSnapshotMapper
 
     internal static ResourceCommandArgumentJson MapCommandArgumentInput(ResourceSnapshotCommandArgument input)
     {
+        var isFile = string.Equals(input.InputType, "File", StringComparison.OrdinalIgnoreCase);
         return new ResourceCommandArgumentJson
         {
             Name = input.Name,
@@ -274,6 +275,10 @@ internal static class ResourceSnapshotMapper
             AllowCustomChoice = input.AllowCustomChoice,
             Disabled = input.Disabled,
             MaxLength = input.MaxLength,
+            FileFilter = isFile ? input.FileFilter : null,
+            MaxFileSize = isFile ? input.MaxFileSize : null,
+            AllowMultipleFiles = isFile ? input.AllowMultipleFiles : null,
+            MaxFileCount = isFile && !input.AllowMultipleFiles ? 1 : null,
             DynamicLoading = MapDynamicLoading(input.DynamicLoading)
         };
     }

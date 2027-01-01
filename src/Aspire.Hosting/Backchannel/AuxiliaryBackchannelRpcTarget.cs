@@ -11,6 +11,7 @@ using Aspire.Dashboard.Model;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Diagnostics;
 using Aspire.Hosting.Orchestrator;
+using Aspire.Hosting.Resources;
 using Aspire.Shared;
 using Aspire.Shared.ConsoleLogs;
 using Microsoft.Extensions.Configuration;
@@ -24,6 +25,8 @@ using ModelContextProtocol.Protocol;
 #pragma warning disable ASPIRETERMINAL001 // Internal consumer of the experimental AppHost terminal API.
 
 namespace Aspire.Hosting.Backchannel;
+
+#pragma warning disable ASPIREFILESYSTEM001 // File arguments use the AppHost-managed temporary file service.
 
 /// <summary>
 /// RPC target for the auxiliary backchannel.
@@ -74,10 +77,13 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
                 AuxiliaryBackchannelCapabilities.V3,
                 AuxiliaryBackchannelCapabilities.Terminals_V1,
                 AuxiliaryBackchannelCapabilities.ResourceSnapshotVersions_V1,
+                AuxiliaryBackchannelCapabilities.ResourceCommandFiles_V1,
+                AuxiliaryBackchannelCapabilities.ResourceCommandFileSelections_V1,
                 AuxiliaryBackchannelCapabilities.ResourceInventory_V1,
                 AuxiliaryBackchannelCapabilities.StopResourceCleanup_V1,
                 AuxiliaryBackchannelCapabilities.ConsoleLogSnapshots_V1
-            ]
+            ],
+            MaxResourceCommandFileUploadSize = FileUploadHelpers.GetMaxFileUploadSize(configuration)
         });
     }
 
@@ -370,24 +376,53 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             };
         }
 
+        var pendingFiles = new HashSet<InteractionFileCollection>(ReferenceEqualityComparer.Instance);
         ExecuteCommandResult result;
         InteractionInputCollection? loadedArguments = null;
-        if (request.ValidateOnly)
+        try
         {
-            (result, loadedArguments) = await ValidateResourceCommandAsync(resourceCommandService, request.ResourceName, request.CommandName, arguments, cancellationToken).ConfigureAwait(false);
-        }
-        else
-        {
-            result = await resourceCommandService.ExecuteCommandAsync(
-                request.ResourceName,
-                request.CommandName,
-                new ResourceCommandExecutionOptions
+            var fileErrorMessage = await AttachCommandFilesAsync(arguments, request.Files, pendingFiles, cancellationToken).ConfigureAwait(false);
+            if (fileErrorMessage is not null)
+            {
+                return new ExecuteResourceCommandResponse
                 {
-                    Arguments = arguments,
-                    ArgumentsProvided = request.Arguments is not null,
-                    NonInteractive = request.NonInteractive
-                },
-                cancellationToken).ConfigureAwait(false);
+                    Success = false,
+                    Message = fileErrorMessage,
+#pragma warning disable CS0618 // Type or member is obsolete
+                    ErrorMessage = fileErrorMessage,
+#pragma warning restore CS0618 // Type or member is obsolete
+                };
+            }
+
+            if (request.ValidateOnly)
+            {
+                var selectedFileArgumentNames = request.ReturnArgumentInputs && request.Files is not { Length: > 0 }
+                    ? request.SelectedFileArgumentNames
+                    : null;
+                (result, loadedArguments) = await resourceCommandService.ValidateCommandArgumentsAsync(
+                    request.ResourceName, request.CommandName, arguments, cancellationToken, selectedFileArgumentNames).ConfigureAwait(false);
+            }
+            else
+            {
+                result = await resourceCommandService.ExecuteCommandAsync(
+                    request.ResourceName,
+                    request.CommandName,
+                    new ResourceCommandExecutionOptions
+                    {
+                        Arguments = arguments,
+                        ArgumentsProvided = request.Arguments is not null || pendingFiles.Count > 0,
+                        NonInteractive = request.NonInteractive,
+                        OnCommandInvoking = pendingFiles.Count > 0 ? TransferCommandFiles : null
+                    },
+                    cancellationToken).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            foreach (var files in pendingFiles)
+            {
+                files.Dispose();
+            }
         }
 
 #pragma warning disable CS0618 // Type or member is obsolete
@@ -418,6 +453,15 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
                 DisplayImmediately = v.DisplayImmediately
             } : null
         };
+
+        void TransferCommandFiles(InteractionInputCollection callbackArguments)
+        {
+            // Only transfer staged collections still present in the actual callback arguments.
+            foreach (var argument in callbackArguments)
+            {
+                pendingFiles.Remove(argument.GetFiles());
+            }
+        }
     }
 
     private static (InteractionInputCollection Arguments, string? ErrorMessage) CreateCommandArguments(ResourceCommandService resourceCommandService, ExecuteResourceCommandRequest request)
@@ -436,9 +480,137 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
         };
     }
 
-    private static async Task<(ExecuteCommandResult Result, InteractionInputCollection? Arguments)> ValidateResourceCommandAsync(ResourceCommandService resourceCommandService, string resourceName, string commandName, InteractionInputCollection arguments, CancellationToken cancellationToken)
+    private async Task<string?> AttachCommandFilesAsync(
+        InteractionInputCollection arguments,
+        ResourceCommandFileArgument[]? files,
+        HashSet<InteractionFileCollection> pendingFiles,
+        CancellationToken cancellationToken)
     {
-        return await resourceCommandService.ValidateCommandArgumentsAsync(resourceName, commandName, arguments, cancellationToken).ConfigureAwait(false);
+        if (files is not { Length: > 0 })
+        {
+            return null;
+        }
+
+        // Validate every file before writing any content so a rejected request leaves nothing on disk.
+        var filesByInput = new List<(InteractionInput Input, ResourceCommandFileArgument[] Files)>();
+        var maxUploadSize = FileUploadHelpers.GetMaxFileUploadSize(configuration);
+        long totalFileSize = 0;
+
+        foreach (var group in files.GroupBy(static file => file.ArgumentName, StringComparers.InteractionInputName))
+        {
+            if (!arguments.TryGetByName(group.Key, out var input) || input.InputType != InputType.File)
+            {
+                return $"Argument '{group.Key}' is not a file input.";
+            }
+
+            // Statically disabled scalar values are rejected when arguments are created. Files are not
+            // part of the scalar values, so apply the same rule here.
+            if (input.Disabled && input.DynamicLoading is null)
+            {
+                return $"Argument '{group.Key}' is disabled.";
+            }
+
+            var suppliedFiles = group.ToArray();
+            var maxFileCount = InteractionHelpers.GetMaxFileCount(input.AllowMultipleFiles);
+            if (suppliedFiles.Length > maxFileCount)
+            {
+                return $"File argument '{group.Key}' accepts at most {maxFileCount} file(s).";
+            }
+
+            var maxFileSize = FileUploadHelpers.GetEffectiveMaxFileSize(input.MaxFileSize, maxUploadSize);
+            foreach (var file in suppliedFiles)
+            {
+                if (file.Data.LongLength > maxFileSize)
+                {
+                    return string.Format(CultureInfo.CurrentCulture, InteractionStrings.CommandArgumentFileTooLarge, file.FileName, maxFileSize);
+                }
+
+                totalFileSize += file.Data.LongLength;
+                if (totalFileSize > maxUploadSize)
+                {
+                    return $"Combined file size exceeds the maximum size of {maxUploadSize} bytes.";
+                }
+
+                if (!MatchesFileFilter(file.FileName, input.FileFilter))
+                {
+                    return $"File '{file.FileName}' does not match the accepted file types ({input.FileFilter}).";
+                }
+            }
+
+            filesByInput.Add((input, suppliedFiles));
+        }
+
+        var fileSystemService = serviceProvider.GetRequiredService<IFileSystemService>();
+        foreach (var (input, suppliedFiles) in filesByInput)
+        {
+            var interactionFiles = new List<InteractionFile>();
+            var argumentTempFiles = new List<TempFile>(suppliedFiles.Length);
+
+            try
+            {
+                foreach (var file in suppliedFiles)
+                {
+                    var tempFile = fileSystemService.TempDirectory.CreateTempFile();
+                    argumentTempFiles.Add(tempFile);
+                    await File.WriteAllBytesAsync(tempFile.Path, file.Data, cancellationToken).ConfigureAwait(false);
+
+                    // The client-supplied name is display metadata only. Strip directory segments from
+                    // either platform's separator; it is never used to build the temporary path.
+                    var lastSeparator = file.FileName.AsSpan().LastIndexOfAny('/', '\\');
+                    var safeName = lastSeparator >= 0 ? file.FileName[(lastSeparator + 1)..] : file.FileName;
+                    interactionFiles.Add(new InteractionFile(Guid.NewGuid().ToString("N"), safeName, tempFile.Path));
+                }
+
+                var collection = new InteractionFileCollection(interactionFiles, DisposeArgumentTempFiles);
+                input.SetFiles(collection);
+                pendingFiles.Add(collection);
+            }
+            catch
+            {
+                DisposeArgumentTempFiles();
+                throw;
+            }
+
+            void DisposeArgumentTempFiles()
+            {
+                foreach (var tempFile in argumentTempFiles)
+                {
+                    tempFile.Dispose();
+                }
+            }
+        }
+
+        return null;
+    }
+
+    internal static bool MatchesFileFilter(string fileName, string? fileFilter)
+    {
+        if (string.IsNullOrEmpty(fileFilter))
+        {
+            return true;
+        }
+
+        // HTML accept lists combine extensions and MIME types, e.g. ".pdf,image/*".
+        // MIME types are inferred from the file name, not from its untrusted contents.
+        var contentTypeProvider = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider();
+        contentTypeProvider.TryGetContentType(fileName, out var contentType);
+        foreach (var filter in fileFilter.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (filter.StartsWith('.') && fileName.EndsWith(filter, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            if (contentType is not null &&
+                (string.Equals(filter, contentType, StringComparison.OrdinalIgnoreCase) ||
+                 (filter.EndsWith("/*", StringComparison.Ordinal) &&
+                  contentType.StartsWith(filter[..^1], StringComparison.OrdinalIgnoreCase))))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static ResourceCommandArgumentValidationError[] CreateValidationErrors(InteractionInputCollection? invalidArguments)
@@ -1568,6 +1740,9 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             AllowCustomChoice = input.AllowCustomChoice,
             Disabled = input.Disabled,
             MaxLength = input.MaxLength,
+            AllowMultipleFiles = input.AllowMultipleFiles,
+            FileFilter = input.FileFilter,
+            MaxFileSize = input.MaxFileSize,
             DynamicLoading = CreateDynamicLoadingMetadata(input.DynamicLoading)
         };
     }

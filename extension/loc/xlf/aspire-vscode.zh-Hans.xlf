@@ -1532,6 +1532,30 @@
         <note>{0} is the CLI command.</note>
         <target state="translated">{0} 返回了无效的运行命令响应。</target>
       </trans-unit>
+      <trans-unit id="++CODE++8967e08e7fb28f923756a005adc70dabe92a661e4658b688bd6667cb74c2c1c7">
+        <source xml:lang="en">Accepted file types</source>
+        <note>Label for the allowed extensions in a resource command file picker.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++55481e4a30a1a0529cbe235d369cd53c9ae7f80a9a0c5bcbd5cef9e3b2c4bc3f">
+        <source xml:lang="en">Resource command files must be on the local file system. To use files from a remote workspace or another file provider, run the command from the Aspire Dashboard or Aspire CLI.</source>
+        <note>Warning when the extension cannot resolve selected files to local paths for the CLI.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++4a351b18d466b96d954a67a8eae9b36074b6a3c307f413292f61b61eaa48dd12">
+        <source xml:lang="en">Select at most {0} files for this argument.</source>
+        <note>Warning when too many files were selected. {0} is the maximum number of files, at least two.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++c0962610b26076f019e8afb45681896d0b325fbcffe3ecf4010a748e801b45ea">
+        <source xml:lang="en">Select files</source>
+        <note>Action and file dialog button for a resource command input that accepts multiple files.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++c5a6c4978b7f2cf305668c5d88b54a5811ddf5f4a9dd0b1add034bc915367c82">
+        <source xml:lang="en">Skip</source>
+        <note>Action that proceeds without selecting an optional resource command file argument.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++093ec6a59afdaa707bd13da24bac47239cf6804cc5ad5aa043d6944e44880c0f">
+        <source xml:lang="en">The installed Aspire CLI does not provide file argument metadata. Update the Aspire CLI or run this command from the Aspire Dashboard.</source>
+        <note>Warning when an older CLI describes a file input without the metadata needed to select files.</note>
+      </trans-unit>
     </body>
   </file>
   <file original="package" source-language="en" datatype="plaintext" target-language="zh-Hans">

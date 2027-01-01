@@ -2,6 +2,21 @@
 <xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="1.2" xsi:schemaLocation="urn:oasis:names:tc:xliff:document:1.2 xliff-core-1.2-transitional.xsd">
   <file datatype="xml" source-language="en" target-language="ru" original="../InteractionStrings.resx">
     <body>
+      <trans-unit id="CommandArgumentDisabled">
+        <source>Argument is disabled.</source>
+        <target state="new">Argument is disabled.</target>
+        <note>Resource command input validation error shown when a disabled argument has a value that cannot be accepted.</note>
+      </trans-unit>
+      <trans-unit id="CommandArgumentFileTooLarge">
+        <source>File '{0}' exceeds the maximum size of {1} bytes.</source>
+        <target state="new">File '{0}' exceeds the maximum size of {1} bytes.</target>
+        <note>Resource command input validation error shown when an attached file is too large. {0} is the file name (for example, report.json). {1} is the effective per-file limit in bytes (for example, 1024).</note>
+      </trans-unit>
+      <trans-unit id="CommandArgumentFileUnavailable">
+        <source>File '{0}' could not be opened to check its size.</source>
+        <target state="new">File '{0}' could not be opened to check its size.</target>
+        <note>Resource command input validation error shown when the attached file size cannot be checked. {0} is the file name (for example, report.json).</note>
+      </trans-unit>
       <trans-unit id="CommandProgressCancelButtonText">
         <source>Cancel</source>
         <target state="translated">Отменить</target>

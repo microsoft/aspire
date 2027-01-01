@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using Aspire.Hosting.Resources;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -153,10 +154,11 @@ public class ResourceCommandService
                 name,
                 resource,
                 commandName,
-                CloneArguments(arguments),
+                arguments,
                 argumentsProvided: true,
                 nonInteractive: true,
-                cancellationToken));
+                cancellationToken,
+                cloneArgumentsForReplica: true));
         }
 
         var results = await Task.WhenAll(tasks).ConfigureAwait(false);
@@ -323,7 +325,16 @@ public class ResourceCommandService
         return await ExecuteCommandAsync(resource, commandName, result.Arguments, cancellationToken).ConfigureAwait(false);
     }
 
-    internal async Task<ExecuteCommandResult> ExecuteCommandCoreAsync(string resourceId, IResource resource, string commandName, InteractionInputCollection arguments, bool argumentsProvided, bool nonInteractive, CancellationToken cancellationToken)
+    internal async Task<ExecuteCommandResult> ExecuteCommandCoreAsync(
+        string resourceId,
+        IResource resource,
+        string commandName,
+        InteractionInputCollection arguments,
+        bool argumentsProvided,
+        bool nonInteractive,
+        CancellationToken cancellationToken,
+        Action<InteractionInputCollection>? onCommandInvoking = null,
+        bool cloneArgumentsForReplica = false)
     {
         var logger = _resourceLoggerService.GetLogger(resourceId);
 
@@ -333,9 +344,36 @@ public class ResourceCommandService
 
         if (annotation != null)
         {
+            HashSet<InteractionFileCollection>? pendingReplicaFiles = null;
             try
             {
-                arguments = NormalizeCommandArguments(annotation, arguments);
+                var suppliedArguments = arguments;
+                arguments = NormalizeCommandArguments(annotation, arguments, cloneArgumentsForReplica);
+
+                Dictionary<InteractionInput, string>? fileCloneErrors = null;
+                if (cloneArgumentsForReplica)
+                {
+                    foreach (var argument in arguments)
+                    {
+                        if (argument.InputType != InputType.File ||
+                            !suppliedArguments.TryGetByName(argument.Name, out var suppliedArgument) ||
+                            suppliedArgument.GetFiles() is not { Count: > 0 } sourceFiles)
+                        {
+                            continue;
+                        }
+
+                        var (files, error) = await PrepareCommandFilesAsync(argument, sourceFiles, cancellationToken, clone: true).ConfigureAwait(false);
+                        if (error is not null)
+                        {
+                            (fileCloneErrors ??= []).Add(argument, error);
+                        }
+                        else
+                        {
+                            (pendingReplicaFiles ??= []).Add(files!);
+                            argument.SetFiles(files!);
+                        }
+                    }
+                }
 
                 HashSet<string>? loadedDynamicArgumentNames = null;
                 if (!nonInteractive && !argumentsProvided && annotation.Arguments.Count > 0)
@@ -353,7 +391,7 @@ public class ResourceCommandService
                     loadedDynamicArgumentNames = await LoadDynamicCommandArgumentsAsync(arguments, cancellationToken).ConfigureAwait(false);
                 }
 
-                if (!await ValidateArgumentsAsync(annotation, arguments, loadedDynamicArgumentNames, cancellationToken).ConfigureAwait(false))
+                if (!await ValidateArgumentsAsync(annotation, arguments, loadedDynamicArgumentNames, cancellationToken, fileCloneErrors).ConfigureAwait(false))
                 {
                     return new ExecuteCommandResult
                     {
@@ -377,7 +415,20 @@ public class ResourceCommandService
                 // not attempt to prompt the user.
                 using var _ = nonInteractive ? InteractionService.StartNonInteractiveScope() : default;
 
-                var result = await ExecuteCommandWithOptionalProgressAsync(annotation, context, cancellationToken).ConfigureAwait(false);
+                if (pendingReplicaFiles is { Count: > 0 } pendingFiles)
+                {
+                    onCommandInvoking += callbackArguments =>
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        // A loader or validator might have detached some of the copies.
+                        foreach (var argument in callbackArguments)
+                        {
+                            pendingFiles.Remove(argument.GetFiles());
+                        }
+                    };
+                }
+
+                var result = await ExecuteCommandWithOptionalProgressAsync(annotation, context, cancellationToken, onCommandInvoking).ConfigureAwait(false);
                 if (result.Success)
                 {
                     logger.LogInformation("Successfully executed command '{CommandName}'.", commandName);
@@ -404,6 +455,16 @@ public class ResourceCommandService
                 logger.LogError(ex, "Error executing command '{CommandName}'.", commandName);
                 return new ExecuteCommandResult { Success = false, Message = ex.Message };
             }
+            finally
+            {
+                if (pendingReplicaFiles is not null)
+                {
+                    foreach (var files in pendingReplicaFiles)
+                    {
+                        files.Dispose();
+                    }
+                }
+            }
         }
 
         logger.LogInformation("Command '{CommandName}' not available.", commandName);
@@ -413,18 +474,19 @@ public class ResourceCommandService
     private async Task<ExecuteCommandResult> ExecuteCommandWithOptionalProgressAsync(
         ResourceCommandAnnotation annotation,
         ExecuteCommandContext context,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Action<InteractionInputCollection>? onCommandInvoking)
     {
         if (annotation.Progress is not { Message: { Length: > 0 } } progressOptions)
         {
-            return await annotation.ExecuteCommand(context).ConfigureAwait(false);
+            return await InvokeCommandAsync(context).ConfigureAwait(false);
         }
 
         var interactionService = _serviceProvider.GetRequiredService<IInteractionService>();
         if (!interactionService.IsAvailable)
         {
             // No interactive UI available — execute without progress dialog.
-            return await annotation.ExecuteCommand(context).ConfigureAwait(false);
+            return await InvokeCommandAsync(context).ConfigureAwait(false);
         }
 
         ExecuteCommandResult? commandResult = null;
@@ -446,7 +508,7 @@ public class ResourceCommandService
                     Arguments = context.Arguments
                 };
 
-                commandResult = await annotation.ExecuteCommand(linkedContext).ConfigureAwait(false);
+                commandResult = await InvokeCommandAsync(linkedContext).ConfigureAwait(false);
             }
         };
 
@@ -463,9 +525,20 @@ public class ResourceCommandService
         }
 
         return commandResult ?? CommandResults.Canceled();
+
+        Task<ExecuteCommandResult> InvokeCommandAsync(ExecuteCommandContext commandContext)
+        {
+            onCommandInvoking?.Invoke(commandContext.Arguments);
+            return annotation.ExecuteCommand(commandContext);
+        }
     }
 
-    internal async Task<(ExecuteCommandResult Result, InteractionInputCollection? Arguments)> ValidateCommandArgumentsAsync(string resourceId, string commandName, InteractionInputCollection arguments, CancellationToken cancellationToken)
+    internal async Task<(ExecuteCommandResult Result, InteractionInputCollection? Arguments)> ValidateCommandArgumentsAsync(
+        string resourceId,
+        string commandName,
+        InteractionInputCollection arguments,
+        CancellationToken cancellationToken,
+        string[]? selectedFileArgumentNames = null)
     {
         ArgumentNullException.ThrowIfNull(arguments);
 
@@ -483,7 +556,19 @@ public class ResourceCommandService
         }
 
         var normalizedArguments = NormalizeCommandArguments(annotation, arguments);
-        var loadedDynamicArgumentNames = await LoadDynamicCommandArgumentsAsync(normalizedArguments, cancellationToken).ConfigureAwait(false);
+        HashSet<InteractionInput>? selectedFileInputs = null;
+        if (selectedFileArgumentNames is not null)
+        {
+            foreach (var name in selectedFileArgumentNames)
+            {
+                if (name is not null && normalizedArguments.TryGetByName(name, out var input) && input.InputType == InputType.File)
+                {
+                    (selectedFileInputs ??= []).Add(input);
+                }
+            }
+        }
+
+        var loadedDynamicArgumentNames = await LoadDynamicCommandArgumentsAsync(normalizedArguments, cancellationToken, selectedFileInputs).ConfigureAwait(false);
 
         var result = await ValidateArgumentsAsync(annotation, normalizedArguments, loadedDynamicArgumentNames, cancellationToken).ConfigureAwait(false)
             ? CommandResults.Success()
@@ -523,7 +608,8 @@ public class ResourceCommandService
             arguments,
             options.ArgumentsProvided,
             options.NonInteractive,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken,
+            options.OnCommandInvoking).ConfigureAwait(false);
     }
 
     private static ResourceCommandAnnotation? ResolveCommandAnnotation(IResource resource, ref string commandName, ILogger? logger = null)
@@ -569,7 +655,12 @@ public class ResourceCommandService
         return argument.Disabled && argument.DynamicLoading is null;
     }
 
-    private async Task<bool> ValidateArgumentsAsync(ResourceCommandAnnotation annotation, InteractionInputCollection arguments, HashSet<string>? loadedDynamicArgumentNames, CancellationToken cancellationToken)
+    private async Task<bool> ValidateArgumentsAsync(
+        ResourceCommandAnnotation annotation,
+        InteractionInputCollection arguments,
+        HashSet<string>? loadedDynamicArgumentNames,
+        CancellationToken cancellationToken,
+        Dictionary<InteractionInput, string>? fileCloneErrors = null)
     {
         foreach (var argument in arguments)
         {
@@ -591,14 +682,37 @@ public class ResourceCommandService
 
             if (argument.Disabled)
             {
-                // Interactive prompts own disabled-input handling, so loadedDynamicArgumentNames is
-                // null for arguments they accept. For non-interactive requests, reject a value only
-                // when the dynamic callback could not run because its dependencies were incomplete.
-                // A callback that ran may intentionally retain a harmless default while leaving the
-                // input disabled, such as Browser Logs keeping the default profile when Shared mode is off.
-                if (loadedDynamicArgumentNames is not null && !string.IsNullOrEmpty(value) && argument.DynamicLoading is not null && !loadedDynamicArgumentNames.Contains(argument.Name))
+                // Unlike attachments, scalar values can be harmless defaults left by the prompt
+                // or by a loader that ran but left the input disabled.
+                var hasDisallowedValue = argument.InputType == InputType.File
+                    ? argument.GetFiles().Count > 0 || fileCloneErrors?.ContainsKey(argument) == true
+                    : loadedDynamicArgumentNames is not null && !string.IsNullOrEmpty(value) &&
+                        argument.DynamicLoading is not null && !loadedDynamicArgumentNames.Contains(argument.Name);
+                if (hasDisallowedValue)
                 {
-                    context.AddValidationError(argument, "Argument is disabled.");
+                    context.AddValidationError(argument, InteractionStrings.CommandArgumentDisabled);
+                }
+
+                continue;
+            }
+
+            if (argument.InputType == InputType.File)
+            {
+                if (fileCloneErrors?.TryGetValue(argument, out var cloneError) == true)
+                {
+                    context.AddValidationError(argument, cloneError);
+                }
+                else if (argument.GetFiles() is { Count: > 0 } files)
+                {
+                    var (_, error) = await PrepareCommandFilesAsync(argument, files, cancellationToken).ConfigureAwait(false);
+                    if (error is not null)
+                    {
+                        context.AddValidationError(argument, error);
+                    }
+                }
+                else if (argument.Required)
+                {
+                    context.AddValidationError(argument, "Value is required.");
                 }
 
                 continue;
@@ -656,12 +770,103 @@ public class ResourceCommandService
         return !context.HasErrors;
     }
 
-    private async Task<HashSet<string>> LoadDynamicCommandArgumentsAsync(InteractionInputCollection arguments, CancellationToken cancellationToken)
+    private async Task<(InteractionFileCollection? Files, string? Error)> PrepareCommandFilesAsync(
+        InteractionInput argument,
+        InteractionFileCollection files,
+        CancellationToken cancellationToken,
+        bool clone = false)
+    {
+        var maxFileCount = InteractionHelpers.GetMaxFileCount(argument.AllowMultipleFiles);
+        if (files.Count > maxFileCount)
+        {
+            return (null, $"File count exceeds the maximum of {maxFileCount}.");
+        }
+
+        var uploadLimit = FileUploadHelpers.GetMaxFileUploadSize(_serviceProvider.GetRequiredService<IConfiguration>());
+        var maxFileSize = FileUploadHelpers.GetEffectiveMaxFileSize(argument.MaxFileSize, uploadLimit);
+        var copies = clone ? new List<InteractionFile>(files.Count) : null;
+        var tempFiles = clone ? new List<TempFile>(files.Count) : null;
+        var completed = false;
+        try
+        {
+            foreach (var file in files)
+            {
+                if (clone)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+
+                Stream? source = null;
+                try
+                {
+                    long fileSize;
+                    try
+                    {
+                        source = file.OpenRead();
+                        fileSize = source.Length;
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ObjectDisposedException)
+                    {
+                        return (null, string.Format(CultureInfo.CurrentCulture, InteractionStrings.CommandArgumentFileUnavailable, file.Name));
+                    }
+
+                    if (fileSize > maxFileSize)
+                    {
+                        return (null, string.Format(CultureInfo.CurrentCulture, InteractionStrings.CommandArgumentFileTooLarge, file.Name, maxFileSize));
+                    }
+
+                    if (tempFiles is not null && copies is not null)
+                    {
+                        var tempFile = _serviceProvider.GetRequiredService<IFileSystemService>().TempDirectory.CreateTempFile();
+                        tempFiles.Add(tempFile);
+                        var destination = new FileStream(tempFile.Path, FileMode.Create, FileAccess.Write, FileShare.None, bufferSize: 4096, useAsync: true);
+                        await using (destination.ConfigureAwait(false))
+                        {
+                            await source.CopyToAsync(destination, cancellationToken).ConfigureAwait(false);
+                        }
+
+                        copies.Add(new InteractionFile(file.Id, file.Name, tempFile.Path));
+                    }
+                }
+                finally
+                {
+                    source?.Dispose();
+                }
+            }
+
+            var collection = copies is not null ? new InteractionFileCollection(copies, DisposeTempFiles) : null;
+            completed = true;
+            return (collection, null);
+        }
+        finally
+        {
+            if (!completed)
+            {
+                DisposeTempFiles();
+            }
+        }
+
+        void DisposeTempFiles()
+        {
+            if (tempFiles is not null)
+            {
+                foreach (var tempFile in tempFiles)
+                {
+                    tempFile.Dispose();
+                }
+            }
+        }
+    }
+
+    private async Task<HashSet<string>> LoadDynamicCommandArgumentsAsync(
+        InteractionInputCollection arguments,
+        CancellationToken cancellationToken,
+        HashSet<InteractionInput>? selectedFileInputs = null)
     {
         var loadedArgumentNames = new HashSet<string>(StringComparers.InteractionInputName);
         foreach (var argument in arguments)
         {
-            if (argument.DynamicLoading is { } dynamicLoading && ShouldLoadDynamicCommandArgument(dynamicLoading, arguments))
+            if (argument.DynamicLoading is { } dynamicLoading && ShouldLoadDynamicCommandArgument(dynamicLoading, arguments, selectedFileInputs))
             {
                 await dynamicLoading.LoadCallback(new LoadInputContext
                 {
@@ -677,7 +882,10 @@ public class ResourceCommandService
         return loadedArgumentNames;
     }
 
-    private static bool ShouldLoadDynamicCommandArgument(InputLoadOptions dynamicLoading, InteractionInputCollection arguments)
+    private static bool ShouldLoadDynamicCommandArgument(
+        InputLoadOptions dynamicLoading,
+        InteractionInputCollection arguments,
+        HashSet<InteractionInput>? selectedFileInputs)
     {
         if (dynamicLoading.AlwaysLoadOnStart || dynamicLoading.DependsOnInputs is not { Count: > 0 } dependencies)
         {
@@ -686,7 +894,15 @@ public class ResourceCommandService
 
         foreach (var dependency in dependencies)
         {
-            if (!arguments.TryGetByName(dependency, out var input) || string.IsNullOrEmpty(input.Value))
+            if (!arguments.TryGetByName(dependency, out var input))
+            {
+                return false;
+            }
+
+            var hasValue = input.InputType == InputType.File
+                ? input.GetFiles().Count > 0 || selectedFileInputs?.Contains(input) == true
+                : !string.IsNullOrEmpty(input.Value);
+            if (!hasValue)
             {
                 return false;
             }
@@ -769,14 +985,32 @@ public class ResourceCommandService
         return new InteractionInputCollection(inputs);
     }
 
-    private static InteractionInputCollection NormalizeCommandArguments(ResourceCommandAnnotation annotation, InteractionInputCollection arguments)
+    private static InteractionInputCollection NormalizeCommandArguments(ResourceCommandAnnotation annotation, InteractionInputCollection arguments, bool cloneArgumentsForReplica = false)
     {
         if (annotation.Arguments.Count == 0)
         {
-            return arguments;
+            return cloneArgumentsForReplica ? CloneArguments(arguments) : arguments;
         }
 
-        return CreateArguments(annotation.Arguments, CreateArgumentValues(arguments));
+        var normalizedArguments = CreateArguments(annotation.Arguments, CreateArgumentValues(arguments));
+        if (cloneArgumentsForReplica)
+        {
+            return normalizedArguments;
+        }
+
+        foreach (var argument in normalizedArguments)
+        {
+            if (argument.InputType == InputType.File &&
+                arguments.TryGetByName(argument.Name, out var suppliedArgument) &&
+                suppliedArgument.GetFiles().Count > 0)
+            {
+                // File content is carried separately from scalar argument values. Keep the transferred
+                // collection attached while rebuilding inputs from the command's authoritative metadata.
+                argument.SetFiles(suppliedArgument.GetFiles());
+            }
+        }
+
+        return normalizedArguments;
     }
 
     private static IReadOnlyDictionary<string, string?>? CreateArgumentValues(InteractionInputCollection arguments)
@@ -811,7 +1045,10 @@ public class ResourceCommandService
             Placeholder = input.Placeholder,
             AllowCustomChoice = input.AllowCustomChoice,
             Disabled = input.Disabled,
-            MaxLength = input.MaxLength
+            MaxLength = input.MaxLength,
+            AllowMultipleFiles = input.AllowMultipleFiles,
+            FileFilter = input.FileFilter,
+            MaxFileSize = input.MaxFileSize
         };
     }
 
@@ -838,4 +1075,6 @@ internal sealed class ResourceCommandExecutionOptions
     public bool ArgumentsProvided { get; init; }
 
     public bool NonInteractive { get; init; }
+
+    internal Action<InteractionInputCollection>? OnCommandInvoking { get; init; }
 }

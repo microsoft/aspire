@@ -470,9 +470,12 @@ type InteractionInput struct {
 	// used by File inputs.
 	AllowMultipleFiles *bool `json:"allowMultipleFiles,omitempty"`
 	// FileFilter is the file type filter for File inputs. Uses the same format as
-	// the HTML accept attribute, e.g. ".pem,.pfx,.crt" or "image/*". When set, the
-	// file picker restricts selectable files. The CLI validates only dot-prefixed
-	// extension filters and does not validate MIME type patterns such as "image/*".
+	// the HTML accept attribute, e.g. ".pem,.pfx,.crt" or "image/*". CLI publishing
+	// prompts validate only dot-prefixed extension entries. When a filter contains
+	// only MIME entries, the filter does not restrict file types in those prompts.
+	// For resource command uploads over the CLI backchannel, the AppHost matches
+	// extensions or MIME types, with MIME types inferred from the file name, not
+	// its contents.
 	FileFilter *string `json:"fileFilter,omitempty"`
 	// MaxFileSize is the maximum file size in bytes for File inputs. If not
 	// specified, the server applies the configured upload limit (default 100 MB).
@@ -804,8 +807,12 @@ type CreateInteractionInputOptions struct {
 	// used by file inputs.
 	AllowMultipleFiles *bool `json:"allowMultipleFiles,omitempty"`
 	// FileFilter is the file type filter for file inputs. Uses the same format as
-	// the HTML accept attribute. The CLI validates only dot-prefixed extension
-	// filters and does not validate MIME type patterns such as "image/*".
+	// the HTML accept attribute, e.g. ".pem,.pfx,.crt" or "image/*". CLI publishing
+	// prompts validate only dot-prefixed extension entries. When a filter contains
+	// only MIME entries, the filter does not restrict file types in those prompts.
+	// For resource command uploads over the CLI backchannel, the AppHost matches
+	// extensions or MIME types, with MIME types inferred from the file name, not
+	// its contents.
 	FileFilter *string `json:"fileFilter,omitempty"`
 }
 

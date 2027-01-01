@@ -349,6 +349,30 @@ internal sealed class ResourceCommandArgumentJson
     public int? MaxLength { get; set; }
 
     /// <summary>
+    /// The accepted file types in HTML accept format.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? FileFilter { get; set; }
+
+    /// <summary>
+    /// The maximum size of each selected file, in bytes.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? MaxFileSize { get; set; }
+
+    /// <summary>
+    /// Whether multiple files are accepted. Null when file argument metadata is not available.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? AllowMultipleFiles { get; set; }
+
+    /// <summary>
+    /// The maximum number of selected files, if bounded.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? MaxFileCount { get; set; }
+
+    /// <summary>
     /// Dynamic input loading metadata.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

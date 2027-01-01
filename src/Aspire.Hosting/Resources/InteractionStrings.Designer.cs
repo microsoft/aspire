@@ -61,6 +61,33 @@ namespace Aspire.Hosting.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Argument is disabled..
+        /// </summary>
+        internal static string CommandArgumentDisabled {
+            get {
+                return ResourceManager.GetString("CommandArgumentDisabled", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to File &apos;{0}&apos; exceeds the maximum size of {1} bytes..
+        /// </summary>
+        internal static string CommandArgumentFileTooLarge {
+            get {
+                return ResourceManager.GetString("CommandArgumentFileTooLarge", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to File &apos;{0}&apos; could not be opened to check its size..
+        /// </summary>
+        internal static string CommandArgumentFileUnavailable {
+            get {
+                return ResourceManager.GetString("CommandArgumentFileUnavailable", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Cancel.
         /// </summary>
         internal static string CommandProgressCancelButtonText {

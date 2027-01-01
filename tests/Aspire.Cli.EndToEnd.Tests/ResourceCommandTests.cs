@@ -15,6 +15,68 @@ public sealed class ResourceCommandTests(ITestOutputHelper output)
 {
     [Fact]
     [CaptureWorkspaceOnFailure]
+    public async Task ResourceCommand_FileArgumentReachesCallback()
+    {
+        var repoRoot = CliE2ETestHelpers.GetRepoRoot();
+        var strategy = CliInstallStrategy.Detect(output.WriteLine);
+        var projectName = $"ResourceFileCmdApp_{Guid.NewGuid():N}";
+        var workspace = TemporaryWorkspace.Create(output);
+
+        using var terminal = CliE2ETestHelpers.CreateDockerTestTerminal(repoRoot, strategy, output, workspace: workspace);
+        var counter = new SequenceCounter();
+        var auto = new Hex1bTerminalAutomator(terminal, defaultTimeout: TimeSpan.FromSeconds(500));
+        await using var terminalRun = CliE2ETestHelpers.StartRun(terminal, workspace, auto, counter, output, TestContext.Current.CancellationToken);
+        await auto.PrepareDockerEnvironmentAsync(counter, workspace);
+        await auto.InstallAspireCliAsync(strategy, counter);
+        await auto.AspireNewAsync(projectName, counter, template: AspireTemplate.EmptyAppHost);
+        await auto.RunCommandAsync($"cd {projectName}", counter);
+
+        var appHostFilePath = Path.Combine(workspace.WorkspaceRoot.FullName, projectName, "apphost.cs");
+        var sdkLine = File.ReadAllText(appHostFilePath).Split('\n', 2)[0].TrimEnd('\r');
+        File.WriteAllText(appHostFilePath, $$"""
+            {{sdkLine}}
+
+            using System.Text.Json;
+            using Aspire.Hosting;
+            using Aspire.Hosting.ApplicationModel;
+
+            var builder = DistributedApplication.CreateBuilder(args);
+            builder.Configuration["ASPIRE_MAX_FILE_UPLOAD_SIZE"] = "16";
+            var resource = builder.AddParameter("test-resource");
+            resource.WithCommand(
+                name: "import-file",
+                displayName: "Import file",
+                executeCommand: async context =>
+                {
+                    using var files = context.Arguments["file"].GetFiles();
+                    var file = files.Single();
+                    var contents = await file.ReadAllBytesAsync(context.CancellationToken);
+                    return CommandResults.Success("Imported", JsonSerializer.Serialize(new { content = System.Text.Encoding.UTF8.GetString(contents) }), CommandResultFormat.Json);
+                },
+                commandOptions: new CommandOptions
+                {
+                    Arguments = [new InteractionInput { Name = "file", InputType = InputType.File, Required = true, FileFilter = ".txt,application/json" }]
+                });
+            builder.Build().Run();
+            """);
+
+        await auto.RunCommandAsync("printf 'wire contents' > input.json", counter);
+        await auto.TypeAsync("aspire start");
+        await auto.EnterAsync();
+        await auto.WaitUntilTextAsync(RunCommandStrings.AppHostStartedSuccessfully, timeout: TimeSpan.FromMinutes(3));
+        await auto.WaitForSuccessPromptAsync(counter);
+        await auto.RunCommandAsync("ASPIRE_MAX_FILE_UPLOAD_SIZE=1 aspire resource test-resource import-file --file input.json > result.json", counter, TimeSpan.FromSeconds(30));
+        await auto.RunCommandAsync("""jq -e '.content == "wire contents"' result.json""", counter);
+        await auto.RunCommandAsync("printf '01234567890123456' > large.json", counter);
+        await auto.RunCommandAsync("if aspire resource test-resource import-file --file large.json; then exit 1; fi", counter, TimeSpan.FromSeconds(30));
+        await auto.TypeAsync("aspire stop");
+        await auto.EnterAsync();
+        await auto.WaitUntilAppHostStoppedSuccessfullyAsync(timeout: TimeSpan.FromMinutes(1));
+        await auto.WaitForSuccessPromptAsync(counter);
+    }
+
+    [Fact]
+    [CaptureWorkspaceOnFailure]
     public async Task ResourceCommand_SetAndDeleteParameterUpdatesDescribeOutput()
     {
         var repoRoot = CliE2ETestHelpers.GetRepoRoot();

@@ -324,6 +324,54 @@ public class ResourceSnapshotMapperTests
         Assert.Equal("Development", argumentInputs[1].Value);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MapCommandArgumentInput_SerializesFileConstraints(bool allowMultipleFiles)
+    {
+        var argument = ResourceSnapshotMapper.MapCommandArgumentInput(new ResourceSnapshotCommandArgument
+        {
+            Name = "attachment",
+            InputType = "File",
+            FileFilter = ".txt, image/*",
+            MaxFileSize = 5_000_000_000,
+            AllowMultipleFiles = allowMultipleFiles
+        });
+
+        var json = JsonSerializer.SerializeToElement([argument], ResourcesCommandJsonContext.Ndjson.ResourceCommandArgumentJsonArray)[0];
+        Assert.Equal(".txt, image/*", json.GetProperty("fileFilter").GetString());
+        Assert.Equal(5_000_000_000L, json.GetProperty("maxFileSize").GetInt64());
+        Assert.Equal(allowMultipleFiles, json.GetProperty("allowMultipleFiles").GetBoolean());
+        if (allowMultipleFiles)
+        {
+            Assert.False(json.TryGetProperty("maxFileCount", out _));
+        }
+        else
+        {
+            Assert.Equal(1, json.GetProperty("maxFileCount").GetInt32());
+        }
+    }
+
+    [Fact]
+    public void MapCommandArgumentInput_OmitsFileMetadataForNonFileAndAbsentConstraints()
+    {
+        ResourceCommandArgumentJson[] arguments =
+        [
+            ResourceSnapshotMapper.MapCommandArgumentInput(new ResourceSnapshotCommandArgument { Name = "message", InputType = "Text" }),
+            ResourceSnapshotMapper.MapCommandArgumentInput(new ResourceSnapshotCommandArgument { Name = "attachments", InputType = "File", AllowMultipleFiles = true })
+        ];
+
+        var json = JsonSerializer.SerializeToElement(arguments, ResourcesCommandJsonContext.Ndjson.ResourceCommandArgumentJsonArray);
+        Assert.False(json[0].TryGetProperty("allowMultipleFiles", out _));
+        Assert.True(json[1].GetProperty("allowMultipleFiles").GetBoolean());
+        foreach (var argument in json.EnumerateArray())
+        {
+            Assert.False(argument.TryGetProperty("fileFilter", out _));
+            Assert.False(argument.TryGetProperty("maxFileSize", out _));
+            Assert.False(argument.TryGetProperty("maxFileCount", out _));
+        }
+    }
+
     [Fact]
     public void MapToResourceJson_WithWhitespaceCommandDisplayName_MapsDisplayNameToNull()
     {
