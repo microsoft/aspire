@@ -75,10 +75,33 @@ public class NavigationAvailabilityProviderTests : DashboardTestContext
             await reported.Reader.ReadAsync().AsTask().WaitAsync(DefaultWaitTimeout));
     }
 
-    private Task AddTelemetryAsync(string name)
+    [Fact]
+    public async Task AmbiguousTelemetryNames_AreReportedAsTelemetrySources()
     {
-        var resource = CreateResource(name);
-        resource.Attributes.Remove(resource.Attributes.Single(attribute => attribute.Key == OtlpResource.SERVICE_INSTANCE_ID));
+        FluentUISetupHelpers.AddCommonDashboardServices(this);
+        var client = new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("api-a-1")],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>);
+        Services.AddSingleton<IDashboardClient>(client);
+        // Both have the composite name "api-a-1", so neither can be matched to the app resource.
+        await AddTelemetryAsync("api-a", "1");
+        await AddTelemetryAsync("api", "a-1");
+        var reported = Channel.CreateUnbounded<NavigationAvailability>();
+
+        Render<NavigationAvailabilityProvider>(builder => builder.Add(p => p.AvailabilityChanged, availability => reported.Writer.TryWrite(availability)));
+
+        Assert.Equal(
+            new NavigationAvailability(HasResourceTerminals: false, HasParameters: false, HasTelemetrySources: true),
+            await reported.Reader.ReadAsync().AsTask().WaitAsync(DefaultWaitTimeout));
+    }
+
+    private Task AddTelemetryAsync(string name, string? instanceId = null)
+    {
+        var resource = CreateResource(name, instanceId);
+        if (instanceId is null)
+        {
+            resource.Attributes.Remove(resource.Attributes.Single(attribute => attribute.Key == OtlpResource.SERVICE_INSTANCE_ID));
+        }
         return Services.GetRequiredService<SqliteTelemetryRepository>().AddLogsAsync(new AddContext(),
         [
             new ResourceLogs

@@ -25,7 +25,13 @@ public interface ITelemetryRepository : IDisposable
 
     List<OtlpResource> GetResources(bool includeUninstrumentedPeers = false);
     List<OtlpResource> GetResourcesByName(string name, bool includeUninstrumentedPeers = false);
+
+    /// <summary>
+    /// Gets the resource with the specified composite name. Returns <see langword="null"/> if there isn't one, or if the name
+    /// is ambiguous because more than one resource matches it.
+    /// </summary>
     OtlpResource? GetResourceByCompositeName(string compositeName);
+
     OtlpResource? GetResource(ResourceKey key);
     List<OtlpResource> GetResources(ResourceKey key, bool includeUninstrumentedPeers = false);
     Dictionary<ResourceKey, ResourceSignalAvailability> GetResourceSignalAvailability();

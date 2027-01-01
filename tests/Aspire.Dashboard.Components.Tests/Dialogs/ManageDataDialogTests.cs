@@ -324,6 +324,51 @@ public sealed class ManageDataDialogTests : DashboardTestContext
         });
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RemoveSelected_AmbiguousTelemetryName_KeepsTelemetryThatIsNotShown(bool appResourceAddedWhileOpen)
+    {
+        // Both telemetry resources have the composite name "api-a-1", so neither is matched to the app resource.
+        var appResource = ModelTestHelpers.CreateResource(resourceName: "api-a-1", state: KnownResourceState.Running);
+        var otherResource = ModelTestHelpers.CreateResource(resourceName: "other", state: KnownResourceState.Running);
+        var resourcesChannel = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
+        var dashboardClient = new TestDashboardClient(
+            isEnabled: true,
+            initialResources: appResourceAddedWhileOpen ? [otherResource] : [appResource, otherResource],
+            resourceChannelProvider: () => resourcesChannel);
+        SetupManageDataDialogServices(dashboardClient);
+        var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
+        await AddLogAsync("api-a", "1");
+        await AddLogAsync("api", "a-1");
+
+        var cut = Render<ManageDataDialog>(parameters => parameters.Add(dialog => dialog.Virtualize, false));
+        cut.WaitForAssertion(() => AssertButtonDisabled(cut, "Remove selected", expectedDisabled: false));
+        await ExpandResourceRowsAsync(cut, expectedCount: 2);
+        if (appResourceAddedWhileOpen)
+        {
+            // Without the app resource, the logs are shown and selected.
+            cut.WaitForAssertion(() => Assert.Contains("Structured logs", cut.Markup));
+            await resourcesChannel.Writer.WriteAsync([new(ResourceViewModelChangeType.Upsert, appResource)]);
+        }
+        cut.WaitForAssertion(() => Assert.DoesNotContain("Structured logs", cut.Markup));
+
+        await cut.Find("fluent-button[aria-label='Remove selected']").ClickAsync();
+
+        // Console logs are cleared after telemetry.
+        cut.WaitForAssertion(() => Assert.Single(dashboardClient.ClearedConsoleLogs));
+        Assert.Equal(2, repository.GetResources().Count(resource => resource.HasLogs));
+
+        Task AddLogAsync(string name, string instanceId) => repository.AddLogsAsync(new AddContext(), new RepeatedField<ResourceLogs>
+        {
+            new ResourceLogs
+            {
+                Resource = CreateResource(name: name, instanceId: instanceId),
+                ScopeLogs = { new ScopeLogs { Scope = CreateScope("test-scope"), LogRecords = { CreateLogRecord() } } }
+            }
+        });
+    }
+
     private void SetupManageDataDialogServices(TestDashboardClient dashboardClient)
     {
         FluentUISetupHelpers.AddCommonDashboardServices(this);

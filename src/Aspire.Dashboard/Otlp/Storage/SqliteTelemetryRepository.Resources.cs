@@ -15,7 +15,13 @@ public sealed partial class SqliteTelemetryRepository
 
     public List<OtlpResource> GetResourcesByName(string name, bool includeUninstrumentedPeers = false) => GetTelemetryResources(includeUninstrumentedPeers, name);
 
-    public OtlpResource? GetResourceByCompositeName(string compositeName) => GetResources(includeUninstrumentedPeers: true).SingleOrDefault(resource => resource.ResourceKey.EqualsCompositeName(compositeName));
+    public OtlpResource? GetResourceByCompositeName(string compositeName)
+    {
+        // Composite names aren't unique: ("api-a", "1") and ("api", "a-1") both map to "api-a-1".
+        // Don't return a resource for an ambiguous name rather than picking one of them.
+        var matches = GetResources(includeUninstrumentedPeers: true).Where(resource => resource.ResourceKey.EqualsCompositeName(compositeName)).Take(2).ToList();
+        return matches.Count == 1 ? matches[0] : null;
+    }
 
     public OtlpResource? GetResource(ResourceKey key) => GetResources(includeUninstrumentedPeers: true).SingleOrDefault(resource => resource.ResourceKey == key);
 
