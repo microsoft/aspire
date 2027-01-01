@@ -861,4 +861,36 @@ public partial class TerminalDockTests : DashboardTestContext
         Assert.True(cut.Find(".terminal-dock-detach").HasAttribute("disabled"));
         Assert.Empty(client.ClosedTerminals);
     }
+
+    [Fact]
+    public async Task ResourceShellTab_DisplaysPreviewBadgeOnlyForResourceShells()
+    {
+        var updates = Channel.CreateUnbounded<WatchTerminalsUpdate>();
+        var resource = TerminalSetupHelpers.CreateTerminalResource("frontend", displayName: "frontend");
+        var client = new TestDashboardClient(
+            isEnabled: true,
+            initialResources: [resource],
+            resourceChannelProvider: () => Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>(),
+            terminalChannelProvider: () => updates);
+        TerminalSetupHelpers.SetupTerminalComponents(this, client);
+        var cut = Render<TerminalDock>();
+
+        await cut.InvokeAsync(cut.Instance.ToggleAsync);
+        cut.WaitForAssertion(() =>
+        {
+            var tab = Assert.Single(cut.FindAll("[role=tab]"));
+            Assert.Equal("frontend", tab.QuerySelector(".terminal-dock-tab-title")?.TextContent);
+            var badge = tab.QuerySelector(".terminal-dock-resource-preview");
+            Assert.NotNull(badge);
+            Assert.Equal("Preview", badge.TextContent.Trim());
+        });
+
+        await updates.Writer.WriteAsync(TerminalSetupHelpers.Snapshot("apphost-shell"));
+        cut.WaitForAssertion(() =>
+        {
+            var tab = Assert.Single(cut.FindAll("[role=tab]"));
+            Assert.Equal("apphost-shell", tab.QuerySelector(".terminal-dock-tab-title")?.TextContent);
+            Assert.Empty(cut.FindAll(".terminal-dock-resource-preview"));
+        });
+    }
 }

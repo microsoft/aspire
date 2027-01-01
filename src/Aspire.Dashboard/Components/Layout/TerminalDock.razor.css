@@ -123,6 +123,11 @@
     height: auto;
 }
 
+.terminal-dock-resource-tab {
+    height: 28px;
+    padding-inline: 12px;
+}
+
 .terminal-dock-tab-select {
     display: flex;
     align-items: center;
@@ -141,10 +146,20 @@
     outline-offset: -2px;
 }
 
+.terminal-dock-tab-select ::deep .terminal-dock-resource-preview {
+    align-self: center;
+    flex: 0 0 auto;
+    margin-inline-start: var(--aspire-space-2);
+}
+
 .terminal-dock-tab-title {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.terminal-dock-resource-tab .terminal-dock-tab-title {
+    line-height: 1.25;
 }
 
 .terminal-dock-tab ::deep .terminal-dock-tab-close {

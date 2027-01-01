@@ -277,6 +277,15 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Preview.
+        /// </summary>
+        public static string TerminalDockResourcePreview {
+            get {
+                return ResourceManager.GetString("TerminalDockResourcePreview", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Return to panel.
         /// </summary>
         public static string TerminalDockReturnToDock {

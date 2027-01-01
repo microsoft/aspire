@@ -63,13 +63,17 @@
                         }
                         @if (ActiveResourceTerminal is { } tabResourceTerminal)
                         {
-                            <div class="terminal-dock-tab aspire-tab active">
+                            <div class="terminal-dock-tab terminal-dock-resource-tab aspire-tab active">
                                 <button type="button"
                                         role="tab"
                                         class="terminal-dock-tab-select"
                                         aria-selected="true"
                                         tabindex="0">
                                     <span class="terminal-dock-tab-title">@tabResourceTerminal.DisplayName</span>
+                                    <FluentBadge Class="terminal-dock-resource-preview"
+                                                 Appearance="BadgeAppearance.Tint"
+                                                 Color="BadgeColor.Brand"
+                                                 Circular="true">@Loc[nameof(Resources.TerminalStrings.TerminalDockResourcePreview)]</FluentBadge>
                                 </button>
                             </div>
                         }
