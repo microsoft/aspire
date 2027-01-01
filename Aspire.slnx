@@ -431,6 +431,9 @@
   <Folder Name="/playground/JavaSwing/">
     <Project Path="playground/JavaSwing/JavaSwing.AppHost/JavaSwing.AppHost.csproj" />
   </Folder>
+  <Folder Name="/playground/WslgX11/">
+    <Project Path="playground/WslgX11/WslgX11.AppHost/WslgX11.AppHost.csproj" />
+  </Folder>
   <Folder Name="/playground/rust/">
     <Project Path="playground/rust/Rust.AppHost/Rust.AppHost.csproj" />
   </Folder>
