@@ -6,6 +6,7 @@ using System.IO.Pipes;
 using System.Reflection;
 using Aspire.Cli.DotNet;
 using Aspire.Cli.Tests.TestServices;
+using Aspire.Cli.Utils;
 using Aspire.Cli.Utils.EnvironmentChecker;
 using Aspire.Shared;
 using Aspire.Shared.Tests;
@@ -107,15 +108,24 @@ public class DcpConnectionLifetimeTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         using var storage = new PrivateTemporaryStorage(Path.Combine(workspace.Path, ".aspire"), new ConfigurationBuilder().Build());
         var factory = new CliChildProcessFactory(new HostEnvironment(), storage, NullLogger<CliChildProcessFactory>.Instance);
+        var logger = new CapturingLogger<DcpConnectionChecker>();
+        var dcpOutput = new OutputCollector();
         ProcessTestIdentity? identity = null;
         string? sessionDirectory = null;
+        TimeSpan? elapsedAtProcessStart = null;
+        var elapsed = new Stopwatch();
         var recordingFactory = new TestChildProcessFactory
         {
             CreateExecutionWithFileNameCallback = (fileName, arguments, environment, directory, options) =>
             {
-                var execution = factory.Create(fileName, arguments, environment, directory, options);
+                var execution = factory.Create(fileName, arguments, environment, directory, options with
+                {
+                    StandardOutputCallback = options.StandardOutputCallback + dcpOutput.AppendOutput,
+                    StandardErrorCallback = options.StandardErrorCallback + dcpOutput.AppendError
+                });
                 return new DcpConnectionTestProcess.StartNotifyingProcess(execution, (process, _) =>
                 {
+                    elapsedAtProcessStart = elapsed.Elapsed;
                     identity = ProcessTestIdentity.Capture(process.ProcessId);
                     sessionDirectory = Assert.IsType<string>(process.EnvironmentVariables["DCP_SESSION_FOLDER"]);
                     return Task.CompletedTask;
@@ -128,12 +138,31 @@ public class DcpConnectionLifetimeTests(ITestOutputHelper outputHelper)
             DcpConnectionTestProcess.CreateExecutionContext(workspace.Path),
             new HostEnvironment(),
             storage,
-            NullLogger<DcpConnectionChecker>.Instance);
+            logger);
 
         try
         {
+            elapsed.Start();
             var result = await checker.TestConnectionAsync(
                 GetDcpDirectory(), useDeveloperCertificate: false, TestContext.Current.CancellationToken);
+            elapsed.Stop();
+
+            if (result.Status != EnvironmentCheckStatus.Pass)
+            {
+                var processStart = elapsedAtProcessStart is { } start ? $"{start:c} (PID {identity?.ProcessId})" : "not observed";
+                outputHelper.WriteLine($"DCP start callback: {processStart}; connection check returned after {elapsed.Elapsed:c} (including cleanup).");
+                foreach (var entry in logger.Entries)
+                {
+                    outputHelper.WriteLine(entry.Message);
+                }
+
+                var recentOutput = dcpOutput.GetLines().TakeLast(20).ToArray();
+                outputHelper.WriteLine(recentOutput.Length == 0 ? "No DCP stdout or stderr lines were captured." : "Recent DCP output:");
+                foreach (var (stream, line) in recentOutput)
+                {
+                    outputHelper.WriteLine($"{stream}: {line}");
+                }
+            }
 
             Assert.True(result.Status == EnvironmentCheckStatus.Pass, $"{result.Message}: {result.Details}");
             Assert.NotNull(identity);
