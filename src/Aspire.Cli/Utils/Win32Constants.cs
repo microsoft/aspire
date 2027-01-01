@@ -18,6 +18,7 @@ internal static class Win32Constants
     // CreateFile - dwDesiredAccess
     public const uint GENERIC_READ = 0x80000000;
     public const uint GENERIC_WRITE = 0x40000000;
+    public const uint FILE_READ_ATTRIBUTES = 0x0080;
 
     // CreateFile - dwShareMode
     public const uint FILE_SHARE_READ = 0x1;

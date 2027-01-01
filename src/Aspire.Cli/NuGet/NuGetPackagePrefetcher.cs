@@ -23,7 +23,6 @@ internal sealed class NuGetPackagePrefetcher(ILogger<NuGetPackagePrefetcher> log
             return;
         }
 
-        var shouldPrefetchTemplates = ShouldPrefetchTemplatePackages(command);
         var shouldPrefetchCli = ShouldPrefetchCliPackages(
             command,
             features.IsFeatureEnabled(KnownFeatures.UpdateNotificationsEnabled, true));
@@ -31,12 +30,17 @@ internal sealed class NuGetPackagePrefetcher(ILogger<NuGetPackagePrefetcher> log
         var prefetchTasks = new List<Task>(capacity: 2);
 
         // Prefetch template packages if needed
-        if (shouldPrefetchTemplates)
+        if (command is BaseCommand { PrefetchesTemplatePackageMetadataForInvocation: true } templateCommand)
         {
             prefetchTasks.Add(Task.Run(async () =>
             {
                 try
                 {
+                    if (!await templateCommand.WaitForTemplatePrefetchAsync(stoppingToken))
+                    {
+                        return;
+                    }
+
                     var channels = await packagingService.GetChannelsAsync(stoppingToken);
 
                     foreach (var channel in channels)
@@ -115,9 +119,6 @@ internal sealed class NuGetPackagePrefetcher(ILogger<NuGetPackagePrefetcher> log
             return null;
         }
     }
-
-    private static bool ShouldPrefetchTemplatePackages(SystemCommand? command)
-        => command is BaseCommand { PrefetchesTemplatePackageMetadataForInvocation: true };
 
     private static bool ShouldPrefetchCliPackages(SystemCommand? command, bool updateNotificationsEnabled)
         => command is BaseCommand baseCommand && baseCommand.ShouldPrefetchCliPackageMetadata(updateNotificationsEnabled);

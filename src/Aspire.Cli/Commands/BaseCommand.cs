@@ -80,6 +80,7 @@ internal abstract class BaseCommand : Command
     private readonly ILogger<BaseCommand> _logger;
     private bool _isMachineReadableFormatRequested;
     private bool? _prefetchesTemplatePackageMetadataForInvocation;
+    private TaskCompletionSource<bool>? _deferredTemplatePrefetch;
 
     protected CliExecutionContext ExecutionContext => _executionContext;
 
@@ -135,6 +136,7 @@ internal abstract class BaseCommand : Command
             }
             finally
             {
+                _deferredTemplatePrefetch?.TrySetResult(false);
                 await ConfigSources.StopChecksAsync().ConfigureAwait(false);
                 await FlushExtensionInteractionServiceAsync(InteractionService, _logger, services.TimeProvider).ConfigureAwait(false);
             }
@@ -145,6 +147,7 @@ internal abstract class BaseCommand : Command
     {
         _isMachineReadableFormatRequested = IsMachineReadableFormatRequested(parseResult);
         _prefetchesTemplatePackageMetadataForInvocation = PrefetchesTemplatePackageMetadata;
+        _deferredTemplatePrefetch = null;
         PrepareForExecution(parseResult);
         _executionContext.Command = this;
     }
@@ -153,6 +156,22 @@ internal abstract class BaseCommand : Command
     {
         _prefetchesTemplatePackageMetadataForInvocation = false;
     }
+
+    internal void DeferTemplatePrefetch()
+    {
+        _deferredTemplatePrefetch = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
+
+    internal void CompleteDeferredTemplatePrefetch(Func<bool> shouldPrefetch)
+    {
+        if (_deferredTemplatePrefetch is { } decision)
+        {
+            decision.TrySetResult(shouldPrefetch());
+        }
+    }
+
+    internal Task<bool> WaitForTemplatePrefetchAsync(CancellationToken cancellationToken) =>
+        _deferredTemplatePrefetch?.Task.WaitAsync(cancellationToken) ?? Task.FromResult(true);
 
     internal virtual void PrepareForExecution(ParseResult parseResult)
     {
