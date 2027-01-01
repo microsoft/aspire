@@ -38,6 +38,30 @@ public class AddJavaScriptAppTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task PublishPreservesCallerConfiguredContainerFilesSources()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputPath: workspace.Path).WithResourceCleanUp(true);
+
+        var appDir = Path.Combine(workspace.Path, "js");
+        Directory.CreateDirectory(appDir);
+
+        var jsApp = builder.AddJavaScriptApp("js", appDir)
+            .ClearContainerFilesSources()
+            .WithContainerFilesSource("/app/build")
+            .WithContainerFilesSource("/app/public");
+
+        // Generating the Dockerfile re-resolves the integration's default source; it must not touch
+        // sources the caller configured explicitly.
+        await ManifestUtils.GetManifest(jsApp.Resource, workspace.Path);
+
+        Assert.Collection(
+            jsApp.Resource.Annotations.OfType<ContainerFilesSourceAnnotation>(),
+            source => Assert.Equal("/app/build", source.SourcePath),
+            source => Assert.Equal("/app/public", source.SourcePath));
+    }
+
+    [Fact]
     public async Task VerifyDockerfileWhenPublishedAsStaticWebsiteWithoutSpaFallback()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);

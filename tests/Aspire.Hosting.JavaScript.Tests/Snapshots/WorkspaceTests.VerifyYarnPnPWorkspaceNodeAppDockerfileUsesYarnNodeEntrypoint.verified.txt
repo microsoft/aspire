@@ -1,0 +1,23 @@
+﻿FROM node:22-alpine AS build
+
+WORKDIR /app
+RUN corepack enable yarn
+COPY package.json yarn.lock .yarnrc.yml ./
+COPY .yarn ./.yarn
+COPY packages/api/package.json ./packages/api/package.json
+RUN --mount=type=cache,target=.yarn/cache yarn install --immutable
+COPY . .
+RUN --mount=type=cache,target=.yarn/cache yarn install
+
+FROM node:22-alpine AS runtime
+
+WORKDIR /app
+COPY --from=build /app /app
+RUN corepack enable yarn
+
+ENV NODE_ENV=production
+
+USER node
+RUN yarn --version
+
+ENTRYPOINT ["yarn","node","packages/api/index.js"]
