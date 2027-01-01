@@ -331,6 +331,15 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Creating a Go AppHost requires &apos;{0}&apos;, which was not found on PATH. Install Go {1} or later from {2}, or add the Go tools directory to PATH, then try again..
+        /// </summary>
+        internal static string GoToolNotFound {
+            get {
+                return ResourceManager.GetString("GoToolNotFound", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to The new project cannot be created because it would overwrite existing files in the output folder. Please remove or move the conflicting files, or choose a different location..
         /// </summary>
         internal static string ProjectAlreadyExists {

@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
@@ -306,7 +307,19 @@ internal sealed partial class AtsGoCodeGenerator : ICodeGenerator
             }
         };
 
-        process.Start();
+        try
+        {
+            process.Start();
+        }
+        catch (Win32Exception ex)
+        {
+            // Process.Start reports a missing executable as "No such file or directory" (or "The system cannot find
+            // the file specified" on Windows) without naming the tool, so say which tool is missing and how to get it.
+            throw new InvalidOperationException(
+                "Generating the Go SDK requires 'gofmt', which could not be started. Install Go from https://go.dev/dl/, or add the Go tools directory to PATH, then try again.",
+                ex);
+        }
+
         var formattedTask = process.StandardOutput.ReadToEndAsync();
         var errorTask = process.StandardError.ReadToEndAsync();
         process.StandardInput.Write(source);
