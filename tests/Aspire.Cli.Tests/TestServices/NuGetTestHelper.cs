@@ -15,14 +15,29 @@ internal static class NuGetTestHelper
     private static readonly IMachineWideSettings s_emptyMachineWideSettings = new TestMachineWideSettings(NullSettings.Instance);
 
     internal static void CreatePackage(
-        DirectoryInfo feed, string id, string version, IReadOnlyDictionary<string, string> files)
+        DirectoryInfo feed,
+        string id,
+        string version,
+        IReadOnlyDictionary<string, string> files,
+        IReadOnlyList<(string Id, string Version)>? dependencies = null)
     {
         using var archive = ZipFile.Open(Path.Combine(feed.FullName, $"{id}.{version}.nupkg"), ZipArchiveMode.Create);
+        var dependencyElements = dependencies is null
+            ? string.Empty
+            : $"""
+                  <dependencies>
+                    <group targetFramework="net10.0">
+            {string.Join(Environment.NewLine, dependencies.Select(dependency =>
+                $"      <dependency id=\"{dependency.Id}\" version=\"{dependency.Version}\" />"))}
+                    </group>
+                  </dependencies>
+            """;
         Write($"{id}.nuspec", $"""
             <package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
               <metadata>
                 <id>{id}</id><version>{version}</version><authors>Aspire</authors>
                 <description>Native restore fixture.</description>
+            {dependencyElements}
               </metadata>
             </package>
             """);
