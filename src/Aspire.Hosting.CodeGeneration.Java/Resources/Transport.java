@@ -244,6 +244,12 @@ class AspireClient {
         handleWrappers.put(typeId, factory);
     }
 
+    // Wraps a handle as the class registered for its type ID, or returns null when none is registered.
+    static Object wrapHandle(Handle handle, AspireClient client) {
+        BiFunction<Handle, AspireClient, Object> factory = handleWrappers.get(handle.getTypeId());
+        return factory != null ? factory.apply(handle, client) : null;
+    }
+
     public AspireClient(String socketPath) {
         this.socketPath = socketPath;
     }
@@ -1102,6 +1108,18 @@ class AspireClient {
             return stage.toCompletableFuture().join();
         }
         return value;
+    }
+
+    // The host tags a resource declared as an interface (such as IResource) with the resource's own type,
+    // so it can arrive as another wrapper class. Rewrap it as the declared wrapper class.
+    public static <T> T asHandleWrapper(Object value, Class<T> type, BiFunction<Handle, AspireClient, T> factory) {
+        if (value == null || type.isInstance(value)) {
+            return type.cast(value);
+        }
+        if (value instanceof HandleWrapperBase wrapper) {
+            return factory.apply(wrapper.getHandle(), wrapper.getClient());
+        }
+        return type.cast(value);
     }
 
     public static Object convertArray(Object value, Class<?> componentType, Function<Object, Object> converter) {

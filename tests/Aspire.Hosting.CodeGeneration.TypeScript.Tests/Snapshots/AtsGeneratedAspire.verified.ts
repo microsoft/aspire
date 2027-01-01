@@ -911,7 +911,7 @@ class DistributedApplicationBuilderImpl implements DistributedApplicationBuilder
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/addTestMarker',
             rpcArgs
         );
-        return new TestMarkerResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as TestMarkerResourceImpl : new TestMarkerResourceImpl(result, this._client);
     }
 
     /** Adds a resource exposed only through a bare marker interface. */
@@ -926,7 +926,7 @@ class DistributedApplicationBuilderImpl implements DistributedApplicationBuilder
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/addTestVault',
             rpcArgs
         );
-        return new TestVaultResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as TestVaultResourceImpl : new TestVaultResourceImpl(result, this._client);
     }
 
     /**
@@ -2949,7 +2949,7 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withVaultDirect',
             rpcArgs
         );
-        return new TestVaultResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as TestVaultResourceImpl : new TestVaultResourceImpl(result, this._client);
     }
 
     /** Configures vault using direct interface target */
@@ -3263,7 +3263,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withOptionalString',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /**
@@ -3283,7 +3283,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withConfig',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /** Configures the resource with a DTO */
@@ -3298,7 +3298,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withCreatedAt',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /** Sets the created timestamp */
@@ -3313,7 +3313,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withModifiedAt',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /** Sets the modified timestamp */
@@ -3328,7 +3328,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withCorrelationId',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /** Sets the correlation ID */
@@ -3349,7 +3349,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withOptionalCallback',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /**
@@ -3368,7 +3368,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withStatus',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /** Sets the resource status */
@@ -3383,7 +3383,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withNestedConfig',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /** Configures with nested DTO */
@@ -3403,7 +3403,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withValidator',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /** Adds validation callback */
@@ -3419,7 +3419,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/testWaitFor',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /** Waits for another resource (test version) */
@@ -3435,7 +3435,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withDependency',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /** Adds a dependency on another resource */
@@ -3451,7 +3451,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withUnionDependency',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /** Adds a dependency from a string or another resource */
@@ -3466,7 +3466,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withEndpoints',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /** Sets the endpoints */
@@ -3485,7 +3485,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withCancellableOperation',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /** Performs a cancellable operation */
@@ -3500,7 +3500,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withMergeLabel',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /** Adds a label to the resource */
@@ -3515,7 +3515,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withMergeLabelCategorized',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /** Adds a categorized label to the resource */
@@ -3530,7 +3530,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withMergeEndpoint',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /** Configures a named endpoint */
@@ -3545,7 +3545,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withMergeEndpointScheme',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /** Configures a named endpoint with scheme */
@@ -3562,7 +3562,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withMergeLogging',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /**
@@ -3584,7 +3584,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withMergeLoggingPath',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /**
@@ -3604,7 +3604,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withMergeRoute',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /** Configures a route */
@@ -3619,7 +3619,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withMergeRouteMiddleware',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /** Configures a route with middleware */
@@ -3690,7 +3690,7 @@ class ResourceWithConnectionStringImpl extends ResourceBuilderBase<IResourceWith
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withConnectionString',
             rpcArgs
         );
-        return new ResourceWithConnectionStringImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceWithConnectionStringImpl : new ResourceWithConnectionStringImpl(result, this._client);
     }
 
     /** Sets the connection string using a reference expression */
@@ -3705,7 +3705,7 @@ class ResourceWithConnectionStringImpl extends ResourceBuilderBase<IResourceWith
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withConnectionStringDirect',
             rpcArgs
         );
-        return new ResourceWithConnectionStringImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceWithConnectionStringImpl : new ResourceWithConnectionStringImpl(result, this._client);
     }
 
     /** Sets connection string using direct interface target */
@@ -3761,7 +3761,7 @@ class ResourceWithEnvironmentImpl extends ResourceBuilderBase<IResourceWithEnvir
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/testWithEnvironmentCallback',
             rpcArgs
         );
-        return new ResourceWithEnvironmentImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceWithEnvironmentImpl : new ResourceWithEnvironmentImpl(result, this._client);
     }
 
     /** Configures environment with callback (test version) */
@@ -3776,7 +3776,7 @@ class ResourceWithEnvironmentImpl extends ResourceBuilderBase<IResourceWithEnvir
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withEnvironmentVariables',
             rpcArgs
         );
-        return new ResourceWithEnvironmentImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceWithEnvironmentImpl : new ResourceWithEnvironmentImpl(result, this._client);
     }
 
     /** Sets environment variables */

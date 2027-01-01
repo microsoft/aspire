@@ -4679,6 +4679,22 @@ func (h *handleWrapperBase) setPropagatedErr(err error) {
 	h.errMu.Unlock()
 }
 
+// asHandleType wraps the handle of r with wrap, the constructor of another handle type of the
+// same family. The new wrapper uses r's client and starts with r's error.
+func asHandleType[T handleReference](r handleReference, wrap func(*handle, *client) T) T {
+	var c *client
+	if w, ok := r.(interface{ getClient() *client }); ok {
+		c = w.getClient()
+	}
+	typed := wrap(r.getHandle(), c)
+	if err := r.Err(); err != nil {
+		if w, ok := any(typed).(interface{ setPropagatedErr(error) }); ok {
+			w.setPropagatedErr(err)
+		}
+	}
+	return typed
+}
+
 // ── resourceBuilderBase ───────────────────────────────────────────────────────
 
 type resourceBuilderBase struct {

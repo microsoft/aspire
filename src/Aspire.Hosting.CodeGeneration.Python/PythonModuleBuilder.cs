@@ -621,6 +621,10 @@ internal sealed class PythonModuleBuilder
 
                 return handle
 
+            # A list of handles, such as the resources from get_resources, wraps each handle by its own type.
+            if isinstance(value, list):
+                return [_wrap_if_handle(item, client) for item in value]
+
             return value
 
 

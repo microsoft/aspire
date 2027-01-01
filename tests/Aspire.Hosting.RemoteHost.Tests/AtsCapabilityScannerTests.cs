@@ -307,6 +307,8 @@ public class AtsCapabilityScannerTests
             "Aspire.Hosting/getDistributedApplicationModel",
             "Aspire.Hosting/getResources",
             "Aspire.Hosting/findResourceByName",
+            "Aspire.Hosting/getBuilderResources",
+            "Aspire.Hosting/createResourceBuilder",
             "Aspire.Hosting/getUserSecretsManager",
             "Aspire.Hosting/getEventing",
             "Aspire.Hosting/saveStateJson"

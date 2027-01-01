@@ -2458,6 +2458,49 @@ public class CapabilityDispatcherTests
     }
 
     [Fact]
+    public void PolyglotFormatter_CreateTypeMismatch_ForResourceWhereBuilderExpected_SuggestsCreateResourceBuilder()
+    {
+        var handles = new HandleRegistry();
+        var resource = new TestResourceWithProperties("frontend");
+        var args = new JsonObject
+        {
+            ["builder"] = new JsonObject { ["$handle"] = handles.Register(resource, "target-type") }
+        };
+
+        var ex = PolyglotCapabilityErrorFormatter.CreateTypeMismatch(
+            "Aspire.Hosting.RemoteHost.Tests/withEnvironment",
+            "withEnvironment",
+            args,
+            handles,
+            "builder",
+            typeof(IResourceBuilder<TestResourceWithProperties>),
+            resource,
+            "builder");
+
+        var capabilityException = ex.ToCapabilityException();
+
+        Assert.Equal(AtsErrorCodes.TypeMismatch, capabilityException.Error.Code);
+        Assert.EndsWith("Call 'createResourceBuilder' with the resource to get a resource builder for it.", capabilityException.Message);
+    }
+
+    [Fact]
+    public void PolyglotFormatter_CreateTypeMismatch_ForBuilderOfWrongType_DoesNotSuggestCreateResourceBuilder()
+    {
+        var handles = new HandleRegistry();
+
+        var ex = PolyglotCapabilityErrorFormatter.CreateTypeMismatch(
+            "Aspire.Hosting.RemoteHost.Tests/withReference",
+            "withReference",
+            args: null,
+            handles,
+            "source",
+            typeof(IResourceBuilder<IResourceWithConnectionString>),
+            new TestResourceBuilder<TestResourceWithProperties>(new TestResourceWithProperties("backend")));
+
+        Assert.DoesNotContain("createResourceBuilder", ex.ToCapabilityException().Message);
+    }
+
+    [Fact]
     public void PolyglotFormatter_CreateInternalError_WithoutTargetHandle_OmitsResourceContext()
     {
         var handles = new HandleRegistry();
