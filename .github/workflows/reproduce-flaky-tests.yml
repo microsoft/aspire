@@ -101,9 +101,37 @@ jobs:
             echo "is_cli_e2e=false" >> "$GITHUB_OUTPUT"
           fi
 
+      # The CLI under test is built only for linux-x64 (see build_cli_archive), and Cli.EndToEnd
+      # sets RunOnGithubActionsWindows/MacOS=false, so a Windows or macOS runner would pass
+      # without testing anything. Keep only the Linux entries (the default TARGET_OSES includes
+      # windows-latest) and fail only if none remain. The matrix step reads the narrowed list
+      # through its step-level env.
+      - name: Restrict CLI E2E to Linux
+        id: cli_e2e_oses
+        if: ${{ steps.detect_cli_e2e.outputs.is_cli_e2e == 'true' }}
+        shell: bash
+        run: |
+          IFS=',' read -ra CHECK_OSES <<< "$TARGET_OSES"
+          LINUX_OSES=()
+          for os in "${CHECK_OSES[@]}"; do
+            os=$(echo "$os" | xargs)
+            if [[ "$os" == "ubuntu-latest" ]]; then
+              LINUX_OSES+=("$os")
+            else
+              echo "::warning::Cli.EndToEnd tests run only on Linux; skipping '$os'."
+            fi
+          done
+          if [[ ${#LINUX_OSES[@]} -eq 0 ]]; then
+            echo "::error::Cli.EndToEnd tests run only on Linux. Include 'ubuntu-latest' in TARGET_OSES, got '$TARGET_OSES'."
+            exit 1
+          fi
+          (IFS=','; echo "target_oses=${LINUX_OSES[*]}") >> "$GITHUB_OUTPUT"
+
       - name: Generate runner matrix
         id: generate
         shell: bash
+        env:
+          TARGET_OSES: ${{ steps.cli_e2e_oses.outputs.target_oses || env.TARGET_OSES }}
         run: |
           IFS=',' read -ra OSES <<< "${{ env.TARGET_OSES }}"
           RUNNERS=${{ env.RUNNERS_PER_OS }}
@@ -134,15 +162,40 @@ jobs:
       contents: read
       packages: write
 
+  # CLI E2E tests install the Aspire CLI under test from ASPIRE_E2E_CLI_ARCHIVE_DIR (LocalArchive mode).
+  # Without it, CliInstallStrategy.Detect falls back to the published dev-quality CLI, so a CLI fix on
+  # this branch would not be exercised. Build the same packages and CLI archive that PR CI builds in
+  # tests.yml, from the dispatched ref, so this works for any branch and not only for pull requests.
+  build_packages:
+    name: Build packages
+    needs: setup
+    if: ${{ github.repository == 'microsoft/aspire' && needs.setup.outputs.is_cli_e2e == 'true' }}
+    uses: ./.github/workflows/build-packages.yml
+    permissions:
+      contents: read
+
+  # Cli.EndToEnd runs only on Linux, and ubuntu-latest is x64, so only linux-x64 is needed.
+  build_cli_archive:
+    name: Build native CLI archive
+    needs: setup
+    if: ${{ github.repository == 'microsoft/aspire' && needs.setup.outputs.is_cli_e2e == 'true' }}
+    uses: ./.github/workflows/build-cli-native-archives.yml
+    permissions:
+      contents: read
+    with:
+      targets: '[{"os": "ubuntu-latest", "runner": "8-core-ubuntu-latest", "rids": "linux-x64"}]'
+
   reproduce:
     name: "${{ matrix.os }} #${{ matrix.index }}"
-    needs: [setup, build_cli_e2e_image]
+    needs: [setup, build_cli_e2e_image, build_packages, build_cli_archive]
     if: >-
       ${{
         github.repository == 'microsoft/aspire' &&
         !cancelled() &&
         needs.setup.result == 'success' &&
-        (needs.build_cli_e2e_image.result == 'success' || needs.build_cli_e2e_image.result == 'skipped')
+        (needs.build_cli_e2e_image.result == 'success' || needs.build_cli_e2e_image.result == 'skipped') &&
+        (needs.build_packages.result == 'success' || needs.build_packages.result == 'skipped') &&
+        (needs.build_cli_archive.result == 'success' || needs.build_cli_archive.result == 'skipped')
       }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
@@ -257,6 +310,58 @@ jobs:
             --require-java true \
             --require-go true
 
+      - name: Download built NuGet packages
+        if: ${{ needs.setup.outputs.is_cli_e2e == 'true' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: built-nugets
+          path: ${{ github.workspace }}/built-nugets
+
+      - name: Download linux-x64 NuGet packages
+        if: ${{ needs.setup.outputs.is_cli_e2e == 'true' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: built-nugets-for-linux-x64
+          path: ${{ github.workspace }}/built-nugets-linux-x64
+
+      - name: Download linux-x64 CLI archive
+        if: ${{ needs.setup.outputs.is_cli_e2e == 'true' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cli-native-archives-linux-x64
+          path: ${{ github.workspace }}/cli-archives
+
+      # Lay the artifacts out the way run-tests.yml does for PR CI: one package feed
+      # (BUILT_NUGETS_PATH) with the RID-specific packages merged in, and the CLI archive
+      # directory (ASPIRE_E2E_CLI_ARCHIVE_DIR) holding the archive plus every package.
+      # The Aspire.Cli pointer package in that directory is what the tests use to check
+      # that the installed CLI is the one built here.
+      - name: Stage CLI archive and packages
+        if: ${{ needs.setup.outputs.is_cli_e2e == 'true' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          feed="$GITHUB_WORKSPACE/built-nugets/Debug/Shipping"
+          if [ ! -d "$feed" ]; then
+            echo "::error::Built NuGet packages not found at '$feed'. Downloaded layout:"
+            find "$GITHUB_WORKSPACE/built-nugets" -maxdepth 3 -type d
+            exit 1
+          fi
+
+          shopt -s nullglob
+          rid_packages=("$GITHUB_WORKSPACE"/built-nugets-linux-x64/*.nupkg)
+          if [ ${#rid_packages[@]} -eq 0 ]; then
+            echo "::error::No linux-x64 NuGet packages found in '$GITHUB_WORKSPACE/built-nugets-linux-x64'."
+            exit 1
+          fi
+          cp "${rid_packages[@]}" "$feed/"
+
+          archive_dir="$GITHUB_WORKSPACE/cli-archives"
+          packages=("$feed"/*.nupkg)
+          cp "${packages[@]}" "$archive_dir/"
+          echo "Staged ${#packages[@]} packages (${#rid_packages[@]} linux-x64) and the CLI archive in $archive_dir:"
+          find "$archive_dir" -maxdepth 3 -name 'aspire-cli*' -type f
+
       - name: Unlock macOS keychain
         if: runner.os == 'macOS'
         uses: ./.github/actions/unlock-macos-keychain
@@ -304,6 +409,11 @@ jobs:
           TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: 'netaspireci.azurecr.io'
           # Skip default quarantine/outerloop exclusion filters so the target test can run
           SkipDefaultTestFilters: true
+          # CLI E2E: install the CLI staged above (LocalArchive mode) and give tests that call
+          # the GitHub API a token, matching run-tests.yml. Empty for other projects.
+          ASPIRE_E2E_CLI_ARCHIVE_DIR: ${{ needs.setup.outputs.is_cli_e2e == 'true' && format('{0}/cli-archives', github.workspace) || '' }}
+          BUILT_NUGETS_PATH: ${{ needs.setup.outputs.is_cli_e2e == 'true' && format('{0}/built-nugets/Debug/Shipping', github.workspace) || '' }}
+          GH_TOKEN: ${{ needs.setup.outputs.is_cli_e2e == 'true' && github.token || '' }}
         run: |
           args_file=$(mktemp)
           trap 'rm -f "$args_file"' EXIT

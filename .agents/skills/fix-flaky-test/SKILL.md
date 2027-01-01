@@ -969,6 +969,7 @@ UPDATE todos SET status = 'done' WHERE id = 'cleanup';
 
 The workflow:
 1. **Setup job**: Parses env vars, generates a matrix of `{os, index}` combinations
+   - For `Cli.EndToEnd`, it also builds the NuGet packages and the linux-x64 CLI archive from the dispatched branch, so the tests install that branch's CLI (LocalArchive mode) rather than the published dev CLI. `Cli.EndToEnd` runs only on `ubuntu-latest`: other OSes in `TARGET_OSES` are dropped with a warning, and the run fails if none is Linux. These builds add to the run time.
 2. **Reproduce jobs** (parallel): Each runner builds the test project once, then loops through iterations with DCP process cleanup between runs
 3. **Results job**: Aggregates pass/fail across all runners into a summary table
 
