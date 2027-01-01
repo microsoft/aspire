@@ -48,6 +48,7 @@ partial class Resource
                 HealthReports = HealthReports.Select(ToHealthReportViewModel).OrderBy(vm => vm.Name).ToImmutableArray(),
                 IsHidden = IsHidden,
                 SupportsDetailedTelemetry = SupportsDetailedTelemetry,
+                IconSvg = HasIconSvg ? IconSvg : null,
                 IconName = HasIconName ? IconName : null,
                 IconVariant = HasIconVariant ? MapResourceIconVariant(IconVariant) : null
             };

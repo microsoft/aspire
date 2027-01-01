@@ -42,6 +42,7 @@ class Selection {
     exit() { return new Selection(); }
     remove() { return this; }
     merge(selection) { return selection; }
+    filter(predicate) { this.filterPredicate = predicate; return this; }
     classed(name, value) { this.classes.set(name, value); return this; }
     each() { return this; }
 }
@@ -966,4 +967,31 @@ test("link masks follow nodes outside the viewport and selected scaling", () => 
     assert.equal(graph.linkMaskNodes.values.length, 0);
     assert.ok(graph.linkMask.attributes.get("width") > 0);
     assert.ok(graph.linkMask.attributes.get("height") > 0);
+});
+
+test("changing embedded icon data invalidates graph icons", () => {
+    const graph = createGraph();
+    const icon = { path: "", color: "red", tooltip: "app", svgDataUri: "data:image/svg+xml;base64,PHN2Zy8+" };
+    assert.equal(graph.iconEqual(icon, { ...icon }), true);
+    assert.equal(graph.iconEqual(icon, { ...icon, svgDataUri: "data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMSIvPg==" }), false);
+    assert.equal(graph.iconEqual(icon, { ...icon, svgDataUri: undefined, path: "M0 0" }), false);
+});
+
+test("graph icons are only re-rendered when they change", () => {
+    const graph = createGraph();
+    const icon = { path: "M0 0", color: "red", tooltip: "app" };
+    graph.updateResources([{
+        name: "app", displayName: "app", isHidden: false, referencedNames: [], tags: [],
+        resourceIcon: icon, stateIcon: icon
+    }]);
+
+    // The predicate runs with each node's icon group as `this`, so each node tracks the icon it last rendered.
+    const isChanged = graph.nodeElements.filterPredicate;
+    const iconGroup = {};
+    assert.equal(isChanged.call(iconGroup, { resourceIcon: icon }), true);
+    assert.equal(isChanged.call(iconGroup, { resourceIcon: { ...icon } }), false);
+    assert.equal(isChanged.call(iconGroup, { resourceIcon: { ...icon, svgDataUri: "data:image/svg+xml;base64,PHN2Zy8+" } }), true);
+    assert.equal(isChanged.call(iconGroup, { resourceIcon: { ...icon, svgDataUri: "data:image/svg+xml;base64,PHN2Zy8+" } }), false);
+    assert.equal(isChanged.call(iconGroup, { resourceIcon: { ...icon, tooltip: "other" } }), true);
+    assert.equal(isChanged.call({}, { resourceIcon: icon }), true);
 });

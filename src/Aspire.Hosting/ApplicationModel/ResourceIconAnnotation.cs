@@ -26,4 +26,13 @@ public sealed class ResourceIconAnnotation(string iconName, IconVariant iconVari
     /// Gets the variant of the icon (Regular or Filled).
     /// </summary>
     public IconVariant IconVariant { get; } = iconVariant;
+
+    /// <summary>
+    /// Gets the custom icon as SVG markup, for example <c>&lt;svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"&gt;...&lt;/svg&gt;</c>.
+    /// When set, it takes precedence over <see cref="IconName"/>.
+    /// </summary>
+    /// <remarks>
+    /// The dashboard renders the markup as an image, so scripts in it don't run and external references don't load.
+    /// </remarks>
+    public string? IconSvg { get; init; }
 }

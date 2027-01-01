@@ -166,6 +166,15 @@ public sealed record CustomResourceSnapshot
     public string? IconName { get; init; }
 
     /// <summary>
+    /// Gets the custom resource icon as SVG markup. When set, the dashboard shows it instead of <see cref="IconName"/>.
+    /// </summary>
+    /// <remarks>
+    /// When not set, the dashboard shows the SVG from the resource's <see cref="ResourceIconAnnotation"/>, unless
+    /// <see cref="IconName"/> names a different icon than the annotation.
+    /// </remarks>
+    public string? IconSvg { get; init; }
+
+    /// <summary>
     /// The custom icon variant for the resource.
     /// </summary>
     public IconVariant? IconVariant { get; init; }
@@ -215,6 +224,7 @@ public sealed record CustomResourceSnapshot
             ResourceReadyEvent != other.ResourceReadyEvent ||
             IsHidden != other.IsHidden ||
             SupportsDetailedTelemetry != other.SupportsDetailedTelemetry ||
+            IconSvg != other.IconSvg ||
             IconName != other.IconName ||
             IconVariant != other.IconVariant)
         {
