@@ -118,6 +118,7 @@ public class EFMigrationPipelineTests
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: null);
         var project = builder.AddProject<Projects.ServiceA>("myproject");
         var migrations = project.AddEFMigrations("mymigrations", typeof(TestDbContext).FullName!)
+            .RunDatabaseUpdateOnStart()
             .PublishAsMigrationScript()
             .PublishAsMigrationBundle();
 

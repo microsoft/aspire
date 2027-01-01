@@ -5,24 +5,39 @@
 
 #pragma warning disable ASPIREPROJECTS001
 
-using Aspire.Hosting.Utils;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Utils;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Aspire.Hosting.EntityFrameworkCore.Tests;
 
 public class EFMigrationConfigurationTests
 {
-    [Fact]
-    public void RunDatabaseUpdateOnStartRegistersEventSubscription()
+    [Theory]
+    [InlineData(DistributedApplicationOperation.Run, 1)]
+    [InlineData(DistributedApplicationOperation.Publish, 0)]
+    public async Task RunDatabaseUpdateOnStartOnlyUpdatesInRunMode(DistributedApplicationOperation operation, int expectedUpdates)
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(operation);
         var project = builder.AddProject<Projects.ServiceA>("myproject");
-        var migrations = project.AddEFMigrations("mymigrations", typeof(TestDbContext).FullName!)
-            .RunDatabaseUpdateOnStart();
 
-        // The resource should have the migrations applied at startup
-        // Event subscription is internal, so we just verify the call doesn't throw
-        Assert.NotNull(migrations);
+        // The startup hook doesn't await EF, so count command dispatches synchronously.
+        var updates = 0;
+        var migrations = project.AddEFMigrations("mymigrations", typeof(TestDbContext).FullName!)
+            .WithCommand("ef-database-update", "Update Database", _ =>
+            {
+                updates++;
+                return Task.FromResult(CommandResults.Success());
+            })
+            .RunDatabaseUpdateOnStart();
+        using var app = builder.Build();
+
+        await builder.Eventing.PublishAsync(
+            new BeforeStartEvent(app.Services, app.Services.GetRequiredService<DistributedApplicationModel>()),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(expectedUpdates, updates);
+        Assert.Equal(operation == DistributedApplicationOperation.Publish, migrations.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
     }
 
     [Fact]
@@ -161,7 +176,7 @@ public class EFMigrationConfigurationTests
         using var builder = TestDistributedApplicationBuilder.Create();
         var project = builder.AddProject<Projects.ServiceA>("myproject");
         var migrations = project.AddEFMigrations("mymigrations", typeof(TestDbContext).FullName!);
-        
+
         var afterUpdate = migrations.RunDatabaseUpdateOnStart();
         var afterScript = afterUpdate.PublishAsMigrationScript();
         var afterBundle = afterScript.PublishAsMigrationBundle();
