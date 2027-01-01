@@ -53,16 +53,12 @@ public class BackchannelJsonSerializerContextTests
     [InlineData("-9223372036854775809")]
     [InlineData("1.5")]
     [InlineData("1e2")]
-    public void RequestIdPreservesNumbersOutsideInt64AsStrings(string json)
+    public void RequestIdRejectsNonInt64Numbers(string json)
     {
         var options = BackchannelJsonSerializerContext.CreateJsonSerializerOptions();
 
-        var requestId = JsonSerializer.Deserialize<RequestId>(json, options);
-        var serialized = JsonSerializer.SerializeToElement(requestId, options);
-
-        Assert.Equal(new RequestId(json), requestId);
-        Assert.Equal(JsonValueKind.String, serialized.ValueKind);
-        Assert.Equal(json, serialized.GetString());
+        // StreamJsonRpc also rejects these numbers as the ID of a message, so no request can have one.
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<RequestId>(json, options));
     }
 
     [Theory]
