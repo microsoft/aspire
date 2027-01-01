@@ -87,7 +87,8 @@ internal static class NuGetConfigurationBuilder
         PackageMapping[]? selectedMappings,
         bool restrictToSelectedSources,
         string? packageScopedAppendSource,
-        bool hasAuthoritativeAspirePolicy)
+        bool hasAuthoritativeAspirePolicy,
+        bool preserveAmbientAspireMappings = false)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentException.ThrowIfNullOrWhiteSpace(workloadId);
@@ -112,7 +113,8 @@ internal static class NuGetConfigurationBuilder
                 restrictToSelectedSources,
                 globalPackagesFolder: null,
                 packageScopedAppendSource,
-                hasAuthoritativeAspirePolicy);
+                hasAuthoritativeAspirePolicy,
+                preserveAmbientAspireMappings);
 
         return new NuGetConfiguration(
             settings,
@@ -261,7 +263,8 @@ internal static class NuGetConfigurationBuilder
         bool restrictToSelectedSources,
         string? globalPackagesFolder,
         string? packageScopedAppendSource = null,
-        bool hasAuthoritativeAspirePolicy = false)
+        bool hasAuthoritativeAspirePolicy = false,
+        bool preserveAmbientAspireMappings = false)
     {
         ArgumentNullException.ThrowIfNull(selectedMappings);
         ArgumentNullException.ThrowIfNull(settings);
@@ -284,7 +287,8 @@ internal static class NuGetConfigurationBuilder
             settings.Sources,
             selectedSources,
             packageScopedAppendSource,
-            hasAuthoritativeAspirePolicy);
+            hasAuthoritativeAspirePolicy,
+            preserveAmbientAspireMappings);
 
         if (restrictToSelectedSources)
         {
@@ -360,7 +364,8 @@ internal static class NuGetConfigurationBuilder
         IReadOnlyList<NuGetSourceInfo> ambientSources,
         IReadOnlyList<NuGetConfigSource> selectedSources,
         string? packageScopedAppendSource = null,
-        bool hasAuthoritativeAspirePolicy = false)
+        bool hasAuthoritativeAspirePolicy = false,
+        bool preserveAmbientAspireMappings = false)
     {
         ArgumentNullException.ThrowIfNull(selectedMappings);
         ArgumentNullException.ThrowIfNull(ambientMappings);
@@ -429,7 +434,10 @@ internal static class NuGetConfigurationBuilder
                 source.IsIntegrationSource && string.Equals(source.Name, sourceKey, StringComparison.OrdinalIgnoreCase));
             // Channel changes must not take integration packages away from configured feeds.
             // An exact package selection can still move that package to a different source.
-            patterns.RemoveAll(pattern => authoritativePatterns.Any(
+            patterns.RemoveAll(pattern => !(preserveAmbientAspireMappings &&
+                    hasAuthoritativeAspirePolicy &&
+                    IsAspirePackagePattern(pattern)) &&
+                authoritativePatterns.Any(
                 authoritativePattern =>
                     (!isIntegrationSource || PackageSourceOverrideMappings.IsExactPackagePattern(authoritativePattern)) &&
                     PackageSourceOverrideMappings.CompetesWithAuthoritativePattern(pattern, authoritativePattern)));
@@ -443,8 +451,34 @@ internal static class NuGetConfigurationBuilder
             }
         }
 
+        var preservedAspirePatterns = preserveAmbientAspireMappings && hasAuthoritativeAspirePolicy
+            ? patternsBySourceKey.Values
+                .SelectMany(static patterns => patterns)
+                .Where(IsAspirePackagePattern)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray()
+            : [];
+
         foreach (var mapping in selectedMappings)
         {
+            // NuGet only considers the sources mapped to the most specific matching pattern.
+            // A preserved ambient pattern such as 'Aspire.Hosting.*' would otherwise hide the
+            // channel's 'Aspire*' source for those packages, so map the channel source to it too.
+            // See https://learn.microsoft.com/nuget/consume-packages/package-source-mapping#package-pattern-precedence
+            if (mapping.PackageFilter != PackageMapping.AllPackages)
+            {
+                foreach (var preservedPattern in preservedAspirePatterns.Where(pattern =>
+                    !string.Equals(pattern, mapping.PackageFilter, StringComparison.OrdinalIgnoreCase) &&
+                    PackageSourceOverrideMappings.CompetesWithAuthoritativePattern(pattern, mapping.PackageFilter)))
+                {
+                    foreach (var source in selectedSources.Where(
+                        source => PackageSourceIdentity.Comparer.Equals(source.Source, mapping.Source)))
+                    {
+                        AddPattern(patternsBySourceKey, source.Key, preservedPattern);
+                    }
+                }
+            }
+
             if (ambientMappings.Count > 0 &&
                 mapping.PackageFilter == PackageMapping.AllPackages &&
                 authoritativeSources.Count > 0 &&
@@ -508,4 +542,7 @@ internal static class NuGetConfigurationBuilder
             patterns.Add(pattern);
         }
     }
+
+    private static bool IsAspirePackagePattern(string pattern)
+        => pattern.StartsWith("Aspire", StringComparison.OrdinalIgnoreCase);
 }

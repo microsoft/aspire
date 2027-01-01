@@ -25,7 +25,8 @@ internal sealed class IntegrationRestorePlanResolver(
         string? requestedChannel,
         string? packageSourceOverride,
         string? packageSourceOverridePattern,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool preserveAmbientAspireMappings = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(appDirectoryPath);
         ArgumentException.ThrowIfNullOrWhiteSpace(workloadId);
@@ -119,7 +120,8 @@ internal sealed class IntegrationRestorePlanResolver(
             overrideIntegrationSources: !string.IsNullOrWhiteSpace(packageSourceOverride) && !hasExactPackageSourceOverride,
             restoreSources.PackageScopedAppendSource,
             restoreSources.HasAuthoritativeAspirePolicy,
-            cancellationToken);
+            cancellationToken,
+            preserveAmbientAspireMappings);
 
         return new IntegrationRestorePlan(
             effectivePackageSourceOverride,

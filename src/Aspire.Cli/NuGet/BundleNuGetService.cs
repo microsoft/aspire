@@ -264,7 +264,8 @@ internal sealed class BundleNuGetService : INuGetService
         bool overrideIntegrationSources,
         string? packageScopedAppendSource = null,
         bool hasAuthoritativeAspirePolicy = false,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool preserveAmbientAspireMappings = false)
     {
         ArgumentNullException.ThrowIfNull(workingDirectory);
         var settings = GetNuGetSettings(workingDirectory.FullName, protectIntegrationSources: !overrideIntegrationSources, cancellationToken);
@@ -275,7 +276,8 @@ internal sealed class BundleNuGetService : INuGetService
             selectedMappings,
             restrictToSelectedSources,
             packageScopedAppendSource,
-            hasAuthoritativeAspirePolicy);
+            hasAuthoritativeAspirePolicy,
+            preserveAmbientAspireMappings);
     }
 
     private static PackageMapping[]? ResolvePackageMappings(

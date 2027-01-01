@@ -5,12 +5,14 @@ using System.Text.Json;
 using Aspire.Cli.Commands;
 using Aspire.Cli.Configuration;
 using Aspire.Cli.Interaction;
+using Aspire.Cli.Packaging;
 using Aspire.Cli.Projects;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Cli.Utils;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using StreamJsonRpc;
 using StreamJsonRpc.Protocol;
 
@@ -18,6 +20,76 @@ namespace Aspire.Cli.Tests.Commands.Sdk;
 
 public class SdkExportCommandTests(ITestOutputHelper outputHelper)
 {
+    [Theory]
+    [InlineData("staging", "staging")]
+    [InlineData("stable", null)]
+    [InlineData("daily", "daily")]
+    [InlineData("pr-12345", "pr-12345")]
+    [InlineData("pr-54321", null)]
+    [InlineData("local", null)]
+    public async Task SdkExportRestoresFromTheRegisteredCliIdentityChannel(string channel, string? expectedChannel)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var project = new CapturingAppHostServerProject();
+        IEnumerable<PackageChannel> channels = channel == "pr-54321"
+            ? []
+            :
+            [
+                PackageChannel.CreateExplicitChannel(
+                    channel,
+                    PackageChannelQuality.Both,
+                    channel == PackageChannelNames.Stable
+                        ? null
+                        : [new PackageMapping("Aspire*", "https://example.invalid/nuget/v3/index.json")],
+                    new FakeNuGetPackageCache(),
+                    new TestFeatures(),
+                    NullLogger.Instance)
+            ];
+        var packagingService = new TestPackagingService
+        {
+            GetChannelsAsyncCallback = _ => Task.FromResult(channels)
+        };
+        using var provider = CreateProvider(new TestInteractionService(), workspace,
+            new StubExportRpcClient(), project, identityChannel: channel, packagingService: packagingService);
+
+        var exitCode = await InvokeAsync(provider, "sdk export --language go");
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Equal(expectedChannel, project.RequestedChannel);
+        Assert.True(project.PreserveAmbientAspireMappings);
+    }
+
+    [Fact]
+    public async Task SdkExportUsesAmbientSourcesWhenStagingIsUnavailable()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var project = new CapturingAppHostServerProject();
+        var stagingChannel = PackageChannel.CreateExplicitChannel(
+            PackageChannelNames.Staging,
+            PackageChannelQuality.Both,
+            [new PackageMapping("Aspire*", "https://example.invalid/nuget/v3/index.json")],
+            new FakeNuGetPackageCache(),
+            new TestFeatures(),
+            NullLogger.Instance);
+        var packagingService = new TestPackagingService
+        {
+            GetChannelsAsyncCallback = _ => Task.FromResult<IEnumerable<PackageChannel>>([stagingChannel]),
+            GetStagingChannelUnavailableReasonCallback = () => "Staging is unavailable."
+        };
+        using var provider = CreateProvider(
+            new TestInteractionService(),
+            workspace,
+            new StubExportRpcClient(),
+            project,
+            identityChannel: PackageChannelNames.Staging,
+            packagingService: packagingService);
+
+        var exitCode = await InvokeAsync(provider, "sdk export --language go");
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Null(project.RequestedChannel);
+    }
+
     [Fact]
     public async Task SdkExportWithHelpReturnsZero()
     {
@@ -392,22 +464,30 @@ public class SdkExportCommandTests(ITestOutputHelper outputHelper)
         IAppHostRpcClient rpcClient,
         IAppHostServerProject appHostServerProject,
         string? identityVersion = null,
-        IFeatures? features = null)
+        IFeatures? features = null,
+        string identityChannel = PackageChannelNames.Local,
+        TestPackagingService? packagingService = null)
     {
         var testWorkspace = workspace;
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
             options.InteractionServiceFactory = _ => interactionService;
-            if (identityVersion is not null)
+            if (identityVersion is not null || identityChannel != PackageChannelNames.Local)
             {
                 options.CliExecutionContextFactory = _ => testWorkspace.CreateExecutionContext(
+                    identityChannel: identityChannel,
                     identityVersion: identityVersion,
-                    identityOverridden: true);
+                    identityOverridden: identityVersion is not null);
             }
 
             if (features is not null)
             {
                 options.FeatureFlagsFactory = _ => features;
+            }
+
+            if (packagingService is not null)
+            {
+                options.PackagingServiceFactory = _ => packagingService;
             }
         });
 
@@ -467,6 +547,10 @@ public class SdkExportCommandTests(ITestOutputHelper outputHelper)
 
         public int PrepareCallCount { get; private set; }
 
+        public string? RequestedChannel { get; private set; }
+
+        public bool PreserveAmbientAspireMappings { get; private set; }
+
         public string GetInstanceIdentifier() => AppDirectoryPath;
 
         public Task<AppHostServerPrepareResult> PrepareAsync(
@@ -475,9 +559,12 @@ public class SdkExportCommandTests(ITestOutputHelper outputHelper)
             string? requestedChannel = null,
             string? packageSourceOverride = null,
             string? packageSourceOverridePattern = null,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            bool preserveAmbientAspireMappings = false)
         {
             PrepareCallCount++;
+            RequestedChannel = requestedChannel;
+            PreserveAmbientAspireMappings = preserveAmbientAspireMappings;
             Integrations = [.. integrations];
             return Task.FromResult(new AppHostServerPrepareResult(Success: true, Output: null));
         }

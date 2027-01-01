@@ -683,7 +683,8 @@ public class AppHostServerSessionTests(ITestOutputHelper outputHelper)
             string? requestedChannel = null,
             string? packageSourceOverride = null,
             string? packageSourceOverridePattern = null,
-            CancellationToken cancellationToken = default) =>
+            CancellationToken cancellationToken = default,
+            bool preserveAmbientAspireMappings = false) =>
             throw new NotSupportedException();
 
         public async Task<AppHostServerRunResult> RunAsync(
@@ -729,7 +730,8 @@ public class AppHostServerSessionTests(ITestOutputHelper outputHelper)
             string? requestedChannel = null,
             string? packageSourceOverride = null,
             string? packageSourceOverridePattern = null,
-            CancellationToken cancellationToken = default) =>
+            CancellationToken cancellationToken = default,
+            bool preserveAmbientAspireMappings = false) =>
             throw new NotSupportedException();
 
         public async Task<AppHostServerRunResult> RunAsync(
@@ -782,7 +784,8 @@ public class AppHostServerSessionTests(ITestOutputHelper outputHelper)
             string? requestedChannel = null,
             string? packageSourceOverride = null,
             string? packageSourceOverridePattern = null,
-            CancellationToken cancellationToken = default) =>
+            CancellationToken cancellationToken = default,
+            bool preserveAmbientAspireMappings = false) =>
             throw new NotSupportedException();
 
         public Task<AppHostServerRunResult> RunAsync(

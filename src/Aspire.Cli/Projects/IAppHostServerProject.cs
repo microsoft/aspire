@@ -93,6 +93,7 @@ internal interface IAppHostServerProject
     /// <param name="packageSourceOverride">Optional package source to prefer for Aspire package restore.</param>
     /// <param name="packageSourceOverridePattern">Optional package pattern whose restore is owned by <paramref name="packageSourceOverride"/>.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
+    /// <param name="preserveAmbientAspireMappings">Whether channel mappings may be added without replacing ambient Aspire package mappings.</param>
     /// <returns>The preparation result indicating success/failure and any output.</returns>
     Task<AppHostServerPrepareResult> PrepareAsync(
         string sdkVersion,
@@ -100,7 +101,8 @@ internal interface IAppHostServerProject
         string? requestedChannel = null,
         string? packageSourceOverride = null,
         string? packageSourceOverridePattern = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        bool preserveAmbientAspireMappings = false);
 
     /// <summary>
     /// Runs the AppHost server process.
