@@ -206,7 +206,8 @@ public class PodmanSaveArgumentsTests(ITestOutputHelper output)
         await BuildImageAsync(runtime, options);
 
         var buildSpec = Assert.Single(processRunner.ProcessSpecs);
-        Assert.Equal("build", buildSpec.ArgumentList![0]);
+        Assert.Null(buildSpec.Arguments);
+        Assert.Equal("build", buildSpec.ArgumentList?[0]);
     }
 
     [Theory]

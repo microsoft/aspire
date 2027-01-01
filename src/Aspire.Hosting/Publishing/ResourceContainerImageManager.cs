@@ -136,6 +136,13 @@ public class ContainerImageBuildOptions
     /// Gets a value indicating whether the Dockerfile references images available only in the local runtime store.
     /// </summary>
     internal bool RequiresLocalImageStore { get; init; }
+
+    /// <summary>
+    /// Gets the additional arguments appended verbatim to the container build command.
+    /// Each entry must be a complete argument token, including its flag
+    /// (for example "--cache-from" or "type=registry,ref=myregistry/myimage:cache").
+    /// </summary>
+    public IReadOnlyList<string>? AdditionalArguments { get; init; }
 }
 
 /// <summary>
@@ -204,6 +211,8 @@ internal sealed class DotnetProgramImageBuildResult(
 
     public string ContainerWorkingDirectory { get; } = containerWorkingDirectory;
 
+    public IReadOnlyList<string> AdditionalArguments { get; init; } = [];
+
     public async ValueTask DisposeAsync()
     {
         try
@@ -268,6 +277,7 @@ internal sealed partial class ResourceContainerImageManager(
         public ContainerImageDestination? Destination { get; set; }
         public string LocalImageName { get; set; } = string.Empty;
         public string LocalImageTag { get; set; } = "latest";
+        public IReadOnlyList<string> AdditionalArguments { get; set; } = [];
     }
 
     private async Task<ResolvedContainerBuildOptions> ResolveContainerBuildOptionsAsync(
@@ -290,7 +300,8 @@ internal sealed partial class ResourceContainerImageManager(
             TargetPlatform = context.TargetPlatform,
             Destination = context.Destination,
             LocalImageName = localImageName,
-            LocalImageTag = localImageTag
+            LocalImageTag = localImageTag,
+            AdditionalArguments = [.. context.AdditionalArguments]
         };
     }
 
@@ -545,7 +556,10 @@ internal sealed partial class ResourceContainerImageManager(
                 options.ImageFormat,
                 containerWorkingDirectory,
                 buildContext,
-                temporarySourceImage);
+                temporarySourceImage)
+            {
+                AdditionalArguments = options.AdditionalArguments
+            };
             buildContext = null;
             temporarySourceImage = null;
             return result;
@@ -1086,7 +1100,8 @@ internal sealed partial class ResourceContainerImageManager(
             Destination = options.Destination,
             OutputPath = options.OutputPath,
             ImageFormat = options.ImageFormat,
-            TargetPlatform = options.TargetPlatform
+            TargetPlatform = options.TargetPlatform,
+            AdditionalArguments = options.AdditionalArguments
         };
 
         try
