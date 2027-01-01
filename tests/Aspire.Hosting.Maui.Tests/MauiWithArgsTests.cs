@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Maui.Annotations;
 using Aspire.Hosting.Tests.Utils;
 using Microsoft.AspNetCore.InternalTesting;
 
@@ -86,6 +87,30 @@ public class MauiWithArgsTests(ITestOutputHelper outputHelper)
 
         Assert.Contains("-p:AdbTarget=-s abc12345", args);
         Assert.DoesNotContain("-p:AdbTarget=-d", args);
+    }
+
+    [Fact]
+    public async Task AndroidEmulator_SelectedDevice_PassesDeviceAfterPlatformArgs()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var tempFile = Path.Combine(workspace.Path, "TempMauiProject.csproj");
+        File.WriteAllText(tempFile, MauiTestHelper.CreateProjectContent("net10.0-android"));
+
+        var appBuilder = DistributedApplication.CreateBuilder();
+        var maui = appBuilder.AddMauiProject("mauiapp", tempFile);
+        var emulator = maui.AddAndroidEmulator();
+
+        // Without a serial the emulator is chosen when the resource starts, so there is no static AdbTarget.
+        var deviceSelection = emulator.Resource.Annotations.OfType<MauiAndroidDeviceSelectionAnnotation>().Single();
+        Assert.Null(deviceSelection.AdbTarget);
+
+        // The build queue selects the device before DCP evaluates the launch arguments.
+        deviceSelection.SelectedDevice = "emulator-5554";
+        var args = await ArgumentEvaluator.GetArgumentListAsync(emulator.Resource).DefaultTimeout();
+
+        // The launch override drops the leading "run", so it must stay the first resource argument.
+        Assert.Equal("run", args[0]);
+        Assert.Equal("-p:Device=emulator-5554", args[^1]);
     }
 
     [Fact]
