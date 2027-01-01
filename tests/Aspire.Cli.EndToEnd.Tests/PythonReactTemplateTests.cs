@@ -46,8 +46,9 @@ public sealed class PythonReactTemplateTests(ITestOutputHelper output)
         // Step 3: Verify the generated TypeScript AppHost builds successfully.
         await auto.RunCommandAsync("npm run build", counter, TimeSpan.FromMinutes(2));
 
-        // Step 4: Start and stop the project
+        // The dashboard can be ready even if FastAPI fails during telemetry initialization.
         await auto.AspireStartAsync(counter);
+        await auto.RunCommandAsync("aspire wait app --status healthy --timeout 120", counter, TimeSpan.FromMinutes(3));
         await auto.AspireStopAsync(counter);
     }
 }
