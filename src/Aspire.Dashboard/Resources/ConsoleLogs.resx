@@ -185,6 +185,12 @@
     <value>Download logs</value>
     <comment>Action in the Console logs settings menu that saves console output to a local file.</comment>
   </data>
+  <data name="DownloadLogsAsText" xml:space="preserve">
+    <value>Download as text</value>
+  </data>
+  <data name="DownloadLogsAsCsv" xml:space="preserve">
+    <value>Download as CSV</value>
+  </data>
   <data name="ConsoleLogsSettings" xml:space="preserve">
     <value>Settings</value>
     <comment>Label for the Console logs menu that contains download and display actions such as showing timestamps and wrapping lines.</comment>
