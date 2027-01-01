@@ -606,6 +606,12 @@
       "Action on an AppHost in the Aspire panel's AppHosts tree. Expands every resource under it."
     ]
   },
+  "command.collapseAll": {
+    "message": "Collapse all resources",
+    "comment": [
+      "Action on an AppHost in the Aspire panel's AppHosts tree. Collapses every resource under it and keeps the AppHost itself open."
+    ]
+  },
   "walkthrough.getStarted.title": {
     "message": "Get started with Aspire",
     "comment": [

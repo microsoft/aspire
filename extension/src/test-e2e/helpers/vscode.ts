@@ -297,6 +297,21 @@ export async function waitForTreeItemDescription(section: TreeSection, label: st
     }
 }
 
+export async function waitForTreeItemState(section: TreeSection, label: string, expected: { expanded: boolean; selected?: boolean }, timeoutMs = 30000): Promise<void> {
+    await VSBrowser.instance.driver.wait(async () => {
+        try {
+            const item = await section.findItem(label, 4);
+            return item !== undefined
+                && await item.isExpanded() === expected.expanded
+                && (expected.selected === undefined || (await item.getAttribute('aria-selected') === 'true') === expected.selected);
+        }
+        catch (error) {
+            throwIfWebDriverSessionFailure(error);
+            return false;
+        }
+    }, timeoutMs, `Timed out waiting for tree item '${label}' to be ${JSON.stringify(expected)}.`);
+}
+
 // ExTester's openContextMenu() only waits for the menu on the first right-click of a session. Once
 // VS Code has created the shared `.context-view` container (it stays in the DOM after the menu closes),
 // later calls right-click and immediately look up `.monaco-menu`, so a slow render fails with:

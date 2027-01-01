@@ -2348,6 +2348,10 @@
         <note>Description of the strategy input to a GitHub Copilot Chat tool. The input values are listed separately in the tool schema.</note>
         <target state="translated">디버그 전략입니다. 현재 사용 가능한 두 옵션 모두 디버거 연결만 지원하며, 리소스 시작 및 다시 시작은 지원되지 않습니다.</target>
       </trans-unit>
+      <trans-unit id="command.collapseAll">
+        <source xml:lang="en">Collapse all resources</source>
+        <note>Action on an AppHost in the Aspire panel's AppHosts tree. Collapses every resource under it and keeps the AppHost itself open.</note>
+      </trans-unit>
     </body>
   </file>
 </xliff>

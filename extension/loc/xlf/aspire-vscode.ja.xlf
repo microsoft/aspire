@@ -2348,6 +2348,10 @@
         <note>Description of the strategy input to a GitHub Copilot Chat tool. The input values are listed separately in the tool schema.</note>
         <target state="translated">デバッグ戦略。利用可能な2つのオプションは現在、どちらもデバッガーをアタッチします。リソースの開始と再起動はサポートされていません。</target>
       </trans-unit>
+      <trans-unit id="command.collapseAll">
+        <source xml:lang="en">Collapse all resources</source>
+        <note>Action on an AppHost in the Aspire panel's AppHosts tree. Collapses every resource under it and keeps the AppHost itself open.</note>
+      </trans-unit>
     </body>
   </file>
 </xliff>

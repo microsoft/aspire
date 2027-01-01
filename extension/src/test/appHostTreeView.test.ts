@@ -513,6 +513,69 @@ suite('AspireAppHostTreeProvider', () => {
         sandbox.restore();
     });
 
+    for (const viewMode of ['workspace', 'global'] as const) {
+        test(`collapse all in the ${viewMode} view collapses resources but keeps the AppHost open and the selection`, async () => {
+            const resources = [
+                makeResource({ name: 'parent', displayName: 'parent' }),
+                makeResource({ name: 'child', displayName: 'child', properties: { 'resource.parentName': 'parent' }, urls: [{ name: 'http', displayName: 'http', url: 'http://localhost:5000', isInternal: false }] }),
+            ];
+            const appHost = makeAppHost({ resources });
+            const repository = {
+                viewMode,
+                appHosts: [appHost],
+                workspaceResources: resources,
+                workspaceAppHost: appHost,
+                workspaceAppHostPath: appHost.appHostPath,
+                workspaceAppHostCandidatePaths: [appHost.appHostPath],
+                onDidChangeData: () => ({ dispose: () => { } }),
+            } as unknown as AppHostDataRepository;
+            const provider = new AspireAppHostTreeProvider(repository, makeTerminalProvider(), makeLaunchService(), makeResourceDebugger());
+            const visibilityEmitter = new vscode.EventEmitter<vscode.TreeViewVisibilityChangeEvent>();
+            const reveal = sandbox.stub().resolves();
+            const executeCommand = sandbox.stub(vscode.commands, 'executeCommand').resolves();
+            const root = provider.getChildren()[0];
+            const container = viewMode === 'global' ? provider.getChildren(root).find(item => item.id?.startsWith('resources:'))! : root;
+            const getParentResource = () => provider.getChildren(container).find(item => item.label === 'parent')!;
+            const getChildResource = () => provider.getChildren(getParentResource()).find(item => item.label === 'child')!;
+            const parent = getParentResource();
+            const initialChildId = provider.getTreeItem(getChildResource()).id;
+            assert.strictEqual(provider.getTreeItem(parent).collapsibleState, vscode.TreeItemCollapsibleState.Expanded);
+            provider.setTreeView({
+                visible: true,
+                selection: [parent],
+                onDidChangeVisibility: visibilityEmitter.event,
+                reveal,
+            } as unknown as Parameters<AspireAppHostTreeProvider['setTreeView']>[0]);
+            reveal.resetHistory();
+
+            await provider.collapseAll(root);
+
+            // The AppHost and its group keep their ids and state, so VS Code leaves them open.
+            assert.strictEqual(provider.getTreeItem(root), root);
+            assert.strictEqual(provider.getTreeItem(container), container);
+            const collapsedParent = provider.getTreeItem(getParentResource());
+            const collapsedChild = provider.getTreeItem(getChildResource());
+            assert.strictEqual(collapsedParent.collapsibleState, vscode.TreeItemCollapsibleState.Collapsed);
+            assert.strictEqual(collapsedParent.label, 'parent');
+            assert.strictEqual(collapsedParent.contextValue, parent.contextValue);
+            assert.strictEqual(collapsedChild.collapsibleState, vscode.TreeItemCollapsibleState.Collapsed);
+            assert.notStrictEqual(collapsedParent.id, parent.id);
+            assert.notStrictEqual(collapsedChild.id, initialChildId);
+            assert.strictEqual(getParentResource().id, parent.id);
+
+            // No focus change, and the selected resource is selected again.
+            assert.strictEqual(executeCommand.called, false);
+            assert.deepStrictEqual(reveal.args, [[parent, { select: true, focus: false, expand: false }]]);
+
+            // Collapsing again after the user re-expanded the resources needs another new id.
+            await provider.collapseAll(root);
+            assert.notStrictEqual(provider.getTreeItem(getParentResource()).id, collapsedParent.id);
+
+            provider.dispose();
+            visibilityEmitter.dispose();
+        });
+    }
+
     test('auto-expands a single workspace AppHost only while the Aspire view is visible', async () => {
         const appHostPath = '/workspace/apps/Store/AppHost.csproj';
         const dataEmitter = new vscode.EventEmitter<void>();

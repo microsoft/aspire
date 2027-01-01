@@ -39,6 +39,8 @@ export interface TreeItem {
     click(): Promise<void>;
     select(): Promise<void>;
     expand(): Promise<void>;
+    isExpanded(): Promise<boolean>;
+    getAttribute(name: string): Promise<string | null>;
     getChildren(): Promise<TreeItem[]>;
     findChildItem(name: string): Promise<TreeItem | undefined>;
     getActionButton(label: string): Promise<ViewItemAction | undefined>;
