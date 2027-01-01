@@ -34,47 +34,47 @@
       </trans-unit>
       <trans-unit id="ChartContainerCounterGraphMode">
         <source>Counter display mode</source>
-        <target state="new">Counter display mode</target>
+        <target state="translated">Zähleranzeigemodus</target>
         <note>Accessible name of the button group that switches a metric graph or table between a counter's rate and total.</note>
       </trans-unit>
       <trans-unit id="ChartContainerCounterRate">
         <source>Rate</source>
-        <target state="new">Rate</target>
+        <target state="translated">Rate</target>
         <note>Counter display mode button on a metric graph or table. A noun describing the change per second.</note>
       </trans-unit>
       <trans-unit id="ChartContainerCounterRateValue">
         <source>{0} / sec</source>
-        <target state="new">{0} / sec</target>
+        <target state="translated">{0}/Sek.</target>
         <note>Latest change per second above a counter graph. {0} is the formatted rate, including the unit when available (for example, 0 requests or 124.5).</note>
       </trans-unit>
       <trans-unit id="ChartContainerCounterTotal">
         <source>Total</source>
-        <target state="new">Total</target>
+        <target state="translated">Gesamt</target>
         <note>Counter display mode button on a metric graph or table, and fallback label for the running total when the unit is not shown. A noun.</note>
       </trans-unit>
       <trans-unit id="ChartContainerCounterTotalWithUnit">
         <source>Total {0}</source>
-        <target state="new">Total {0}</target>
+        <target state="translated">{0} insgesamt</target>
         <note>Label under the running total above a counter or histogram graph. {0} is the displayed unit or counted entity, pluralized where appropriate (for example, requests).</note>
       </trans-unit>
       <trans-unit id="ChartContainerCounterWindowTotal">
         <source>Total in view</source>
-        <target state="new">Total in view</target>
+        <target state="translated">Insgesamt in der Ansicht</target>
         <note>Label above a delta counter graph: the number sums observations in the displayed time range, not the lifetime of the app.</note>
       </trans-unit>
       <trans-unit id="ChartContainerCounterWindowTotalWithUnit">
         <source>Total {0} in view</source>
-        <target state="new">Total {0} in view</target>
+        <target state="translated">Insgesamt {0} in der Ansicht</target>
         <note>Label under the total above a delta counter or histogram graph. The total is for the displayed time range only. {0} is the displayed unit or counted entity, pluralized where appropriate (for example, requests).</note>
       </trans-unit>
       <trans-unit id="ChartContainerCurrentValue">
         <source>Current value</source>
-        <target state="new">Current value</target>
+        <target state="translated">Aktueller Wert</target>
         <note>Label under the latest value above a gauge or up/down counter graph when the value has no displayed unit. Describes the value, not an action.</note>
       </trans-unit>
       <trans-unit id="ChartContainerCurrentValueWithUnit">
         <source>Current {0}</source>
-        <target state="new">Current {0}</target>
+        <target state="translated">Aktueller Wert von {0}</target>
         <note>Label under the latest value above a gauge or up/down counter graph. {0} is the displayed unit or counted entity, pluralized where appropriate (for example, requests).</note>
       </trans-unit>
       <trans-unit id="ChartContainerFilteredTags">
@@ -89,7 +89,7 @@
       </trans-unit>
       <trans-unit id="ChartContainerGraphAccessibleLabel">
         <source>Graph. For an accessible view, select Table</source>
-        <target state="new">Graph. For an accessible view, select Table</target>
+        <target state="translated">Graph. Wählen Sie „Tabelle“ aus, um eine barrierefreie Ansicht anzuzeigen.</target>
         <note>Screen-reader label for a graph region (a Metrics chart or the resource graph in the legacy Resources view). "Table" names the option that shows the data as rows.</note>
       </trans-unit>
       <trans-unit id="ChartContainerGraphTab">
@@ -99,32 +99,32 @@
       </trans-unit>
       <trans-unit id="ChartContainerHistogramGraphIncompatibleBounds">
         <source>Some histograms have no shared bucket boundaries. Percentiles cannot be calculated for those intervals. Select {0} to view observation counts.</source>
-        <target state="new">Some histograms have no shared bucket boundaries. Percentiles cannot be calculated for those intervals. Select {0} to view observation counts.</target>
+        <target state="translated">Einige Histogramme haben keine gemeinsamen Bucketgrenzen. Für diese Intervalle lassen sich keine Perzentile berechnen. Wählen Sie „{0}“ aus, um die Anzahl der Beobachtungen anzuzeigen.</target>
         <note>Warning above a histogram graph or table when incompatible buckets prevent percentile calculations. {0} is the mode button label (for example, Count).</note>
       </trans-unit>
       <trans-unit id="ChartContainerHistogramGraphMode">
         <source>Histogram display mode</source>
-        <target state="new">Histogram display mode</target>
+        <target state="translated">Histogramm-Anzeigemodus</target>
         <note>Accessible name of the button group that switches the histogram graph or table between percentiles and observation counts.</note>
       </trans-unit>
       <trans-unit id="ChartContainerHistogramObservation">
         <source>observation</source>
-        <target state="new">observation</target>
+        <target state="translated">Beobachtung</target>
         <note>Singular noun for one recorded measurement. Inserted into the total label above the graph or table (for example, Total observation).</note>
       </trans-unit>
       <trans-unit id="ChartContainerHistogramObservations">
         <source>observations</source>
-        <target state="new">observations</target>
+        <target state="translated">Beobachtungen</target>
         <note>Plural noun for recorded measurements. Inserted into the total label above the graph.</note>
       </trans-unit>
       <trans-unit id="ChartContainerHistogramP50Value">
         <source>P50: {0}</source>
-        <target state="new">P50: {0}</target>
+        <target state="translated">P50: {0}</target>
         <note>Latest median (50th percentile) above a histogram graph. {0} is the formatted sample value with its unit when available (for example, 25 milliseconds or a dash if missing). P50 denotes the 50th percentile.</note>
       </trans-unit>
       <trans-unit id="ChartContainerHistogramPercentiles">
         <source>Percentiles</source>
-        <target state="new">Percentiles</target>
+        <target state="translated">Perzentile</target>
         <note>Histogram graph or table mode button that shows the 50th, 90th and 99th percentiles. A plural noun.</note>
       </trans-unit>
       <trans-unit id="ChartContainerIncompatibleHistogramBounds">
@@ -154,17 +154,17 @@
       </trans-unit>
       <trans-unit id="ChartContainerSplit">
         <source>Split</source>
-        <target state="new">Split</target>
+        <target state="translated">Teilen</target>
         <note>Button on the metric graph that opens a menu for drawing a separate line for each value of a tag. "Split" is a verb.</note>
       </trans-unit>
       <trans-unit id="ChartContainerSplitNone">
         <source>None</source>
-        <target state="new">None</target>
+        <target state="translated">Keine</target>
         <note>Option in the metric graph's split menu that shows all matching values as one aggregated line instead of splitting by a tag.</note>
       </trans-unit>
       <trans-unit id="ChartContainerSplitWithTag">
         <source>Split by {0}</source>
-        <target state="new">Split by {0}</target>
+        <target state="translated">Aufteilen nach {0}</target>
         <note>Metric graph button label when the graph is split by a tag. {0} is the selected OpenTelemetry tag name, for example http.response.status_code. The application displays the tag name in bold.</note>
       </trans-unit>
       <trans-unit id="ChartContainerTableTab">
@@ -179,12 +179,12 @@
       </trans-unit>
       <trans-unit id="ChartContainerUnitPerSecond">
         <source>{0} per second</source>
-        <target state="new">{0} per second</target>
+        <target state="translated">{0} pro Sekunde</target>
         <note>Unit in the Metrics counter graph legend, tooltips, and table column header when showing the rate. {0} is the instrument's displayed unit (for example, Requests), which may be supplied by the app; do not translate the inserted unit.</note>
       </trans-unit>
       <trans-unit id="ChartContainerViewLabel">
         <source>Metric view</source>
-        <target state="new">Metric view</target>
+        <target state="translated">Metrikansicht</target>
         <note>Accessible group label for the Graph and Table options beside the pin button on a metric detail page. "View" is a noun.</note>
       </trans-unit>
       <trans-unit id="ClearAllResources">
@@ -259,7 +259,7 @@
       </trans-unit>
       <trans-unit id="LabelCustom">
         <source>(Custom)</source>
-        <target state="new">(Custom)</target>
+        <target state="translated">(Benutzerdefiniert)</target>
         <note>Special option displayed in the structured logs minimum severity selector when the active filters show a combination of severities, such as only Warning and Critical, that no other option represents. Describes a state, not an action. Parentheses distinguish it from a literal severity name.</note>
       </trans-unit>
       <trans-unit id="OverviewGraphAccessibleLabel">

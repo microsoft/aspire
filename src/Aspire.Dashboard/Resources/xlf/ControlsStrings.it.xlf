@@ -49,7 +49,7 @@
       </trans-unit>
       <trans-unit id="ChartContainerCounterTotal">
         <source>Total</source>
-        <target state="new">Total</target>
+        <target state="translated">Totale</target>
         <note>Counter display mode button on a metric graph or table, and fallback label for the running total when the unit is not shown. A noun.</note>
       </trans-unit>
       <trans-unit id="ChartContainerCounterTotalWithUnit">
@@ -114,7 +114,7 @@
       </trans-unit>
       <trans-unit id="ChartContainerHistogramObservations">
         <source>observations</source>
-        <target state="new">observations</target>
+        <target state="translated">osservazioni</target>
         <note>Plural noun for recorded measurements. Inserted into the total label above the graph.</note>
       </trans-unit>
       <trans-unit id="ChartContainerHistogramP50Value">
@@ -154,7 +154,7 @@
       </trans-unit>
       <trans-unit id="ChartContainerSplit">
         <source>Split</source>
-        <target state="new">Split</target>
+        <target state="translated">Dividi</target>
         <note>Button on the metric graph that opens a menu for drawing a separate line for each value of a tag. "Split" is a verb.</note>
       </trans-unit>
       <trans-unit id="ChartContainerSplitNone">
@@ -179,7 +179,7 @@
       </trans-unit>
       <trans-unit id="ChartContainerUnitPerSecond">
         <source>{0} per second</source>
-        <target state="new">{0} per second</target>
+        <target state="translated">{0} al secondo</target>
         <note>Unit in the Metrics counter graph legend, tooltips, and table column header when showing the rate. {0} is the instrument's displayed unit (for example, Requests), which may be supplied by the app; do not translate the inserted unit.</note>
       </trans-unit>
       <trans-unit id="ChartContainerViewLabel">
