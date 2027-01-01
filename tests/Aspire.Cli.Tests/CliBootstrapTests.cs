@@ -46,12 +46,15 @@ public class CliBootstrapTests(ITestOutputHelper outputHelper)
 {
     private static readonly string[] s_fixedChannels = ["stable", "staging", "daily", "local"];
 
-    private static async Task<IHost> BuildHostAsync(Dictionary<string, string?>? configurationValues = null)
+    private static Task<IHost> BuildHostAsync(Dictionary<string, string?>? configurationValues = null)
+        => BuildHostAsync([], configurationValues);
+
+    private static async Task<IHost> BuildHostAsync(string[] args, Dictionary<string, string?>? configurationValues = null)
     {
         var startupContext = CreateStartupContext();
         try
         {
-            var host = await Program.BuildApplicationAsync([], startupContext, configurationValues);
+            var host = await Program.BuildApplicationAsync(args, startupContext, configurationValues);
             return new CliBootstrapHost(host, startupContext);
         }
         catch
@@ -313,6 +316,29 @@ public class CliBootstrapTests(ITestOutputHelper outputHelper)
         // Cancellation prevents network access even if host disposal stops disposing the provider.
         await Assert.ThrowsAsync<ObjectDisposedException>(() =>
             provider.GetTrustRootAsync(new CancellationToken(canceled: true)));
+    }
+
+    [Fact]
+    public async Task BuildApplication_UsesTlsCompatibleTufRepository_OnlyOnMacOS()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var aspireHome = workspace.CreateDirectory("aspire-home");
+        using var aspireHomeOverride = new EnvVarOverride(CliPathHelper.AspireHomeEnvironmentVariable, aspireHome.FullName);
+
+        // "template source" startup skips global settings migration and workspace config normalization,
+        // so building the host cannot write to the ambient working directory.
+        using var host = await BuildHostAsync(["template", "source"]);
+
+        var repository = host.Services.GetService<ITufRepository>();
+
+        if (OperatingSystem.IsMacOS())
+        {
+            Assert.IsType<HttpTufRepository>(repository);
+        }
+        else
+        {
+            Assert.Null(repository);
+        }
     }
 
     [Fact]
