@@ -164,53 +164,54 @@ internal sealed class NewCommand : BaseCommand
         if (parseResult.GetValue(s_templatePathOption) is not null ||
             parseResult.GetValue(s_templateRepositoryOption) is not null ||
             parseResult.GetValue(s_templateRepositoryRefOption) is not null ||
-            ShouldSkipTemplatePrefetch(parseResult, ExecutionContext.WorkingDirectory.FullName))
+            HasSourceOverride(parseResult))
         {
-            // Directory/repository templates do not use feeds.
+            // Directory/repository templates do not use feeds. Only the foreground lookup honors --source.
             DisableTemplatePackageMetadataPrefetchingForInvocation();
+        }
+        else
+        {
+            DeferTemplatePrefetchForExplicitOutput(this, parseResult);
         }
     }
 
-    internal static bool ShouldSkipTemplatePrefetch(ParseResult parseResult, string workingDirectory)
+    internal static bool HasSourceOverride(ParseResult parseResult) =>
+        !string.IsNullOrWhiteSpace(parseResult.GetValue(s_sourceOption));
+
+    internal static void DeferTemplatePrefetchForExplicitOutput(BaseCommand command, ParseResult parseResult)
     {
-        // Only the foreground lookup honors --source.
-        if (!string.IsNullOrWhiteSpace(parseResult.GetValue(s_sourceOption)))
+        if (!string.IsNullOrWhiteSpace(parseResult.GetValue(s_outputOption)))
+        {
+            // Don't probe a destination (which may be a network path) or start an overlay-producing
+            // prefetch before the handler reaches its normal output validation.
+            command.DeferTemplatePrefetch();
+        }
+    }
+
+    private static bool CanPrefetchForOutput(string output, string workingDirectory)
+    {
+        var outputDirectory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(output, workingDirectory));
+        workingDirectory = Path.TrimEndingDirectorySeparator(workingDirectory);
+        if (StringComparer.Ordinal.Equals(outputDirectory, workingDirectory))
+        {
+            return false;
+        }
+
+        if (!Directory.Exists(outputDirectory))
         {
             return true;
         }
 
-        var output = parseResult.GetValue(s_outputOption);
-        if (string.IsNullOrWhiteSpace(output))
+        if (OperatingSystem.IsWindows())
         {
-            return false;
+            // Different spellings can be aliases. If file IDs aren't available, leave
+            // prefetch off rather than assuming an existing destination is distinct.
+            return WindowsDirectoryIdentity.TryCompare(outputDirectory, workingDirectory, out var sameDirectory) && !sameDirectory;
         }
 
-        string outputDirectory;
-        try
-        {
-            outputDirectory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(output, workingDirectory));
-        }
-        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
-        {
-            // Leave error reporting to the command's output validation.
-            return false;
-        }
-
-        // Channel prefetch can put a temporary NuGet overlay directly in the working
-        // directory while the foreground command is checking that --output is empty.
-        workingDirectory = Path.TrimEndingDirectorySeparator(workingDirectory);
-        return StringComparer.Ordinal.Equals(outputDirectory, workingDirectory) ||
-            (Directory.Exists(outputDirectory) && AreSameOutputDirectory(outputDirectory, workingDirectory));
-    }
-
-    private static bool AreSameOutputDirectory(string outputDirectory, string workingDirectory)
-    {
-        if (OperatingSystem.IsWindows() && WindowsDirectoryIdentity.TryCompare(outputDirectory, workingDirectory, out var sameDirectory))
-        {
-            return sameDirectory;
-        }
-
-        return AppHostPathComparer.PathsEqual(outputDirectory, workingDirectory);
+        // The fallback resolves ordinary path and symlink aliases, not mount aliases such as
+        // Linux bind mounts or APFS firmlinks (/Users and /System/Volumes/Data/Users).
+        return !AppHostPathComparer.PathsEqual(outputDirectory, workingDirectory);
     }
 
     private static string NormalizeLanguageId(string languageId)
@@ -788,10 +789,18 @@ internal sealed class NewCommand : BaseCommand
 
         // Templates reject an unusable explicit --output before writing anything. Run that check before
         // preparing the bundle too, so an extraction failure can't hide the --output error.
-        if (!string.IsNullOrWhiteSpace(inputs.Output) &&
-            OutputPathHelper.ValidateOutputPath(inputs.Output, ExecutionContext.WorkingDirectory.FullName) is { } outputPathError)
+        if (inputs.Output is { } output && !string.IsNullOrWhiteSpace(output))
         {
-            return CommandResult.Failure(CliExitCodes.FailedToCreateNewProject, outputPathError);
+            var workingDirectory = ExecutionContext.WorkingDirectory.FullName;
+            if (OutputPathHelper.ValidateOutputPath(output, workingDirectory) is { } outputPathError)
+            {
+                return CommandResult.Failure(CliExitCodes.FailedToCreateNewProject, outputPathError);
+            }
+
+            // Templates can check the destination again. Prefetch writes a temporary NuGet
+            // directory under the working directory, so keep it off for aliases of that directory.
+            (parseResult.CommandResult.Command as BaseCommand)?.CompleteDeferredTemplatePrefetch(
+                () => CanPrefetchForOutput(output, workingDirectory));
         }
 
         // A generated AppHost can run directly through dotnet, which cannot extract the bundle.

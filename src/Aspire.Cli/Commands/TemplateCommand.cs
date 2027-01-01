@@ -28,9 +28,13 @@ internal sealed class TemplateCommand : BaseCommand
 
     internal override void PrepareForExecution(ParseResult parseResult)
     {
-        if (NewCommand.ShouldSkipTemplatePrefetch(parseResult, ExecutionContext.WorkingDirectory.FullName))
+        if (NewCommand.HasSourceOverride(parseResult))
         {
             DisableTemplatePackageMetadataPrefetchingForInvocation();
+        }
+        else
+        {
+            NewCommand.DeferTemplatePrefetchForExplicitOutput(this, parseResult);
         }
     }
 

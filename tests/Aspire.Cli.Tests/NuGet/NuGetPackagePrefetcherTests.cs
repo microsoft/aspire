@@ -5,8 +5,10 @@ using System.CommandLine;
 using System.Diagnostics;
 using Aspire.Cli.Commands;
 using Aspire.Cli.Configuration;
+using Aspire.Cli.Interaction;
 using Aspire.Cli.NuGet;
 using Aspire.Cli.Packaging;
+using Aspire.Cli.Templating;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Cli.Utils;
@@ -305,23 +307,19 @@ public class NuGetPackagePrefetcherTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData(false, ".", false)]
-    [InlineData(true, ".", false)]
-    [InlineData(true, "separate", true)]
-    public async Task NewKeepsTemplatePrefetchOffOnlyForInPlaceOutput(bool useTemplateSubcommand, string output, bool expectedTemplatePrefetch)
+    [InlineData(false, ".", false, CliExitCodes.Success)]
+    [InlineData(true, ".", false, CliExitCodes.Success)]
+    [InlineData(true, "../separate", true, CliExitCodes.Success)]
+    [InlineData(true, "../nonempty", false, CliExitCodes.FailedToCreateNewProject)]
+    public async Task NewOnlyPrefetchesForSeparateValidOutput(bool useTemplateSubcommand, string output, bool expectedTemplatePrefetch, int expectedExitCode)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        using var provider = CliTestHelper.CreateServiceCollection(workspace, outputHelper).BuildServiceProvider();
+        var workingDirectory = workspace.CreateDirectory("working");
         workspace.CreateDirectory("separate");
+        File.WriteAllText(Path.Combine(workspace.CreateDirectory("nonempty").FullName, "existing.txt"), "");
+        using var provider = CreateNewCommandServices(workspace, workingDirectory);
 
-        var newCommand = provider.GetRequiredService<NewCommand>();
-        BaseCommand command = useTemplateSubcommand
-            ? Assert.IsType<TemplateCommand>(newCommand.Subcommands.First())
-            : newCommand;
-        var commandLine = useTemplateSubcommand ? $"new {command.Name} --output {output}" : $"new --output {output}";
-
-        await AssertPrefetchingAsync(provider, command, commandLine,
-            expectedTemplatePrefetch, expectedCliPrefetch: true, parseResult: newCommand.Parse(commandLine));
+        await AssertNewPrefetchingAsync(provider, output, expectedTemplatePrefetch, expectedExitCode, useTemplateSubcommand);
     }
 
     [Fact]
@@ -333,11 +331,8 @@ public class NuGetPackagePrefetcherTests(ITestOutputHelper outputHelper)
         ReparsePoint.CreateOrReplace(linkDirectory, workingDirectory.FullName);
         try
         {
-            using var provider = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
-                options.WorkingDirectory = workingDirectory).BuildServiceProvider();
-            var command = provider.GetRequiredService<NewCommand>();
-            await AssertPrefetchingAsync(provider, command, "new --output ../link/",
-                expectedTemplatePrefetch: false, expectedCliPrefetch: true);
+            using var provider = CreateNewCommandServices(workspace, workingDirectory);
+            await AssertNewPrefetchingAsync(provider, "../link/", expectedTemplatePrefetch: false, CliExitCodes.Success, useTemplateSubcommand: true);
         }
         finally
         {
@@ -347,22 +342,51 @@ public class NuGetPackagePrefetcherTests(ITestOutputHelper outputHelper)
 
     [Theory]
     [PlatformSpecific(TestPlatforms.Windows)]
-    [InlineData(@"\\?\", false)]
-    [InlineData(@"\\?\", true)]
-    [InlineData(@"\\.\", false)]
-    [InlineData(@"\\.\", true)]
-    public async Task NewOutputThroughWindowsDevicePathSkipsPrefetchOnlyForWorkingDirectory(string prefix, bool separateOutput)
+    [InlineData(@"\\?\", false, false)]
+    [InlineData(@"\\?\", true, false)]
+    [InlineData(@"\\.\", false, false)]
+    [InlineData(@"\\.\", true, false)]
+    [InlineData(@"\\?\", false, true)]
+    public async Task NewOutputThroughWindowsDevicePathSkipsPrefetchOnlyForWorkingDirectory(string prefix, bool separateOutput, bool longWorkingDirectory)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        using var provider = CliTestHelper.CreateServiceCollection(workspace, outputHelper).BuildServiceProvider();
-        var outputDirectory = separateOutput ? workspace.CreateDirectory("separate") : workspace.WorkspaceRoot;
+        var workingDirectory = longWorkingDirectory
+            ? workspace.CreateDirectory(Path.Combine(new string('a', 130), new string('b', 130)))
+            : workspace.CreateDirectory("working");
+        using var provider = CreateNewCommandServices(workspace, workingDirectory);
+        var outputDirectory = separateOutput ? workspace.CreateDirectory("separate") : workingDirectory;
         var path = outputDirectory.FullName;
         var devicePath = path.StartsWith(@"\\", StringComparison.Ordinal) ? $@"{prefix}UNC\{path[2..]}" : prefix + path;
-        var command = provider.GetRequiredService<NewCommand>();
-        var parseResult = command.Parse(["--output", devicePath]);
+        await AssertNewPrefetchingAsync(provider, devicePath, expectedTemplatePrefetch: separateOutput,
+            CliExitCodes.Success, useTemplateSubcommand: true);
+    }
 
-        await AssertPrefetchingAsync(provider, command, command.Name,
-            expectedTemplatePrefetch: separateOutput, expectedCliPrefetch: true, parseResult: parseResult);
+    private ServiceProvider CreateNewCommandServices(TemporaryWorkspace workspace, DirectoryInfo workingDirectory)
+    {
+        return CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            // Keep the CLI's test logs and caches out of the destination being checked for emptiness.
+            var state = workspace.CreateExecutionContext();
+            options.CliExecutionContextFactory = _ => new CliExecutionContext(
+                workingDirectory, state.HivesDirectory, state.CacheDirectory, state.SdksDirectory,
+                state.LogsDirectory, state.LogFilePath, state.IdentityChannel, homeDirectory: state.HomeDirectory);
+            options.CliHostEnvironmentFactory = _ => TestHelpers.CreateInteractiveHostEnvironment();
+            options.InteractionServiceFactory = _ => new TestInteractionService();
+            options.NuGetPackageCacheFactory = _ => new FakeNuGetPackageCache();
+            options.NewCommandPrompterFactory = sp => new TestNewCommandPrompter(sp.GetRequiredService<IInteractionService>())
+            {
+                PromptForTemplateCallback = templates => templates.Single(template => template.Name == KnownTemplateId.CSharpEmptyAppHost)
+            };
+        }).BuildServiceProvider();
+    }
+
+    private static async Task AssertNewPrefetchingAsync(IServiceProvider provider, string output, bool expectedTemplatePrefetch, int expectedExitCode, bool useTemplateSubcommand)
+    {
+        var newCommand = provider.GetRequiredService<NewCommand>();
+        string[] options = ["--name", "TestApp", "--language", "csharp", "--version", VersionHelper.GetDefaultSdkVersion(), "--output", output, "--suppress-agent-init"];
+        var parseResult = newCommand.Parse(useTemplateSubcommand ? [KnownTemplateId.CSharpEmptyAppHost, .. options] : options);
+        await AssertPrefetchingAsync(provider, newCommand, newCommand.Name, expectedTemplatePrefetch,
+            expectedCliPrefetch: true, parseResult: parseResult, expectedExitCode: expectedExitCode);
     }
 
     [Fact]
@@ -546,7 +570,8 @@ public class NuGetPackagePrefetcherTests(ITestOutputHelper outputHelper)
         bool expectedTemplatePrefetch,
         bool expectedCliPrefetch,
         bool updateNotificationsEnabled = true,
-        ParseResult? parseResult = null)
+        ParseResult? parseResult = null,
+        int? expectedExitCode = null)
     {
         var features = new TestFeatures();
         features.SetFeature(KnownFeatures.UpdateNotificationsEnabled, updateNotificationsEnabled);
@@ -572,10 +597,21 @@ public class NuGetPackagePrefetcherTests(ITestOutputHelper outputHelper)
         };
 
         var executionContext = provider.GetRequiredService<CliExecutionContext>();
-        var prefetcher = CreatePrefetcher(executionContext, features, packagingService, updateNotifier);
+        using var prefetcher = CreatePrefetcher(executionContext, features, packagingService, updateNotifier);
 
         await prefetcher.StartAsync(CancellationToken.None).DefaultTimeout();
-        command.SelectForExecution(parseResult ?? command.Parse(commandLine));
+        parseResult ??= command.Parse(commandLine);
+        if (expectedExitCode is { } exitCode)
+        {
+            var actual = await parseResult.InvokeAsync().DefaultTimeout();
+            var errors = Assert.IsType<TestInteractionService>(provider.GetRequiredService<IInteractionService>()).DisplayedErrors;
+            Assert.True(actual == exitCode, $"Expected exit code {exitCode}, got {actual}: {string.Join(Environment.NewLine, errors)}");
+        }
+        else
+        {
+            command.SelectForExecution(parseResult);
+        }
+
         await prefetcher.ExecuteTask!.DefaultTimeout();
         await prefetcher.StopAsync(CancellationToken.None).DefaultTimeout();
 

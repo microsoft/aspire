@@ -7,11 +7,12 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Aspire.Cli.Utils;
 
-[SupportedOSPlatform("windows")]
 internal static partial class WindowsDirectoryIdentity
 {
     private const int FileIdInfo = 18;
+    private const int MaxPath = 260;
 
+    [SupportedOSPlatform("windows")]
     internal static bool TryCompare(string leftPath, string rightPath, out bool sameDirectory)
     {
         // Let Windows resolve device/extended aliases (for example \\.\C:\dir and \\?\C:\dir).
@@ -33,8 +34,26 @@ internal static partial class WindowsDirectoryIdentity
         return true;
     }
 
+    internal static string GetWin32Path(string fullPath)
+    {
+        // The caller supplies a normalized, absolute path. MAX_PATH includes the terminating
+        // null, and raw CreateFileW otherwise depends on the process opting into long paths.
+        // https://learn.microsoft.com/windows/win32/fileio/maximum-file-path-limitation
+        if (fullPath.Length < MaxPath ||
+            fullPath.StartsWith(@"\\?\", StringComparison.Ordinal) ||
+            fullPath.StartsWith(@"\\.\", StringComparison.Ordinal) ||
+            fullPath.StartsWith(@"\??\", StringComparison.Ordinal))
+        {
+            return fullPath;
+        }
+
+        return fullPath.StartsWith(@"\\", StringComparison.Ordinal)
+            ? @"\\?\UNC\" + fullPath[2..]
+            : @"\\?\" + fullPath;
+    }
+
     private static SafeFileHandle OpenDirectory(string path) =>
-        CreateFile(path, Win32Constants.FILE_READ_ATTRIBUTES,
+        CreateFile(GetWin32Path(path), Win32Constants.FILE_READ_ATTRIBUTES,
             Win32Constants.FILE_SHARE_READ | Win32Constants.FILE_SHARE_WRITE | Win32Constants.FILE_SHARE_DELETE,
             0, Win32Constants.OPEN_EXISTING, Win32Constants.FILE_FLAG_BACKUP_SEMANTICS, 0);
 
