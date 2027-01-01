@@ -6,10 +6,28 @@ using Aspire.Hosting.Utils;
 using Microsoft.Extensions.DependencyInjection;
 using System.Net.Sockets;
 
+#pragma warning disable ASPIRECONNECT001 // Connect command APIs are experimental.
+
 namespace Aspire.Hosting.RabbitMQ.Tests;
 
 public class AddRabbitMQTests(ITestOutputHelper testOutputHelper)
 {
+    [Fact]
+    public async Task AddRabbitMQDeclaresRabbitmqctlConnectCommandLine()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var rabbitmq = builder.AddRabbitMQ("rabbit");
+
+        var connect = Assert.Single(rabbitmq.Resource.Annotations.OfType<ConnectCommandLineAnnotation>());
+        Assert.Equal("rabbitmqctl", connect.Tool);
+        Assert.Equal(ConnectCommandLineLocation.Container, connect.Location);
+        // The cookie guard keeps rabbitmqctl from creating a root-owned cookie the broker cannot read during startup.
+        Assert.Equal(
+            """[ -e "$HOME/.erlang.cookie" ] || { echo "RabbitMQ is still starting; run the command again once the resource is healthy." >&2; exit 1; }; exec rabbitmqctl""",
+            await connect.Command.GetValueAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("<command>, for example list_queues", connect.Append);
+    }
+
     [Fact]
     public void AddRabbitMQAddsGeneratedPasswordParameterWithUserSecretsParameterDefaultInRunMode()
     {
