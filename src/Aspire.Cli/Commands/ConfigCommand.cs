@@ -397,7 +397,7 @@ internal sealed class ConfigCommand : BaseCommand
             var key = await InteractionService.PromptForStringAsync(ConfigCommandStrings.DeleteCommand_PromptForKey, required: true, cancellationToken: cancellationToken);
 
             var value = await ConfigurationService.GetConfigurationAsync(key, cancellationToken);
-            if (value is null)
+            if (value is null && !await HasConfigurationSectionAsync(key, cancellationToken))
             {
                 InteractionService.DisplayError(string.Format(CultureInfo.CurrentCulture, ErrorStrings.ConfigurationKeyNotFound, key));
                 return CliExitCodes.ConfigNotFound;
@@ -410,6 +410,17 @@ internal sealed class ConfigCommand : BaseCommand
                 cancellationToken: cancellationToken);
 
             return await ExecuteAsync(key, isGlobal, cancellationToken);
+        }
+
+        // GetConfigurationAsync only returns scalar values, but non-interactive delete also removes
+        // object and array sections (for example a whole skillSources.team\.ops entry). Treat a key as
+        // present when any listed key is nested under it so both delete paths accept the same keys.
+        private async Task<bool> HasConfigurationSectionAsync(string key, CancellationToken cancellationToken)
+        {
+            var allConfig = await ConfigurationService.GetAllConfigurationAsync(cancellationToken);
+            return allConfig.Keys.Any(k =>
+                k.StartsWith(key + ".", StringComparison.OrdinalIgnoreCase) ||
+                k.StartsWith(key + "[", StringComparison.OrdinalIgnoreCase));
         }
 
         private async Task<int> ExecuteAsync(string key, bool isGlobal, CancellationToken cancellationToken)

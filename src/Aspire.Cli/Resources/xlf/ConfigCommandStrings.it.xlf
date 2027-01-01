@@ -37,6 +37,11 @@
         <target state="translated">Il '{0}' della chiave di configurazione non è valido. Usare punti per le proprietà annidate e parentesi contenenti un numero intero non negativo per gli indici di matrice.</target>
         <note>{0} is the configuration key.</note>
       </trans-unit>
+      <trans-unit id="ConfigurationKeyInvalidEscape">
+        <source>Configuration key '{0}' has an invalid escape. A backslash must be followed by '.' or '\\'.</source>
+        <target state="new">Configuration key '{0}' has an invalid escape. A backslash must be followed by '.' or '\\'.</target>
+        <note>{0} is the configuration key.</note>
+      </trans-unit>
       <trans-unit id="ConfigurationKeySetGlobally">
         <source>Configuration '{0}' set to '{1}' globally.</source>
         <target state="translated">La configurazione '{0}' è impostata su '{1}' a livello globale.</target>

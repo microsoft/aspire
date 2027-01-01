@@ -511,6 +511,42 @@ public class ConfigCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task ConfigDeleteInteractiveCommand_RemovesObjectValuedEscapedKey()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var settingsPath = Path.Combine(workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName);
+        await File.WriteAllTextAsync(settingsPath, """{"skillSources":{"team.ops":{"repository":"example/team"}}}""");
+
+        var interaction = new TestInteractionService();
+        interaction.SetupStringPromptResponse(@"skillSources.team\.ops");
+        interaction.PromptForSelectionCallback = (prompt, choices, formatter, _) =>
+        {
+            var availableChoices = choices.Cast<object>().ToArray();
+            if (prompt == ConfigCommandStrings.ExtensionActionPrompt)
+            {
+                return availableChoices.Single(choice => formatter(choice) == ConfigCommandStrings.DeleteCommand_Description);
+            }
+
+            return availableChoices.Single(choice => Equals(choice, false));
+        };
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.ConfigurationCallback += config => config["ASPIRE_EXTENSION_PROMPT_ENABLED"] = "true";
+            options.InteractionServiceFactory = _ => interaction;
+        });
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<Aspire.Cli.Commands.RootCommand>();
+
+        Assert.Equal(CliExitCodes.Success, await command.Parse("config").InvokeAsync().DefaultTimeout());
+
+        var settings = JsonNode.Parse(await File.ReadAllTextAsync(settingsPath))!.AsObject();
+        Assert.Null(settings["skillSources"]?["team.ops"]);
+        Assert.Single(interaction.DisplayedSuccess);
+        Assert.Empty(interaction.DisplayedErrors);
+    }
+
+    [Fact]
     public async Task ConfigDeleteCommand_CleansUpEmptyParentObjects()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);

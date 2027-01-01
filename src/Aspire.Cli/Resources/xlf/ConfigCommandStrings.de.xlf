@@ -37,6 +37,11 @@
         <target state="translated">Der Konfigurationsschlüssel „{0}“ ist ungültig. Verwenden Sie Punkte für verschachtelte Eigenschaften und Klammern mit einer nichtnegativen ganzen Zahl für Arrayindizes.</target>
         <note>{0} is the configuration key.</note>
       </trans-unit>
+      <trans-unit id="ConfigurationKeyInvalidEscape">
+        <source>Configuration key '{0}' has an invalid escape. A backslash must be followed by '.' or '\\'.</source>
+        <target state="new">Configuration key '{0}' has an invalid escape. A backslash must be followed by '.' or '\\'.</target>
+        <note>{0} is the configuration key.</note>
+      </trans-unit>
       <trans-unit id="ConfigurationKeySetGlobally">
         <source>Configuration '{0}' set to '{1}' globally.</source>
         <target state="translated">Die Konfiguration „{0}“ ist global auf „{1}“ festgelegt.</target>

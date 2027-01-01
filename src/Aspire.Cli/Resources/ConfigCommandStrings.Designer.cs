@@ -122,6 +122,15 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("ConfigurationKeyInvalid", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Configuration key &apos;{0}&apos; has an invalid escape. A backslash must be followed by &apos;.&apos; or &apos;\\&apos;..
+        /// </summary>
+        internal static string ConfigurationKeyInvalidEscape {
+            get {
+                return ResourceManager.GetString("ConfigurationKeyInvalidEscape", resourceCulture);
+            }
+        }
         
         /// <summary>
         ///   Looks up a localized string similar to Configuration &apos;{0}&apos; set to &apos;{1}&apos; globally..

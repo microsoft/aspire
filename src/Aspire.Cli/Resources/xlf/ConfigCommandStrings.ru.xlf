@@ -37,6 +37,11 @@
         <target state="translated">Ключ конфигурации "{0}" недопустим. Используйте точки для вложенных свойств и квадратные скобки с неотрицательным целым числом для индексов массива.</target>
         <note>{0} is the configuration key.</note>
       </trans-unit>
+      <trans-unit id="ConfigurationKeyInvalidEscape">
+        <source>Configuration key '{0}' has an invalid escape. A backslash must be followed by '.' or '\\'.</source>
+        <target state="new">Configuration key '{0}' has an invalid escape. A backslash must be followed by '.' or '\\'.</target>
+        <note>{0} is the configuration key.</note>
+      </trans-unit>
       <trans-unit id="ConfigurationKeySetGlobally">
         <source>Configuration '{0}' set to '{1}' globally.</source>
         <target state="translated">Конфигурация "{0}" установлена в значение "{1}" глобально.</target>
