@@ -1660,25 +1660,16 @@ public class Program
             // extension handoff transfers export to the child, while the parent still disposes its session.
             if (profileCaptureSession is not null && !profileCaptureState.IsTransferred)
             {
-                try
-                {
-                    telemetryManager.Initialize();
-                    await telemetryManager.ForceFlushProfilingAsync().ConfigureAwait(false);
-                    var exportExitCode = await profileCaptureSession.ExportAsync(cancellationManager.Token).ConfigureAwait(false);
-                    if (exitCode == CliExitCodes.Success && exportExitCode != CliExitCodes.Success)
+                exitCode = await ExportProfileCaptureAsync(
+                    () =>
                     {
-                        exitCode = exportExitCode;
-                    }
-                }
-                catch (Exception ex)
-                {
-                    logger.LogError(ex, "Failed to export profile capture.");
-                    errorWriter.WriteLine(string.Format(CultureInfo.CurrentCulture, ExportCommandStrings.FailedToExport, ex.Message));
-                    if (exitCode == CliExitCodes.Success)
-                    {
-                        exitCode = CliExitCodes.DashboardFailure;
-                    }
-                }
+                        telemetryManager.Initialize();
+                        return telemetryManager.ForceFlushProfilingAsync();
+                    },
+                    profileCaptureSession.ExportAsync,
+                    exitCode,
+                    logger,
+                    errorWriter).ConfigureAwait(false);
             }
 
             commandCompleted = true;
@@ -1731,6 +1722,39 @@ public class Program
             startupContext.DiscardLogRequested = commandCompleted
                 && ShouldDiscardLogOnSuccess(exitCode, cancellationManager.Token.IsCancellationRequested, parseResult);
         }
+    }
+
+    internal static async Task<int> ExportProfileCaptureAsync(
+        Func<Task> flushProfilingAsync,
+        Func<CancellationToken, Task<int>> exportAsync,
+        int exitCode,
+        ILogger logger,
+        IStartupErrorWriter errorWriter)
+    {
+        try
+        {
+            await flushProfilingAsync().ConfigureAwait(false);
+            // Do not pass cancellationManager.Token: on a normal Ctrl+C shutdown the command token is
+            // already cancelled before export runs. ProfileCaptureSession.ExportAsync bounds its own
+            // polling loop (returning any collected spans on timeout), and ConsoleCancellationManager's
+            // final drain still bounds a second Ctrl+C or hung shutdown.
+            var exportExitCode = await exportAsync(CancellationToken.None).ConfigureAwait(false);
+            if (exitCode == CliExitCodes.Success && exportExitCode != CliExitCodes.Success)
+            {
+                return exportExitCode;
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Failed to export profile capture.");
+            errorWriter.WriteLine(string.Format(CultureInfo.CurrentCulture, ExportCommandStrings.FailedToExport, ex.Message));
+            if (exitCode == CliExitCodes.Success)
+            {
+                return CliExitCodes.DashboardFailure;
+            }
+        }
+
+        return exitCode;
     }
 
     internal static Activity? StartMainActivity(AspireCliTelemetry telemetry, InstallSourceDetector installSourceDetector)
