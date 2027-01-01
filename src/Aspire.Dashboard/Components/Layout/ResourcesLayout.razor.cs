@@ -129,8 +129,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     private bool ShowTelemetryOnlyResources => _showTelemetryOnlyResources ?? true;
     // The name telemetry sources are stored under in BrowserStorageKeys.ResourcePaneKinds.
     private const string TelemetrySourcesKind = "TelemetrySources";
-    private bool _pendingLandingRedirect;
-    private bool _hasLocation;
+    private bool _hasNavigated;
     private string? _lastLocation;
     // Set when the sidebar should scroll to the selection the next time it can.
     private bool _revealSidebarSelection = true;
@@ -512,7 +511,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         UpdateTelemetryOnlyResources();
         CarrySelectionAcrossRuns();
         UpdateSelection();
-        await TryRedirectLandingAsync();
+        await RestoreLandingSelectionAsync();
 
         _resourceSubscriptionTask = Task.Run(async () =>
         {
@@ -531,7 +530,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
                     }
                 }
 
-                await InvokeAsync(async () =>
+                await InvokeAsync(() =>
                 {
                     UpdateResourceTagFilters();
                     UpdateTelemetryOnlyResources();
@@ -539,7 +538,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
                     // the current rows.
                     PruneRowHandlers();
                     UpdateSelection();
-                    await TryRedirectLandingAsync();
                     StateHasChanged();
                     ResourcesChanged?.Invoke();
                 });
@@ -603,6 +601,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             return;
         }
 
+        _hasNavigated = true;
         _lastLocation = location;
         var preserveSidebarScroll = string.Equals(location, _preserveSidebarScrollLocation, StringComparison.Ordinal);
         _preserveSidebarScrollLocation = null;
@@ -666,7 +665,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         {
             await menu.CloseAsync();
         }
-        await TryRedirectLandingAsync();
         await PersistSelectedResourcesAsync();
 
         // Home has landed: open the tab chosen while it was in flight, for home's selection.
@@ -986,8 +984,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     {
         var baseRelativePath = NavigationManager.ToBaseRelativePath(location);
         var parsedLocation = ParseLocation(baseRelativePath);
-        var wasAllResources = _hasLocation && _selectedResourceNames.Count == 0;
-        _hasLocation = true;
 
         CurrentTab = parsedLocation.Tab;
         RouteResourceName = parsedLocation.RouteResourceName;
@@ -996,17 +992,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             _selectedResourceNames = parsedLocation.SelectedResourceNames;
         }
 
-        // The overview without a selection lists all resources. Entering the resources view that way, for example
-        // from the navigation rail, restores the last selection instead. Switching to the overview tab while all
-        // resources are already shown keeps them.
-        // The home page lists every resource and has no selection of its own, so it never restores one. That holds on
-        // narrow layouts too, where "/" gives way to the overview of all resources (see Home): restoring a selection
-        // there would race that redirect and could open a resource instead.
-        _pendingLandingRedirect = DashboardClient.IsEnabled
-            && parsedLocation.Tab == ResourceTab.Overview
-            && parsedLocation.SelectedResourceNames.Count == 0
-            && !wasAllResources
-            && !IsRootLocation(location);
         UpdateSelection();
     }
 
@@ -1267,14 +1252,14 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         }
     }
 
-    private async Task TryRedirectLandingAsync()
+    private async Task RestoreLandingSelectionAsync()
     {
-        if (!_pendingLandingRedirect || !_isLoaded)
+        // Only a fresh landing on the all-resources overview restores a selection. Once the user has navigated,
+        // the URL is authoritative, including when Back returns to that same overview.
+        if (_hasNavigated || CurrentTab != ResourceTab.Overview || _selectedResourceNames.Count != 0 || IsRootLocation(NavigationManager.Uri))
         {
             return;
         }
-
-        _pendingLandingRedirect = false;
 
         // Read at redirect time: Help can clear the saved selection during initialization without changing the URL.
         var lastSelected = await SessionStorage.GetAsync<List<string>>(BrowserStorageKeys.LastSelectedResources);
@@ -1282,7 +1267,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             ? names.Where(IsKnownResourceName).ToList()
             : [];
 
-        if (resourceNames.Count > 0)
+        if (resourceNames.Count > 0 && !_hasNavigated && !_isDisposed)
         {
             NavigationManager.NavigateTo(GetTabUrl(ResourceTab.Overview, resourceNames), new NavigationOptions { ReplaceHistoryEntry = true });
         }
@@ -1305,7 +1290,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
     private async Task SetStoredSelectionAsync(IReadOnlyList<string> resourceNames)
     {
-        // Only the AppHost's resources view restores a remembered selection (see TryRedirectLandingAsync).
+        // Only the AppHost's resources view restores a remembered selection (see RestoreLandingSelectionAsync).
         if (!DashboardClient.IsEnabled)
         {
             return;
