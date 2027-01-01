@@ -1,0 +1,7 @@
+﻿[
+  {
+    Key: dns,
+    Value: tcp://localhost:5353, udp://localhost:5353, tcp://localhost:5454,
+    EnableMarkdown: false
+  }
+]

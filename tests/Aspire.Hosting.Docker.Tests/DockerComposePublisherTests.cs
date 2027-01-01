@@ -5,6 +5,7 @@
 #pragma warning disable ASPIREPIPELINES003
 #pragma warning disable ASPIRECONTAINERRUNTIME001
 
+using System.Net.Sockets;
 using System.Text.RegularExpressions;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Docker.Resources.ComposeNodes;
@@ -403,6 +404,25 @@ public class DockerComposePublisherTests(ITestOutputHelper outputHelper)
         var environment = File.ReadAllText(Path.Combine(workspace.Path, ".env"));
         await Verify(compose, "yaml")
             .AppendContentAsFile(environment, "env");
+    }
+
+    [Fact]
+    public async Task PublishAsync_PublishesUdpEndpoints()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path);
+        builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
+        builder.AddDockerComposeEnvironment("docker-compose").WithDashboard(false);
+        builder.AddContainer("dns", "image")
+            .WithEndpoint(port: 5353, targetPort: 53, scheme: "udp", name: "udp", isExternal: true, protocol: ProtocolType.Udp)
+            .WithEndpoint(port: 5353, targetPort: 53, scheme: "tcp", name: "tcp", isExternal: true)
+            .WithEndpoint(targetPort: 54, scheme: "udp", name: "random", isExternal: true, protocol: ProtocolType.Udp)
+            .WithEndpoint(targetPort: 55, scheme: "udp", name: "internal", protocol: ProtocolType.Udp);
+
+        using var app = builder.Build();
+        app.Run();
+
+        await Verify(File.ReadAllText(Path.Combine(workspace.Path, "docker-compose.yaml")), "yaml");
     }
 
     [Fact]

@@ -61,7 +61,8 @@ internal sealed class DockerComposeEnvironmentContext(DockerComposeEnvironmentRe
                     internalPort,
                     exposedPort,
                     endpoint.IsExternal,
-                    endpoint.Name));
+                    endpoint.Name,
+                    endpoint.Protocol));
         }
     }
 
