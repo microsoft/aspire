@@ -65,7 +65,7 @@ internal sealed class AspireStore : IAspireStore
 
         if (!File.Exists(finalFilePath))
         {
-            File.Copy(tempFileName, finalFilePath, overwrite: true);
+            CopyToStore(tempFileName, finalFilePath);
         }
 
         try
@@ -77,6 +77,39 @@ internal sealed class AspireStore : IAspireStore
         }
 
         return finalFilePath;
+    }
+
+    private static void CopyToStore(string sourcePath, string finalFilePath)
+    {
+        // Several AppHosts can share a store, for example two test projects that start the same AppHost. Copying
+        // straight to the final path would let one of them see a file that another is still writing. Copy to a
+        // unique name first and then rename it. The copy has to be in the store, not the temp directory, because
+        // a rename is only atomic within a volume.
+        // The random name has 12 characters and the final name has at least 13 (a dot and a 12 character hash), so
+        // the staging path fits whenever the final path does, even for a store path close to the OS limit.
+        var stagingPath = Path.Combine(Path.GetDirectoryName(finalFilePath)!, Path.GetRandomFileName());
+
+        try
+        {
+            File.Copy(sourcePath, stagingPath);
+            File.Move(stagingPath, finalFilePath);
+        }
+        catch (IOException) when (File.Exists(finalFilePath))
+        {
+            // Another AppHost created the file first. The name contains a hash of the content, so its file is
+            // equivalent, and replacing it could fail on Windows if that AppHost already has it open.
+        }
+        finally
+        {
+            try
+            {
+                // Does nothing when the file was moved.
+                File.Delete(stagingPath);
+            }
+            catch
+            {
+            }
+        }
     }
 
     /// <summary>
