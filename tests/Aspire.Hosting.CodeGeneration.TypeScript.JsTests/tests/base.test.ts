@@ -422,6 +422,30 @@ describe('refExpr', () => {
         const json = expr.toJSON() as any;
         expect(json.$expr.format).toBe('static-value');
     });
+
+    it('escapes braces in the literal text', () => {
+        const handle = makeHandle('1', 'E');
+        const expr = refExpr`{"url":"${handle}"}`;
+        const json = expr.toJSON() as any;
+        expect(json.$expr.format).toBe('{{"url":"{0}"}}');
+    });
+
+    it('keeps braces that are already doubled', () => {
+        const handle = makeHandle('1', 'E');
+        const format = (expr: ReferenceExpression) => (expr.toJSON() as any).$expr.format;
+
+        expect(format(refExpr`${handle}/events/{{hub}}/{{event}}`)).toBe('{0}/events/{{hub}}/{{event}}');
+        expect(format(refExpr`${handle}/events/{hub}/{event}`)).toBe('{0}/events/{{hub}}/{{event}}');
+        expect(format(refExpr`{{${handle}}}`)).toBe('{{{0}}}');
+        expect(format(refExpr`static-{{hub}}`)).toBe('static-{{hub}}');
+    });
+
+    it('escapes adjacent closing braces of nested JSON', () => {
+        const handle = makeHandle('1', 'E');
+        const expr = refExpr`{"a":{"url":"${handle}"}}`;
+        const json = expr.toJSON() as any;
+        expect(json.$expr.format).toBe('{{"a":{{"url":"{0}"}}}}');
+    });
 });
 
 // ============================================================================
