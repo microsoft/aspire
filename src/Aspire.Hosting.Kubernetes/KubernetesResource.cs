@@ -6,6 +6,8 @@
 
 using System.Globalization;
 using System.Net.Sockets;
+using System.Runtime.CompilerServices;
+using System.Text.RegularExpressions;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Kubernetes.Annotations;
 using Aspire.Hosting.Kubernetes.Extensions;
@@ -994,13 +996,40 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
     }
 
     /// <summary>
+    /// Checks if a value that is resolved at deploy time contains a secret, so that the
+    /// resolved value is stored in the Secret instead of the ConfigMap.
+    /// </summary>
+    private static bool ContainsSecret(object value)
+    {
+        // Report a connection string that references itself as an error for the variable instead of overflowing the stack.
+        RuntimeHelpers.EnsureSufficientExecutionStack();
+
+        return value switch
+        {
+            ParameterResource parameter => parameter.Secret,
+            ConnectionStringReference cs => ContainsSecret(cs.ConnectionStringExpression),
+            IResourceWithConnectionString csrs => ContainsSecret(csrs.ConnectionStringExpression),
+            ReferenceExpression expr => expr.ValueProviders.Any(ContainsSecret),
+            // Key Vault secrets and secret Bicep outputs are Azure types that this package doesn't reference.
+            IManifestExpressionProvider provider => SecretManifestReferencePattern().IsMatch(provider.ValueExpression),
+            _ => false
+        };
+    }
+
+    // Matches the manifest references "{vault.secrets.name}" and "{module.secretOutputs.name}".
+    [GeneratedRegex(@"\{[^{}.]+\.(secrets|secretOutputs)\.[^{}]+\}")]
+    private static partial Regex SecretManifestReferencePattern();
+
+    /// <summary>
     /// Creates a HelmValue that defers resolution to deploy time via IValueProvider.
     /// </summary>
     /// <param name="key">The environment variable or config key name to use as the Helm values path.</param>
     /// <param name="valueProvider">The value provider for deploy-time resolution.</param>
     private HelmValue CreateDeferredHelmValue(string key, IValueProvider valueProvider)
     {
-        var helmExpression = key.ToHelmConfigExpression(TargetResource.Name);
+        var helmExpression = ContainsSecret(valueProvider)
+            ? key.ToHelmSecretExpression(TargetResource.Name)
+            : key.ToHelmConfigExpression(TargetResource.Name);
         return new HelmValue(helmExpression, string.Empty)
         {
             ValueProviderSource = valueProvider

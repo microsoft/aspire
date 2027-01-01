@@ -92,6 +92,28 @@ For this example, `aspire publish` writes `registry.example.com/apps/api:latest`
 
 Literal registry values and non-secret parameter defaults can be resolved during publishing. Registry values that require provisioning, secrets, or parameters without defaults remain deferred, with `<resource>:latest` as the published placeholder. `aspire deploy` resolves the image names again after provisioning and supplies them through a Helm values override file. If deploying the published chart yourself, supply the deferred image values to Helm.
 
+### Move chart overrides for secret values
+
+Starting with Aspire 17.1, an environment variable that can only be resolved after provisioning is stored in the resource's Secret instead of its ConfigMap when its value includes a secret parameter, an Azure Key Vault secret, or a secret Bicep output. An example is a connection string that combines a password parameter with a Bicep output. Variables that contain only a secret parameter were already stored in the Secret and don't change.
+
+If you install the published chart with your own values file or `--set` arguments, move overrides for the affected variables from `config.<resource>` to `secrets.<resource>` when you regenerate the chart. An override left under `config` no longer has any effect. For example, for an `api` resource that references an Azure PostgreSQL database with password authentication:
+
+```yaml
+# Before
+config:
+  api:
+    ConnectionStrings__appdb: "<connection string>"
+    APPDB_URI: "<connection URI>"
+
+# After
+secrets:
+  api:
+    ConnectionStrings__appdb: "<connection string>"
+    APPDB_URI: "<connection URI>"
+```
+
+The `values.yaml` file in the published chart shows the exact section and key for each variable. If a `PublishAsKubernetesService` callback changes one of these variables in `ConfigMap.Data`, change it in `Secret.StringData` instead. `ConfigMap` is `null` when a resource has no other configuration values.
+
 ### Volumes
 
 Use a target-neutral volume when the Kubernetes environment's default storage policy is sufficient:
