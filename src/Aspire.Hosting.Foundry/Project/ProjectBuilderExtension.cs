@@ -472,9 +472,6 @@ public static class AzureCognitiveServicesProjectExtensions
             });
         }
 
-        // Implicit dependencies for capability hosts
-        List<ProvisionableResource> capHostDeps = [];
-
         var keyVaultConn = aspireResource.KeyVaultConn?.AddAsExistingResource(infra);
 
         /*
@@ -529,21 +526,54 @@ public static class AzureCognitiveServicesProjectExtensions
         }
         infra.Add(appInsightsConn);
 
-        /*
-         * Capability host for BYO resources.
-         * These resources are all-or-nothing (except for Azure OpenAI), and will replace the public hosting
-         * caphost.
-         * TODO: private network
-         */
-
-        if (aspireResource.CapabilityHostConfiguration is null)
+        // When a capability host resource is in another resource group, CrossScopeCapabilityHostPreparer
+        // moves the capability host to its own module.
+        if (aspireResource.CapabilityHostConfiguration is { } capabilityHost && !capabilityHost.HasCrossScopeResources)
         {
-            return;
+            ConfigureCapabilityHost(infra, aspireResource, project, keyVaultConn);
         }
+    }
 
-        aspireResource.CapabilityHostConfiguration.Validate(aspireResource.Name);
+    /// <summary>
+    /// Adds the capability host for BYO resources, its connections, and the role assignments that can be declared
+    /// in the same module.
+    /// </summary>
+    /// <remarks>
+    /// These resources are all-or-nothing (except for Azure OpenAI), and will replace the public hosting caphost.
+    /// TODO: private network
+    /// </remarks>
+    internal static void ConfigureCapabilityHost(
+        AzureResourceInfrastructure infra,
+        AzureCognitiveServicesProjectResource aspireResource,
+        CognitiveServicesProject project,
+        CognitiveServicesProjectConnection? keyVaultConn)
+    {
+        var capHostConfig = aspireResource.CapabilityHostConfiguration!;
+        capHostConfig.Validate(aspireResource.Name);
 
-        var capHostConfig = aspireResource.CapabilityHostConfiguration;
+        var prefix = aspireResource.GetBicepIdentifier();
+        var projectPrincipalId = project.Identity.PrincipalId;
+
+        // The capability host refers to its connections by name, and those names are emitted as plain strings instead of
+        // references to the connection resources. Without explicit dependencies, Azure can create the capability host
+        // before its connections, which fails with "Connection not found".
+        List<ProvisionableResource> capHostDeps = [];
+
+        void AddRoleAssignments(AzureProvisioningResource resource, ProvisionableResource target)
+        {
+            capHostDeps.Add(target);
+            if (CapabilityHostConfiguration.IsCrossScope(resource))
+            {
+                // Granted by a separate module that is deployed before this one.
+                return;
+            }
+
+            foreach (var roleAssignment in CapabilityHostRoleAssignments.Create(target, project.Id, projectPrincipalId))
+            {
+                infra.Add(roleAssignment);
+                capHostDeps.Add(roleAssignment);
+            }
+        }
 
         var capHostProps = new PublicHostingCognitiveServicesCapabilityHostProperties()
         {
@@ -575,11 +605,8 @@ public static class AzureCognitiveServicesProjectExtensions
             storageConn.DependsOn.Add(keyVaultConn);
         }
         infra.Add(storageConn);
-        var storageRoleRa = storage.CreateRoleAssignment(StorageBuiltInRole.StorageBlobDataContributor, RoleManagementPrincipalType.ServicePrincipal, projectPrincipalId);
-        storageRoleRa.Name = BicepFunction.CreateGuid(storage.Id, project.Id, storageRoleRa.RoleDefinitionId);
-        infra.Add(storageRoleRa);
-        capHostDeps.Add(storage);
-        capHostDeps.Add(storageRoleRa);
+        capHostDeps.Add(storageConn);
+        AddRoleAssignments(capHostConfig.Storage!, storage);
         capHostProps.StorageConnections = [storageConn.Name];
 
         /*
@@ -609,16 +636,8 @@ public static class AzureCognitiveServicesProjectExtensions
             cosmosDbConn.DependsOn.Add(keyVaultConn);
         }
         infra.Add(cosmosDbConn);
-        var cosmosDbRoleRa = cosmosDb.CreateRoleAssignment(
-            // Data Contributor
-            new CosmosDBBuiltInRole("00000000-0000-0000-0000-000000000002"),
-            RoleManagementPrincipalType.ServicePrincipal,
-            projectPrincipalId
-        );
-        cosmosDbRoleRa.Name = BicepFunction.CreateGuid(cosmosDb.Id, project.Id, cosmosDbRoleRa.RoleDefinitionId);
-        infra.Add(cosmosDbRoleRa);
-        capHostDeps.Add(cosmosDb);
-        capHostDeps.Add(cosmosDbRoleRa);
+        capHostDeps.Add(cosmosDbConn);
+        AddRoleAssignments(capHostConfig.CosmosDB!, cosmosDb);
         capHostProps.ThreadStorageConnections = [cosmosDbConn.Name];
 
         /*
@@ -647,26 +666,18 @@ public static class AzureCognitiveServicesProjectExtensions
             searchConn.DependsOn.Add(keyVaultConn);
         }
         infra.Add(searchConn);
-        var contributor = searchService.CreateRoleAssignment(SearchBuiltInRole.SearchServiceContributor, RoleManagementPrincipalType.ServicePrincipal, projectPrincipalId);
-        contributor.Name = BicepFunction.CreateGuid(searchService.Id, project.Id, contributor.RoleDefinitionId);
-        infra.Add(contributor);
-        var indexDataContrib = searchService.CreateRoleAssignment(SearchBuiltInRole.SearchIndexDataContributor, RoleManagementPrincipalType.ServicePrincipal, projectPrincipalId);
-        indexDataContrib.Name = BicepFunction.CreateGuid(searchService.Id, project.Id, indexDataContrib.RoleDefinitionId);
-        infra.Add(indexDataContrib);
-        capHostDeps.Add(searchService);
-        capHostDeps.Add(contributor);
-        capHostDeps.Add(indexDataContrib);
+        capHostDeps.Add(searchConn);
+        AddRoleAssignments(capHostConfig.Search!, searchService);
         capHostProps.VectorStoreConnections = [searchConn.Name];
 
         /*
         * Azure OpenAI Account (optional)
         */
 
-        CognitiveServicesProjectConnection? aoaiConn = null;
         if (capHostConfig.AzureOpenAI is not null)
         {
             var aoaiAccount = capHostConfig.AzureOpenAI.AddAsExistingResource(infra);
-            aoaiConn = new CognitiveServicesProjectConnection($"{aspireResource.GetBicepIdentifier()}_aoai_conn", AzureCognitiveServicesProjectConnectionResource.ResourceVersion)
+            var aoaiConn = new CognitiveServicesProjectConnection($"{aspireResource.GetBicepIdentifier()}_aoai_conn", AzureCognitiveServicesProjectConnectionResource.ResourceVersion)
             {
                 Parent = project,
                 Name = BicepFunction.Interpolate($"{project.Name}-{aoaiAccount.Name}"),
@@ -687,11 +698,8 @@ public static class AzureCognitiveServicesProjectExtensions
                 aoaiConn.DependsOn.Add(keyVaultConn);
             }
             infra.Add(aoaiConn);
-            var aoaiRoleRa = aoaiAccount.CreateRoleAssignment(CognitiveServicesBuiltInRole.CognitiveServicesOpenAIUser, RoleManagementPrincipalType.ServicePrincipal, projectPrincipalId);
-            aoaiRoleRa.Name = BicepFunction.CreateGuid(aoaiAccount.Id, project.Id, aoaiRoleRa.RoleDefinitionId);
-            infra.Add(aoaiRoleRa);
-            capHostDeps.Add(aoaiAccount);
-            capHostDeps.Add(aoaiRoleRa);
+            capHostDeps.Add(aoaiConn);
+            AddRoleAssignments(capHostConfig.AzureOpenAI, aoaiAccount);
             capHostProps.AiServicesConnections = [aoaiConn.Name];
         }
 
@@ -699,7 +707,7 @@ public static class AzureCognitiveServicesProjectExtensions
         var capHost = new CognitiveServicesProjectCapabilityHost(Infrastructure.NormalizeBicepIdentifier($"{prefix}-caphost"), "2025-10-01-preview")
         {
             Parent = project,
-            Name = $"{project.Name}-ch",
+            Name = BicepFunction.Interpolate($"{project.Name}-ch"),
             Properties = capHostProps,
         };
         if (keyVaultConn is not null)
@@ -711,6 +719,13 @@ public static class AzureCognitiveServicesProjectExtensions
             capHost.DependsOn.Add(dep);
         }
         infra.Add(capHost);
+
+        if (!CapabilityHostConfiguration.IsCrossScope(capHostConfig.CosmosDB!))
+        {
+            var cosmosDbDataRa = CapabilityHostRoleAssignments.CreateCosmosDBDataContributor(cosmosDb, project.Id, projectPrincipalId);
+            cosmosDbDataRa.DependsOn.Add(capHost);
+            infra.Add(cosmosDbDataRa);
+        }
     }
 
     private static AzureContainerRegistryResource CreateDefaultRegistry(IDistributedApplicationBuilder builder, string name)
