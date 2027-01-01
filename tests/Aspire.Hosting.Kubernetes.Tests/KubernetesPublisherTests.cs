@@ -1693,6 +1693,93 @@ public class KubernetesPublisherTests(ITestOutputHelper outputHelper)
         await settingsTask;
     }
 
+    [Fact]
+    public async Task KubernetesProbeOnDefaultHttpsProjectEndpointUsesHttpListenerScheme()
+    {
+        // The launch-profile https endpoint shares the http port because the container doesn't
+        // listen on TLS in Kubernetes. WithHttpProbe prefers https, so the probe must still use
+        // HTTP or the kubelet attempts a TLS handshake against a plain HTTP listener.
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path);
+        builder.AddKubernetesEnvironment("k8s");
+
+        builder.AddProject<TestProjectWithLaunchSettings>("project1")
+            .WithHttpProbe(ProbeType.Readiness, "/health");
+
+        var app = builder.Build();
+        app.Run();
+
+        await Verify(File.ReadAllText(Path.Combine(workspace.Path, "templates/project1/deployment.yaml")), "yaml");
+    }
+
+    [Fact]
+    public async Task KubernetesProbeOnDefaultHttpsProjectEndpointWithKestrelPortUsesHttpListenerScheme()
+    {
+        // A Kestrel http endpoint gives the synthesized https endpoint the same concrete target port,
+        // but the container still only listens on http there.
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var projectDirectory = Directory.CreateDirectory(Path.Combine(workspace.Path, "api"));
+        File.WriteAllText(Path.Combine(projectDirectory.FullName, "appsettings.json"), """
+            {
+              "Kestrel": {
+                "Endpoints": {
+                  "SomeHttpEndpoint": { "Url": "http://*:5002" }
+                }
+              }
+            }
+            """);
+
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path);
+        builder.AddKubernetesEnvironment("k8s");
+
+        builder.AddDotnetProject("api", Path.Combine(projectDirectory.FullName, "api.csproj"), options => options.ExcludeLaunchProfile = true)
+            .WithHttpProbe(ProbeType.Readiness, "/health");
+
+        var app = builder.Build();
+        app.Run();
+
+        await Verify(File.ReadAllText(Path.Combine(workspace.Path, "templates/api/deployment.yaml")), "yaml");
+    }
+
+    [Fact]
+    public async Task KubernetesProbeOnHttpsEndpointSharingHttpTargetPortUsesHttpScheme()
+    {
+        // Azure Functions publish registers http and https on 8080 with a single http listener.
+        // A container port can't serve both, so the probe must use the http listener's scheme.
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path);
+        builder.AddKubernetesEnvironment("k8s");
+
+        builder.AddContainer("api", "reg:api")
+            .WithHttpEndpoint(targetPort: 8080)
+            .WithHttpsEndpoint(targetPort: 8080)
+            .WithHttpProbe(ProbeType.Readiness, "/health");
+
+        var app = builder.Build();
+        app.Run();
+
+        await Verify(File.ReadAllText(Path.Combine(workspace.Path, "templates/api/deployment.yaml")), "yaml");
+    }
+
+    [Fact]
+    public async Task KubernetesProbeOnExplicitlyConfiguredDefaultHttpsProjectEndpointKeepsHttpsScheme()
+    {
+        // WithHttpsEndpoint updates the launch-profile https annotation in place. With its own target
+        // port and HTTPS_PORTS the app serves TLS there, so the probe must stay HTTPS.
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path);
+        builder.AddKubernetesEnvironment("k8s");
+
+        builder.AddProject<TestProjectWithLaunchSettings>("project1")
+            .WithHttpsEndpoint(targetPort: 8443, env: "HTTPS_PORTS")
+            .WithHttpProbe(ProbeType.Readiness, "/health", endpointName: "https");
+
+        var app = builder.Build();
+        app.Run();
+
+        await Verify(File.ReadAllText(Path.Combine(workspace.Path, "templates/project1/deployment.yaml")), "yaml");
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]
