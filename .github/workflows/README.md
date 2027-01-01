@@ -433,6 +433,10 @@ When you comment on a PR (not an issue), the workflow will automatically push ch
 - Cannot push to closed PRs
 - The PR branch must not be protected in a way that prevents pushes
 
+### Which QuarantineTools runs
+
+The workflow builds `tools/QuarantineTools` from the default branch and runs that build against the target branch. It never builds or runs code from the target PR, so changes to `tools/QuarantineTools` in a PR take effect for these commands only after they merge. To try unmerged tool changes, run the tool locally with `dotnet run --project tools/QuarantineTools -- ...`.
+
 ### Concurrency
 
 The workflow uses concurrency groups based on the issue/PR number to prevent race conditions when multiple commands are issued on the same issue.
