@@ -20,6 +20,13 @@
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
     <PackageReference Include="xunit.v3.extensibility.core" />
     <PackageReference Include="xunit.v3.assert" />
+    <Using Remove="Xunit;VerifyXunit;VerifyXunit.Verifier" />
+    <PackageReference Include="Verify.XunitV3" />
+    <ProjectReference Include="../../tools/QuarantineTools/QuarantineTools.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="$(TestsSharedDir)TemporaryWorkspace.cs" Link="shared/TemporaryWorkspace.cs" />
   </ItemGroup>
 
 </Project>

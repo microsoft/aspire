@@ -1,0 +1,93 @@
+﻿{
+  "markers": [
+    {
+      "method": "N.Tests.DisabledTypeTests",
+      "file": "tests/MarkersTests.cs",
+      "line": 35,
+      "endLine": 35,
+      "kind": "ActiveIssue",
+      "issue": "https://github.com/microsoft/aspire/issues/5",
+      "attribute": "ActiveIssueAttribute(\"https://github.com/microsoft/aspire/issues/5\")",
+      "scope": "type",
+      "conditional": false
+    },
+    {
+      "method": "N.Tests.MarkersTests.ConditionallySkipped",
+      "file": "tests/MarkersTests.cs",
+      "line": 28,
+      "endLine": 28,
+      "kind": "Skip",
+      "issue": null,
+      "attribute": "Fact(Skip = \"Requires Windows.\", SkipUnless = nameof(IsWindows))",
+      "scope": "method",
+      "conditional": true
+    },
+    {
+      "method": "N.Tests.MarkersTests.Disabled",
+      "file": "tests/MarkersTests.cs",
+      "line": 13,
+      "endLine": 13,
+      "kind": "ActiveIssue",
+      "issue": "https://github.com/microsoft/aspire/issues/2",
+      "attribute": "Xunit.ActiveIssue(\"https://github.com/microsoft/aspire/issues/2\", typeof(PlatformDetection), nameof(PlatformDetection.IsRunningOnCI))",
+      "scope": "method",
+      "conditional": true
+    },
+    {
+      "method": "N.Tests.MarkersTests.Outerloop",
+      "file": "tests/MarkersTests.cs",
+      "line": 25,
+      "endLine": 25,
+      "kind": "OuterloopTest",
+      "issue": null,
+      "attribute": "Aspire.TestUtilities.OuterloopTestAttribute(\"Slow\")",
+      "scope": "method",
+      "conditional": false
+    },
+    {
+      "method": "N.Tests.MarkersTests.Quarantined",
+      "file": "tests/MarkersTests.cs",
+      "line": 9,
+      "endLine": 9,
+      "kind": "QuarantinedTest",
+      "issue": "https://github.com/microsoft/aspire/issues/1",
+      "attribute": "QuarantinedTest(\"https://github.com/microsoft/aspire/issues/1\")",
+      "scope": "method",
+      "conditional": false
+    },
+    {
+      "method": "N.Tests.MarkersTests.Skipped",
+      "file": "tests/MarkersTests.cs",
+      "line": 16,
+      "endLine": 16,
+      "kind": "Skip",
+      "issue": "https://github.com/microsoft/aspire/issues/3",
+      "attribute": "Fact(Skip = \"Flaky in CI - https://github.com/microsoft/aspire/issues/3\")",
+      "scope": "method",
+      "conditional": false
+    },
+    {
+      "method": "N.Tests.MarkersTests.SkippedWithConstantAndSkippedRow",
+      "file": "tests/MarkersTests.cs",
+      "line": 19,
+      "endLine": 19,
+      "kind": "Skip",
+      "issue": null,
+      "attribute": "ConditionalTheory(Skip = SkipReasons.Flaky)",
+      "scope": "method",
+      "conditional": false
+    },
+    {
+      "method": "N.Tests.MarkersTests.SkippedWithConstantAndSkippedRow",
+      "file": "tests/MarkersTests.cs",
+      "line": 21,
+      "endLine": 21,
+      "kind": "Skip",
+      "issue": "https://github.com/microsoft/aspire/issues/4",
+      "attribute": "InlineData(false, Skip = \"https://github.com/microsoft/aspire/issues/4\")",
+      "scope": "method",
+      "conditional": false
+    }
+  ],
+  "errors": []
+}

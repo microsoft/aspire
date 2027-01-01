@@ -11,6 +11,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
     <PackageReference Include="System.CommandLine" />
+    <InternalsVisibleTo Include="QuarantineTools.Tests" />
   </ItemGroup>
 
 </Project>

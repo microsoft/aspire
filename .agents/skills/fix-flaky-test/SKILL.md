@@ -141,7 +141,7 @@ The user may provide:
 
 1. First check the test code for a `[QuarantinedTest]` attribute — it contains the issue URL:
    ```bash
-   grep -rn "QuarantinedTest" tests/ --include="*.cs" | grep "TestMethodName"
+   dotnet run --project tools/QuarantineTools -- --list | grep "^QuarantinedTest" | grep "TestMethodName"
    ```
 
 2. If not found there, look up the test in the **quarantine tracking meta-issue** https://github.com/microsoft/aspire/issues/8813 — this issue tracks all quarantined tests with links to their individual issues:
