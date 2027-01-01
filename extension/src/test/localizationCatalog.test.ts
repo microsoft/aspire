@@ -249,6 +249,101 @@ suite('VS Code localization catalogs', () => {
         assert.deepStrictEqual(await getL10nFilesFromXlf(updated), [{ name: 'package', language: 'fr', messages: {} }]);
     });
 
+    test('keeps the translated copy of a unit a stale handback duplicates', async () => {
+        const reference = englishCatalog({ added: 'Open', other: 'Close' });
+        const translated = `
+      <trans-unit id="added">
+        <source xml:lang="en">Open</source>
+        <target state="translated">Ouvrir</target>
+      </trans-unit>`;
+        const untranslatedCopies = [`
+      <trans-unit id="added">
+        <source xml:lang="en">Open</source>
+      </trans-unit>`, `
+      <trans-unit id="added">
+        <source xml:lang="en">Open</source>
+        <target>   </target>
+      </trans-unit>`, `
+      <trans-unit id="added">
+        <source xml:lang="en">Open</source>
+        <target state="new">Open</target>
+      </trans-unit>`];
+        for (const untranslated of untranslatedCopies) {
+            for (const units of [translated + untranslated, untranslated + translated]) {
+                const locale = localeCatalog(`${units}
+      <trans-unit id="other">
+        <source xml:lang="en">Close</source>
+      </trans-unit>
+    `);
+
+                const updated = await syncLocaleXlf(reference, locale, 'fr');
+
+                assert.equal(updated.match(/<trans-unit id="added">/g)?.length, 1);
+                assert.match(updated, /<trans-unit id="added">\s*<source xml:lang="en">Open<\/source>\s*<target state="translated">Ouvrir<\/target>\s*<\/trans-unit>/);
+                assert.match(updated, /<trans-unit id="other">\s*<source xml:lang="en">Close<\/source>\s*<\/trans-unit>/);
+                assert.deepStrictEqual(await getL10nFilesFromXlf(updated), [{ name: 'package', language: 'fr', messages: { added: 'Ouvrir' } }]);
+                assert.equal(await syncLocaleXlf(reference, updated, 'fr'), updated);
+            }
+        }
+    });
+
+    test('collapses identical duplicate units', async () => {
+        const reference = englishCatalog({ added: 'Open' });
+        const unit = `
+      <trans-unit id="added">
+        <source xml:lang="en">Open</source>
+        <target state="final">Ouvrir</target>
+      </trans-unit>`;
+
+        const updated = await syncLocaleXlf(reference, localeCatalog(unit + unit), 'fr');
+
+        assert.equal(updated.match(/<trans-unit id="added">/g)?.length, 1);
+        assert.deepStrictEqual(await getL10nFilesFromXlf(updated), [{ name: 'package', language: 'fr', messages: { added: 'Ouvrir' } }]);
+    });
+
+    test('falls back to English when neither duplicate is translated, in any order', async () => {
+        const reference = englishCatalog({ added: 'Open' });
+        const unit = (target: string) => `
+      <trans-unit id="added">
+        <source xml:lang="en">Open</source>${target}
+      </trans-unit>`;
+        const copies = ['', '<target />', '<target>   </target>', '<target state="new">Ouvrir (draft)</target>'].map(unit);
+
+        for (const first of copies) {
+            for (const second of copies) {
+                const updated = await syncLocaleXlf(reference, localeCatalog(first + second), 'fr');
+                assert.match(updated, /<trans-unit id="added">\s*<source xml:lang="en">Open<\/source>\s*<\/trans-unit>/);
+                assert.deepStrictEqual(await getL10nFilesFromXlf(updated), [{ name: 'package', language: 'fr', messages: {} }]);
+                assert.equal(await syncLocaleXlf(reference, updated, 'fr'), updated);
+            }
+        }
+    });
+
+    test('rejects duplicate units it cannot merge safely', async () => {
+        const reference = englishCatalog({ added: 'Open' });
+        const unit = (source: string, target = '') => `
+      <trans-unit id="added">
+        <source xml:lang="en">${source}</source>${target}
+      </trans-unit>`;
+
+        await assert.rejects(
+            syncLocaleXlf(reference, localeCatalog(unit('Open') + unit('Open the file')), 'fr'),
+            /fr \(package\) has duplicate translation unit "added" with different English sources\./);
+        await assert.rejects(
+            syncLocaleXlf(reference, localeCatalog(unit('Open', '<target state="translated">Ouvrir</target>') + unit('Open', '<target state="translated">Ouvre</target>')), 'fr'),
+            /fr \(package\) has duplicate translation unit "added" with different translations or states\./);
+        await assert.rejects(
+            syncLocaleXlf(reference, localeCatalog(unit('Open', '<target state="translated">Ouvrir</target>') + unit('Open', '<target state="final">Ouvrir</target>')), 'fr'),
+            /fr \(package\) has duplicate translation unit "added" with different translations or states\./);
+    });
+
+    test('rejects duplicate units in the English reference', async () => {
+        const reference = englishCatalog({ added: 'Open' }).replace(/(<trans-unit id="added">[\s\S]*?<\/trans-unit>)/, '$1$1');
+        await assert.rejects(
+            syncLocaleXlf(reference, localeCatalog(''), 'fr'),
+            /Missing or duplicate translation unit ID or source in the English reference \(package\): added\./);
+    });
+
     test('seeds an empty locale without inventing a translation', async () => {
         const updated = await syncLocaleXlf(englishCatalog({ added: 'English' }), localeCatalog(''), 'fr');
         assert.match(updated, /<trans-unit id="added">\s*<source xml:lang="en">English<\/source>\s*<\/trans-unit>/);
