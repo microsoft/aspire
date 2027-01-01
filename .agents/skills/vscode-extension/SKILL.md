@@ -169,6 +169,19 @@ not yet clear. If that exploration reproduces the issue, convert the scenario in
 fixing the bug unless there is a strong, explicit reason not to. You can test a custom CLI build by
 pointing the `Aspire Cli Executable Path` setting at your locally built `aspire`.
 
+To rerun one flaky CI shard many times on a branch (for example Windows `coordinated-build`), dispatch
+`reproduce-extension-e2e-shard.yml`. It builds the packages and CLI archive from the branch and runs
+that shard in parallel iterations, each uploading its own
+`extension-e2e-diagnostics-<rid>-<shard>-iteration<n>-attempt<a>` artifact:
+
+```bash
+gh workflow run reproduce-extension-e2e-shard.yml --repo microsoft/aspire --ref <branch> \
+  -f shard=coordinated-build -f os=Windows -f iterations=5
+```
+
+`shard` is a `shardName` from the `extension_e2e` matrix in `extension-e2e-tests.yml`; an unknown
+shard fails early with the list of shards for that OS.
+
 ## Pull request evidence
 
 When opening a PR for a user-visible VS Code extension change, include proof in the PR body. Prefer

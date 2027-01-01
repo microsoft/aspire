@@ -1,0 +1,74 @@
+# Runs one VS Code extension E2E shard repeatedly against a branch, to reproduce a flaky
+# shard or prove a fix without re-running a PR's whole CI job.
+#
+# It builds the NuGet packages and the native CLI archive for the chosen OS from the
+# dispatched ref, then calls extension-e2e-tests.yml in reproduction mode. The shard's
+# runner, spec and install flags come from that workflow's extension_e2e matrix.
+#
+# HOW TO USE:
+#   gh workflow run reproduce-extension-e2e-shard.yml --repo microsoft/aspire --ref <branch> \
+#     -f shard=coordinated-build -f os=Windows -f iterations=5
+#
+# Each iteration is its own job and uploads
+# extension-e2e-diagnostics-<rid>-<shard>-iteration<n>-attempt<a> (mocha results, VS Code
+# logs, screenshots and, on Linux, recordings).
+
+name: Reproduce VS Code Extension E2E Shard
+
+# Automation that dispatches this workflow finds its run by the bracketed request id.
+run-name: ${{ inputs.request_id && format('Reproduce extension E2E {0} ({1}) [{2}]', inputs.shard, inputs.os, inputs.request_id) || format('Reproduce extension E2E {0} ({1})', inputs.shard, inputs.os) }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      shard:
+        description: 'shardName from the extension_e2e matrix in extension-e2e-tests.yml, e.g. coordinated-build'
+        required: true
+        type: string
+      os:
+        description: 'OS of the shard to run'
+        required: true
+        type: choice
+        options:
+          - Windows
+          - Linux
+        default: Windows
+      iterations:
+        description: 'Parallel runs of the shard (1-20)'
+        required: true
+        type: number
+        default: 5
+      request_id:
+        description: 'Optional id shown in the run name as [id] so automation can find the run'
+        required: false
+        type: string
+        default: ''
+
+# Matches the token tests.yml gives the same reusable build and E2E workflows in PR CI.
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  build_packages:
+    name: Build packages
+    if: ${{ github.repository == 'microsoft/aspire' }}
+    uses: ./.github/workflows/build-packages.yml
+
+  # Only the archive for the selected OS is built; the shard downloads
+  # cli-native-archives-<rid> and built-nugets-for-<rid> for its own RID.
+  build_cli_archive:
+    name: Build native CLI archive
+    if: ${{ github.repository == 'microsoft/aspire' }}
+    uses: ./.github/workflows/build-cli-native-archives.yml
+    with:
+      targets: ${{ inputs.os == 'Windows' && '[{"os":"windows-latest","runner":"windows-latest","rids":"win-x64"}]' || '[{"os":"ubuntu-latest","runner":"8-core-ubuntu-latest","rids":"linux-x64"}]' }}
+
+  extension_e2e:
+    name: Run VS Code extension E2E shard
+    needs: [build_packages, build_cli_archive]
+    uses: ./.github/workflows/extension-e2e-tests.yml # zizmor: ignore[self-repository] actionlint skips $/ input validation; keep ./ until supported (https://github.com/rhysd/actionlint/issues/711).
+    with:
+      shard: ${{ inputs.shard }}
+      os: ${{ inputs.os }}
+      iterations: ${{ inputs.iterations }}
