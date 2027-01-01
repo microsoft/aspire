@@ -389,7 +389,7 @@ export function isProximaAccountId(id) {
 
 // Extract the host portion from a host-scoped account id ("acct:<host>/<login>"). Returns
 // null for the legacy hostless shape ("acct:<login>"), which callers treat as github.com.
-function hostFromAccountId(id) {
+export function hostFromAccountId(id) {
   const raw = String(id ?? "");
   const withoutPrefix = raw.startsWith("acct:") ? raw.slice("acct:".length) : raw;
   const slash = withoutPrefix.lastIndexOf("/");

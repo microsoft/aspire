@@ -60,6 +60,7 @@ export const personalPickActions = {
   reviewThis: "Review this",
   respondHere: "Respond here",
   finishThis: "Finish this",
+  followUp: "Follow up",
 };
 
 // The signal label emitted for a PR that has aged past the focus limit without an approving
@@ -68,3 +69,12 @@ export const personalPickActions = {
 // these cards and the canvas can offer an "Address review" action, without the string drifting
 // between the producer (model) and the consumer (github serialization).
 export const reviewDebtSignalLabel = "review debt";
+
+// "full" shows rolling history from published snapshots. Unlisted repositories
+// show latest-source status only.
+export const ciHealthRepositories = {
+  "microsoft/aspire": {
+    collection: "full",
+    critical: ["github-ci-main", "github-ci-release-*", "github-outerloop-*", "github-deployment-tests-*", "azdo-internal-*", "azdo-source-index-*"],
+  },
+};
