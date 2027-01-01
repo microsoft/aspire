@@ -433,6 +433,87 @@ public class AddJavaScriptAppTests(ITestOutputHelper outputHelper)
         Assert.True(copyLineIndex < installLineIndex);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task VerifyPnpmDockerfileCopiesPatchesBeforeInstall(bool legacy, bool multiple)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputPath: workspace.Path).WithResourceCleanUp(true);
+
+        var appDir = Path.Combine(workspace.Path, "js");
+        Directory.CreateDirectory(Path.Combine(appDir, "my patches"));
+        File.WriteAllText(Path.Combine(appDir, "my patches", "first.patch"), "first");
+        if (multiple)
+        {
+            File.WriteAllText(Path.Combine(appDir, "my patches", "second.patch"), "second");
+        }
+
+        var entries = multiple
+            ? "\"first@1.0.0\": \"my patches/first.patch\", \"second@1.0.0\": \"my patches/second.patch\""
+            : "\"first@1.0.0\": \"my patches/first.patch\"";
+        if (legacy)
+        {
+            File.WriteAllText(Path.Combine(appDir, "package.json"), $$"""{ "packageManager": "pnpm@9.15.0", "pnpm": { "patchedDependencies": { {{entries}} } } }""");
+            if (multiple)
+            {
+                // A stale entry in the unused format must not cause COPY to fail.
+                File.WriteAllText(Path.Combine(appDir, "pnpm-workspace.yaml"), "patchedDependencies:\n  old@1.0.0: missing.patch\n");
+            }
+        }
+        else
+        {
+            File.WriteAllText(Path.Combine(appDir, "package.json"), "{}");
+            File.WriteAllText(Path.Combine(appDir, "pnpm-workspace.yaml"), $"patchedDependencies: {{ {entries} }}");
+        }
+
+        var app = builder.AddJavaScriptApp("js", appDir)
+            .WithPnpm()
+            .WithBuildScript("mybuild")
+            .PublishAsPackageScript("start");
+
+        await ManifestUtils.GetManifest(app.Resource, workspace.Path);
+
+        var lines = await File.ReadAllLinesAsync(Path.Combine(workspace.Path, "js.Dockerfile"));
+        var patchCopies = lines.Where(line => line.StartsWith("COPY [", StringComparison.Ordinal)).ToArray();
+        string[] expected = multiple
+            ? ["""COPY ["my patches/first.patch", "my patches/"]""", """COPY ["my patches/second.patch", "my patches/"]"""]
+            : ["""COPY ["my patches/first.patch", "my patches/"]"""];
+
+        // Both the build and production dependency stages need the patches before pnpm install.
+        Assert.Equal(expected.Concat(expected), patchCopies);
+        var firstInstall = Array.FindIndex(lines, line => line.Contains(" pnpm install", StringComparison.Ordinal));
+        Assert.True(firstInstall > Array.IndexOf(lines, expected[^1]));
+        var lastInstall = Array.FindLastIndex(lines, line => line.Contains(" pnpm install", StringComparison.Ordinal));
+        Assert.True(lastInstall > Array.LastIndexOf(lines, expected[^1]));
+    }
+
+    [Fact]
+    public async Task VerifyPnpmDockerfileCopiesPatchesFromBothConfigurationsOnce()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputPath: workspace.Path).WithResourceCleanUp(true);
+
+        var appDir = Path.Combine(workspace.Path, "js");
+        Directory.CreateDirectory(Path.Combine(appDir, "patches"));
+        File.WriteAllText(Path.Combine(appDir, "root.patch"), "root");
+        File.WriteAllText(Path.Combine(appDir, "patches", "other.patch"), "other");
+        File.WriteAllText(Path.Combine(appDir, "package.json"),
+            """{ "pnpm": { "patchedDependencies": { "shared@1.0.0": "root.patch", "other@1.0.0": "patches/other.patch" } } }""");
+        File.WriteAllText(Path.Combine(appDir, "pnpm-workspace.yaml"),
+            """patchedDependencies: { "shared@1.0.0": "root.patch" }""");
+
+        var app = builder.AddJavaScriptApp("js", appDir).WithPnpm().WithBuildScript("mybuild");
+        await ManifestUtils.GetManifest(app.Resource, workspace.Path);
+
+        var lines = await File.ReadAllLinesAsync(Path.Combine(workspace.Path, "js.Dockerfile"));
+        Assert.Equal(
+            ["""COPY ["root.patch", "./"]""", """COPY ["patches/other.patch", "patches/"]"""],
+            lines.Where(line => line.StartsWith("COPY [", StringComparison.Ordinal)));
+    }
+
     [Fact]
     public async Task VerifyPnpmDockerfileUsesPackageManagerVersion()
     {
