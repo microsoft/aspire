@@ -53,6 +53,19 @@ jobs:
           ref: ${{ inputs.checkoutRef }}
           persist-credentials: false
 
+      - name: Keep wslc from starting (Windows x64)
+        # Without a configured runtime, DCP runs wslc.exe on every AppHost start. That boots a WSL VM, which
+        # freezes some hosted x64 runners ("lost communication"). The Windows starters don't use containers.
+        # See https://github.com/microsoft/aspire/issues/21570
+        if: runner.os == 'Windows' && runner.arch == 'X64'
+        shell: pwsh
+        run: |
+          "ASPIRE_CONTAINER_RUNTIME=docker" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          # This job checks out the PR head, which can predate the script.
+          if (Test-Path ./eng/scripts/hide-wslc.ps1) {
+            ./eng/scripts/hide-wslc.ps1
+          }
+
       - name: Setup .NET
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
