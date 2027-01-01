@@ -14,6 +14,7 @@ using Aspire.Shared;
 using Microsoft.AspNetCore.Certificates.Generation;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 
 namespace Aspire.Cli.Tests.TestServices;
 
@@ -39,10 +40,9 @@ internal sealed class DcpConnectionTestProcess(ILogger<DcpConnectionChecker> log
         // The xUnit output helper lives in the parent process. Close each write so the
         // parent can read the diagnostic even if this process is killed.
         var logPath = Path.Combine(workingDirectory, SessionLogFileName);
-        var logger = new CapturingLogger<DcpConnectionChecker>
-        {
-            LogCallback = (_, message) => File.AppendAllText(logPath, message + Environment.NewLine)
-        };
+        var sink = new TestSink();
+        sink.MessageLogged += entry => File.AppendAllText(logPath, entry.Message + Environment.NewLine);
+        var logger = new TestLogger<DcpConnectionChecker>(new TestLoggerFactory(sink, enabled: true));
         return new DcpConnectionTestProcess(logger).RunAsync(dcpDirectory, workingDirectory, readinessName, includeControllers, preventGracefulStop);
     }
 

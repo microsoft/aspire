@@ -11,6 +11,7 @@ using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Utils;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 
 namespace Aspire.Hosting.EntityFrameworkCore.Tests;
 
@@ -19,7 +20,8 @@ public class EFCoreOperationExecutorTests
     [Fact]
     public async Task CaptureLogsAsync_ErrorPrefixedLinesLoggedAsError()
     {
-        var logger = new CapturingLogger();
+        var sink = new TestSink();
+        var logger = new TestLogger(nameof(EFCoreOperationExecutor), sink, enabled: true);
         var dataBuilder = new StringBuilder();
 
         var logs = CreateLogEntries(new LogLine(1, "error:   Unhandled exception: Unable to load the service index for source", false));
@@ -27,8 +29,8 @@ public class EFCoreOperationExecutorTests
         using var cts = new CancellationTokenSource();
         await EFCoreOperationExecutor.CaptureLogsAsync(logs, logger, dataBuilder, cts.Token);
 
-        var entry = Assert.Single(logger.Entries);
-        Assert.Equal(LogLevel.Error, entry.Level);
+        var entry = Assert.Single(sink.Writes);
+        Assert.Equal(LogLevel.Error, entry.LogLevel);
         Assert.Contains("Unhandled exception", entry.Message);
         Assert.Empty(dataBuilder.ToString());
     }
@@ -36,7 +38,8 @@ public class EFCoreOperationExecutorTests
     [Fact]
     public async Task CaptureLogsAsync_InfoPrefixedLinesLoggedAsInformation()
     {
-        var logger = new CapturingLogger();
+        var sink = new TestSink();
+        var logger = new TestLogger(nameof(EFCoreOperationExecutor), sink, enabled: true);
         var dataBuilder = new StringBuilder();
 
         var logs = CreateLogEntries(new LogLine(1, "info:    Migration applied successfully.", false));
@@ -44,8 +47,8 @@ public class EFCoreOperationExecutorTests
         using var cts = new CancellationTokenSource();
         await EFCoreOperationExecutor.CaptureLogsAsync(logs, logger, dataBuilder, cts.Token);
 
-        var entry = Assert.Single(logger.Entries);
-        Assert.Equal(LogLevel.Information, entry.Level);
+        var entry = Assert.Single(sink.Writes);
+        Assert.Equal(LogLevel.Information, entry.LogLevel);
         Assert.Contains("Migration applied successfully", entry.Message);
         Assert.Empty(dataBuilder.ToString());
     }
@@ -53,7 +56,8 @@ public class EFCoreOperationExecutorTests
     [Fact]
     public async Task CaptureLogsAsync_DataPrefixedLinesGoToDataBuilder()
     {
-        var logger = new CapturingLogger();
+        var sink = new TestSink();
+        var logger = new TestLogger(nameof(EFCoreOperationExecutor), sink, enabled: true);
         var dataBuilder = new StringBuilder();
 
         var logs = CreateLogEntries(new LogLine(1, "data:    [{\"id\":\"20240101\",\"name\":\"Init\"}]", false));
@@ -62,13 +66,14 @@ public class EFCoreOperationExecutorTests
         await EFCoreOperationExecutor.CaptureLogsAsync(logs, logger, dataBuilder, cts.Token);
 
         Assert.NotEmpty(dataBuilder.ToString());
-        Assert.Empty(logger.Entries);
+        Assert.Empty(sink.Writes);
     }
 
     [Fact]
     public async Task CaptureLogsAsync_StderrLinesLoggedAsError()
     {
-        var logger = new CapturingLogger();
+        var sink = new TestSink();
+        var logger = new TestLogger(nameof(EFCoreOperationExecutor), sink, enabled: true);
         var dataBuilder = new StringBuilder();
 
         var logs = CreateLogEntries(new LogLine(1, "Something failed", true));
@@ -76,15 +81,16 @@ public class EFCoreOperationExecutorTests
         using var cts = new CancellationTokenSource();
         await EFCoreOperationExecutor.CaptureLogsAsync(logs, logger, dataBuilder, cts.Token);
 
-        var entry = Assert.Single(logger.Entries);
-        Assert.Equal(LogLevel.Error, entry.Level);
+        var entry = Assert.Single(sink.Writes);
+        Assert.Equal(LogLevel.Error, entry.LogLevel);
         Assert.Contains("Something failed", entry.Message);
     }
 
     [Fact]
     public async Task CaptureLogsAsync_MixedOutputRoutesCorrectly()
     {
-        var logger = new CapturingLogger();
+        var sink = new TestSink();
+        var logger = new TestLogger(nameof(EFCoreOperationExecutor), sink, enabled: true);
         var dataBuilder = new StringBuilder();
 
         var logs = CreateLogEntries(
@@ -96,16 +102,17 @@ public class EFCoreOperationExecutorTests
         using var cts = new CancellationTokenSource();
         await EFCoreOperationExecutor.CaptureLogsAsync(logs, logger, dataBuilder, cts.Token);
 
-        Assert.Contains(logger.Entries, e => e.Level == LogLevel.Information && e.Message.Contains("Starting migration"));
-        Assert.Contains(logger.Entries, e => e.Level == LogLevel.Error && e.Message.Contains("NuGet restore failed"));
-        Assert.Contains(logger.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("Deprecated warning"));
+        Assert.Contains(sink.Writes, e => e.LogLevel == LogLevel.Information && e.Message?.Contains("Starting migration") is true);
+        Assert.Contains(sink.Writes, e => e.LogLevel == LogLevel.Error && e.Message?.Contains("NuGet restore failed") is true);
+        Assert.Contains(sink.Writes, e => e.LogLevel == LogLevel.Warning && e.Message?.Contains("Deprecated warning") is true);
         Assert.NotEmpty(dataBuilder.ToString());
     }
 
     [Fact]
     public async Task CaptureLogsAsync_VerbosePrefixedLinesLoggedAsDebug()
     {
-        var logger = new CapturingLogger();
+        var sink = new TestSink();
+        var logger = new TestLogger(nameof(EFCoreOperationExecutor), sink, enabled: true);
         var dataBuilder = new StringBuilder();
 
         var logs = CreateLogEntries(new LogLine(1, "verbose: Loaded assembly from cache", false));
@@ -113,15 +120,16 @@ public class EFCoreOperationExecutorTests
         using var cts = new CancellationTokenSource();
         await EFCoreOperationExecutor.CaptureLogsAsync(logs, logger, dataBuilder, cts.Token);
 
-        var entry = Assert.Single(logger.Entries);
+        var entry = Assert.Single(sink.Writes);
         Assert.Contains("Loaded assembly from cache", entry.Message);
-        Assert.NotEqual(LogLevel.Error, entry.Level);
+        Assert.NotEqual(LogLevel.Error, entry.LogLevel);
     }
 
     [Fact]
     public async Task CaptureLogsAsync_NoErrorsProducesNoErrorLogEntries()
     {
-        var logger = new CapturingLogger();
+        var sink = new TestSink();
+        var logger = new TestLogger(nameof(EFCoreOperationExecutor), sink, enabled: true);
         var dataBuilder = new StringBuilder();
 
         var logs = CreateLogEntries(
@@ -131,8 +139,8 @@ public class EFCoreOperationExecutorTests
         using var cts = new CancellationTokenSource();
         await EFCoreOperationExecutor.CaptureLogsAsync(logs, logger, dataBuilder, cts.Token);
 
-        Assert.DoesNotContain(logger.Entries, e => e.Level >= LogLevel.Error);
-        Assert.NotEmpty(logger.Entries);
+        Assert.DoesNotContain(sink.Writes, e => e.LogLevel >= LogLevel.Error);
+        Assert.NotEmpty(sink.Writes);
     }
 
     [Fact]
@@ -234,24 +242,5 @@ public class EFCoreOperationExecutorTests
     {
         yield return lines;
         await Task.CompletedTask;
-    }
-
-    private sealed class CapturingLogger : ILogger
-    {
-        public List<(LogLevel Level, string Message)> Entries { get; } = new();
-
-        public IDisposable BeginScope<TState>(TState state) where TState : notnull => NullScope.Instance;
-        public bool IsEnabled(LogLevel logLevel) => true;
-
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
-        {
-            Entries.Add((logLevel, formatter(state, exception)));
-        }
-
-        private sealed class NullScope : IDisposable
-        {
-            public static readonly NullScope Instance = new();
-            public void Dispose() { }
-        }
     }
 }

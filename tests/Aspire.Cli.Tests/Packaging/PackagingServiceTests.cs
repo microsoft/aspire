@@ -10,6 +10,7 @@ using Aspire.Cli.Utils;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 using System.Xml.Linq;
 using NuGetPackage = Aspire.Shared.NuGetPackageCli;
 
@@ -304,7 +305,8 @@ public class PackagingServiceTests(ITestOutputHelper outputHelper)
         var hivesDir = new DirectoryInfo(Path.Combine(tempDir.FullName, ".aspire", "hives"));
         var executionContext = TestExecutionContextHelper.CreateExecutionContext(tempDir, hivesDirectory: hivesDir, identityChannel: PackageChannelNames.Staging);
 
-        var logger = new CapturingLogger<PackagingService>();
+        var sink = new TestSink();
+        var logger = new TestLogger<PackagingService>(new TestLoggerFactory(sink, enabled: true));
         var packagingService = new PackagingService(
             executionContext,
             new FakeNuGetPackageCache(),
@@ -319,7 +321,7 @@ public class PackagingServiceTests(ITestOutputHelper outputHelper)
         // Synthesis was allowed, so the unavailable-reason API has nothing to report — the warning
         // is the only diagnostic for this edge case.
         Assert.Null(packagingService.GetStagingChannelUnavailableReason());
-        Assert.Contains(logger.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("staging feed URL"));
+        Assert.Contains(sink.Writes, e => e.LogLevel == LogLevel.Warning && e.Message?.Contains("staging feed URL") is true);
     }
 
     public enum ExpectedStagingFeed
@@ -548,12 +550,13 @@ public class PackagingServiceTests(ITestOutputHelper outputHelper)
             })
             .Build();
 
-        var logger = new CapturingLogger<PackagingService>();
+        var sink = new TestSink();
+        var logger = new TestLogger<PackagingService>(new TestLoggerFactory(sink, enabled: true));
         var packagingService = new PackagingService(executionContext, new FakeNuGetPackageCache(), new TestFeatures(), configuration, logger);
 
         await packagingService.GetChannelsAsync().DefaultTimeout();
 
-        Assert.Contains(logger.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("diagnostic overrides are active"));
+        Assert.Contains(sink.Writes, e => e.LogLevel == LogLevel.Warning && e.Message?.Contains("diagnostic overrides are active") is true);
     }
 
     [Fact]
@@ -574,13 +577,14 @@ public class PackagingServiceTests(ITestOutputHelper outputHelper)
             })
             .Build();
 
-        var logger = new CapturingLogger<PackagingService>();
+        var sink = new TestSink();
+        var logger = new TestLogger<PackagingService>(new TestLoggerFactory(sink, enabled: true));
         var packagingService = new PackagingService(executionContext, new FakeNuGetPackageCache(), new TestFeatures(), configuration, logger);
 
         var channels = await packagingService.GetChannelsAsync().DefaultTimeout();
 
         Assert.DoesNotContain(PackageChannelNames.Staging, channels.Select(c => c.Name));
-        Assert.Contains(logger.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("diagnostic overrides are active"));
+        Assert.Contains(sink.Writes, e => e.LogLevel == LogLevel.Warning && e.Message?.Contains("diagnostic overrides are active") is true);
     }
 
     [Fact]

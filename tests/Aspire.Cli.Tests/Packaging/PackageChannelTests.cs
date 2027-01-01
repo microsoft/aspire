@@ -13,6 +13,7 @@ using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 using NuGetPackage = Aspire.Shared.NuGetPackageCli;
 
 namespace Aspire.Cli.Tests.Packaging;
@@ -31,7 +32,8 @@ public class PackageChannelTests(ITestOutputHelper outputHelper)
             File.WriteAllText(source, string.Empty);
         }
 
-        var logger = new CapturingLogger<PackageChannel>();
+        var sink = new TestSink();
+        var logger = new TestLogger(nameof(PackageChannel), sink, enabled: true);
         var channel = new PackageChannel(
             "integration:missing", PackageChannelQuality.Both, [new("*", source)],
             new FakeNuGetPackageCache(), new TestFeatures(), logger)
@@ -48,7 +50,7 @@ public class PackageChannelTests(ITestOutputHelper outputHelper)
         Assert.Empty(compatibleIds.Packages);
         Assert.False(compatibleIds.LimitReached);
         Assert.Equal(["missing"], compatibleIds.FailedSources);
-        Assert.Equal(2, logger.Entries.Count(entry => entry.Level == LogLevel.Warning));
+        Assert.Equal(2, sink.Writes.Count(entry => entry.LogLevel == LogLevel.Warning));
     }
 
     [Theory]

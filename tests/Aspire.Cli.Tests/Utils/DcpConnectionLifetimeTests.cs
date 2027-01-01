@@ -14,7 +14,9 @@ using Microsoft.AspNetCore.Certificates.Generation;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.DotNet.RemoteExecutor;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 
 namespace Aspire.Cli.Tests.Utils;
 
@@ -36,10 +38,12 @@ public class DcpConnectionLifetimeTests(ITestOutputHelper outputHelper)
         using var storage = new PrivateTemporaryStorage(Path.Combine(workspace.Path, ".aspire"), new ConfigurationBuilder().Build());
         using var startup = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         var environment = new HostEnvironment();
-        var logger = new CapturingLogger<DcpConnectionChecker>
-        {
-            LogCallback = (_, message) => outputHelper.WriteLine(message)
-        };
+        var sink = new TestSink();
+        using var loggerFactory = LoggerFactory.Create(builder => builder
+            .SetMinimumLevel(LogLevel.Trace)
+            .AddXunit(outputHelper)
+            .AddProvider(new TestLoggerProvider(sink)));
+        var logger = loggerFactory.CreateLogger<DcpConnectionChecker>();
         const int processId = 1234;
         var factory = new TestChildProcessFactory
         {
@@ -64,7 +68,7 @@ public class DcpConnectionLifetimeTests(ITestOutputHelper outputHelper)
             logger,
             startup.Token));
 
-        var entry = Assert.Single(logger.Entries, entry => entry.Message.StartsWith("DCP kubeconfig wait canceled.", StringComparison.Ordinal));
+        var entry = Assert.Single(sink.Writes, entry => entry.Message?.StartsWith("DCP kubeconfig wait canceled.", StringComparison.Ordinal) is true);
         Assert.Equal(
             $"DCP kubeconfig wait canceled. PID: {processId}; process exited: False; session directory exists: True; kubeconfig exists: False.",
             entry.Message);

@@ -20,6 +20,7 @@ using Aspire.Shared.Telemetry;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 using Microsoft.AspNetCore.InternalTesting;
 using Spectre.Console;
 
@@ -913,7 +914,8 @@ public class ConfigSourceCommandTests(ITestOutputHelper outputHelper)
                 [CliConfigNames.InitSourceReadmeUrl] = invalidReadme ? "../invalid" : null
             }));
             services.AddSingleton<IInternalMicrosoftDetector>(new TestConfigSourceDetector { IsInternal = employeeSource });
-            var logger = new CapturingLogger<ConfigSourceService>();
+            var sink = new TestSink();
+            var logger = new TestLogger<ConfigSourceService>(new TestLoggerFactory(sink, enabled: true));
             services.AddSingleton<ILogger<ConfigSourceService>>(logger);
             var git = new TestConfigSourceRepository
             {
@@ -947,7 +949,7 @@ public class ConfigSourceCommandTests(ITestOutputHelper outputHelper)
             Assert.False(File.Exists(Path.Combine(appHostDirectory.FullName, AspireConfigFile.FileName)));
             if (invalidReadme && attempt == 0)
             {
-                var warning = Assert.Single(logger.Entries, entry => entry.Level == LogLevel.Warning);
+                var warning = Assert.Single(sink.Writes, entry => entry.LogLevel == LogLevel.Warning);
                 Assert.Contains(CliConfigNames.InitSourceReadmeUrl, warning.Message);
                 var expectedWarning = $"[yellow]{string.Format(CultureInfo.CurrentCulture, ConfigSourceStrings.InvalidReadmeUrl, CliConfigNames.InitSourceReadmeUrl).EscapeMarkup()}[/]";
                 var displayedWarning = Assert.Single(interaction.DisplayedMessages, message => message.Message == expectedWarning);
@@ -1302,7 +1304,8 @@ public class ConfigSourceCommandTests(ITestOutputHelper outputHelper)
             [CliConfigNames.InitSourceUrl] = s_source.Repository,
             [CliConfigNames.InitSourceReadmeUrl] = "../invalid"
         }));
-        var logger = new CapturingLogger<ConfigSourceService>();
+        var sink = new TestSink();
+        var logger = new TestLogger<ConfigSourceService>(new TestLoggerFactory(sink, enabled: true));
         services.AddSingleton<ILogger<ConfigSourceService>>(logger);
         using var provider = services.BuildServiceProvider();
 
@@ -1320,7 +1323,7 @@ public class ConfigSourceCommandTests(ITestOutputHelper outputHelper)
         var warning = Assert.Single(interaction.DisplayedMessages, message => message.Message == expectedWarning);
         Assert.Equal(KnownEmojis.PoliceCarLight, warning.Emoji);
         Assert.Equal(ConsoleOutput.Error, warning.ConsoleOverride);
-        Assert.Single(logger.Entries, entry => entry.Level == LogLevel.Warning);
+        Assert.Single(sink.Writes, entry => entry.LogLevel == LogLevel.Warning);
     }
 
     [Theory]
@@ -1709,7 +1712,8 @@ public class ConfigSourceCommandTests(ITestOutputHelper outputHelper)
             [CliConfigNames.InitSourceUrl] = s_source.Repository,
             [CliConfigNames.InitSourceReadmeUrl] = readmeUrl
         }));
-        var logger = new CapturingLogger<ConfigSourceService>();
+        var sink = new TestSink();
+        var logger = new TestLogger<ConfigSourceService>(new TestLoggerFactory(sink, enabled: true));
         services.AddSingleton<ILogger<ConfigSourceService>>(logger);
         using var provider = services.BuildServiceProvider();
         var git = Assert.IsType<TestConfigSourceRepository>(provider.GetRequiredService<IGitClient>());
@@ -1725,7 +1729,7 @@ public class ConfigSourceCommandTests(ITestOutputHelper outputHelper)
         var displayedWarning = Assert.Single(interaction.DisplayedMessages, message => message.Message == expectedWarning);
         Assert.Equal(KnownEmojis.PoliceCarLight, displayedWarning.Emoji);
         Assert.Equal(ConsoleOutput.Error, displayedWarning.ConsoleOverride);
-        var warning = Assert.Single(logger.Entries, entry => entry.Level == LogLevel.Warning);
+        var warning = Assert.Single(sink.Writes, entry => entry.LogLevel == LogLevel.Warning);
         Assert.Contains(CliConfigNames.InitSourceReadmeUrl, warning.Message);
     }
 

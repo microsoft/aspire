@@ -20,6 +20,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 using Spectre.Console;
 
 namespace Aspire.Cli.Tests.Configuration;
@@ -969,7 +970,8 @@ public class ConfigSourceServiceTests(ITestOutputHelper outputHelper)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var git = new TestConfigSourceRepository();
-        var logger = new CapturingLogger<ConfigSourceService>();
+        var sink = new TestSink();
+        var logger = new TestLogger<ConfigSourceService>(new TestLoggerFactory(sink, enabled: true));
         var expectedWarning = $"[yellow]{string.Format(CultureInfo.CurrentCulture, ConfigSourceStrings.InvalidReadmeUrl, CliConfigNames.InitSourceReadmeUrl).EscapeMarkup()}[/]";
         var interaction = new TestInteractionService { SupportsLinks = true };
         interaction.ConfirmCallback = (_, _) =>
@@ -1001,7 +1003,7 @@ public class ConfigSourceServiceTests(ITestOutputHelper outputHelper)
             ],
             interaction.DisplayedMessages.Select(message => message.Message));
         Assert.Empty(interaction.DisplayedErrors);
-        var warning = Assert.Single(logger.Entries, entry => entry.Level == LogLevel.Warning);
+        var warning = Assert.Single(sink.Writes, entry => entry.LogLevel == LogLevel.Warning);
         Assert.Equal($"The configuration source README URL in {CliConfigNames.InitSourceReadmeUrl} is invalid and will be ignored.", warning.Message);
     }
 
@@ -1010,7 +1012,8 @@ public class ConfigSourceServiceTests(ITestOutputHelper outputHelper)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var interaction = new TestInteractionService();
-        var logger = new CapturingLogger<ConfigSourceService>();
+        var sink = new TestSink();
+        var logger = new TestLogger<ConfigSourceService>(new TestLoggerFactory(sink, enabled: true));
         using var service = TestConfigSourceServices.Create(workspace.CreateExecutionContext(), interaction: interaction, logger: logger,
             environment: new TestEnvironment(new Dictionary<string, string?>
             {
@@ -1019,7 +1022,7 @@ public class ConfigSourceServiceTests(ITestOutputHelper outputHelper)
 
         Assert.Null(await service.ResolveAndAcquireConfigSourceAsync(ParseConsent(null), ConfigSourceStrings.NewUseSourcePrompt, CancellationToken.None));
         Assert.Empty(interaction.DisplayedMessages);
-        Assert.DoesNotContain(logger.Entries, entry => entry.Level == LogLevel.Warning);
+        Assert.DoesNotContain(sink.Writes, entry => entry.LogLevel == LogLevel.Warning);
     }
 
     [Theory]

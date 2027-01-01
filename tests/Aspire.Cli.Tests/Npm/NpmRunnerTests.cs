@@ -315,7 +315,7 @@ public class NpmRunnerTests(ITestOutputHelper outputHelper)
         await using var fakeNpm = FakeNpmScript.BuildExitThenHoldOutputOpen(outputHelper, "13.4.6");
         using var environmentScope = fakeNpm.UseEnvironment();
         using var profilingTelemetry = new ProfilingTelemetry(new ConfigurationBuilder().Build());
-        var runner = new NpmRunner(CreateTestEnvironmentWithProcessPath(), new Aspire.Shared.TemporaryStorage(), CreateGuardianChildProcessFactory(), fakeNpm.Logger, profilingTelemetry);
+        var runner = new NpmRunner(CreateTestEnvironmentWithProcessPath(), new Aspire.Shared.TemporaryStorage(), CreateGuardianChildProcessFactory(), NullLogger<NpmRunner>.Instance, profilingTelemetry);
 
         var version = await runner.GetLatestVersionAsync("@microsoft/aspire-cli", TestContext.Current.CancellationToken);
 

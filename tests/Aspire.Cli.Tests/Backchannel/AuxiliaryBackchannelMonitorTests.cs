@@ -14,6 +14,8 @@ using Aspire.Hosting.Backchannel;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Aspire.Cli.Tests.Backchannel;
@@ -27,7 +29,8 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
         try
         {
             var executionContext = CreateExecutionContext(homeDirectory);
-            var logger = new CapturingLogger<AuxiliaryBackchannelMonitor>();
+            var sink = new TestSink();
+            var logger = new TestLogger<AuxiliaryBackchannelMonitor>(new TestLoggerFactory(sink, enabled: true));
             using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
             using var monitor = new AuxiliaryBackchannelMonitor(logger, executionContext, new FakeTimeProvider(), profiling, FileLoggerProvider.CreateDisabled("unused.log"));
             await monitor.StartAsync(TestContext.Current.CancellationToken);
@@ -39,7 +42,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
                 executionContext.CommandSelected.SetResult(new Command("other"));
                 await monitor.ExecuteTask!.WaitAsync(TestContext.Current.CancellationToken);
 
-                Assert.Contains(logger.Entries, entry => entry.Message ==
+                Assert.Contains(sink.Writes, entry => entry.Message ==
                     "Current command is not MCP start command. Auxiliary backchannel monitoring disabled.");
             }
             finally
@@ -61,7 +64,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
         {
             using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
             using var monitor = new AuxiliaryBackchannelMonitor(
-                new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), new FakeTimeProvider(), profiling, FileLoggerProvider.CreateDisabled("unused.log"));
+                NullLogger<AuxiliaryBackchannelMonitor>.Instance, CreateExecutionContext(homeDirectory), new FakeTimeProvider(), profiling, FileLoggerProvider.CreateDisabled("unused.log"));
             await monitor.StartAsync(TestContext.Current.CancellationToken);
             await monitor.StopAsync(TestContext.Current.CancellationToken);
 
@@ -81,7 +84,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
         {
             using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
             using var monitor = new AuxiliaryBackchannelMonitor(
-                new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), new FakeTimeProvider(), profiling, FileLoggerProvider.CreateDisabled("unused.log"));
+                NullLogger<AuxiliaryBackchannelMonitor>.Instance, CreateExecutionContext(homeDirectory), new FakeTimeProvider(), profiling, FileLoggerProvider.CreateDisabled("unused.log"));
             using var cancellation = new CancellationTokenSource();
             using var server = new TestAuxiliaryBackchannelServer(
                 CreateLiveOwnerSocketPath(homeDirectory), Path.Combine(homeDirectory.FullName, "MyApp.AppHost.csproj"));
@@ -125,7 +128,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
         {
             using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
             using var monitor = new AuxiliaryBackchannelMonitor(
-                new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), new FakeTimeProvider(), profiling, FileLoggerProvider.CreateDisabled("unused.log"));
+                NullLogger<AuxiliaryBackchannelMonitor>.Instance, CreateExecutionContext(homeDirectory), new FakeTimeProvider(), profiling, FileLoggerProvider.CreateDisabled("unused.log"));
             using var cancellation = new CancellationTokenSource();
             var socketPath = CreateLiveOwnerSocketPath(homeDirectory);
             var appHostPath = Path.Combine(homeDirectory.FullName, "MyApp.AppHost.csproj");
@@ -179,7 +182,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
         {
             using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
             var monitor = new AuxiliaryBackchannelMonitor(
-                new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), new FakeTimeProvider(), profiling, FileLoggerProvider.CreateDisabled("unused.log"));
+                NullLogger<AuxiliaryBackchannelMonitor>.Instance, CreateExecutionContext(homeDirectory), new FakeTimeProvider(), profiling, FileLoggerProvider.CreateDisabled("unused.log"));
             using var server = new TestAuxiliaryBackchannelServer(
                 CreateLiveOwnerSocketPath(homeDirectory), Path.Combine(homeDirectory.FullName, "MyApp.AppHost.csproj"));
             var accepted = server.AcceptAsync(TestContext.Current.CancellationToken);
@@ -210,7 +213,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
         {
             using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
             var monitor = new AuxiliaryBackchannelMonitor(
-                new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), new FakeTimeProvider(), profiling, FileLoggerProvider.CreateDisabled("unused.log"));
+                NullLogger<AuxiliaryBackchannelMonitor>.Instance, CreateExecutionContext(homeDirectory), new FakeTimeProvider(), profiling, FileLoggerProvider.CreateDisabled("unused.log"));
             using var server = new TestAuxiliaryBackchannelServer(
                 CreateLiveOwnerSocketPath(homeDirectory), Path.Combine(homeDirectory.FullName, "MyApp.AppHost.csproj"));
             server.CloseOnClientDisconnect = false;
@@ -247,7 +250,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
         {
             using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
             var monitor = new AuxiliaryBackchannelMonitor(
-                new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), new FakeTimeProvider(), profiling, FileLoggerProvider.CreateDisabled("unused.log"));
+                NullLogger<AuxiliaryBackchannelMonitor>.Instance, CreateExecutionContext(homeDirectory), new FakeTimeProvider(), profiling, FileLoggerProvider.CreateDisabled("unused.log"));
             using var server = new TestAuxiliaryBackchannelServer(
                 CreateLiveOwnerSocketPath(homeDirectory), Path.Combine(homeDirectory.FullName, "MyApp.AppHost.csproj"));
             server.CloseOnClientDisconnect = false;
@@ -437,7 +440,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
             using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
             var time = new FakeTimeProvider();
             using var monitor = new AuxiliaryBackchannelMonitor(
-                new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), time, profiling, FileLoggerProvider.CreateDisabled("unused.log"));
+                NullLogger<AuxiliaryBackchannelMonitor>.Instance, CreateExecutionContext(homeDirectory), time, profiling, FileLoggerProvider.CreateDisabled("unused.log"));
             using var cancellation = new CancellationTokenSource();
             await using var watch = monitor.WatchConnectionsAsync(cancellation.Token, readOnly: true).GetAsyncEnumerator();
 
@@ -523,7 +526,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
         {
             using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
             using var monitor = new AuxiliaryBackchannelMonitor(
-                new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), new FakeTimeProvider(), profiling, FileLoggerProvider.CreateDisabled("unused.log"));
+                NullLogger<AuxiliaryBackchannelMonitor>.Instance, CreateExecutionContext(homeDirectory), new FakeTimeProvider(), profiling, FileLoggerProvider.CreateDisabled("unused.log"));
             using var cancellation = new CancellationTokenSource();
             await using var watch = monitor.WatchConnectionsAsync(cancellation.Token, readOnly: true).GetAsyncEnumerator();
 
@@ -559,7 +562,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
             File.WriteAllText(legacyPath, "orphan");
             using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
             using var monitor = new AuxiliaryBackchannelMonitor(
-                new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), new FakeTimeProvider(), profiling, FileLoggerProvider.CreateDisabled("unused.log"));
+                NullLogger<AuxiliaryBackchannelMonitor>.Instance, CreateExecutionContext(homeDirectory), new FakeTimeProvider(), profiling, FileLoggerProvider.CreateDisabled("unused.log"));
 
             await monitor.ScanAsync(pruneOrphanedSockets: prune, throwOnDiscoveryFailure: true).DefaultTimeout();
 
@@ -584,7 +587,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
             using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
             var time = new FakeTimeProvider();
             using var monitor = new AuxiliaryBackchannelMonitor(
-                new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), time, profiling, FileLoggerProvider.CreateDisabled("unused.log"));
+                NullLogger<AuxiliaryBackchannelMonitor>.Instance, CreateExecutionContext(homeDirectory), time, profiling, FileLoggerProvider.CreateDisabled("unused.log"));
             await using var watch = monitor.WatchConnectionsAsync(readOnly: true).GetAsyncEnumerator();
             if (afterInitial)
             {
@@ -631,8 +634,9 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
             Path.Combine(homeDirectory.FullName, "cli.log"), logsDirectory: null, new TestStartupErrorWriter(), isAutomaticLog: true);
         using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
         var time = new FakeTimeProvider(DateTimeOffset.UtcNow.AddSeconds(1));
+        var logger = new TestLogger<AuxiliaryBackchannelMonitor>(new TestLoggerFactory(new TestSink(), enabled: true));
         using var monitor = new AuxiliaryBackchannelMonitor(
-            new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), time, profiling, fileLoggerProvider);
+            logger, CreateExecutionContext(homeDirectory), time, profiling, fileLoggerProvider);
 
         await PumpUntilCompletedAsync(monitor.TryConnectToSocketAsync(
             socket, new ConcurrentBag<string>(), prune, CancellationToken.None), time).DefaultTimeout();
@@ -668,7 +672,8 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
         fileLoggerProvider.MayDiscardLogOnSuccess = mayDiscardLog;
         using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
         var time = new FakeTimeProvider(DateTimeOffset.UtcNow.AddSeconds(1));
-        var logger = new CapturingLogger<AuxiliaryBackchannelMonitor>();
+        var sink = new TestSink();
+        var logger = new TestLogger<AuxiliaryBackchannelMonitor>(new TestLoggerFactory(sink, enabled: true));
         using var monitor = new AuxiliaryBackchannelMonitor(
             logger, executionContext, time, profiling, fileLoggerProvider);
 
@@ -682,7 +687,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
         var repeatReport = $"Failed to clean up previously reported backchannel socket file {socketPath}: Socket file is locked.";
         Assert.Equal(
             [fullReport, mayDiscardLog ? repeatReport : fullReport],
-            logger.Entries.Where(e => e.Message.StartsWith("Failed to clean up", StringComparison.Ordinal)).Select(e => e.Message));
+            sink.Writes.Where(e => e.Message?.StartsWith("Failed to clean up", StringComparison.Ordinal) is true).Select(e => e.Message));
     }
 
     [Fact]
@@ -760,8 +765,9 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
                 Path.Combine(homeDirectory.FullName, logFileName), logsDirectory: null, new TestStartupErrorWriter(), isAutomaticLog: true);
             using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
             var time = new FakeTimeProvider();
+            var logger = new TestLogger<AuxiliaryBackchannelMonitor>(new TestLoggerFactory(new TestSink(), enabled: true));
             using var monitor = new AuxiliaryBackchannelMonitor(
-                new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), time, profiling, fileLoggerProvider);
+                logger, CreateExecutionContext(homeDirectory), time, profiling, fileLoggerProvider);
 
             await PumpUntilCompletedAsync(monitor.TryConnectToSocketAsync(
                 socket, new ConcurrentBag<string>(), pruneOrphanedSockets: false, CancellationToken.None), time).DefaultTimeout();
@@ -1317,7 +1323,8 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
             using var unreachableSocket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
             unreachableSocket.Bind(new UnixDomainSocketEndPoint(socketPath));
 
-            var logger = new CapturingLogger<AuxiliaryBackchannelMonitor>();
+            var sink = new TestSink();
+            var logger = new TestLogger<AuxiliaryBackchannelMonitor>(new TestLoggerFactory(sink, enabled: true));
             var timeProvider = new FakeTimeProvider();
             using var profilingTelemetry = new ProfilingTelemetry(new ConfigurationBuilder().Build());
             using var monitor = new AuxiliaryBackchannelMonitor(
@@ -1325,7 +1332,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
 
             // The socket is discovered and the connect retry budget is burned down once.
             await PumpUntilCompletedAsync(monitor.ScanAsync(), timeProvider).DefaultTimeout();
-            Assert.Equal(1, CountConnectAttempts(logger, socketPath));
+            Assert.Equal(1, CountConnectAttempts(sink, socketPath));
 
             // The file must survive: its PID is alive, so the monitor cannot prove the socket is dead.
             Assert.True(File.Exists(socketPath));
@@ -1333,7 +1340,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
             // The regression: a second scan inside the backoff window must not touch the socket at all.
             // If it did, this await would hang because the retry loop's delays run on the fake clock.
             await monitor.ScanAsync().DefaultTimeout();
-            Assert.Equal(1, CountConnectAttempts(logger, socketPath));
+            Assert.Equal(1, CountConnectAttempts(sink, socketPath));
 
             var failure = await Assert.ThrowsAsync<InvalidOperationException>(() =>
                 monitor.ScanAsync(pruneOrphanedSockets: false, throwOnDiscoveryFailure: true, requireIdentifiedLiveAppHosts: true)).DefaultTimeout();
@@ -1344,7 +1351,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
             // reusing the same socket path is still picked up.
             timeProvider.Advance(TimeSpan.FromMinutes(1));
             await PumpUntilCompletedAsync(monitor.ScanAsync(), timeProvider).DefaultTimeout();
-            Assert.Equal(2, CountConnectAttempts(logger, socketPath));
+            Assert.Equal(2, CountConnectAttempts(sink, socketPath));
         }
         finally
         {
@@ -1368,30 +1375,31 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
             using var unreachableSocket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
             unreachableSocket.Bind(new UnixDomainSocketEndPoint(socketPath));
 
-            var logger = new CapturingLogger<AuxiliaryBackchannelMonitor>();
+            var sink = new TestSink();
+            var logger = new TestLogger<AuxiliaryBackchannelMonitor>(new TestLoggerFactory(sink, enabled: true));
             var timeProvider = new FakeTimeProvider();
             using var profilingTelemetry = new ProfilingTelemetry(new ConfigurationBuilder().Build());
             using var monitor = new AuxiliaryBackchannelMonitor(
                 logger, CreateExecutionContext(homeDirectory), timeProvider, profilingTelemetry, FileLoggerProvider.CreateDisabled("unused.log"));
 
             await PumpUntilCompletedAsync(monitor.ScanAsync(), timeProvider).DefaultTimeout();
-            Assert.Equal(1, CountConnectAttempts(logger, socketPath));
+            Assert.Equal(1, CountConnectAttempts(sink, socketPath));
 
             timeProvider.Advance(TimeSpan.FromMinutes(1));
 
             // The first scan claims the due retry and parks in its connect loop waiting on the fake clock.
             // Deliberately left unpumped so the claim is still in flight for the whole of the second scan.
             var claimingScan = monitor.ScanAsync();
-            await WaitForConnectAttemptsAsync(logger, socketPath, expectedAttempts: 2).DefaultTimeout();
+            await WaitForConnectAttemptsAsync(sink, socketPath, expectedAttempts: 2).DefaultTimeout();
 
             // The overlapping scan must find nothing to do. Were it to re-select the claimed socket it
             // would start a second connect loop and this await would hang, because those retry delays
             // also run on the fake clock and nothing is advancing it.
             await monitor.ScanAsync().DefaultTimeout();
-            Assert.Equal(2, CountConnectAttempts(logger, socketPath));
+            Assert.Equal(2, CountConnectAttempts(sink, socketPath));
 
             await PumpUntilCompletedAsync(claimingScan, timeProvider).DefaultTimeout();
-            Assert.Equal(2, CountConnectAttempts(logger, socketPath));
+            Assert.Equal(2, CountConnectAttempts(sink, socketPath));
         }
         finally
         {
@@ -1403,27 +1411,27 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
     /// Waits until <paramref name="expectedAttempts"/> connect attempts have been made against
     /// <paramref name="socketPath"/>, failing with the captured log rather than hanging if they never arrive.
     /// </summary>
-    private static async Task WaitForConnectAttemptsAsync(CapturingLogger<AuxiliaryBackchannelMonitor> logger, string socketPath, int expectedAttempts)
+    private static async Task WaitForConnectAttemptsAsync(TestSink sink, string socketPath, int expectedAttempts)
     {
         var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
-        while (CountConnectAttempts(logger, socketPath) < expectedAttempts)
+        while (CountConnectAttempts(sink, socketPath) < expectedAttempts)
         {
             if (DateTime.UtcNow > deadline)
             {
                 Assert.Fail(
                     $"Timed out waiting for {expectedAttempts} connect attempt(s) on '{socketPath}'. " +
-                    $"Saw {CountConnectAttempts(logger, socketPath)}. Captured log:{Environment.NewLine}" +
-                    string.Join(Environment.NewLine, logger.Entries.Select(entry => $"  [{entry.Level}/{entry.EventId}] {entry.Message}")));
+                    $"Saw {CountConnectAttempts(sink, socketPath)}. Captured log:{Environment.NewLine}" +
+                    string.Join(Environment.NewLine, sink.Writes.Select(entry => $"  [{entry.LogLevel}/{entry.EventId}] {entry.Message}")));
             }
 
             await Task.Delay(1).ConfigureAwait(false);
         }
     }
 
-    private static int CountConnectAttempts(CapturingLogger<AuxiliaryBackchannelMonitor> logger, string socketPath)
-        => logger.Entries.Count(entry =>
+    private static int CountConnectAttempts(TestSink sink, string socketPath)
+        => sink.Writes.Count(entry =>
             entry.EventId == AuxiliaryBackchannelMonitor.ConnectingToSocketEvent &&
-            entry.Message.Contains(socketPath, StringComparison.Ordinal));
+            entry.Message?.Contains(socketPath, StringComparison.Ordinal) is true);
 
     /// <summary>
     /// Creates a stand-in home directory whose generated socket paths fit the platform's AF_UNIX byte limit.
