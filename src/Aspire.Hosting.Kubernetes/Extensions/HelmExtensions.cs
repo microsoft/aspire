@@ -37,13 +37,42 @@ internal static partial class HelmExtensions
         => $"{StartDelimiter} {expression} {EndDelimiter}";
 
     public static string ToHelmParameterExpression(this string parameterName, string resourceName)
-        => $"{ValuesSegment}.{ParametersKey}.{resourceName}.{parameterName}".ToHelmValuesSectionName().ToHelmExpression();
+        => ToHelmValueExpression(ParametersKey, resourceName, parameterName);
 
     public static string ToHelmSecretExpression(this string parameterName, string resourceName)
-        => $"{ValuesSegment}.{SecretsKey}.{resourceName}.{parameterName}".ToHelmValuesSectionName().ToHelmExpression();
+        => ToHelmValueExpression(SecretsKey, resourceName, parameterName);
 
     public static string ToHelmConfigExpression(this string parameterName, string resourceName)
-        => $"{ValuesSegment}.{ConfigKey}.{resourceName}.{parameterName}".ToHelmValuesSectionName().ToHelmExpression();
+        => ToHelmValueExpression(ConfigKey, resourceName, parameterName);
+
+    private static string ToHelmValueExpression(string sectionName, string resourceName, string parameterName)
+    {
+        var section = $"{ValuesSegment}.{sectionName}.{resourceName}".ToHelmValuesSectionName();
+        var key = parameterName.ToHelmValuesSectionName();
+
+        // Go template key chains require identifiers, so use index for other keys. https://pkg.go.dev/text/template#hdr-Arguments
+        return (GoIdentifierPattern().IsMatch(key)
+            ? $"{section}.{key}"
+            : $"index {section} {ToGoStringLiteral(key)}").ToHelmExpression();
+    }
+
+    public static bool ShouldQuoteHelmStringKey(string value)
+    {
+        var normalizedValue = value.Replace("_", string.Empty, StringComparison.Ordinal);
+        var normalizedLowerValue = value.ToLowerInvariant();
+
+        // Helm's yaml.v2 resolver converts these plain scalars before Helm sees the values map.
+        // Quote them so keys such as "08", "1e3", and date-like values keep their original spelling.
+        // https://github.com/yaml/go-yaml/blob/v2.4.2/resolve.go
+        var isResolvedAsNonString = normalizedLowerValue is "" or "~" or "<<" or
+            "y" or "yes" or "true" or "on" or
+            "n" or "no" or "false" or "off" or "null" or
+            ".nan" or ".inf" or "+.inf" or "-.inf";
+
+        return isResolvedAsNonString
+            || HelmNumericScalarPattern().IsMatch(normalizedValue)
+            || HelmTimestampScalarPattern().IsMatch(value);
+    }
 
     public static string ToHelmChartName(this string applicationName)
         => applicationName.ToLowerInvariant().Replace("_", "-").Replace(".", "-");
@@ -174,6 +203,15 @@ internal static partial class HelmExtensions
                 : match.Value;
         });
     }
+
+    [GeneratedRegex(@"\A[\p{L}_][\p{L}\p{Nd}_]*\z")]
+    private static partial Regex GoIdentifierPattern();
+
+    [GeneratedRegex(@"\A[-+]?(?:[0-9]+(?:\.[0-9]*)?(?:[eE][-+]?[0-9]+)?|\.[0-9]+(?:[eE][-+]?[0-9]+)?|0[xX][0-9a-fA-F]+|0[bB][01]+|0[oO][0-7]+)\z")]
+    private static partial Regex HelmNumericScalarPattern();
+
+    [GeneratedRegex(@"\A[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}(?:\z|[Tt ].*)")]
+    private static partial Regex HelmTimestampScalarPattern();
 
     [GeneratedRegex(@"^\{\{\s*if\b")]
     internal static partial Regex HelmFlowControlPattern();

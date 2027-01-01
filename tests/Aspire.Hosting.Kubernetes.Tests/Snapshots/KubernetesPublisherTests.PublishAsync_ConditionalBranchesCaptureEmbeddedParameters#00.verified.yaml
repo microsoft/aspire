@@ -1,10 +1,10 @@
 ﻿parameters:
   myapp:
-    mode: "enabled"
+    2mode: "enabled"
 secrets:
   myapp:
     OPTIONS: ""
-    password: ""
+    2fa: ""
 config:
   env_dashboard:
     ASPIRE_DASHBOARD_TELEMETRY_OPTOUT: "true"

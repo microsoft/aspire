@@ -162,7 +162,7 @@ public sealed class ComposeFile
             .WithNamingConvention(UnderscoredNamingConvention.Instance)
             .WithTypeConverter(new UnixFileModeTypeConverter())
             .WithEventEmitter(nextEmitter => new StringSequencesFlowStyle(nextEmitter))
-            .WithEventEmitter(nextEmitter => new ForceQuotedStringsEventEmitter(nextEmitter))
+            .WithEventEmitter(nextEmitter => new ForceQuotedStringsEventEmitter(nextEmitter, null, null))
             .WithEmissionPhaseObjectGraphVisitor(args => new YamlIEnumerableSkipEmptyObjectGraphVisitor(args.InnerVisitor))
             .WithNewLine(lineEndings)
             .WithIndentedSequences()
