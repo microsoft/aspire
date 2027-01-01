@@ -101,8 +101,8 @@ public class MetricTableTests : DashboardTestContext
     }
 
     [Theory]
-    [InlineData(false, "Rate", "Requests per second", "1", "0.3")]
-    [InlineData(true, "Total", "Requests", "13", "3")]
+    [InlineData(false, "Rate", "Requests per second", "1", "0.315")]
+    [InlineData(true, "Total", "Requests", "13.14678", "3.14678")]
     public async Task Render_DeltaCounter_ShowsSummaryAndSelectedSeries(bool total, string selectedMode, string unit, string latestValue, string previousValue)
     {
         FluentUISetupHelpers.AddCommonDashboardServices(this);
@@ -113,7 +113,7 @@ public class MetricTableTests : DashboardTestContext
         var endTime = new DateTimeOffset(2025, 6, 1, 0, 0, 0, TimeSpan.Zero);
         var instrument = MetricsSetupHelpers.CreateInstrumentSummary("requests", "{request}", OtlpInstrumentType.Sum, OtlpAggregationTemporality.Delta, isMonotonic: true);
         var dimension = new DimensionScope(capacity: 100, []);
-        dimension.Values.Add(new MetricValue<long>(3, endTime.AddSeconds(-17).UtcDateTime, endTime.AddSeconds(-15).UtcDateTime));
+        dimension.Values.Add(new MetricValue<double>(3.14678, endTime.AddSeconds(-17).UtcDateTime, endTime.AddSeconds(-15).UtcDateTime));
         dimension.Values.Add(new MetricValue<long>(10, endTime.AddSeconds(-7).UtcDateTime, endTime.AddSeconds(-5).UtcDateTime));
 
         var model = new InstrumentViewModel { ShowRunningTotal = total };
@@ -122,7 +122,7 @@ public class MetricTableTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal("13", cut.Find(".metric-chart-summary-value").TextContent.Trim());
+            Assert.Equal("13.15", cut.Find(".metric-chart-summary-value").TextContent.Trim());
             Assert.Equal("Total requests in view", cut.Find(".metric-chart-summary-label").TextContent.Trim());
             Assert.Equal("1 request / sec", cut.Find(".metric-chart-current").TextContent.Trim());
             Assert.Equal(["Time", unit], cut.FindAll("th").Select(column => column.TextContent.Trim()));
