@@ -13,6 +13,22 @@ namespace Aspire.Dashboard.Tests;
 public class ChannelExtensionsTests
 {
     [Fact]
+    public async Task GetBatchesAsync_Channel_YieldsPartialBatchWhileWriterIsOpen()
+    {
+        var channel = Channel.CreateUnbounded<int>();
+        channel.Writer.TryWrite(1);
+        channel.Writer.TryWrite(2);
+        channel.Writer.TryWrite(3);
+
+        await using var reader = channel.GetBatchesAsync(maxBatchSize: 2).GetAsyncEnumerator(TestContext.Current.CancellationToken);
+
+        Assert.True(await reader.MoveNextAsync().DefaultTimeout());
+        Assert.Equal([1, 2], reader.Current);
+        Assert.True(await reader.MoveNextAsync().DefaultTimeout());
+        Assert.Equal([3], reader.Current);
+    }
+
+    [Fact]
     public async Task GetBatchesAsync_AsyncEnumerable_YieldsFullAndFinalBatches()
     {
         var batches = new List<int[]>();
