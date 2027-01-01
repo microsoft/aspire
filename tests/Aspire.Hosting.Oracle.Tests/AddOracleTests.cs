@@ -5,12 +5,51 @@ using System.Net.Sockets;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
+using Aspire.Tests.Utils;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Aspire.Hosting.Oracle.Tests;
 
-public class AddOracleTests
+public class AddOracleTests(ITestOutputHelper outputHelper)
 {
+    [Fact]
+    public async Task WithInitFilesCopiesScriptsIntoStartupDirectory()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var script = Path.Combine(workspace.Path, "01_init.sql");
+        File.WriteAllText(script, "SELECT 1 FROM DUAL;");
+
+        var oracle = builder.AddOracle("oracle").WithInitFiles(workspace.Path);
+
+        var annotation = Assert.Single(oracle.Resource.Annotations.OfType<ContainerFileSystemCallbackAnnotation>());
+        Assert.Equal("/opt/oracle/scripts/startup", annotation.DestinationPath);
+        var entries = await annotation.Callback(new() { Model = oracle.Resource, Services = TestServiceProvider.Instance }, TestContext.Current.CancellationToken);
+        var entry = Assert.IsType<ContainerFile>(Assert.Single(entries));
+        Assert.Equal("01_init.sql", entry.Name);
+        Assert.Equal(script, entry.SourcePath);
+    }
+
+    [Theory]
+    [InlineData(false, "/opt/oracle/scripts/startup")]
+    [InlineData(true, "/opt/oracle/scripts/startup/01_init.sql")]
+    public void WithInitFilesMountsScriptsInStartupDirectoryWhenPublishing(bool singleFile, string target)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var script = Path.Combine(workspace.Path, "01_init.sql");
+        File.WriteAllText(script, "SELECT 1 FROM DUAL;");
+        var source = singleFile ? script : workspace.Path;
+
+        var oracle = builder.AddOracle("oracle").WithInitFiles(source);
+
+        var mount = Assert.Single(oracle.Resource.Annotations.OfType<ContainerMountAnnotation>());
+        Assert.Equal(ContainerMountType.BindMount, mount.Type);
+        Assert.Equal(source, mount.Source);
+        Assert.Equal(target, mount.Target);
+        Assert.True(mount.IsReadOnly);
+    }
+
     [Fact]
     public void AddOracleAddsGeneratedPasswordParameterWithUserSecretsParameterDefaultInRunMode()
     {
