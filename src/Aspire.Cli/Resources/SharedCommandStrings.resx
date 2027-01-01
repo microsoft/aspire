@@ -214,12 +214,28 @@
     <comment>Help text for `--isolated` on AppHost startup commands. It randomizes ports and isolates user secrets so AppHosts in different directories can run side by side.</comment>
   </data>
   <data name="LaunchProfileOptionDescription" xml:space="preserve">
-    <value>The .NET launch profile to use when starting the AppHost</value>
-    <comment>Help text for the `--launch-profile` startup option; it names a .NET launch profile, not a deployment environment.</comment>
+    <value>The launch profile to use when starting the AppHost</value>
+    <comment>Help text for the `--launch-profile` startup option; it names a launch profile, not a deployment environment.</comment>
   </data>
   <data name="LaunchProfileNotSupported" xml:space="preserve">
     <value>The --launch-profile option is not supported for {0} AppHosts.</value>
-    <comment>Startup validation error when the selected AppHost project type does not support .NET launch profiles. {0} is the type's display name, for example `TypeScript`. Keep `--launch-profile` unchanged.</comment>
+    <comment>Startup validation error when the selected AppHost project type does not support launch profiles. {0} is the type's display name, for example `TypeScript`. Keep `--launch-profile` unchanged.</comment>
+  </data>
+  <data name="LaunchProfileNotFound" xml:space="preserve">
+    <value>The launch profile '{0}' was not found in {1}. Available profiles: {2}.</value>
+    <comment>CLI startup error when `--launch-profile` names a profile the AppHost does not define. {0} is the requested profile name (for example, `https`). {1} is the path of the file holding the profiles (for example, `src/MyApp/aspire.config.json`). {2} is a comma-separated list of profile names (for example, `http, https`).</comment>
+  </data>
+  <data name="LaunchProfileNoProfiles" xml:space="preserve">
+    <value>The launch profile '{0}' was not found: the AppHost has no launch profiles. Add them to the 'profiles' section of {1}.</value>
+    <comment>CLI startup error when `--launch-profile` is given but the AppHost defines no profiles. {0} is the requested profile name (for example, `https`). {1} is the configuration file name (for example, `aspire.config.json`); keep it and 'profiles' unchanged.</comment>
+  </data>
+  <data name="LaunchProfileAmbiguous" xml:space="preserve">
+    <value>The launch profile '{0}' matches several profiles in {1} when casing is ignored: {2}. Make the profile names distinct.</value>
+    <comment>CLI startup error when the requested profile matches more than one profile name if casing is ignored. {0} is the requested profile name (for example, `https`). {1} is the path of the file holding the profiles (for example, `src/MyApp/aspire.config.json`). {2} is a comma-separated list of the matching names (for example, `https, HTTPS`).</comment>
+  </data>
+  <data name="LaunchProfileUnsupportedCommand" xml:space="preserve">
+    <value>The launch profile '{0}' in {1} has commandName '{2}', which cannot run an AppHost. Use a profile whose commandName is 'Project' or 'Executable', or that has no commandName.</value>
+    <comment>CLI startup error when the selected profile's commandName cannot start an AppHost. {0} is the profile name (for example, `docker`). {1} is the path of the file holding the profiles (for example, `src/MyApp/aspire.config.json`). {2} is the profile's commandName (for example, `Docker`). Keep commandName, 'Project' and 'Executable' unchanged.</comment>
   </data>
   <data name="UsingAppHost" xml:space="preserve">
     <value>Using AppHost: {0}</value>

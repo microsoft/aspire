@@ -561,6 +561,34 @@ public class ProjectResourceTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task AppHostLaunchProfileSelectsTheProjectProfileWithTheSameName()
+    {
+        // The Aspire CLI names the AppHost's launch profile in DOTNET_LAUNCH_PROFILE, as dotnet run
+        // does, so a project whose first profile is http still runs with https.
+        var appBuilder = CreateBuilder(args: ["DOTNET_LAUNCH_PROFILE=https"], operation: DistributedApplicationOperation.Run);
+
+        appBuilder.AddProject<TestProjectWithHttpAndHttpsProfiles>("projectName")
+                  .WithEndpoint("https", e =>
+                  {
+                      e.AllocatedEndpoint = new(e, "localhost", e.Port!.Value, targetPortExpression: "p0");
+                  })
+                  .WithEndpoint("http", e =>
+                  {
+                      e.AllocatedEndpoint = new(e, "localhost", e.Port!.Value, targetPortExpression: "p1");
+                  });
+
+        using var app = appBuilder.Build();
+
+        var resource = Assert.Single(app.Services.GetRequiredService<DistributedApplicationModel>().GetProjectResources());
+        Assert.Equal("https", resource.GetEffectiveLaunchProfile()?.Name);
+
+        var config = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(resource, DistributedApplicationOperation.Run, TestServiceProvider.Instance).DefaultTimeout();
+
+        Assert.Equal("https://localhost:p0;http://localhost:p1", config[KnownAspNetCoreConfigNames.Urls]);
+        Assert.Equal("https", config["DOTNET_LAUNCH_PROFILE"]);
+    }
+
+    [Fact]
     public async Task ProjectWithMultipleLaunchProfileAppUrlsGetsAllUrls()
     {
         var appBuilder = CreateBuilder(operation: DistributedApplicationOperation.Run);
@@ -1235,6 +1263,26 @@ public class ProjectResourceTests(ITestOutputHelper outputHelper)
                     {
                         [KnownAspNetCoreConfigNames.Environment] = "Development"
                     }
+                }
+            };
+        }
+    }
+
+    private sealed class TestProjectWithHttpAndHttpsProfiles : BaseProjectWithProfileAndConfig
+    {
+        public TestProjectWithHttpAndHttpsProfiles()
+        {
+            Profiles = new()
+            {
+                ["http"] = new()
+                {
+                    CommandName = "Project",
+                    ApplicationUrl = "http://localhost:5031"
+                },
+                ["https"] = new()
+                {
+                    CommandName = "Project",
+                    ApplicationUrl = "https://localhost:7031;http://localhost:5031"
                 }
             };
         }
