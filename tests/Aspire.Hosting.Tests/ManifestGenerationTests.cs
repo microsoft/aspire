@@ -412,7 +412,7 @@ public class ManifestGenerationTests(ITestOutputHelper testOutputHelper)
                   "entrypoint": "/bin/sh",
                   "args": [
                     "-c",
-                    "redis-server --requirepass $REDIS_PASSWORD \u0022$@\u0022",
+                    "exec redis-server --requirepass $REDIS_PASSWORD \u0022$@\u0022",
                     "redis-server"
                   ],
                   "env": {
