@@ -11,6 +11,8 @@ param env_outputs_azure_container_registry_managed_identity_client_id string
 
 param api_containerimage string
 
+param apiwebsiteHostName string = '${take('${toLower('api')}-${uniqueString(resourceGroup().id)}', 60)}.azurewebsites.net'
+
 param env_outputs_azure_app_service_dashboard_uri string
 
 param env_outputs_azure_website_contributor_managed_identity_id string

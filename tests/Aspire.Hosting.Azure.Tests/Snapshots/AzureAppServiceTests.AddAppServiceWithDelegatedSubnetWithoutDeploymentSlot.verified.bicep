@@ -208,6 +208,8 @@ param vnet_outputs_app_service_subnet_id string
 
 param api_containerport string
 
+param apiwebsiteHostName string = '${take('${toLower('api')}-${uniqueString(resourceGroup().id)}', 60)}.azurewebsites.net'
+
 param env_outputs_azure_app_service_dashboard_uri string
 
 param env_outputs_azure_website_contributor_managed_identity_id string

@@ -223,7 +223,7 @@ public static partial class AzureAppServiceEnvironmentExtensions
             if (resource.EnableDashboard)
             {
                 // Add aspire dashboard website
-                var website = AzureAppServiceEnvironmentUtility.AddDashboard(infra, managedIdentityClientIdOutputValue, plan.Id);
+                var website = AzureAppServiceEnvironmentUtility.AddDashboard(infra, managedIdentityClientIdOutputValue, plan.Id, resource.EnableRegionalDnl);
                 if (resource.GetDelegatedSubnetId(infra) is { } delegatedSubnetId)
                 {
                     website.VirtualNetworkSubnetId = delegatedSubnetId;
@@ -231,7 +231,11 @@ public static partial class AzureAppServiceEnvironmentExtensions
 
                 infra.Add(new ProvisioningOutput("AZURE_APP_SERVICE_DASHBOARD_URI", typeof(string))
                 {
-                    Value = BicepFunction.Interpolate($"https://{AzureAppServiceEnvironmentUtility.GetDashboardHostName(resource.Name)}.azurewebsites.net")
+                    // With regional DNL the host name includes a generated hash and region suffix, so it can only
+                    // be read from the deployed site; otherwise keep the deterministic <name>.azurewebsites.net URI.
+                    Value = resource.EnableRegionalDnl
+                        ? BicepFunction.Interpolate($"https://{website.DefaultHostName}")
+                        : BicepFunction.Interpolate($"https://{AzureAppServiceEnvironmentUtility.GetDashboardHostName(resource.Name)}.azurewebsites.net")
                 });
             }
 
@@ -471,6 +475,21 @@ public static partial class AzureAppServiceEnvironmentExtensions
         ArgumentException.ThrowIfNullOrWhiteSpace(deploymentSlot);
 
         builder.Resource.DeploymentSlot = deploymentSlot;
+        return builder;
+    }
+
+    /// <summary>
+    /// Configures whether to enable regional DNL (Domain Name Label) for the website.
+    /// </summary>
+    /// <param name="builder">The AzureAppServiceEnvironmentResource to configure.</param>
+    /// <param name="enable"><see langword="true"/> to enable regional DNL host names for all App Services in the App Service Environment; otherwise, <see langword="false"/>.</param>
+    /// <returns><see cref="IResourceBuilder{T}"/></returns>
+    [AspireExport]
+    public static IResourceBuilder<AzureAppServiceEnvironmentResource> WithRegionalDnl(this IResourceBuilder<AzureAppServiceEnvironmentResource> builder, bool enable = true)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+
+        builder.Resource.EnableRegionalDnl = enable;
         return builder;
     }
 

@@ -6,7 +6,7 @@ PIPELINE DEPENDENCY GRAPH DIAGNOSTICS
 This diagnostic output shows the complete pipeline dependency graph structure.
 Use this to understand step relationships and troubleshoot execution issues.
 
-Total steps defined: 45
+Total steps defined: 46
 
 Analysis for full pipeline execution (showing all steps and their relationships)
 
@@ -29,37 +29,38 @@ Steps with no dependencies run first, followed by steps that depend on them.
  12. check-container-runtime
  13. validate-azure-login
  14. create-provisioning-context
- 15. provision-api-identity
- 16. provision-cache-kv
- 17. provision-api-roles-cache-kv
- 18. provision-cosmos-kv
- 19. provision-api-roles-cosmos-kv
- 20. provision-pg-kv
- 21. provision-api-roles-pg-kv
- 22. provision-cache
- 23. provision-cosmos
- 24. provision-env-acr
- 25. provision-env
- 26. provision-pg
- 27. login-to-acr-env-acr
- 28. push-prereq
- 29. push-api
- 30. provision-api-website
- 31. print-api-summary
- 32. provision-azure-bicep-resources
- 33. print-dashboard-url-env
- 34. deploy
- 35. deploy-api
- 36. destroy-prereq
- 37. destroy-azure-azure-environment
- 38. destroy
- 39. diagnostics
- 40. publish-prereq
- 41. publish-azure-environment
- 42. validate-appservice-config-env
- 43. publish
- 44. publish-manifest
- 45. push
+ 15. fetch-api-hostname
+ 16. provision-api-identity
+ 17. provision-cache-kv
+ 18. provision-api-roles-cache-kv
+ 19. provision-cosmos-kv
+ 20. provision-api-roles-cosmos-kv
+ 21. provision-pg-kv
+ 22. provision-api-roles-pg-kv
+ 23. provision-cache
+ 24. provision-cosmos
+ 25. provision-env-acr
+ 26. provision-env
+ 27. provision-pg
+ 28. login-to-acr-env-acr
+ 29. push-prereq
+ 30. push-api
+ 31. provision-api-website
+ 32. print-api-summary
+ 33. provision-azure-bicep-resources
+ 34. print-dashboard-url-env
+ 35. deploy
+ 36. deploy-api
+ 37. destroy-prereq
+ 38. destroy-azure-azure-environment
+ 39. destroy
+ 40. diagnostics
+ 41. publish-prereq
+ 42. publish-azure-environment
+ 43. validate-appservice-config-env
+ 44. publish
+ 45. publish-manifest
+ 46. push
 
 DETAILED STEP ANALYSIS
 ======================
@@ -129,6 +130,11 @@ Step: diagnostics
     Description: Dumps dependency graph information for troubleshooting pipeline execution.
     Dependencies: none
 
+Step: fetch-api-hostname
+    Dependencies: ✓ create-provisioning-context
+    Resource: api-website (AzureAppServiceWebSiteResource)
+    Tags: fetch-website-hostname
+
 Step: login-to-acr-env-acr
     Dependencies: ✓ provision-env-acr
     Resource: env-acr (AzureContainerRegistryResource)
@@ -181,7 +187,7 @@ Step: provision-api-roles-pg-kv
 
 Step: provision-api-website
     Description: Provisions the Azure Bicep resource api-website using Azure infrastructure.
-    Dependencies: ✓ create-provisioning-context, ✓ provision-api-identity, ✓ provision-api-roles-cache-kv, ✓ provision-api-roles-cosmos-kv, ✓ provision-api-roles-pg-kv, ✓ provision-cache, ✓ provision-cache-kv, ✓ provision-cosmos, ✓ provision-cosmos-kv, ✓ provision-env, ✓ provision-pg, ✓ provision-pg-kv, ✓ push-api
+    Dependencies: ✓ create-provisioning-context, ✓ fetch-api-hostname, ✓ provision-api-identity, ✓ provision-api-roles-cache-kv, ✓ provision-api-roles-cosmos-kv, ✓ provision-api-roles-pg-kv, ✓ provision-cache, ✓ provision-cache-kv, ✓ provision-cosmos, ✓ provision-cosmos-kv, ✓ provision-env, ✓ provision-pg, ✓ provision-pg-kv, ✓ push-api
     Resource: api-website (AzureAppServiceWebSiteResource)
     Tags: provision-infra
 
@@ -359,13 +365,13 @@ If targeting 'create-provisioning-context':
 
 If targeting 'deploy':
   Direct dependencies: build-api, create-provisioning-context, print-api-summary, print-dashboard-url-env, provision-azure-bicep-resources, validate-azure-login
-  Total steps: 27
+  Total steps: 28
   Execution order:
     [0] process-parameters | validate-build-only-container-references (parallel)
     [1] build-prereq | deploy-prereq (parallel)
     [2] build-api | validate-azure-login (parallel)
     [3] create-provisioning-context
-    [4] provision-api-identity | provision-cache-kv | provision-cosmos-kv | provision-env-acr | provision-pg-kv (parallel)
+    [4] fetch-api-hostname | provision-api-identity | provision-cache-kv | provision-cosmos-kv | provision-env-acr | provision-pg-kv (parallel)
     [5] login-to-acr-env-acr | provision-api-roles-cache-kv | provision-api-roles-cosmos-kv | provision-api-roles-pg-kv | provision-cache | provision-cosmos | provision-env | provision-pg (parallel)
     [6] push-prereq
     [7] push-api
@@ -376,13 +382,13 @@ If targeting 'deploy':
 
 If targeting 'deploy-api':
   Direct dependencies: print-api-summary
-  Total steps: 25
+  Total steps: 26
   Execution order:
     [0] process-parameters | validate-build-only-container-references (parallel)
     [1] build-prereq | deploy-prereq (parallel)
     [2] build-api | validate-azure-login (parallel)
     [3] create-provisioning-context
-    [4] provision-api-identity | provision-cache-kv | provision-cosmos-kv | provision-env-acr | provision-pg-kv (parallel)
+    [4] fetch-api-hostname | provision-api-identity | provision-cache-kv | provision-cosmos-kv | provision-env-acr | provision-pg-kv (parallel)
     [5] login-to-acr-env-acr | provision-api-roles-cache-kv | provision-api-roles-cosmos-kv | provision-api-roles-pg-kv | provision-cache | provision-cosmos | provision-env | provision-pg (parallel)
     [6] push-prereq
     [7] push-api
@@ -424,6 +430,16 @@ If targeting 'diagnostics':
   Execution order:
     [0] diagnostics
 
+If targeting 'fetch-api-hostname':
+  Direct dependencies: create-provisioning-context
+  Total steps: 6
+  Execution order:
+    [0] process-parameters | validate-build-only-container-references (parallel)
+    [1] deploy-prereq
+    [2] validate-azure-login
+    [3] create-provisioning-context
+    [4] fetch-api-hostname
+
 If targeting 'login-to-acr-env-acr':
   Direct dependencies: provision-env-acr
   Total steps: 7
@@ -445,13 +461,13 @@ If targeting 'prepare-azure-app-service-env':
 
 If targeting 'print-api-summary':
   Direct dependencies: provision-api-website
-  Total steps: 24
+  Total steps: 25
   Execution order:
     [0] process-parameters | validate-build-only-container-references (parallel)
     [1] build-prereq | deploy-prereq (parallel)
     [2] build-api | validate-azure-login (parallel)
     [3] create-provisioning-context
-    [4] provision-api-identity | provision-cache-kv | provision-cosmos-kv | provision-env-acr | provision-pg-kv (parallel)
+    [4] fetch-api-hostname | provision-api-identity | provision-cache-kv | provision-cosmos-kv | provision-env-acr | provision-pg-kv (parallel)
     [5] login-to-acr-env-acr | provision-api-roles-cache-kv | provision-api-roles-cosmos-kv | provision-api-roles-pg-kv | provision-cache | provision-cosmos | provision-env | provision-pg (parallel)
     [6] push-prereq
     [7] push-api
@@ -460,13 +476,13 @@ If targeting 'print-api-summary':
 
 If targeting 'print-dashboard-url-env':
   Direct dependencies: provision-azure-bicep-resources, provision-env
-  Total steps: 25
+  Total steps: 26
   Execution order:
     [0] process-parameters | validate-build-only-container-references (parallel)
     [1] build-prereq | deploy-prereq (parallel)
     [2] build-api | validate-azure-login (parallel)
     [3] create-provisioning-context
-    [4] provision-api-identity | provision-cache-kv | provision-cosmos-kv | provision-env-acr | provision-pg-kv (parallel)
+    [4] fetch-api-hostname | provision-api-identity | provision-cache-kv | provision-cosmos-kv | provision-env-acr | provision-pg-kv (parallel)
     [5] login-to-acr-env-acr | provision-api-roles-cache-kv | provision-api-roles-cosmos-kv | provision-api-roles-pg-kv | provision-cache | provision-cosmos | provision-env | provision-pg (parallel)
     [6] push-prereq
     [7] push-api
@@ -524,14 +540,14 @@ If targeting 'provision-api-roles-pg-kv':
     [5] provision-api-roles-pg-kv
 
 If targeting 'provision-api-website':
-  Direct dependencies: create-provisioning-context, provision-api-identity, provision-api-roles-cache-kv, provision-api-roles-cosmos-kv, provision-api-roles-pg-kv, provision-cache, provision-cache-kv, provision-cosmos, provision-cosmos-kv, provision-env, provision-pg, provision-pg-kv, push-api
-  Total steps: 23
+  Direct dependencies: create-provisioning-context, fetch-api-hostname, provision-api-identity, provision-api-roles-cache-kv, provision-api-roles-cosmos-kv, provision-api-roles-pg-kv, provision-cache, provision-cache-kv, provision-cosmos, provision-cosmos-kv, provision-env, provision-pg, provision-pg-kv, push-api
+  Total steps: 24
   Execution order:
     [0] process-parameters | validate-build-only-container-references (parallel)
     [1] build-prereq | deploy-prereq (parallel)
     [2] build-api | validate-azure-login (parallel)
     [3] create-provisioning-context
-    [4] provision-api-identity | provision-cache-kv | provision-cosmos-kv | provision-env-acr | provision-pg-kv (parallel)
+    [4] fetch-api-hostname | provision-api-identity | provision-cache-kv | provision-cosmos-kv | provision-env-acr | provision-pg-kv (parallel)
     [5] login-to-acr-env-acr | provision-api-roles-cache-kv | provision-api-roles-cosmos-kv | provision-api-roles-pg-kv | provision-cache | provision-cosmos | provision-env | provision-pg (parallel)
     [6] push-prereq
     [7] push-api
@@ -539,13 +555,13 @@ If targeting 'provision-api-website':
 
 If targeting 'provision-azure-bicep-resources':
   Direct dependencies: create-provisioning-context, deploy-prereq, provision-api-identity, provision-api-roles-cache-kv, provision-api-roles-cosmos-kv, provision-api-roles-pg-kv, provision-api-website, provision-cache, provision-cache-kv, provision-cosmos, provision-cosmos-kv, provision-env, provision-env-acr, provision-pg, provision-pg-kv
-  Total steps: 24
+  Total steps: 25
   Execution order:
     [0] process-parameters | validate-build-only-container-references (parallel)
     [1] build-prereq | deploy-prereq (parallel)
     [2] build-api | validate-azure-login (parallel)
     [3] create-provisioning-context
-    [4] provision-api-identity | provision-cache-kv | provision-cosmos-kv | provision-env-acr | provision-pg-kv (parallel)
+    [4] fetch-api-hostname | provision-api-identity | provision-cache-kv | provision-cosmos-kv | provision-env-acr | provision-pg-kv (parallel)
     [5] login-to-acr-env-acr | provision-api-roles-cache-kv | provision-api-roles-cosmos-kv | provision-api-roles-pg-kv | provision-cache | provision-cosmos | provision-env | provision-pg (parallel)
     [6] push-prereq
     [7] push-api

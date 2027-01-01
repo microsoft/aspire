@@ -13,6 +13,10 @@ param env_outputs_azure_container_registry_managed_identity_client_id string
 
 param api_containerimage string
 
+param apiwebsiteHostName string = '${take('${toLower('api')}-${uniqueString(resourceGroup().id)}', 60)}.azurewebsites.net'
+
+param apiwebsiteSlotHostName string = '${take('${take('${toLower('api')}-${uniqueString(resourceGroup().id)}', 40)}-${toLower(slot)}', 59)}.azurewebsites.net'
+
 @onlyIfNotExists()
 resource mainContainer 'Microsoft.Web/sites/sitecontainers@2025-03-01' = {
   name: 'main'

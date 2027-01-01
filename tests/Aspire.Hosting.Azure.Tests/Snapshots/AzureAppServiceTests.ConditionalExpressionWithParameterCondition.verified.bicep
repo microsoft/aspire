@@ -13,6 +13,8 @@ param api_containerimage string
 
 param api_containerport string
 
+param apiwebsiteHostName string = '${take('${toLower('api')}-${uniqueString(resourceGroup().id)}', 60)}.azurewebsites.net'
+
 param enable_feature_value string
 
 param env_outputs_azure_app_service_dashboard_uri string
