@@ -105,7 +105,7 @@ public class EFBuildCustomizationWarningTests
             Assert.Empty(warnings);
         }
         Assert.Equal(
-            ExpectedArguments(executor, migrations.Resource, "database", "update", noBuild: true),
+            ExpectedArguments(migrations.Resource, "database", "update", noBuild: true),
             Assert.Single(tool.Invocations));
     }
 
@@ -169,7 +169,7 @@ public class EFBuildCustomizationWarningTests
         Assert.Equal(0, callbackCalls);
         Assert.Equal(ExpectedWarning("migrations", bundle ? "bundle" : "script", "'api'"),
             Assert.Single(sink.Writes, write => write.LogLevel == LogLevel.Warning).Message);
-        var expected = ExpectedArguments(executor, migrations.Resource, "migrations", bundle ? "bundle" : "script", noBuild: false);
+        var expected = ExpectedArguments(migrations.Resource, "migrations", bundle ? "bundle" : "script", noBuild: false);
         expected.AddRange(bundle ? ["--target-runtime", "linux-x64", "--self-contained", "--force"] : ["--idempotent"]);
         Assert.Equal(expected, Assert.Single(tool.Invocations));
     }
@@ -200,7 +200,7 @@ public class EFBuildCustomizationWarningTests
     }
 
     private static List<string> ExpectedArguments(
-        EFCoreOperationExecutor executor, EFMigrationResource migrations, string command, string subCommand, bool noBuild)
+        EFMigrationResource migrations, string command, string subCommand, bool noBuild)
     {
         var args = new List<string> { command, subCommand };
         if (noBuild)
@@ -217,10 +217,6 @@ public class EFBuildCustomizationWarningTests
         if (!string.IsNullOrEmpty(configuration))
         {
             args.AddRange(["--configuration", configuration]);
-        }
-        if (executor.ResolvedFramework is not null)
-        {
-            args.AddRange(["--framework", executor.ResolvedFramework]);
         }
 
         return args;
