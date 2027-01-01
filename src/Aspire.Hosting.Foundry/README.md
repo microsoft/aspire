@@ -109,6 +109,63 @@ const chat = await foundry
 
 The endpoint must be reachable from the AppHost and every consuming resource. Set `LocalModelId` to the identifier reported by the remote service when the deployment's model name is an alias.
 
+## Managed compute deployments (experimental)
+
+Use managed compute deployments to host open-weight models from the Azure Hugging Face registry on dedicated GPUs in your Microsoft Foundry account. Each deployment uses a `Microsoft.CognitiveServices/accounts/managedComputeDeployments` resource with the `GlobalManagedCompute` SKU, and the model serves an OpenAI-compatible API.
+
+> [!WARNING]
+> A managed compute deployment bills per GPU hour from the moment it's created until it's deleted, including when no requests are sent. Stopping the AppHost doesn't delete it. Your subscription also needs GPU quota for the selected accelerator.
+
+These APIs are experimental and only available from C#. Suppress the `ASPIREFOUNDRY001` diagnostic to use them:
+
+```csharp
+#pragma warning disable ASPIREFOUNDRY001
+
+var foundry = builder.AddFoundry("foundry");
+
+var gemma = foundry.AddManagedComputeDeployment(
+                        "gemma",
+                        huggingFaceId: "google/gemma-4-26B-A4B-it",
+                        version: "7",
+                        deploymentTemplate: "google--gemma-4-26b-a4b-it--256k-nvidia-a100")
+                   .WithInstances(1);
+
+var myService = builder.AddDotnetProject("myservice", "../MyService/MyService.csproj")
+                       .WithReference(gemma)
+                       .WaitFor(gemma);
+```
+
+The accelerator type is inferred from the deployment template name. Pass `acceleratorType` explicitly when it can't be inferred.
+
+To describe a model with several deployment templates, create a `FoundryManagedComputeModel` and select a template by name or suffix with `WithDeploymentTemplate`:
+
+```csharp
+using Aspire.Hosting.Foundry;
+
+var model = new FoundryManagedComputeModel
+{
+    Name = "google--gemma-4-26b-a4b-it",
+    Version = "7",
+    HuggingFaceId = "google/gemma-4-26B-A4B-it",
+    DeploymentTemplates =
+    [
+        FoundryManagedComputeDeploymentTemplate.FromName("google--gemma-4-26b-a4b-it--256k-nvidia-a100")!,
+        FoundryManagedComputeDeploymentTemplate.FromName("google--gemma-4-26b-a4b-it--256k-nvidia-h100")!,
+    ],
+    DefaultDeploymentTemplate = "google--gemma-4-26b-a4b-it--256k-nvidia-a100",
+};
+
+var gemma = foundry.AddManagedComputeDeployment("gemma", model)
+                   .WithDeploymentTemplate("256k-nvidia-h100");
+```
+
+Managed compute deployments aren't supported with `RunAsFoundryLocal()`. Referencing a deployment grants the consumer the Foundry account's default data-plane roles. The deployment exposes the same connection properties as a [Microsoft Foundry deployment](#microsoft-foundry-deployment), with `Format` set to `HuggingFace`, plus:
+
+| Property Name | Description |
+|---------------|-------------|
+| `Deployment` | The deployment name |
+| `OpenAIBaseUri` | The OpenAI v1 endpoint, with the format `https://<resource_name>.services.ai.azure.com/openai/v1` |
+
 ## Connection Properties
 
 When you reference Microsoft Foundry resources using `WithReference`, the following connection properties are made available to the consuming project:

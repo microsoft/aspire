@@ -220,6 +220,7 @@ public static class FoundryExtensions
 
         var resource = builder.Resource;
         ThrowIfProjectsConfiguredForLocal(builder, resource);
+        ThrowIfManagedComputeDeploymentsConfiguredForLocal(builder, resource);
         resource.Annotations.Add(new EmulatorResourceAnnotation());
         resource.ApiKey = FoundryLocalService.ApiKey;
         resource.EmulatorServiceUri = existingEndpoint;
@@ -268,6 +269,19 @@ public static class FoundryExtensions
             throw new InvalidOperationException(LocalProjectsNotSupportedMessage);
         }
     }
+
+    // AddManagedComputeDeployment rejects an emulated parent, but RunAsFoundryLocal can also be called afterwards.
+#pragma warning disable ASPIREFOUNDRY001 // Type is for evaluation purposes only and is subject to change or removal in future updates.
+    private static void ThrowIfManagedComputeDeploymentsConfiguredForLocal(IResourceBuilder<FoundryResource> builder, FoundryResource resource)
+    {
+        if (builder.ApplicationBuilder.Resources
+            .OfType<FoundryManagedComputeDeploymentResource>()
+            .Any(deployment => ReferenceEquals(deployment.Parent, resource)))
+        {
+            throw new InvalidOperationException(FoundryManagedComputeExtensions.LocalNotSupportedMessage);
+        }
+    }
+#pragma warning restore ASPIREFOUNDRY001
 
     /// <summary>
     /// Assigns the specified roles to the given resource, granting it the necessary permissions
