@@ -58,3 +58,5 @@ output name string = workergroup.name
 output location string = workergroup.location
 
 output imagePullIdentityClientId string = workergroup_mi.properties.clientId
+
+output AZURE_CONTAINER_REGISTRY_MANAGED_IDENTITY_ID string = workergroup_mi.id

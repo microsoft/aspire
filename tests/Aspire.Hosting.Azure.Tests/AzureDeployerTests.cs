@@ -501,6 +501,81 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
+    public async Task DeployAsync_HoldsContainerAppsUntilEnvironmentAcrPullGrantIsVisible()
+    {
+        var principalId = Guid.Parse("aaaaaaaa-1111-2222-3333-444444444444");
+        var identityId = GetTestResourceId("/providers/Microsoft.ManagedIdentity/userAssignedIdentities/env-mi");
+        var registryId = GetTestResourceId("/providers/Microsoft.ContainerRegistry/registries/testregistry");
+        var grantVisible = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var deploymentsStarted = new System.Collections.Concurrent.ConcurrentQueue<(string Name, bool GrantVisible)>();
+        var armClient = new TestArmClient(deploymentName =>
+        {
+            // Outputs are read as soon as a deployment finishes, so an api deployment released before the
+            // grant is visible records false here.
+            deploymentsStarted.Enqueue((deploymentName, grantVisible.Task.IsCompleted));
+            return deploymentName switch
+            {
+                string name when name.StartsWith("env-acr") => new Dictionary<string, object>
+                {
+                    ["id"] = new { type = "String", value = registryId },
+                    ["name"] = new { type = "String", value = "testregistry" },
+                    ["loginServer"] = new { type = "String", value = "testregistry.azurecr.io" }
+                },
+                string name when name.StartsWith("env") => new Dictionary<string, object>
+                {
+                    ["AZURE_CONTAINER_REGISTRY_NAME"] = new { type = "String", value = "testregistry" },
+                    ["AZURE_CONTAINER_REGISTRY_ENDPOINT"] = new { type = "String", value = "testregistry.azurecr.io" },
+                    ["AZURE_CONTAINER_REGISTRY_MANAGED_IDENTITY_ID"] = new { type = "String", value = identityId },
+                    ["AZURE_CONTAINER_APPS_ENVIRONMENT_DEFAULT_DOMAIN"] = new { type = "String", value = "test.westus.azurecontainerapps.io" },
+                    ["AZURE_CONTAINER_APPS_ENVIRONMENT_ID"] = new { type = "String", value = GetTestResourceId("/providers/Microsoft.App/managedEnvironments/testenv") }
+                },
+                _ => []
+            };
+        });
+        armClient.UserAssignedIdentityPrincipalIds[identityId] = principalId.ToString();
+        // The environment's inline AcrPull grant stays invisible until the test releases it.
+        armClient.RoleAssignments.GetAllAsyncResultsFactory = _ => grantVisible.Task.IsCompleted
+            ? [ProvisioningTestHelpers.CreateRoleAssignmentData(principalId, global::Azure.Provisioning.ContainerRegistry.ContainerRegistryBuiltInRole.AcrPull.ToString())]
+            : [];
+
+        var reporter = new TestPipelineActivityReporter(testOutputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper, step: WellKnownPipelineSteps.Deploy);
+        ConfigureTestServices(builder, armClientProvider: new TestArmClientProvider(armClient), activityReporter: reporter);
+        builder.Services.AddSingleton(new RoleAssignmentPropagationWaiter(TimeProvider.System)
+        {
+            MaxAttempts = 10_000,
+            PollInterval = TimeSpan.FromMilliseconds(10)
+        });
+
+        builder.AddAzureContainerAppEnvironment("env");
+        builder.AddAzureEnvironment();
+        builder.AddContainer("api", "my-api-image:latest");
+
+        using var app = builder.Build();
+        var release = Task.Run(async () =>
+        {
+            // Keep the grant invisible across several polls, which leaves the pipeline time to start the api
+            // deployment if the environment step didn't wait for the grant.
+            while (armClient.RoleAssignments.GetAllAsyncCallCount < 20)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(10));
+            }
+            grantVisible.SetResult();
+        });
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
+        await release.DefaultTimeout();
+
+        Assert.NotEqual(CompletionState.CompletedWithError, reporter.ResultCompletionState);
+        Assert.True(armClient.RoleAssignments.GetAllAsyncCallCount >= 20);
+        Assert.Equal($"principalId eq '{principalId:D}'", armClient.RoleAssignments.LastFilter);
+        Assert.Equal(registryId, armClient.LastRoleAssignmentsScope?.ToString());
+        var apiDeployments = deploymentsStarted.Where(deployment => deployment.Name.StartsWith("api", StringComparison.Ordinal)).ToList();
+        Assert.NotEmpty(apiDeployments);
+        Assert.All(apiDeployments, deployment => Assert.True(deployment.GrantVisible, $"{deployment.Name} started before the AcrPull grant was visible."));
+    }
+
+    [Fact]
     public async Task DeployAsync_WithDockerfile_Works()
     {
         // Arrange

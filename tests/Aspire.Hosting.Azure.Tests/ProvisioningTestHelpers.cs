@@ -5,6 +5,7 @@
 #pragma warning disable CS0618 // Type or member is obsolete
 
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -35,6 +36,13 @@ namespace Aspire.Hosting.Azure.Tests;
 /// </summary>
 internal static class ProvisioningTestHelpers
 {
+    public static RoleAssignmentData CreateRoleAssignmentData(Guid principalId, string roleId)
+    {
+        return ArmAuthorizationModelFactory.RoleAssignmentData(
+            roleDefinitionId: new ResourceIdentifier($"/subscriptions/12345678-1234-1234-1234-123456789012/providers/Microsoft.Authorization/roleDefinitions/{roleId}"),
+            principalId: principalId);
+    }
+
     /// <summary>
     /// Creates a test-friendly ProvisioningContext.
     /// </summary>
@@ -217,6 +225,10 @@ internal sealed class TestArmClient : IArmClient
     private readonly bool _resourceGroupLookupReturnsNotFound;
 
     public TestRoleAssignmentCollection RoleAssignments { get; } = new();
+
+    public Dictionary<string, string> UserAssignedIdentityPrincipalIds { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public ResourceIdentifier? LastRoleAssignmentsScope { get; private set; }
     public Queue<object?> DeploymentProbeResults { get; } = new();
     public Queue<AzureDeploymentState?> DeploymentStates { get; } = new();
     public Exception? GetDeploymentException { get; set; }
@@ -383,8 +395,12 @@ internal sealed class TestArmClient : IArmClient
 
     public IRoleAssignmentCollection GetRoleAssignments(ResourceIdentifier scope)
     {
+        LastRoleAssignmentsScope = scope;
         return RoleAssignments;
     }
+
+    public Task<string?> GetUserAssignedIdentityPrincipalIdAsync(string identityResourceId, CancellationToken cancellationToken = default)
+        => Task.FromResult(UserAssignedIdentityPrincipalIds.TryGetValue(identityResourceId, out var principalId) ? principalId : null);
 
     public Task<bool> ResourceExistsAsync(string resourceId, CancellationToken cancellationToken = default)
     {
@@ -728,6 +744,52 @@ internal sealed class TestRoleAssignmentCollection : IRoleAssignmentCollection
 
         return Task.FromResult<ArmOperation<RoleAssignmentResource>>(new TestArmOperation<RoleAssignmentResource>(default!));
     }
+
+    /// <summary>
+    /// Role assignments returned by <see cref="GetAllAsync"/> when <see cref="GetAllAsyncResultsFactory"/> is not set.
+    /// </summary>
+    public List<RoleAssignmentData> AssignmentsToReturn { get; } = [];
+
+    /// <summary>
+    /// Optional per-call override, keyed by the 1-based call number, used to simulate role assignments
+    /// only becoming visible after a number of polling attempts.
+    /// </summary>
+    public Func<int, IEnumerable<RoleAssignmentData>>? GetAllAsyncResultsFactory { get; set; }
+
+    public int GetAllAsyncCallCount { get; private set; }
+
+    public string? LastFilter { get; private set; }
+
+    public async IAsyncEnumerable<RoleAssignmentResource> GetAllAsync(
+        string? filter = null,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        GetAllAsyncCallCount++;
+        LastFilter = filter;
+
+        // Yield so the method genuinely runs asynchronously, matching the real SDK's paged behavior.
+        await Task.Yield();
+
+        var results = GetAllAsyncResultsFactory?.Invoke(GetAllAsyncCallCount) ?? AssignmentsToReturn;
+
+        foreach (var data in results)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            yield return new TestRoleAssignmentResource(data);
+        }
+    }
+}
+
+/// <summary>
+/// Test double for <see cref="RoleAssignmentResource"/> that returns preset data without requiring a
+/// real <see cref="ArmClient"/> backing it. The SDK exposes a virtual <c>Data</c> getter specifically to
+/// support this kind of mocking.
+/// </summary>
+internal sealed class TestRoleAssignmentResource(RoleAssignmentData data) : RoleAssignmentResource
+{
+    public override RoleAssignmentData Data => data;
+
+    public override bool HasData => true;
 }
 
 /// <summary>

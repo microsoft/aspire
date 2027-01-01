@@ -62,6 +62,14 @@ public class AzureProvisioningResource(string name, Action<AzureResourceInfrastr
         var prefix = this.GetBicepIdentifier();
         var existingResource = AddAsExistingResource(infra);
 
+        // Record what the role assignment module grants so provisioning can wait for the grants to become
+        // visible. Most modules already know their roles when they're created, but some, such as the existing
+        // AKS cluster's kubelet grant, only supply them through this callback.
+        if (infra.AspireResource is AzureRoleAssignmentResource roleAssignmentResource)
+        {
+            roleAssignmentResource.Roles = new HashSet<RoleDefinition>(roleAssignmentResource.Roles.Concat(roleAssignmentContext.Roles));
+        }
+
         foreach (var role in roleAssignmentContext.Roles)
         {
             infra.Add(

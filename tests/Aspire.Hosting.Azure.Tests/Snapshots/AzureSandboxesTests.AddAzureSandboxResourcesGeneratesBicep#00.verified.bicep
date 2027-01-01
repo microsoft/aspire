@@ -61,3 +61,5 @@ output name string = hostgroup.name
 output location string = hostgroup.location
 
 output imagePullIdentityClientId string = hostgroup_mi.properties.clientId
+
+output AZURE_CONTAINER_REGISTRY_MANAGED_IDENTITY_ID string = hostgroup_mi.id

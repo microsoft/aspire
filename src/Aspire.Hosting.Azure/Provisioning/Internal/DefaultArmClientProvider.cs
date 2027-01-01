@@ -221,6 +221,23 @@ internal sealed class DefaultArmClientProvider : IArmClientProvider
             }
         }
 
+        public async Task<string?> GetUserAssignedIdentityPrincipalIdAsync(string identityResourceId, CancellationToken cancellationToken = default)
+        {
+            var resource = armClient.GetGenericResource(new ResourceIdentifier(identityResourceId));
+            var response = await resource.GetAsync(cancellationToken).ConfigureAwait(false);
+
+            // User-assigned identity properties look like:
+            //   { "tenantId": "<guid>", "principalId": "<guid>", "clientId": "<guid>" }
+            // https://learn.microsoft.com/rest/api/managedidentity/user-assigned-identities/get
+            var properties = response.Value.Data.Properties;
+            if (properties is null)
+            {
+                return null;
+            }
+
+            return JsonNode.Parse(properties.ToString())?["principalId"]?.GetValue<string>();
+        }
+
         public async Task DeleteResourceAsync(string resourceId, CancellationToken cancellationToken = default)
         {
             var resourceIdentifier = new ResourceIdentifier(resourceId);

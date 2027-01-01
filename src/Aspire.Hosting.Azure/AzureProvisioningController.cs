@@ -78,6 +78,7 @@ internal sealed class AzureProvisioningController(
     IAzureProvisioningOptionsManager provisioningOptionsManager,
     ResourceNotificationService notificationService,
     ResourceLoggerService loggerService,
+    RoleAssignmentPropagationWaiter roleAssignmentPropagationWaiter,
     ILogger<AzureProvisioningController> logger)
 {
     internal const string ForgetStateCommandName = "forget-state";
@@ -129,6 +130,7 @@ internal sealed class AzureProvisioningController(
         SingleReader = true,
         SingleWriter = false
     });
+    private readonly RoleAssignmentPropagationWaiter _roleAssignmentPropagationWaiter = roleAssignmentPropagationWaiter;
     private readonly ILogger<AzureProvisioningController> _logger = logger;
     private readonly TimeProvider _timeProvider = serviceProvider.GetService<TimeProvider>() ?? TimeProvider.System;
     private readonly object _operationStateLock = new();
@@ -4175,7 +4177,8 @@ internal sealed class AzureProvisioningController(
 
                     var provisioningContext = await provisioningContextLazy.Value.ConfigureAwait(false);
 
-                    if (!await bicepProvisioner.ReconcileDeploymentStateAsync(bicepResource, provisioningContext, cancellationToken).ConfigureAwait(false))
+                    var wasAlreadyDeployed = await bicepProvisioner.ReconcileDeploymentStateAsync(bicepResource, provisioningContext, cancellationToken).ConfigureAwait(false);
+                    if (!wasAlreadyDeployed)
                     {
                         // The provisioner owns Bicep compilation, state persistence, and ARM operations.
                         // The controller is responsible for sequencing, cancellation, and publishing the
@@ -4185,6 +4188,11 @@ internal sealed class AzureProvisioningController(
                             provisioningContext,
                             cancellationToken).ConfigureAwait(false);
                     }
+
+                    // Wait for RBAC readiness for role assignment resources and image pull identity grants
+                    // in Azure compute environments, but only after a fresh or reconciled ARM deployment.
+                    // Resources configured from cached outputs short-circuit earlier and never reach this branch.
+                    await _roleAssignmentPropagationWaiter.WaitAsync(bicepResource, provisioningContext, resourceLogger, cancellationToken).ConfigureAwait(false);
 
                     CompleteProvisioning(resource.AzureResource);
                     await PublishConnectionStringAvailableEventAsync(resource.Resource, parentChildLookup, cancellationToken).ConfigureAwait(false);

@@ -1069,6 +1069,74 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
     }
 
     [Fact]
+    public async Task EnsureProvisionedAsync_HoldsFreshRoleAssignmentAndItsTargetUntilAssignmentIsVisible()
+    {
+        var builder = CreateBuilder(isRunMode: true);
+        var principal = new AzurePrincipal(Guid.Parse("aaaaaaaa-1111-2222-3333-444444444444"), "test@example.com");
+        var armClient = new TestArmClient();
+        var assignmentsVisible = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        builder.Configuration["Azure:SubscriptionId"] = "12345678-1234-1234-1234-123456789012";
+        builder.Configuration["Azure:Location"] = "westus2";
+        builder.Configuration["Azure:ResourceGroup"] = "test-rg";
+        AddTestAzureProvisioning(
+            builder,
+            armClientProvider: new TestArmClientProvider(armClient),
+            bicepProvisioner: new PrincipalBindingTestBicepProvisioner(),
+            provisioningContextProvider: new TestProvisioningContextProvider(
+                ProvisioningTestHelpers.CreateTestProvisioningContext(armClient: armClient, principal: principal)));
+        builder.Services.AddSingleton(new RoleAssignmentPropagationWaiter(TimeProvider.System)
+        {
+            MaxAttempts = 10_000,
+            PollInterval = TimeSpan.FromMilliseconds(10)
+        });
+
+        var storage = builder.AddAzureStorage("storage");
+
+        using var app = builder.Build();
+
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var preparer = new AzureResourcePreparer(
+            app.Services.GetRequiredService<IOptions<AzureProvisioningOptions>>(),
+            app.Services.GetRequiredService<DistributedApplicationExecutionContext>());
+        var controller = app.Services.GetRequiredService<AzureProvisioningController>();
+
+        await preparer.OnBeforeStartAsync(new BeforeStartEvent(app.Services, model), CancellationToken.None);
+
+        // In run mode the developer's principal receives the storage data roles through a global grant.
+        var roleAssignments = Assert.Single(model.Resources.OfType<AzureRoleAssignmentResource>(), r => r.TargetAzureResource == storage.Resource);
+        Assert.Null(roleAssignments.IdentityResource);
+        Assert.NotEmpty(roleAssignments.Roles);
+        armClient.RoleAssignments.GetAllAsyncResultsFactory = _ => assignmentsVisible.Task.IsCompleted
+            ? [.. roleAssignments.Roles.Select(role => ProvisioningTestHelpers.CreateRoleAssignmentData(principal.Id, role.Id))]
+            : [];
+
+        var provisioningTask = controller.EnsureProvisionedAsync(model, CancellationToken.None);
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        while (armClient.RoleAssignments.GetAllAsyncCallCount < 2)
+        {
+            Assert.False(provisioningTask.IsCompleted, "Provisioning completed before the role assignment became visible.");
+            await Task.Delay(TimeSpan.FromMilliseconds(10), timeout.Token);
+        }
+
+        Assert.Equal($"principalId eq '{principal.Id:D}'", armClient.RoleAssignments.LastFilter);
+        Assert.False(roleAssignments.ProvisioningTaskCompletionSource!.Task.IsCompleted);
+        Assert.False(provisioningTask.IsCompleted);
+        // Storage's dependents wait for it to be Running, so it must not get there while its grant is invisible.
+        var notifications = app.Services.GetRequiredService<ResourceNotificationService>();
+        Assert.True(storage.Resource.ProvisioningTaskCompletionSource!.Task.IsCompletedSuccessfully);
+        Assert.True(notifications.TryGetCurrentState(storage.Resource.Name, out var heldStorage));
+        Assert.NotEqual(KnownResourceStates.Running, heldStorage.Snapshot.State?.Text);
+
+        assignmentsVisible.SetResult();
+
+        await provisioningTask.WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.True(roleAssignments.ProvisioningTaskCompletionSource.Task.IsCompletedSuccessfully);
+        await notifications.WaitForResourceAsync(storage.Resource.Name, KnownResourceStates.Running).WaitAsync(TimeSpan.FromSeconds(30));
+    }
+
+    [Fact]
     public async Task RunModeInitializeResource_ProvisionsAzureResourcesAfterPrepareStep()
     {
         var builder = CreateBuilder(isRunMode: true);
@@ -2032,6 +2100,7 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
             sp.GetRequiredService<IAzureProvisioningOptionsManager>(),
             sp.GetRequiredService<ResourceNotificationService>(),
             sp.GetRequiredService<ResourceLoggerService>(),
+            new RoleAssignmentPropagationWaiter(TimeProvider.System),
             sp.GetRequiredService<ILogger<AzureProvisioningController>>()));
 
         var storage = builder.AddBicepTemplateString("storage", "resource storage 'Microsoft.Storage/storageAccounts@2024-01-01' = {}");
@@ -2990,6 +3059,7 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
             sp.GetRequiredService<IAzureProvisioningOptionsManager>(),
             sp.GetRequiredService<ResourceNotificationService>(),
             sp.GetRequiredService<ResourceLoggerService>(),
+            new RoleAssignmentPropagationWaiter(TimeProvider.System),
             sp.GetRequiredService<ILogger<AzureProvisioningController>>()));
 
         var storage = builder.AddAzureStorage("storage");
@@ -3079,6 +3149,7 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
             sp.GetRequiredService<IAzureProvisioningOptionsManager>(),
             sp.GetRequiredService<ResourceNotificationService>(),
             sp.GetRequiredService<ResourceLoggerService>(),
+            new RoleAssignmentPropagationWaiter(TimeProvider.System),
             sp.GetRequiredService<ILogger<AzureProvisioningController>>()));
 
         var storage = builder.AddBicepTemplateString("storage", "resource storage 'Microsoft.Storage/storageAccounts@2024-01-01' = {}");
@@ -3189,6 +3260,7 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
             sp.GetRequiredService<IAzureProvisioningOptionsManager>(),
             sp.GetRequiredService<ResourceNotificationService>(),
             sp.GetRequiredService<ResourceLoggerService>(),
+            new RoleAssignmentPropagationWaiter(TimeProvider.System),
             sp.GetRequiredService<ILogger<AzureProvisioningController>>()));
 
         var storage = builder.AddAzureStorage("storage");
@@ -4460,6 +4532,7 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
             sp.GetRequiredService<IAzureProvisioningOptionsManager>(),
             sp.GetRequiredService<ResourceNotificationService>(),
             sp.GetRequiredService<ResourceLoggerService>(),
+            new RoleAssignmentPropagationWaiter(TimeProvider.System),
             sp.GetRequiredService<ILogger<AzureProvisioningController>>()));
 
         var keyVault = builder.AddBicepTemplateString("kv3", "resource kv 'Microsoft.KeyVault/vaults@2024-11-01' = {}");
@@ -4540,6 +4613,7 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
             sp.GetRequiredService<IAzureProvisioningOptionsManager>(),
             sp.GetRequiredService<ResourceNotificationService>(),
             sp.GetRequiredService<ResourceLoggerService>(),
+            new RoleAssignmentPropagationWaiter(TimeProvider.System),
             sp.GetRequiredService<ILogger<AzureProvisioningController>>()));
 
         var keyVault = builder.AddBicepTemplateString("kv3", "resource kv 'Microsoft.KeyVault/vaults@2024-11-01' = {}");
@@ -4623,6 +4697,9 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
         var postgres = builder.AddAzurePostgresFlexibleServer("pg")
             .WithPasswordAuthentication();
 
+        // This test's provisioner doesn't bind principalId, so the waiter checks the deploying principal's
+        // global grants against a fake that never lists them. Don't spend the default propagation budget.
+        builder.Services.AddSingleton(new RoleAssignmentPropagationWaiter(TimeProvider.System) { PollInterval = TimeSpan.Zero });
         using var app = builder.Build();
 
         var model = app.Services.GetRequiredService<DistributedApplicationModel>();
@@ -5897,6 +5974,9 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
         public Task<bool> ResourceExistsAsync(string resourceId, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
+        public Task<string?> GetUserAssignedIdentityPrincipalIdAsync(string identityResourceId, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
         public Task DeleteResourceAsync(string resourceId, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
@@ -6018,6 +6098,31 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
 
             return Task.CompletedTask;
         }
+    }
+
+    private sealed class PrincipalBindingTestBicepProvisioner : IBicepProvisioner
+    {
+        public Task<bool> ConfigureResourceAsync(AzureBicepResource resource, CancellationToken cancellationToken) => Task.FromResult(false);
+
+        public Task GetOrCreateResourceAsync(AzureBicepResource resource, ProvisioningContext context, CancellationToken cancellationToken)
+        {
+            // Mirrors BicepProvisioner, which binds an unset principalId parameter to the provisioning principal.
+            if (resource.Parameters.TryGetValue(AzureBicepResource.KnownParameters.PrincipalId, out var principalId) && principalId is null)
+            {
+                resource.Parameters[AzureBicepResource.KnownParameters.PrincipalId] = context.Principal.Id;
+            }
+
+            resource.Outputs["id"] = $"/subscriptions/12345678-1234-1234-1234-123456789012/resourceGroups/test-rg/providers/Microsoft.Storage/storageAccounts/{resource.Name}";
+            resource.Outputs["name"] = resource.Name;
+            resource.Outputs["blobEndpoint"] = "https://storage.blob.core.windows.net/";
+            resource.Outputs["queueEndpoint"] = "https://storage.queue.core.windows.net/";
+            resource.Outputs["tableEndpoint"] = "https://storage.table.core.windows.net/";
+            resource.Outputs["dataLakeEndpoint"] = "https://storage.dfs.core.windows.net/";
+            return Task.CompletedTask;
+        }
+
+        public Task<bool> ReconcileDeploymentStateAsync(AzureBicepResource resource, ProvisioningContext context, CancellationToken cancellationToken)
+            => Task.FromResult(false);
     }
 
     private sealed class TestBicepProvisioner : IBicepProvisioner
@@ -6449,6 +6554,9 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
         public Task<bool> ResourceExistsAsync(string resourceId, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
+        public Task<string?> GetUserAssignedIdentityPrincipalIdAsync(string identityResourceId, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
         public Task DeleteResourceAsync(string resourceId, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
@@ -6534,6 +6642,9 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
         public Task<bool> ResourceExistsAsync(string resourceId, CancellationToken cancellationToken = default)
             => Task.FromResult(true);
 
+        public Task<string?> GetUserAssignedIdentityPrincipalIdAsync(string identityResourceId, CancellationToken cancellationToken = default)
+            => Task.FromResult<string?>(null);
+
         public async Task DeleteResourceAsync(string resourceId, CancellationToken cancellationToken = default)
         {
             lock (_lock)
@@ -6611,6 +6722,9 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
         public Task<bool> ResourceExistsAsync(string resourceId, CancellationToken cancellationToken = default)
             => Task.FromException<bool>(new global::Azure.Identity.CredentialUnavailableException("Credential unavailable."));
 
+        public Task<string?> GetUserAssignedIdentityPrincipalIdAsync(string identityResourceId, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
         public Task DeleteResourceAsync(string resourceId, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
@@ -6679,6 +6793,9 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
         public Task<bool> ResourceExistsAsync(string resourceId, CancellationToken cancellationToken = default)
             => Task.FromException<bool>(exception);
 
+        public Task<string?> GetUserAssignedIdentityPrincipalIdAsync(string identityResourceId, CancellationToken cancellationToken = default)
+            => _inner.GetUserAssignedIdentityPrincipalIdAsync(identityResourceId, cancellationToken);
+
         public Task DeleteResourceAsync(string resourceId, CancellationToken cancellationToken = default)
             => _inner.DeleteResourceAsync(resourceId, cancellationToken);
 
@@ -6740,6 +6857,9 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
 
         public Task<bool> ResourceExistsAsync(string resourceId, CancellationToken cancellationToken = default)
             => Task.FromResult(string.Equals(resourceId, existingResourceId, StringComparison.OrdinalIgnoreCase));
+
+        public Task<string?> GetUserAssignedIdentityPrincipalIdAsync(string identityResourceId, CancellationToken cancellationToken = default)
+            => _inner.GetUserAssignedIdentityPrincipalIdAsync(identityResourceId, cancellationToken);
 
         public Task DeleteResourceAsync(string resourceId, CancellationToken cancellationToken = default)
             => string.Equals(resourceId, existingResourceId, StringComparison.OrdinalIgnoreCase)
