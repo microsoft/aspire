@@ -1,0 +1,42 @@
+---
+apiVersion: "apps/v1"
+kind: "StatefulSet"
+metadata:
+  name: "app-statefulset"
+  labels:
+    app.kubernetes.io/name: "{{ .Chart.Name }}"
+    app.kubernetes.io/component: "app"
+    app.kubernetes.io/instance: "{{ .Release.Name }}"
+spec:
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: "{{ .Chart.Name }}"
+        app.kubernetes.io/component: "app"
+        app.kubernetes.io/instance: "{{ .Release.Name }}"
+    spec:
+      containers:
+        - image: "image:latest"
+          name: "app"
+          volumeMounts:
+            - name: "data"
+              mountPath: "/backup"
+              readOnly: true
+            - name: "data"
+              mountPath: "/data"
+              readOnly: true
+          imagePullPolicy: "IfNotPresent"
+      volumes:
+        - name: "data"
+          persistentVolumeClaim:
+            claimName: "data"
+            readOnly: true
+      securityContext:
+        fsGroup: 2000
+        fsGroupChangePolicy: "OnRootMismatch"
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: "{{ .Chart.Name }}"
+      app.kubernetes.io/component: "app"
+      app.kubernetes.io/instance: "{{ .Release.Name }}"
+  replicas: 1
