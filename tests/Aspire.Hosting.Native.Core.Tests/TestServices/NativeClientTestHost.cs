@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Security.Cryptography;
 using Aspire.Hosting.Native.Rpc;
+using Aspire.Hosting.Native.Server;
 using Microsoft.Extensions.Logging.Abstractions;
 using Aspire.Hosting.Native.Runtime;
 
@@ -31,15 +32,15 @@ internal sealed class NativeClientTestHost(TimeProvider timeProvider) : IAsyncDi
     public static Task<NativeClientTestHost> StartWithWorkloadsAsync(string executable, string dcpPath,
         IReadOnlyDictionary<string, string> environment) =>
         StartCoreAsync(executable, dcpPath, TimeProvider.System, environment);
-    public static Task<NativeClientTestHost> StartWithOptionsAsync(Aspire.Hosting.Native.Server.NativeServerOptions options) =>
-        StartCoreAsync(null, null, TimeProvider.System, null, options);
+    public static Task<NativeClientTestHost> StartWithOptionsAsync(NativeServerOptions options, INativeRpcPeerFactory? peers = null) =>
+        StartCoreAsync(null, null, TimeProvider.System, null, options, peers: peers);
     public static Task<NativeClientTestHost> StartWithExecutorAsync(IWorkloadExecutor executor,
         Aspire.Hosting.Native.Server.NativeServerOptions options) =>
         StartCoreAsync(null, null, TimeProvider.System, null, options, executor);
 
     private static async Task<NativeClientTestHost> StartCoreAsync(string? executablePath, string? dcpPath, TimeProvider timeProvider,
         IReadOnlyDictionary<string, string>? environment,
-        Aspire.Hosting.Native.Server.NativeServerOptions? options = null, IWorkloadExecutor? executor = null)
+        NativeServerOptions? options = null, IWorkloadExecutor? executor = null, INativeRpcPeerFactory? peers = null)
     {
         var host = new NativeClientTestHost(timeProvider);
         try
@@ -99,7 +100,9 @@ internal sealed class NativeClientTestHost(TimeProvider timeProvider) : IAsyncDi
             host._listener = options is null
                 ? new NativeRpcListener(new IPEndPoint(IPAddress.Loopback, 0), host.Token, NullLogger.Instance)
                 : new NativeRpcListener(new IPEndPoint(IPAddress.Loopback, 0), host.Token, NullLogger.Instance,
-                    new Aspire.Hosting.Native.Api.NativeApplicationServer(executor ?? UnavailableWorkloadExecutor.Instance, options.Runtime), null, options);
+                    new Aspire.Hosting.Native.Api.NativeApplicationServer(executor ?? UnavailableWorkloadExecutor.Instance, options.Runtime), null, options,
+                    peers ?? new NativeRpcPeerFactory(options, NullLogger.Instance),
+                    new NativeProviderRegistry(NativeRpcConnection.CoreContract, options, NullLogger.Instance));
             host.Endpoint = host._listener.EndPoint;
             host._listening = host._listener.RunAsync(host._lifetime.Token);
 

@@ -81,17 +81,23 @@ internal sealed class NativeRpcFraming(Stream stream, int maximumRequestBytes)
 
     public static async Task WriteAsync(Stream stream, byte[] payload, CancellationToken cancellationToken)
     {
+        await WriteFrameAsync(stream, payload, null, cancellationToken).ConfigureAwait(false);
+        await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    internal static async Task WriteFrameAsync(Stream stream, byte[] payload, Action? payloadStarting, CancellationToken cancellationToken)
+    {
         var header = ArrayPool<byte>.Shared.Rent(32);
         try
         {
             // Sixteen prefix bytes, at most ten Int32 digits and four delimiter
-            // bytes fit in this lease. Keep it until both writes and flush complete.
+            // bytes fit in this lease. Keep it until both writes complete.
             "Content-Length: "u8.CopyTo(header);
             Utf8Formatter.TryFormat(payload.Length, header.AsSpan(16), out var digits);
             "\r\n\r\n"u8.CopyTo(header.AsSpan(16 + digits));
             await stream.WriteAsync(header.AsMemory(0, 20 + digits), cancellationToken).ConfigureAwait(false);
+            payloadStarting?.Invoke();
             await stream.WriteAsync(payload, cancellationToken).ConfigureAwait(false);
-            await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
         }
         finally
         {

@@ -1,14 +1,15 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Collections.Immutable;
+using System.Net.Sockets;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Aspire.Hosting.Native.Client;
 using Aspire.Hosting.Native.Core.Tests.TestServices;
 using Aspire.Hosting.Native.Dcp;
 using Aspire.Hosting.Native.Runtime;
 using Aspire.Hosting.Native.Server;
-using System.Text.Json;
-using System.Collections.Immutable;
-using System.Text.Json.Nodes;
 
 namespace Aspire.Hosting.Native.Core.Tests;
 
@@ -251,6 +252,115 @@ public class NativeProviderLifecycleTests
         await Assert.ThrowsAsync<StreamJsonRpc.RemoteInvocationException>(() => provider.RegisterIntegrationHostAsync(
             authority,
             definition with { Metadata = JsonSerializer.SerializeToElement(manifest) }, CancellationToken.None));
+    }
+
+    [Theory]
+    [InlineData(typeof(IOException), true)]
+    [InlineData(typeof(ObjectDisposedException), true)]
+    [InlineData(typeof(SocketException), true)]
+    [InlineData(typeof(SocketException), false)]
+    [InlineData(typeof(IOException), false)]
+    public async Task GenerationRetirementDistinguishesTransportLossFromLocalReleaseWriteFailure(Type writeError, bool disconnected)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var entered = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var failWrite = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var options = new NativeServerOptions();
+        await using var host = await NativeClientTestHost.StartWithOptionsAsync(options, new ResourceReleaseTestPeerFactory(options, async token =>
+        {
+            entered.SetResult(token);
+            await failWrite.Task.WaitAsync(token);
+            // A write can fail before the receive loop observes the disconnect.
+            var socketError = new SocketException((int)(disconnected ? SocketError.ConnectionReset : SocketError.NoBufferSpaceAvailable));
+            throw writeError == typeof(SocketException) ? socketError :
+                writeError == typeof(ObjectDisposedException) ? new ObjectDisposedException("Provider transport") :
+                new IOException("Provider transport write failed.", socketError);
+        }));
+        await using var app = await ConnectAsync(host);
+        await using var provider = await ConnectAsync(host);
+        await RegisterAsync(app, provider, new LifecycleProviderTestIntegration());
+        var session = await app.Server.OpenApplicationAsync();
+        var revision = await session.StartGenerationAsync();
+        await LifecycleProviderTestIntegration.AddAsync(revision,
+            await revision.AddSecretParameterAsync("password", "private"), "generic/service:1");
+        var retirement = session.RetireGenerationAsync(revision, cancellationToken);
+        try
+        {
+            var writeCancellation = await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
+            Assert.False(writeCancellation.IsCancellationRequested);
+            Assert.False(retirement.IsCompleted);
+        }
+        finally
+        {
+            failWrite.TrySetResult();
+        }
+
+        if (disconnected)
+        {
+            await retirement.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
+        }
+        else
+        {
+            var failure = await Assert.ThrowsAsync<NativeCapabilityException>(() =>
+                retirement.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken));
+            Assert.Equal("PROVIDER_DISPOSAL_FAILED", failure.Code);
+        }
+        Assert.Equal("HANDLE_NOT_FOUND",
+            (await Assert.ThrowsAsync<NativeCapabilityException>(() => revision.InspectAsync())).Code);
+        Assert.Equal(0, (await app.GetIntegrationCapabilitiesAsync(cancellationToken))
+            .GetProperty("capabilities").GetArrayLength());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GenerationRetirementReportsProviderDisposalFailureWhenReleaseIsRejectedOrTimesOut(bool timeOut)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var clock = new AdjustableFakeTimeProvider();
+        var options = new NativeServerOptions { TimeProvider = clock };
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finishRelease = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var host = await NativeClientTestHost.StartWithOptionsAsync(options);
+        await using var app = await ConnectAsync(host);
+        await using var provider = await ConnectAsync(host);
+        var integration = new LifecycleProviderTestIntegration();
+        await RegisterAsync(app, provider, integration);
+        var session = await app.Server.OpenApplicationAsync();
+        var revision = await session.StartGenerationAsync();
+        await LifecycleProviderTestIntegration.AddAsync(revision,
+            await revision.AddSecretParameterAsync("password", "private"), "generic/service:1");
+        Assert.Single(integration.Resources).OnDispose = () =>
+        {
+            if (!timeOut)
+            {
+                throw new InvalidOperationException("Provider rejected the release.");
+            }
+            entered.TrySetResult();
+
+            return finishRelease.Task;
+        };
+        try
+        {
+            var retirement = session.RetireGenerationAsync(revision, cancellationToken);
+            if (timeOut)
+            {
+                // The real release RPC has arrived, but the provider cannot reply while disposal is blocked.
+                await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
+                Assert.False(retirement.IsCompleted);
+                clock.Advance(options.ProviderInvocationTimeout);
+            }
+
+            var failure = await Assert.ThrowsAsync<NativeCapabilityException>(() =>
+                retirement.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken));
+            Assert.Equal("PROVIDER_DISPOSAL_FAILED", failure.Code);
+            Assert.Equal(0, (await app.GetIntegrationCapabilitiesAsync(cancellationToken))
+                .GetProperty("capabilities").GetArrayLength());
+        }
+        finally
+        {
+            finishRelease.TrySetResult();
+        }
     }
 
     [Fact]

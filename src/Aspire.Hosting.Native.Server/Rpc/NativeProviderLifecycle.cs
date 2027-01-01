@@ -136,28 +136,30 @@ internal sealed partial class NativeProviderRegistry
         {
             callback.Dispose();
         }
-        if (peer is null || peer.Closed.IsCancellationRequested)
+        if (peer is null || connection is null || peer.Closed.IsCancellationRequested)
         {
             return;
         }
-        using var deadline = new CancellationTokenSource(options.ProviderInvocationTimeout, options.TimeProvider);
         try
         {
-            var result = await peer.RequestAsync("releaseIntegrationResource",
-                new JsonArray(JsonValue.Create(resource.ObjectId)), deadline.Token).ConfigureAwait(false);
+            // The peer owns the release deadline so it can order timeout and closure.
+            var result = await peer.RequestAsync(NativeRpcProtocol.ReleaseIntegrationResourceMethod,
+                new JsonArray(JsonValue.Create(resource.ObjectId)), CancellationToken.None).ConfigureAwait(false);
             if (result is not JsonValue success || !success.TryGetValue<bool>(out var released) || !released)
             {
                 throw RpcFault.ProviderDisposalFailed("The provider did not release its retired object.");
             }
         }
+        catch (OperationCanceledException canceled) when (canceled.CancellationToken.CanBeCanceled && canceled.CancellationToken == peer.Closed)
+        {
+            // Only a cancellation attributed to the peer means release is no longer possible.
+            Disconnect(connection);
+        }
         catch
         {
             // A provider that cannot honor release loses its connection, so no
             // callable objects or phase authorities remain registered locally.
-            if (connection is not null)
-            {
-                Disconnect(connection);
-            }
+            Disconnect(connection);
             throw RpcFault.ProviderDisposalFailed("The provider object release did not complete.");
         }
     }
