@@ -1102,10 +1102,6 @@
         <source xml:lang="en">Watch {0} ({1})</source>
         <target state="translated">Regarder {0} ({1})</target>
       </trans-unit>
-      <trans-unit id="++CODE++4687b006a9b68c312bb786bd661e1213959e68635a1c2ce60fee81a0d43f022f">
-        <source xml:lang="en">Without the C# extension, disableLaunchProfile has no effect: the Aspire CLI still applies the default AppHost launch profile. Install or enable the C# extension to disable launch profiles.</source>
-        <target state="translated">Sans l’extension C#, disableLaunchProfile n’a aucun effet : l’interface CLI Aspire applique toujours le profil de lancement AppHost par défaut. Installez ou activez l’extension C# pour désactiver les profils de lancement.</target>
-      </trans-unit>
       <trans-unit id="++CODE++4b233753a32d12d0f108341567f384ad01f5199d4d102dc813b8f88f6ce323df">
         <source xml:lang="en">Workspace AppHost</source>
         <target state="translated">AppHost de l’espace de travail</target>
@@ -1531,6 +1527,10 @@
         <source xml:lang="en">{0} returned an invalid run-command response.</source>
         <note>{0} is the CLI command.</note>
         <target state="translated">La commande {0} a renvoyé une réponse non valide pour la commande run.</target>
+      </trans-unit>
+      <trans-unit id="++CODE++1f845d1caa2d7e22b5da9137f5099d54090865613cea7cf844070f51588b0c1b">
+        <source xml:lang="en">Without a compatible .NET debugger, disableLaunchProfile has no effect: the Aspire CLI still applies the default AppHost launch profile. Install or enable the C# extension or another compatible .NET debugger to disable launch profiles.</source>
+        <note>Warning notification shown when an AppHost debug configuration sets disableLaunchProfile but no .NET debugger is available. disableLaunchProfile is a launch configuration property name; keep it unchanged.</note>
       </trans-unit>
     </body>
   </file>
@@ -2347,6 +2347,10 @@
         <source xml:lang="en">Debug strategy. Both available options currently attach a debugger; starting and restarting resources are not supported.</source>
         <note>Description of the strategy input to a GitHub Copilot Chat tool. The input values are listed separately in the tool schema.</note>
         <target state="translated">Stratégie de débogage. Les deux options disponibles attachent actuellement un débogueur ; Le démarrage et le redémarrage des ressources ne sont pas pris en charge.</target>
+      </trans-unit>
+      <trans-unit id="configuration.aspire.enableContributedResourceDebuggers">
+        <source xml:lang="en">Use debuggers from extensions that declare 'aspireResourceDebuggers' in their package.json. When disabled, Aspire ignores these declarations, so debugging .NET resources requires the C# extension. This does not guarantee the C# debugger is used: if another extension also registers a coreclr debugger, VS Code still chooses which one runs. Changes take effect after reloading the window.</source>
+        <note>Description of an Aspire setting in the VS Code Settings editor. 'aspireResourceDebuggers' is a package.json property name, package.json is a file name, and coreclr is a VS Code debugger type; keep them unchanged.</note>
       </trans-unit>
     </body>
   </file>

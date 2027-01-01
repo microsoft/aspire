@@ -318,6 +318,12 @@
       "Description of an Aspire setting in the VS Code Settings editor. 'aspire restore' is a command and aspire.config.json is a file name; both must stay in English."
     ]
   },
+  "configuration.aspire.enableContributedResourceDebuggers": {
+    "message": "Use debuggers from extensions that declare 'aspireResourceDebuggers' in their package.json. When disabled, Aspire ignores these declarations, so debugging .NET resources requires the C# extension. This does not guarantee the C# debugger is used: if another extension also registers a coreclr debugger, VS Code still chooses which one runs. Changes take effect after reloading the window.",
+    "comment": [
+      "Description of an Aspire setting in the VS Code Settings editor. 'aspireResourceDebuggers' is a package.json property name, package.json is a file name, and coreclr is a VS Code debugger type; keep them unchanged."
+    ]
+  },
   "command.runAppHost": {
     "message": "Run AppHost",
     "comment": [

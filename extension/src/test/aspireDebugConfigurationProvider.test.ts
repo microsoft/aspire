@@ -181,7 +181,7 @@ suite('AspireDebugConfigurationProvider', () => {
             source: 'configured',
         });
         tryExecuteCliStub = sandbox.stub(cliPathModule, 'tryExecuteCli').resolves(true);
-        isCsharpInstalledStub = sandbox.stub(capabilitiesModule, 'isCsharpInstalled').returns(true);
+        isCsharpInstalledStub = sandbox.stub(capabilitiesModule, 'isCoreClrDebuggerInstalled').returns(true);
         sandbox.stub(vscode.extensions, 'getExtension').returns({} as vscode.Extension<unknown>);
     });
 

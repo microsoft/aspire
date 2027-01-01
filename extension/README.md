@@ -51,9 +51,9 @@ Select a profile from your .NET AppHost's `Properties/launchSettings.json` (or `
 
 For .NET AppHosts, `debuggers.apphost.launchProfile` takes precedence over `debuggers.project.launchProfile`, which takes precedence over top-level `launchProfile`.
 
-The selection works with or without the C# extension, including Run Without Debugging. When the C# extension is disabled or not installed, the CLI must support `--launch-profile`; unsupported versions report an error instead of ignoring the selection. In this mode, launch profiles require the `run` command; `publish`, `deploy`, and `do` reject the selection.
+The selection works with or without a compatible .NET debugger, including Run Without Debugging. Without one, the CLI must support `--launch-profile`; unsupported versions report an error instead of ignoring the selection. In this mode, launch profiles require the `run` command; `publish`, `deploy`, and `do` reject the selection.
 
-Without the C# extension, `disableLaunchProfile: true` has no effect and displays a warning: the CLI still applies the default AppHost launch profile. Install or enable the C# extension to disable launch profiles.
+Without a compatible .NET debugger, `disableLaunchProfile: true` has no effect and displays a warning: the CLI still applies the default AppHost launch profile. Install or enable the C# extension or another compatible .NET debugger to disable launch profiles.
 
 ## Bring your stack
 
@@ -64,6 +64,26 @@ Aspire can bring together C#, TypeScript and JavaScript, Python, Go, Java, conta
 Go AppHosts support resource CodeLens and gutter state indicators. Debugging an `apphost.go` requires the [Go extension](https://marketplace.visualstudio.com/items?itemName=golang.Go) and [Delve](https://github.com/go-delve/delve). If Go debugger support is missing or disabled, **Debug** offers setup instead of starting the AppHost without a debugger; **Run Without Debugging** remains available. The same setup check applies to Java and Rust AppHosts.
 
 The Go extension selects the debugger's Go toolchain through its own settings (`go.goroot` and `go.alternateTools`), while Aspire CLI resolves `go` on its environment's `PATH`. Keep those selections aligned when using multiple Go installations. Aspire does not override the Go extension's toolchain settings.
+
+### Other .NET debuggers
+
+An extension can declare Aspire compatibility through `contributes.aspireResourceDebuggers: [{ "debugType": "coreclr" }]`. It must register a `coreclr` debugger that supports `launch`, `attach`, and these configuration fields:
+
+| Parameter | Type / value | Required behavior |
+| --- | --- | --- |
+| `program` | `string` | Launch the supplied .NET assembly, executable, or command. |
+| `args` | `string` or `string[]` | Pass the program arguments. |
+| `cwd` | `string` | Use as the working directory. |
+| `env` | `Record<string, string>` | Apply to the inherited process environment. |
+| `noDebug` | `boolean` | Run without debugging when true. |
+| `launchSettingsProfile` | `null` | Do not apply a launch-settings profile; Aspire already resolved it. |
+| `stopAtEntry` | `boolean` | Control stopping at the entry point. |
+| `justMyCode` | `boolean` | Control filtering to user code. |
+| `console` | `"internalConsole"` | Report stdout and stderr through DAP `output` events. |
+| `processId` | `number` or numeric `string` | Attach to the specified process. |
+| `checkForDevCert` | `boolean` | Optional hint to check the HTTPS development certificate and offer to create or trust it if needed |
+
+Set `aspire.enableContributedResourceDebuggers` to `false` to make Aspire ignore `aspireResourceDebuggers` declarations. This doesn't guarantee that the C# debugger is used: if another installed extension also registers a `coreclr` debugger, VS Code still chooses which one runs.
 
 ## Chat tools for agents
 

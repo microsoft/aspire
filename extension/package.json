@@ -1400,6 +1400,12 @@
           "default": false,
           "description": "%configuration.aspire.enableAutoRestore%",
           "scope": "window"
+        },
+        "aspire.enableContributedResourceDebuggers": {
+          "type": "boolean",
+          "default": true,
+          "description": "%configuration.aspire.enableContributedResourceDebuggers%",
+          "scope": "window"
         }
       }
     },
