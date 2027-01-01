@@ -379,6 +379,29 @@ jobs:
             body: body
           });
 
+    # Build QuarantineTools from the default branch before any target PR code is on disk.
+    # The target PR's checkout is only edited by the prebuilt tool, so the PR's own
+    # tools/QuarantineTools, global.json, and MSBuild files are never built or run while
+    # the App token is available. issue_comment runs check out the default branch by default.
+    - name: Checkout default branch for QuarantineTools
+      if: success()
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Setup .NET
+      if: success()
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        global-json-file: global.json
+
+    # A full checkout is needed because the repository-wide Directory.Build.* files that
+    # QuarantineTools builds with import files from across the tree. The output goes to
+    # RUNNER_TEMP so it survives the target checkout, which cleans the workspace.
+    - name: Build QuarantineTools from the default branch
+      if: success()
+      run: dotnet build tools/QuarantineTools/QuarantineTools.csproj --output "$RUNNER_TEMP/quarantine-tools"
+
     # Generate the App token only after verifying the commenter has write access,
     # to avoid minting a privileged token for unauthorized users.
     - name: Generate GitHub App Token
@@ -394,7 +417,8 @@ jobs:
         permission-issues: write
         permission-pull-requests: write
 
-    # Credentials must persist for git push operations later in workflow
+    # Credentials must persist for git push operations later in workflow.
+    # Nothing from this checkout is built or executed; only the prebuilt tool edits it.
     - name: Checkout repo
       if: success()
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 # zizmor: ignore[artipacked]
@@ -402,12 +426,6 @@ jobs:
         ref: ${{ steps.determine-target.outputs.checkout_ref }}
         fetch-depth: 0
         token: ${{ steps.app-token.outputs.token }}
-
-    - name: Setup .NET
-      if: success()
-      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-      with:
-        global-json-file: global.json
 
     - name: Run QuarantineTools
       if: success()
@@ -420,6 +438,8 @@ jobs:
         TEST_NAMES: ${{ steps.extract-command.outputs.test_names }}
         ISSUE_URL: ${{ steps.extract-command.outputs.issue_url }}
       run: |
+        TOOL="$RUNNER_TEMP/quarantine-tools/QuarantineTools.dll"
+
         # Build the command
         if [ "$ACTION" = "quarantine" ]; then
           FLAG="-q"
@@ -432,11 +452,11 @@ jobs:
 
         # Run the tool and capture output
         if [ "$ACTION" = "quarantine" ]; then
-          echo "Running: dotnet run --project ${{ github.workspace }}/tools/QuarantineTools/QuarantineTools.csproj -- $FLAG -m $MODE -i \"$ISSUE_URL\" ${TEST_ARRAY[*]}"
-          OUTPUT=$(dotnet run --project ${{ github.workspace }}/tools/QuarantineTools/QuarantineTools.csproj -- $FLAG -m "$MODE" -i "$ISSUE_URL" "${TEST_ARRAY[@]}" 2>&1) && EXIT_CODE=0 || EXIT_CODE=$?
+          echo "Running: dotnet $TOOL $FLAG -m $MODE -i \"$ISSUE_URL\" ${TEST_ARRAY[*]}"
+          OUTPUT=$(dotnet "$TOOL" $FLAG -m "$MODE" -i "$ISSUE_URL" "${TEST_ARRAY[@]}" 2>&1) && EXIT_CODE=0 || EXIT_CODE=$?
         else
-          echo "Running: dotnet run --project ${{ github.workspace }}/tools/QuarantineTools/QuarantineTools.csproj -- $FLAG -m $MODE ${TEST_ARRAY[*]}"
-          OUTPUT=$(dotnet run --project ${{ github.workspace }}/tools/QuarantineTools/QuarantineTools.csproj -- $FLAG -m "$MODE" "${TEST_ARRAY[@]}" 2>&1) && EXIT_CODE=0 || EXIT_CODE=$?
+          echo "Running: dotnet $TOOL $FLAG -m $MODE ${TEST_ARRAY[*]}"
+          OUTPUT=$(dotnet "$TOOL" $FLAG -m "$MODE" "${TEST_ARRAY[@]}" 2>&1) && EXIT_CODE=0 || EXIT_CODE=$?
         fi
 
         echo "$OUTPUT"
