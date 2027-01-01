@@ -599,12 +599,12 @@ public class AddGoAppTests(ITestOutputHelper outputHelper)
             .WithArgumentsConfig()
             .BuildAsync(executionContext, NullLogger.Instance, CancellationToken.None);
 
-        var plan = await ExecutableCreator.ResolveLaunchPlanAsync(
+        var plan = await ExecutableLaunchPlanner.ResolveAsync(
             app.Resource,
             executionConfiguration,
             builder.Configuration,
             new DistributedApplicationOptions(),
-            new ExecutableLaunchPolicy(builder.Configuration),
+            new ExecutableLaunchPolicy(builder.Configuration).Decide(app.Resource),
             NullLogger.Instance,
             CancellationToken.None);
 

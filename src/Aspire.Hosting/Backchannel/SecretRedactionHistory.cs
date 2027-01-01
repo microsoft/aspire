@@ -23,7 +23,7 @@ namespace Aspire.Hosting.Backchannel;
 /// <list type="bullet">
 /// <item>
 /// The parameter set grows because when DCP restarts a resource it forgets and re-evaluates the resource's callbacks
-/// (<c>DcpExecutor.ForgetCachedCallbackResults</c>), which can swap which secret a resource references. A
+/// (<c>DcpResourceLifecycle.ResetForRestart</c>), which can swap which secret a resource references. A
 /// still-in-flight snapshot from the prior incarnation can carry the old secret, so we keep trying to resolve every
 /// secret parameter ever observed rather than only the current pass's set.
 /// </item>
