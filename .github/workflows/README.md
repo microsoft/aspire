@@ -337,6 +337,45 @@ build, so the workflow runs them from that folder (`dotnet run detect.cs -- ...`
 tests are file-based xUnit apps in `tests/`; run one with `dotnet run patch-gate.tests.cs`
 from that folder. `DotNetServicingUpdateAppTests` in Infrastructure.Tests runs them in CI.
 
+## Reproduce Flaky Tests Workflow
+
+`reproduce-flaky-tests.yml` runs one test project repeatedly across a matrix of OS
+runners to reproduce an intermittent failure. Dispatch it against any branch that
+contains the workflow, and aim it at a test with `workflow_dispatch` inputs:
+
+```bash
+gh workflow run reproduce-flaky-tests.yml --repo microsoft/aspire --ref <branch> \
+  -f test_project=Cli.EndToEnd \
+  -f test_filter='--filter-method "*.Foo"' \
+  -f target_oses=macos-latest \
+  -f runners_per_os=20
+```
+
+| Input | Default `env:` value | Meaning |
+|-------|----------------------|---------|
+| `test_project` | `TEST_PROJECT` | Shortname for `tests/{name}.Tests` or `tests/Aspire.{name}.Tests` |
+| `test_filter` | `TEST_FILTER` | MTP filter arguments passed after `--` |
+| `target_oses` | `TARGET_OSES` | Comma-separated `ubuntu-latest`, `windows-latest`, `macos-latest` |
+| `runners_per_os` | `RUNNERS_PER_OS` | Parallel runners per OS |
+| `iterations_per_runner` | `ITERATIONS_PER_RUNNER` | Test iterations per runner |
+| `request_id` | (none) | Adds `[<request_id>]` to the run name |
+
+- Each non-empty input overrides the matching `env:` value; omitted inputs fall back to it.
+  As an alternative, edit those `env:` defaults on an investigation branch and dispatch
+  without inputs.
+- The run is named `Reproduce flaky tests [<request_id>]` when `request_id` is given,
+  otherwise `Reproduce flaky tests`. Automation that dispatches the workflow matches its
+  run by the bracketed request id.
+- The setup job validates the resolved values and fails before any test runner starts
+  when a count is not a positive integer, an OS is unknown, the project is not a plain
+  shortname, the filter is still the placeholder, or `runners_per_os` × number of OSes
+  exceeds 250 (GitHub allows at most 256 jobs per matrix).
+- Inputs reach scripts only as environment variables, never as `${{ }}` text inside a
+  `run:` script, so a filter's quotes and shell metacharacters are not executed.
+
+The [fix-flaky-test skill](../../.agents/skills/fix-flaky-test/SKILL.md) describes the
+full investigate, reproduce, and verify flow.
+
 ## Quarantine/Disable Test Workflow
 
 The `apply-test-attributes.yml` workflow allows repository maintainers to quarantine, unquarantine, disable, or enable tests directly from issue or PR comments.
