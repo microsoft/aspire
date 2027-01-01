@@ -289,6 +289,14 @@
     <value>Project creation failed with exit code {0}.</value>
     <comment>Error in aspire new when the .NET template instantiation fails. {0} is its process exit code (for example, 1).</comment>
   </data>
+  <data name="RestoringTemplatePackages" xml:space="preserve">
+    <value>Restoring template packages...</value>
+    <comment>Status shown while restoring packages after publishing native template output. No placeholders.</comment>
+  </data>
+  <data name="TemplateRestoreFailed" xml:space="preserve">
+    <value>Template package restore failed with exit code {0}.</value>
+    <comment>CLI error after native-template package restore fails. {0} is the restore process exit code (for example, 1).</comment>
+  </data>
   <data name="ProjectCreatedSuccessfully" xml:space="preserve">
     <value>Project created successfully in {0}.</value>
     <comment>Success message in aspire new after files are generated. {0} is the output directory path (for example, C:/src/MyApp).</comment>

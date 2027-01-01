@@ -187,6 +187,11 @@
         <target state="translated">Używanie {0} do testowania.</target>
         <note>Confirmation in aspire new after a test framework is selected for the generated test project. {0} is the framework name (for example, xUnit.net); keep it unchanged.</note>
       </trans-unit>
+      <trans-unit id="RestoringTemplatePackages">
+        <source>Restoring template packages...</source>
+        <target state="new">Restoring template packages...</target>
+        <note>Status shown while restoring packages after publishing native template output. No placeholders.</note>
+      </trans-unit>
       <trans-unit id="SearchingForAvailableTemplateVersions">
         <source>Searching for available project template versions...</source>
         <target state="translated">Trwa wyszukiwanie dostępnych wersji szablonu projektu...</target>
@@ -216,6 +221,11 @@
         <source>No version of package '{0}' matches range '{1}' with allowPrerelease={2} in the effective NuGet sources for parameter '{3}'.</source>
         <target state="translated">Żadna wersja pakietu „{0}” nie pasuje do zakresu „{1}” z allowPrerelease ={2} w efektywnych źródłach NuGet dla parametru „{3}”.</target>
         <note>Error in aspire new when a computed template parameter has no matching NuGet package version. {0} is the package ID (for example, Aspire.Hosting.Dotnet); {1} is the version range (for example, [13.6.0,13.7.0)); {2} is the prerelease Boolean (for example, True); {3} is the template parameter name (for example, hostingVersion). Keep allowPrerelease= and the inserted values unchanged.</note>
+      </trans-unit>
+      <trans-unit id="TemplateRestoreFailed">
+        <source>Template package restore failed with exit code {0}.</source>
+        <target state="new">Template package restore failed with exit code {0}.</target>
+        <note>CLI error after native-template package restore fails. {0} is the restore process exit code (for example, 1).</note>
       </trans-unit>
       <trans-unit id="TemplateStagingLinkNotSupported">
         <source>Templates with NuGet-computed values cannot generate symbolic links.</source>

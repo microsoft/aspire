@@ -38,14 +38,18 @@ internal static class NuGetTestHelper
         }
     }
 
-    public static BundleNuGetService CreateService(IMachineWideSettings? machineWideSettings = null)
-        => new(NullLogger<BundleNuGetService>.Instance, CreateClient(machineWideSettings),
+    public static BundleNuGetService CreateService(IMachineWideSettings? machineWideSettings = null, Action<string>? beforeLoadSettings = null)
+        => new(NullLogger<BundleNuGetService>.Instance, CreateClient(machineWideSettings, beforeLoadSettings),
             new TestConfigurationService(), new Aspire.Shared.TemporaryStorage());
 
-    public static NuGetClient CreateClient(IMachineWideSettings? machineWideSettings = null)
+    public static NuGetClient CreateClient(IMachineWideSettings? machineWideSettings = null, Action<string>? beforeLoadSettings = null)
         => new(new TestFeatures(), new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<NuGetClient>.Instance)
         {
-            AmbientSettingsLoader = LoadSettings,
+            AmbientSettingsLoader = (directory, machineSettings) =>
+            {
+                beforeLoadSettings?.Invoke(directory);
+                return LoadSettings(directory, machineSettings);
+            },
             MachineWideSettingsFactory = () => machineWideSettings ?? s_emptyMachineWideSettings
         };
 

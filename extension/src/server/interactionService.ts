@@ -246,7 +246,7 @@ export class InteractionService implements IInteractionService {
         const yes = yesLabel;
         const no = noLabel;
 
-        const choices = [yes, no];
+        const choices = defaultValue ? [yes, no] : [no, yes];
 
         const result = await vscode.window.showQuickPick(choices, {
             placeHolder: formatText(promptText),

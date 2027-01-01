@@ -396,21 +396,26 @@ internal sealed partial class TemplateEngineFactory(
         var isExtensionHost = ExtensionHelper.IsExtensionHost(interactionService, out _, out _);
         var createSubdirectory = await OutputPathHelper.PromptExtensionCreateProjectNameSubdirectoryAsync(
             interactionService, isExtensionHost, inputs.Output is not null, name, cancellationToken);
-        var outputPath = await OutputPathHelper.ResolveOutputPathAsync(
+        var output = await OutputPathHelper.ResolveOutputPathAsync(
             inputs.Output,
             executionContext.WorkingDirectory.FullName,
             () => prompter.PromptForOutputPath(
                 OutputPathHelper.GetUniqueDefaultOutputPath(name, executionContext.WorkingDirectory.FullName),
                 parseResult,
-                OutputPathHelper.CreateOutputPathValidator(executionContext.WorkingDirectory.FullName),
+                OutputPathHelper.CreateOutputPathValidator(executionContext.WorkingDirectory.FullName, allowNonEmpty: true),
                 OutputPathHelper.CreateProjectNameSubdirectoryOutputPathResolver(createSubdirectory, name),
                 cancellationToken),
-            interactionService);
-        if (outputPath is null)
+            interactionService,
+            parseResult,
+            hostEnvironment,
+            cancellationToken);
+        if (output is null)
         {
             return new TemplateResult(CliExitCodes.FailedToCreateNewProject);
         }
 
+        var outputPath = output.Path;
+        var allowNonEmptyOutput = output.AllowNonEmpty;
         var parameters = new Dictionary<string, string?>(StringComparer.Ordinal);
         var computedParameters = hostConfiguration.ValueSources.Keys.ToHashSet(StringComparer.Ordinal);
         PackageChannel? identityChannel = null;
@@ -515,7 +520,7 @@ internal sealed partial class TemplateEngineFactory(
         if (computedParameters.Any(parameters.ContainsKey))
         {
             return await CreateWithComputedValuesAsync(
-                creator, template, name, outputPath, parameters, hostConfiguration, templateChannel, cancellationToken);
+                creator, template, name, outputPath, parameters, hostConfiguration, templateChannel, allowNonEmptyOutput, cancellationToken);
         }
 
         // Validate through the engine before it creates the output directory. TemplateCreator
@@ -527,10 +532,18 @@ internal sealed partial class TemplateEngineFactory(
             return CreationFailed(preview);
         }
 
-        if (!await PrepareOutputAsync(outputPath, cancellationToken))
+        if (!await PrepareOutputAsync(outputPath, allowNonEmptyOutput, cancellationToken))
         {
             return new TemplateResult(CliExitCodes.FailedToCreateNewProject);
         }
+
+        OutputPathHelper.EnsureOutputDirectoryCanBeWritten(output);
+        foreach (var change in preview.CreationEffects!.FileChanges)
+        {
+            var filePath = Path.GetFullPath(change.TargetRelativePath, outputPath);
+            OutputPathHelper.EnsureOutputFileCanBeWritten(outputPath, filePath);
+        }
+        OutputPathHelper.NormalizeDestinationNuGetConfigCasing(outputPath, preview.CreationEffects.FileChanges.Select(change => change.TargetRelativePath));
 
         var result = await interactionService.ShowStatusAsync(
             TemplatingStrings.CreatingNewProject,
@@ -551,7 +564,7 @@ internal sealed partial class TemplateEngineFactory(
         return new TemplateResult(CliExitCodes.Success, outputPath);
     }
 
-    private async Task<bool> PrepareOutputAsync(string outputPath, CancellationToken cancellationToken)
+    private async Task<bool> PrepareOutputAsync(string outputPath, bool allowNonEmptyOutput, CancellationToken cancellationToken)
     {
         // Source templates validate with a dry run or a staged render. Wait until that succeeds
         // to extract the bundle, then check for files added while we were preparing the project.
@@ -559,7 +572,7 @@ internal sealed partial class TemplateEngineFactory(
         await bundleService.EnsureExtractedAsync(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
 
-        var outputError = OutputPathHelper.ValidateOutputPath(outputPath, executionContext.WorkingDirectory.FullName);
+        var outputError = OutputPathHelper.ValidateOutputPath(outputPath, executionContext.WorkingDirectory.FullName, allowNonEmpty: allowNonEmptyOutput);
         if (outputError is not null)
         {
             interactionService.DisplayError(outputError);

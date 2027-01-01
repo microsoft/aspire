@@ -63,8 +63,12 @@ or within template subdirectories. When multiple templates are discovered, an
 interactive invocation prompts for selection. Noninteractive invocations require
 a source that resolves to a single template.
 
-Existing non-empty output directories are rejected. Project name and output
-selection use the existing new-command prompting and validation helpers.
+Non-empty output directories require confirmation, defaulting to no.
+`--allow-non-empty` supplies that consent without prompting; noninteractive
+invocations without it fail with actionable guidance. Confirming or using the
+option permits overwriting matching template output files, leaving unrelated
+files untouched. Project name and output selection use the existing
+new-command prompting and validation helpers.
 Optional agent initialization still applies; `--suppress-agent-init` skips it.
 As with built-in templates, when the generated `aspire.config.json` names an
 AppHost, `aspire new` writes the AppHost start flow for coding agents to an
@@ -506,9 +510,10 @@ Unknown parameters, non-string parameters, and the reserved `AspireVersion` and
 `AspireNuGetSource` parameters cannot be used as computed targets.
 
 Resolution uses the configuration that will govern restore, not just the CLI
-channel's first source: template-owned configuration, any explicitly requested
-CLI-generated root configuration, ancestor/user/machine settings, disabled
-sources, package source mappings, relative local sources, configured credentials,
+channel's first source: template-owned configuration, retained destination
+configuration, any explicitly requested CLI-generated root configuration,
+ancestor/user/machine settings, disabled sources, package source mappings,
+relative local sources, configured credentials,
 and NuGet credential providers. Disallowed sources are filtered before querying
 them. All eligible feeds contribute versions; search-result ranking, source
 order, and search pagination do not decide which version wins. An eligible feed
@@ -519,6 +524,13 @@ error; neither the parameter default nor the SDK version is used as a fallback.
 Computed templates are rendered privately in a leased sibling staging directory
 so they inherit the destination's ancestor settings. The CLI first renders
 version-shaped placeholders, establishes missing-root policy, and queries NuGet.
+For non-empty destinations, retained configuration is interleaved with staged
+configuration at the corresponding directory levels. Template-owned configs
+replace matching destination configs and take precedence during lookup. A casing-only
+filename match is published under the template's filename, leaving a single config
+rather than duplicate case variants. Retained files are read
+in place so relative sources and credentials keep their original meaning; an
+existing destination root configuration also prevents generating a new one.
 It then clears that disposable render and renders again at the same staging
 path with the resolved versions. The generated NuGet configuration paths and
 contents must remain identical between renders. This rejects circular policy,
@@ -530,8 +542,9 @@ are rejected.
 
 Lookup, validation, and cancellation failures clean up staging without publishing
 destination files. A new output directory is published by moving the completed
-staging directory; an existing empty directory is populated without overwriting
-files or replacing its identity. Publishing to an existing directory can still
+staging directory; an existing directory is populated, after consent when
+non-empty, overwriting matching files without replacing its identity. Unrelated
+files are retained. Publishing to an existing directory can still
 fail partway on I/O errors or concurrent writes. This feature queries package
 metadata only: it does not install packages, execute restore, or run template
 post-actions. Templates without active computed values retain the ordinary

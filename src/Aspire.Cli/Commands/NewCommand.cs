@@ -51,6 +51,11 @@ internal sealed class NewCommand : BaseCommand
         Description = NewCommandStrings.OutputArgumentDescription,
         Recursive = true
     };
+    internal static readonly Option<bool> s_allowNonEmptyOption = new("--allow-non-empty")
+    {
+        Description = NewCommandStrings.AllowNonEmptyOptionDescription,
+        Recursive = true
+    };
     internal static readonly Option<string?> s_sourceOption = new("--source", "-s")
     {
         Description = NewCommandStrings.SourceArgumentDescription,
@@ -108,6 +113,7 @@ internal sealed class NewCommand : BaseCommand
 
         Options.Add(s_nameOption);
         Options.Add(s_outputOption);
+        Options.Add(s_allowNonEmptyOption);
         Options.Add(s_sourceOption);
         Options.Add(s_versionOption);
         Options.Add(s_templatePathOption);
@@ -747,7 +753,7 @@ internal sealed class NewCommand : BaseCommand
         // Templates reject an unusable explicit --output before writing anything. Run that check before
         // preparing the bundle too, so an extraction failure can't hide the --output error.
         if (!string.IsNullOrWhiteSpace(inputs.Output) &&
-            OutputPathHelper.ValidateOutputPath(inputs.Output, ExecutionContext.WorkingDirectory.FullName) is { } outputPathError)
+            OutputPathHelper.ValidateOutputPath(inputs.Output, ExecutionContext.WorkingDirectory.FullName, allowNonEmpty: true) is { } outputPathError)
         {
             return CommandResult.Failure(CliExitCodes.FailedToCreateNewProject, outputPathError);
         }

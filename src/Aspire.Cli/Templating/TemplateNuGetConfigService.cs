@@ -70,14 +70,14 @@ internal sealed class TemplateNuGetConfigService(
                 throw new ArgumentException(Resources.NewCommandStrings.SourceWithCredentialsCannotBePersisted);
             }
 
-            await WriteNewAppHostNuGetConfigAsync(channel, sourceOverride: null, outputDirectory, logicalOutputPath, cancellationToken);
+            await WriteAppHostNuGetConfigAsync(channel, sourceOverride: null, outputDirectory, logicalOutputPath, allowExistingConfig: false, cancellationToken);
         }
     }
 
     /// <summary>
-    /// Creates initial template NuGet configuration when the selected channel requires it.
+    /// Creates or updates template NuGet configuration when the selected channel requires it.
     /// </summary>
-    public async Task PromptToCreateNuGetConfigAsync(PackageChannel channel, string outputPath, CancellationToken cancellationToken)
+    public async Task PromptToCreateNuGetConfigAsync(PackageChannel channel, string outputPath, bool allowExistingConfig, CancellationToken cancellationToken)
     {
         if (!channel.ShouldCreateNuGetConfig())
         {
@@ -94,14 +94,14 @@ internal sealed class TemplateNuGetConfigService(
             return;
         }
 
-        await WriteNewAppHostNuGetConfigAsync(channel, sourceOverride: null, outputDir, outputPath, cancellationToken);
+        await WriteAppHostNuGetConfigAsync(channel, sourceOverride: null, outputDir, outputPath, allowExistingConfig, cancellationToken);
         interactionService.DisplayMessage(KnownEmojis.Package, Resources.TemplatingStrings.NuGetConfigCreatedConfirmationMessage);
     }
 
     /// <summary>
     /// Resolves a channel name and creates its initial template NuGet configuration.
     /// </summary>
-    public async Task PromptToCreateNuGetConfigAsync(string? channelName, string outputPath, CancellationToken cancellationToken)
+    public async Task PromptToCreateNuGetConfigAsync(string? channelName, string outputPath, bool allowExistingConfig, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(channelName))
         {
@@ -117,7 +117,7 @@ internal sealed class TemplateNuGetConfigService(
             return;
         }
 
-        await PromptToCreateNuGetConfigAsync(matchingChannel, outputPath, cancellationToken);
+        await PromptToCreateNuGetConfigAsync(matchingChannel, outputPath, allowExistingConfig, cancellationToken);
     }
 
     /// <summary>
@@ -182,6 +182,7 @@ internal sealed class TemplateNuGetConfigService(
         string? sourceOverride,
         string? channelName,
         string outputPath,
+        bool allowExistingConfig,
         CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(sourceOverride))
@@ -198,7 +199,7 @@ internal sealed class TemplateNuGetConfigService(
                 string.Equals(c.Name, channelName, StringComparisons.ChannelName));
         }
 
-        return await CreateNuGetConfigForSourceOverrideAsync(sourceOverride, matchingChannel, outputPath, cancellationToken);
+        return await CreateNuGetConfigForSourceOverrideAsync(sourceOverride, matchingChannel, outputPath, allowExistingConfig, cancellationToken);
     }
 
     /// <summary>
@@ -208,6 +209,7 @@ internal sealed class TemplateNuGetConfigService(
         string? sourceOverride,
         PackageChannel? channel,
         string outputPath,
+        bool allowExistingConfig,
         CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(sourceOverride))
@@ -219,25 +221,27 @@ internal sealed class TemplateNuGetConfigService(
             throw new ArgumentException("Credential-bearing HTTP sources cannot be persisted.", nameof(sourceOverride));
         }
 
-        await WriteNewAppHostNuGetConfigAsync(channel, sourceOverride, new DirectoryInfo(outputPath), outputPath, cancellationToken);
+        await WriteAppHostNuGetConfigAsync(channel, sourceOverride, new DirectoryInfo(outputPath), outputPath, allowExistingConfig, cancellationToken);
         return true;
     }
 
-    private async Task WriteNewAppHostNuGetConfigAsync(
+    private async Task WriteAppHostNuGetConfigAsync(
         PackageChannel? channel,
         string? sourceOverride,
         DirectoryInfo outputDirectory,
         string logicalOutputPath,
+        bool allowExistingConfig,
         CancellationToken cancellationToken)
     {
         outputDirectory.Create();
-        var existingConfig = outputDirectory.EnumerateFiles()
-            .FirstOrDefault(static file => string.Equals(file.Name, "nuget.config", StringComparison.OrdinalIgnoreCase));
-        if (existingConfig is not null)
+        DotNetAppHostNuGetConfigMerger.TryFindNuGetConfigInDirectory(outputDirectory, out var existingConfig);
+        if (existingConfig is not null && !allowExistingConfig)
         {
             throw new IOException($"Cannot create template NuGet configuration because '{existingConfig.FullName}' already exists.");
         }
 
+        var targetFile = existingConfig ?? new FileInfo(Path.Combine(outputDirectory.FullName, "nuget.config"));
+        OutputPathHelper.EnsureOutputFileCanBeWritten(outputDirectory.FullName, targetFile.FullName);
         var configuration = nuGetService.BuildChannelConfiguration(
             outputDirectory,
             AppHostWorkloadId.Create(Path.GetFullPath(logicalOutputPath)),
@@ -245,17 +249,24 @@ internal sealed class TemplateNuGetConfigService(
             sourceOverride,
             executionContext.NuGetServiceIndexOverride,
             cancellationToken);
-        var targetFile = new FileInfo(Path.Combine(outputDirectory.FullName, "nuget.config"));
-        var content = await new DotNetAppHostNuGetConfigMerger(nuGetService).CreatePersistentNuGetConfigContentAsync(
+        var merger = new DotNetAppHostNuGetConfigMerger(nuGetService);
+        var candidate = await merger.PrepareAsync(
+            outputDirectory,
             configuration,
-            targetFile,
-            originalContent: null,
-            channel?.ConfigureGlobalPackagesFolder == true ? CliPathHelper.StagingNuGetPackagesFolderName : null,
+            createIfMissing: true,
+            globalPackagesFolder: channel?.ConfigureGlobalPackagesFolder == true ? CliPathHelper.StagingNuGetPackagesFolderName : null,
             cancellationToken);
-        cancellationToken.ThrowIfCancellationRequested();
-        await using var stream = targetFile.Open(
-            FileMode.CreateNew, FileAccess.Write, FileShare.None);
-        await stream.WriteAsync(content, CancellationToken.None);
+        if (candidate is not null)
+        {
+            // Preparation rediscovers the file. A file appearing after the initial check
+            // must not turn create-only consent into permission to merge existing content.
+            if (!allowExistingConfig && candidate.OriginalContent is not null)
+            {
+                throw new IOException($"Cannot create template NuGet configuration because '{candidate.TargetFile.FullName}' already exists.");
+            }
+            OutputPathHelper.EnsureOutputFileCanBeWritten(outputDirectory.FullName, candidate.TargetFile.FullName);
+            await DotNetAppHostNuGetConfigMerger.ApplyAsync(candidate, cancellationToken);
+        }
     }
 
     /// <summary>

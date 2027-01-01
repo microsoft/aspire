@@ -81,6 +81,8 @@ internal interface INuGetClient
     Task<IReadOnlyList<NuGetVersion>> GetPackageVersionsAsync(
         string packageId,
         string workingDirectory,
+        IReadOnlyList<string> projectConfigPaths,
+        (string StagingRoot, string OutputRoot)? templateRoots,
         CancellationToken cancellationToken);
 
     NuGetSettingsInfo GetSettings(string workingDirectory, byte[] sourceIdentityKey);
@@ -479,12 +481,19 @@ internal sealed class NuGetClient(
     /// Enumerates an exact package's versions across all enabled, mapping-eligible sources.
     /// </summary>
     public async Task<IReadOnlyList<NuGetVersion>> GetPackageVersionsAsync(
-        string packageId, string workingDirectory, CancellationToken cancellationToken)
+        string packageId, string workingDirectory, IReadOnlyList<string> projectConfigPaths, (string StagingRoot, string OutputRoot)? templateRoots, CancellationToken cancellationToken)
     {
         var output = new NuGetOperationOutput(logger);
         try
         {
             var settings = LoadAmbientSettings(workingDirectory, MachineWideSettingsFactory());
+            if (projectConfigPaths.Count > 0)
+            {
+                // Paths are ordered nearest-first, like NuGet's native hierarchy. Keep each
+                // file at its original location so relative paths and credentials retain their origin.
+                settings = Settings.LoadSettingsGivenConfigPaths(
+                    projectConfigPaths.Concat(settings.GetConfigFilePaths()).Distinct(StringComparer.Ordinal).ToList());
+            }
             var sources = LoadPackageSources(settings, explicitSources: []);
             var mapping = PackageSourceMapping.GetPackageSourceMapping(settings);
             if (mapping.IsEnabled)
@@ -493,6 +502,47 @@ internal sealed class NuGetClient(
                 // Filter before contacting feeds: mappings govern which servers may receive
                 // this package ID, not just which results we accept.
                 sources = sources.Where(source => allowedKeys.Contains(source.Name, StringComparer.OrdinalIgnoreCase)).ToList();
+            }
+
+            if (templateRoots is { } roots)
+            {
+                var effectiveSources = new List<PackageSource>();
+                foreach (var source in sources)
+                {
+                    // A retained or rendered <add key="local" value="../feed" /> resolves
+                    // under output or staging respectively. Query both halves of that feed,
+                    // preserving source identity and leaving unrelated absolute feeds alone.
+                    string? counterpart = null;
+                    if (source.IsLocal && Path.IsPathFullyQualified(source.Source))
+                    {
+                        foreach (var (from, to) in new[] { (roots.StagingRoot, roots.OutputRoot), (roots.OutputRoot, roots.StagingRoot) })
+                        {
+                            var relative = Path.GetRelativePath(from, source.Source);
+                            if (!Path.IsPathRooted(relative) && relative != ".." &&
+                                !relative.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+                            {
+                                counterpart = Path.GetFullPath(relative, to);
+                                break;
+                            }
+                        }
+                    }
+                    if (counterpart is not null && Directory.Exists(counterpart) &&
+                        !string.Equals(counterpart, source.Source, StringComparisons.FileSystemPath))
+                    {
+                        if (Directory.Exists(source.Source))
+                        {
+                            effectiveSources.Add(source);
+                        }
+                        var projected = source.Clone();
+                        projected.Source = counterpart;
+                        effectiveSources.Add(projected);
+                    }
+                    else
+                    {
+                        effectiveSources.Add(source);
+                    }
+                }
+                sources = effectiveSources;
             }
 
             var sensitiveSources = GetSensitiveSourceValues(sources);

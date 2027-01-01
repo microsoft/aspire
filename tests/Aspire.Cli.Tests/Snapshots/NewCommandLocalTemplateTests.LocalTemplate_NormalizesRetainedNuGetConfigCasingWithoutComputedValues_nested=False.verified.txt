@@ -1,0 +1,1 @@
+﻿<configuration><packageSources><clear /><add key="template" value="https://template.example/v3/index.json" /></packageSources></configuration>

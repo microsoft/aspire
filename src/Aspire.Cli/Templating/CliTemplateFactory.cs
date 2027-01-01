@@ -262,7 +262,7 @@ internal sealed partial class CliTemplateFactory : ITemplateFactory
         return _languageDiscovery.GetLanguageById(new LanguageId(template.LanguageId)) is not null;
     }
 
-    private async Task<string?> ResolveOutputPathAsync(TemplateInputs inputs, Func<CliExecutionContext, string, string> pathDeriver, string projectName, System.CommandLine.ParseResult parseResult, CancellationToken cancellationToken)
+    private async Task<TemplateOutputPath?> ResolveOutputPathAsync(TemplateInputs inputs, Func<CliExecutionContext, string, string> pathDeriver, string projectName, System.CommandLine.ParseResult parseResult, CancellationToken cancellationToken)
     {
         var isExtensionHost = ExtensionHelper.IsExtensionHost(_interactionService, out _, out _);
         var createProjectNameSubdirectory = await OutputPathHelper.PromptExtensionCreateProjectNameSubdirectoryAsync(
@@ -279,10 +279,13 @@ internal sealed partial class CliTemplateFactory : ITemplateFactory
             async () =>
             {
                 var defaultOutputPath = pathDeriver(_executionContext, projectName);
-                var outputPathValidator = OutputPathHelper.CreateOutputPathValidator(_executionContext.WorkingDirectory.FullName);
+                var outputPathValidator = OutputPathHelper.CreateOutputPathValidator(_executionContext.WorkingDirectory.FullName, allowNonEmpty: true);
                 return await _prompter.PromptForOutputPath(defaultOutputPath, parseResult, outputPathValidator, outputPathResolver, cancellationToken);
             },
-            _interactionService);
+            _interactionService,
+            parseResult,
+            _hostEnvironment,
+            cancellationToken);
     }
 
     private static string ApplyTokens(string content, string projectName, string projectNameLower, string aspireVersion, AppHostProfilePorts ports, string hostName = "localhost")
@@ -313,8 +316,9 @@ internal sealed partial class CliTemplateFactory : ITemplateFactory
         }
     }
 
-    internal async Task CopyTemplateTreeToDiskAsync(string templateRoot, string outputPath, Func<string, string> tokenReplacer, CancellationToken cancellationToken)
+    private string[] GetAndValidateTemplateResources(string templateRoot, TemplateOutputPath output)
     {
+        var outputPath = output.Path;
         var assembly = typeof(CliTemplateFactory).Assembly;
         _logger.LogDebug("Copying embedded template tree '{TemplateRoot}' to '{OutputPath}'.", templateRoot, outputPath);
 
@@ -335,6 +339,25 @@ internal sealed partial class CliTemplateFactory : ITemplateFactory
 
         foreach (var resourceName in resourceNames)
         {
+            var filePath = Path.Combine(outputPath, resourceName[resourcePrefix.Length..].Replace('/', Path.DirectorySeparatorChar));
+            OutputPathHelper.EnsureOutputFileCanBeWritten(outputPath, filePath);
+            if (!output.AllowNonEmpty && File.Exists(filePath))
+            {
+                throw new IOException(string.Format(CultureInfo.CurrentCulture, NewCommandStrings.TemplateOutputFileExists, filePath));
+            }
+        }
+
+        return resourceNames;
+    }
+
+    internal async Task CopyTemplateTreeToDiskAsync(string templateRoot, TemplateOutputPath output, Func<string, string> tokenReplacer, CancellationToken cancellationToken)
+    {
+        var resourceNames = GetAndValidateTemplateResources(templateRoot, output);
+        var assembly = typeof(CliTemplateFactory).Assembly;
+        var outputPath = output.Path;
+        var resourcePrefix = $"{templateRoot}.";
+        foreach (var resourceName in resourceNames)
+        {
             var relativePath = resourceName[resourcePrefix.Length..].Replace('/', Path.DirectorySeparatorChar);
             var filePath = Path.Combine(outputPath, relativePath);
             var fileDirectory = Path.GetDirectoryName(filePath);
@@ -349,7 +372,7 @@ internal sealed partial class CliTemplateFactory : ITemplateFactory
             _logger.LogDebug("Writing embedded template resource '{ResourceName}' to '{FilePath}'.", resourceName, filePath);
             if (s_binaryTemplateExtensions.Contains(Path.GetExtension(filePath)))
             {
-                await using var fileStream = new FileStream(filePath, FileMode.Create, FileAccess.Write, FileShare.None);
+                await using var fileStream = new FileStream(filePath, output.AllowNonEmpty ? FileMode.Create : FileMode.CreateNew, FileAccess.Write, FileShare.None);
                 await stream.CopyToAsync(fileStream, cancellationToken);
             }
             else
@@ -362,7 +385,7 @@ internal sealed partial class CliTemplateFactory : ITemplateFactory
                     transformedContent = ConfigurationHelper.NormalizeJsonFileContent(transformedContent);
                 }
 
-                await using var fileStream = new FileStream(filePath, FileMode.Create, FileAccess.Write, FileShare.None);
+                await using var fileStream = new FileStream(filePath, output.AllowNonEmpty ? FileMode.Create : FileMode.CreateNew, FileAccess.Write, FileShare.None);
                 await using var writer = new StreamWriter(fileStream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
                 await writer.WriteAsync(transformedContent.AsMemory(), cancellationToken);
                 await writer.FlushAsync(cancellationToken);

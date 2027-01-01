@@ -1,0 +1,1 @@
+﻿{"sdk":"17.1.0-dev","integration":"native-policy-version"}

@@ -26,6 +26,7 @@ internal sealed partial class TemplateEngineFactory
         Dictionary<string, string?> parameters,
         TemplateHostConfiguration configuration,
         PackageChannel? channel,
+        bool allowNonEmptyOutput,
         CancellationToken cancellationToken)
     {
         // Siblings inherit exactly the output directory's ancestor/user/machine settings.
@@ -41,7 +42,10 @@ internal sealed partial class TemplateEngineFactory
             return CreationFailed(result);
         }
         ReadNuGetConfigurationFiles(preliminary.FullName);
-        if (channel is not null)
+        var outputDirectory = new DirectoryInfo(outputPath);
+        var hasRetainedRootConfig = outputDirectory.Exists &&
+            DotNetAppHostNuGetConfigMerger.TryFindNuGetConfigInDirectory(outputDirectory, out _);
+        if (channel is not null && !hasRetainedRootConfig)
         {
             await templateNuGetConfigService.CreateNuGetConfigIfMissingAsync(channel, preliminary.FullName, outputPath, cancellationToken);
         }
@@ -57,7 +61,9 @@ internal sealed partial class TemplateEngineFactory
             IReadOnlyList<NuGetVersion> versions;
             try
             {
-                versions = await nuGetClient.GetPackageVersionsAsync(source.PackageId, workingDirectory, cancellationToken);
+                var configPaths = GetValueSourceNuGetConfigPaths(preliminary.FullName, outputPath, workingDirectory);
+                versions = await nuGetClient.GetPackageVersionsAsync(source.PackageId, workingDirectory, configPaths,
+                    (preliminary.FullName, outputPath), cancellationToken);
             }
             catch (NuGetOperationException ex)
             {
@@ -93,7 +99,7 @@ internal sealed partial class TemplateEngineFactory
             return CreationFailed(result);
         }
         ReadNuGetConfigurationFiles(preliminary.FullName);
-        if (channel is not null)
+        if (channel is not null && !hasRetainedRootConfig)
         {
             await templateNuGetConfigService.CreateNuGetConfigIfMissingAsync(channel, preliminary.FullName, outputPath, cancellationToken);
         }
@@ -106,16 +112,20 @@ internal sealed partial class TemplateEngineFactory
             throw new TemplateDiscoveryException(CliExitCodes.FailedToCreateNewProject, TemplatingStrings.TemplateNuGetConfigurationChanged);
         }
 
-        if (!await PrepareOutputAsync(outputPath, cancellationToken))
+        if (!await PrepareOutputAsync(outputPath, allowNonEmptyOutput, cancellationToken))
         {
             return new TemplateResult(CliExitCodes.FailedToCreateNewProject);
         }
 
         if (Directory.Exists(outputPath))
         {
-            // Keep an existing empty directory's identity, permissions, and current-directory users.
-            // Copy without overwriting so a concurrent writer's files remain protected.
-            FileSystemHelper.CopyDirectory(preliminary.FullName, outputPath);
+            foreach (var file in Directory.EnumerateFiles(preliminary.FullName, "*", SearchOption.AllDirectories))
+            {
+                OutputPathHelper.EnsureOutputFileCanBeWritten(outputPath, Path.Combine(outputPath, Path.GetRelativePath(preliminary.FullName, file)));
+            }
+            OutputPathHelper.NormalizeDestinationNuGetConfigCasing(outputPath, finalConfigs.Keys);
+            // Keep an existing directory's identity, permissions, and current-directory users.
+            FileSystemHelper.CopyDirectory(preliminary.FullName, outputPath, overwrite: allowNonEmptyOutput);
         }
         else
         {
@@ -138,6 +148,36 @@ internal sealed partial class TemplateEngineFactory
         }
 
         return path;
+    }
+
+    private static IReadOnlyList<string> GetValueSourceNuGetConfigPaths(string stagingRoot, string outputRoot, string workingDirectory)
+    {
+        var paths = new List<string>();
+        var directory = new DirectoryInfo(workingDirectory);
+        while (true)
+        {
+            var relativePath = Path.GetRelativePath(stagingRoot, directory.FullName);
+            var outputDirectory = new DirectoryInfo(Path.Combine(outputRoot, relativePath));
+            DotNetAppHostNuGetConfigMerger.TryFindNuGetConfigInDirectory(directory, out var stagedConfig);
+            FileInfo? retainedConfig = null;
+            if (outputDirectory.Exists)
+            {
+                DotNetAppHostNuGetConfigMerger.TryFindNuGetConfigInDirectory(outputDirectory, out retainedConfig);
+            }
+            // A template-owned config replaces the matching destination config on
+            // publication, so only retained configs absent from the render govern lookup.
+            if ((stagedConfig ?? retainedConfig) is { } config)
+            {
+                paths.Add(config.FullName);
+            }
+            if (relativePath == ".")
+            {
+                break;
+            }
+            directory = directory.Parent!;
+        }
+
+        return paths;
     }
 
     private static Dictionary<string, byte[]> ReadNuGetConfigurationFiles(string root)
