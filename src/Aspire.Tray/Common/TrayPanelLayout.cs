@@ -90,7 +90,6 @@ internal sealed class TrayPanelLayout
         var items = new List<ListItem>();
         var y = ListTopPadding;
         var running = state.AppHosts.Where(host => host.Id.AppHostPid != 0).ToList();
-        var pinned = state.AppHosts.Where(host => host.Id.AppHostPid == 0).ToList();
         if (_input.Settings is not null)
         {
             AddSettingsItems();
@@ -101,21 +100,22 @@ internal sealed class TrayPanelLayout
             {
                 Add(ListItemKind.Empty, EmptyStateHeight, PanelSection.None, null);
             }
-            AddSection(PanelSection.Running, running, expanded: true);
-            AddSection(PanelSection.Pinned, pinned, expanded: true);
-            AddSection(PanelSection.Recent, state.RecentAppHosts, _input.RecentExpanded);
+            AddSection(PanelSection.Running, _input.Sections.Running, expanded: true);
+            AddSection(PanelSection.Pinned, _input.Sections.Pinned, expanded: true);
+            AddSection(PanelSection.Recent, _input.Sections.Recent, _input.RecentExpanded);
         }
         var contentHeight = y + ListBottomPadding;
 
-        void Add(ListItemKind kind, double height, PanelSection section, AppHostMenuItem? host, PanelTargetKind target = default)
+        void Add(ListItemKind kind, double height, PanelSection section, AppHostMenuItem? host, PanelTargetKind target = default,
+            TrayAppHostGroup? application = null, bool nested = false)
         {
-            items.Add(new(kind, y, height, section, host, target));
+            items.Add(new(kind, y, height, section, host, target, application, nested));
             y += height;
         }
 
-        void AddSection(PanelSection section, IReadOnlyList<AppHostMenuItem> hosts, bool expanded)
+        void AddSection(PanelSection section, IReadOnlyList<TrayAppHostGroup> applications, bool expanded)
         {
-            if (hosts.Count == 0)
+            if (applications.Count == 0)
             {
                 return;
             }
@@ -133,15 +133,27 @@ internal sealed class TrayPanelLayout
             {
                 return;
             }
-            foreach (var host in hosts)
+            foreach (var application in applications)
             {
-                var confirming = _input.Confirmation is { Kind: PanelConfirmKind.RemoveMissing } confirm
-                    && confirm.Section == section && confirm.Host?.Id == host.Id;
-                Add(confirming ? ListItemKind.Confirm : ListItemKind.Row, confirming ? ConfirmHeight : RowHeight, section, host);
-                if (!confirming && _input.ActionsRow == (section, host.Id))
+                if (application.IsGroup)
                 {
-                    var count = GetRowActions(host, section).Count;
-                    Add(ListItemKind.Actions, count * ActionItemHeight + 2 * ActionListPadding + ActionListGap, section, host);
+                    Add(ListItemKind.Application, RowHeight, section, null, application: application);
+                    if (!_input.ExpandedApplications.Contains((section, application.Key!.Value)))
+                    {
+                        continue;
+                    }
+                }
+                foreach (var host in application.Hosts)
+                {
+                    var confirming = _input.Confirmation is { Kind: PanelConfirmKind.RemoveMissing } confirm
+                        && confirm.Section == section && confirm.Host?.Id == host.Id;
+                    Add(confirming ? ListItemKind.Confirm : ListItemKind.Row, confirming ? ConfirmHeight : RowHeight, section, host,
+                        nested: application.IsGroup);
+                    if (!confirming && _input.ActionsRow == (section, host.Id))
+                    {
+                        var count = GetRowActions(host, section).Count;
+                        Add(ListItemKind.Actions, count * ActionItemHeight + 2 * ActionListPadding + ActionListGap, section, host);
+                    }
                 }
             }
         }
@@ -218,8 +230,12 @@ internal sealed class TrayPanelLayout
             commands.Add(new FillPathCommand(PanelPath.Rectangle(new(0, _viewport.Y, Width, 1)), palette.Separator));
         }
 
-        var duplicateNames = running.GroupBy(host => host.DisplayName, StringComparer.OrdinalIgnoreCase)
+        // Labels are unique inside a group, except that one AppHost can run twice from one checkout.
+        var duplicateNames = items.Where(item => item is { Kind: ListItemKind.Row, Section: PanelSection.Running, Nested: false })
+            .GroupBy(item => item.Host!.DisplayName, StringComparer.OrdinalIgnoreCase)
             .Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var duplicatePaths = running.GroupBy(host => host.Id.AppHostPath, TrayAppHostPath.Comparer)
+            .Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet(TrayAppHostPath.Comparer);
         commands.Add(new PushClipCommand(_viewport));
         var hidden = new List<PanelCommand>();
         foreach (var item in items)
@@ -245,7 +261,12 @@ internal sealed class TrayPanelLayout
                     break;
                 case ListItemKind.Row:
                     AddRow(sink, targets, item.Host!, item.Section, top, live,
-                        item.Section == PanelSection.Running && duplicateNames.Contains(item.Host!.DisplayName), palette);
+                        item.Section == PanelSection.Running && (item.Nested
+                            ? duplicatePaths.Contains(item.Host!.Id.AppHostPath) : duplicateNames.Contains(item.Host!.DisplayName)),
+                        palette, item.Nested);
+                    break;
+                case ListItemKind.Application:
+                    AddApplication(sink, targets, item.Application!, item.Section, top, live, palette);
                     break;
                 case ListItemKind.Confirm:
                     AddConfirm(sink, targets, _input.Confirmation!, item.Host, top, palette);
@@ -336,11 +357,17 @@ internal sealed class TrayPanelLayout
             var span = new PanelRect(0, top, Width, item.Height);
             switch (item.Kind)
             {
+                case ListItemKind.Application:
+                    Line(top + RowHeight / 2, "application", span);
+                    Line(top + 17, "application name", span);
+                    Line(top + 35, "application detail", span);
+                    Box(new(EdgeMargin, top + RowHeight / 2 - 10, 20, 20), "application status");
+                    break;
                 case ListItemKind.Row:
                     Line(top + RowHeight / 2, "row", span);
                     Line(top + 17, "name", span);
                     Line(top + 35, "detail", span);
-                    Box(new(EdgeMargin, top + RowHeight / 2 - 10, 20, 20), "status");
+                    Box(new(item.Nested ? TextLeft : EdgeMargin, top + RowHeight / 2 - 10, 20, 20), "status");
                     // The buttons' icons, drawn while the row is hovered or focused.
                     for (var i = 0; i < (item.Host!.Id.AppHostPid != 0 ? 3 : 2); i++)
                     {
@@ -519,8 +546,50 @@ internal sealed class TrayPanelLayout
         }
     }
 
+    private void AddApplication(List<PanelCommand> commands, List<PanelHitTarget> targets, TrayAppHostGroup application,
+        PanelSection section, double top, bool live, TrayPanelPalette palette)
+    {
+        var expanded = _input.ExpandedApplications.Contains((section, application.Key!.Value));
+        var key = new PanelTargetKey(PanelTargetKind.ToggleApplication, section, null) { Application = application.Key };
+        var row = new PanelRect(RowInset, top + 2, Width - 2 * RowInset, RowHeight - 4);
+        AddInteractionFill(commands, key, row, palette, includeFocus: false);
+        var status = application.Status(live);
+        var statusText = status switch
+        {
+            PanelStatusGlyph.Healthy => "Healthy",
+            PanelStatusGlyph.Warning => "Needs attention",
+            PanelStatusGlyph.Unhealthy => "Unhealthy",
+            PanelStatusGlyph.Busy => "Starting or stopping",
+            PanelStatusGlyph.Stopped => "Stopped",
+            // Unknown while live only means that no health was reported; the rows say "Running" then.
+            _ => live ? "Running" : "Status unavailable"
+        };
+        TrayPanelGlyphs.AddStatus(commands, status, new(EdgeMargin, top + 16, 20, 20), palette);
+        commands.Add(new TextCommand(new(TextLeft, top + 8, TrailingCenter - TextLeft - 20, 18), application.Name,
+            PanelFontRole.Name, palette.TextPrimary));
+        var detail = $"{application.Hosts.Count} instances";
+        Range? pathRange = null;
+        if (application.Location is { } location)
+        {
+            var prefix = $"{detail} \u00b7 ";
+            detail = prefix + location;
+            pathRange = prefix.Length..detail.Length;
+        }
+        commands.Add(new TextCommand(new(TextLeft, top + 27, TrailingCenter - TextLeft - 20, 16),
+            detail, PanelFontRole.Body, palette.TextSecondary) { TruncatablePath = pathRange });
+        TrayPanelGlyphs.AddIcon(commands, expanded ? PanelIcon.ChevronDown : PanelIcon.ChevronRight,
+            new(TrailingCenter - 8, top + 18, 16, 16), palette.TextSecondary);
+        // Like a row's, the name carries the status and any location: hosts announce name changes, and
+        // some screen readers skip descriptions. The rest always identifies the application.
+        var checkout = application.Hosts[0].Checkout!;
+        AddTarget(targets, key, row, $"{(expanded ? "Hide" : "Show")} {application.Hosts.Count} instances of {application.Name}, {statusText}"
+                + (application.Location is null ? "" : $" \u00b7 {application.Location}"),
+            true, null, description: $"{checkout.RelativeAppHostPath} in {checkout.RepositoryDirectory}",
+            tooltip: $"{application.Name}\n{checkout.RepositoryDirectory}\n{checkout.RelativeAppHostPath}");
+    }
+
     private void AddRow(List<PanelCommand> commands, List<PanelHitTarget> targets, AppHostMenuItem host, PanelSection section,
-        double top, bool live, bool showPid, TrayPanelPalette palette)
+        double top, bool live, bool showPid, TrayPanelPalette palette, bool nested)
     {
         var rowKey = new PanelTargetKey(PanelTargetKind.Row, section, host.Id);
         var row = new PanelRect(RowInset, top + 2, Width - 2 * RowInset, RowHeight - 4);
@@ -537,7 +606,7 @@ internal sealed class TrayPanelLayout
             commands.Add(new FillPathCommand(PanelPath.RoundedRect(row, 6), palette.Hover));
         }
 
-        TrayPanelGlyphs.AddStatus(commands, TrayPanelPresentation.GetStatusGlyph(host, live), new(20, top + 16, 20, 20), palette);
+        TrayPanelGlyphs.AddStatus(commands, TrayPanelPresentation.GetStatusGlyph(host, live), new(nested ? TextLeft : EdgeMargin, top + 16, 20, 20), palette);
 
         var buttons = host.Id.AppHostPid != 0
             ? new[] { PanelTargetKind.Dashboard, PanelTargetKind.Stop, PanelTargetKind.More }
@@ -545,14 +614,21 @@ internal sealed class TrayPanelLayout
         var textRight = active
             ? RowContentRight - buttons.Length * ButtonSize - (buttons.Length - 1) * ButtonGap - 8
             : Width - EdgeMargin;
-        var (detail, pathRange) = TrayPanelPresentation.GetRowDetail(host, live, showPid);
-        commands.Add(new TextCommand(new(TextLeft, top + 8, textRight - TextLeft, 18), host.DisplayName, PanelFontRole.Name, palette.TextPrimary));
-        commands.Add(new TextCommand(new(TextLeft, top + 27, textRight - TextLeft, 16), detail, PanelFontRole.Body,
+        var (detail, pathRange) = TrayPanelPresentation.GetRowDetail(host, live, showPid, nested);
+        var textLeft = nested ? NestedTextLeft : TextLeft;
+        commands.Add(new TextCommand(new(textLeft, top + 8, textRight - textLeft, 18), host.DisplayName, PanelFontRole.Name, palette.TextPrimary));
+        commands.Add(new TextCommand(new(textLeft, top + 27, textRight - textLeft, 16), detail, PanelFontRole.Body,
             pathRange is null ? palette.Danger : palette.TextSecondary) { TruncatablePath = pathRange });
 
         // The row is a button that opens the dashboard; say so, since its name only describes the AppHost.
+        // A nested row is named after its branch or worktree, so its description also carries the AppHost
+        // path that tells instances of one application apart.
+        var opensDashboard = host.CanOpenDashboard ? "Opens the dashboard" : null;
         AddTarget(targets, rowKey, row, GetRowAccessibleName(host, detail), true, host,
-            description: host.CanOpenDashboard ? "Opens the dashboard" : null);
+            description: !nested ? opensDashboard
+                : opensDashboard is null ? host.Id.AppHostPath
+                : $"{opensDashboard}. {host.Id.AppHostPath}",
+            tooltip: nested ? $"{host.DisplayName}\n{host.Checkout!.Directory}" : null);
         var x = RowContentRight - buttons.Length * ButtonSize - (buttons.Length - 1) * ButtonGap;
         foreach (var kind in buttons)
         {
@@ -871,6 +947,7 @@ internal sealed class TrayPanelLayout
     /// <summary>The state needed to lay out a frame, without a reference to the interaction controller.</summary>
     internal readonly record struct Input(
         TrayViewState State,
+        TrayAppHostSections Sections,
         TrayPanelPalette Palette,
         double MaxHeight,
         double ScrollOffset,
@@ -878,6 +955,7 @@ internal sealed class TrayPanelLayout
         PanelTargetKey? Pressed,
         PanelTargetKey? VisibleFocus,
         bool RecentExpanded,
+        IReadOnlySet<(PanelSection Section, TrayApplicationKey Application)> ExpandedApplications,
         PanelConfirmation? Confirmation,
         PanelSettings? Settings,
         (PanelSection Section, AppHostId Host)? ActionsRow,
@@ -893,6 +971,7 @@ internal sealed class TrayPanelLayout
 
     private enum ListItemKind
     {
+        Application,
         Empty,
         SectionHeader,
         Row,
@@ -904,7 +983,7 @@ internal sealed class TrayPanelLayout
 
     /// <summary>One item of the scrolled list. <see cref="Target"/> tells Settings items apart.</summary>
     private readonly record struct ListItem(ListItemKind Kind, double Y, double Height, PanelSection Section, AppHostMenuItem? Host,
-        PanelTargetKind Target);
+        PanelTargetKind Target, TrayAppHostGroup? Application, bool Nested);
 }
 
 /// <summary>A pending inline confirmation. <see cref="Host"/> is null for Clear recent.</summary>

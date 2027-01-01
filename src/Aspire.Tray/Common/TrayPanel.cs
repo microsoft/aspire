@@ -18,6 +18,10 @@ internal sealed class TrayPanel
 
     private TrayViewState _state;
     private TrayViewState? _pendingState;
+    private TrayAppHostSections _sections;
+    // What the user is working with, and where it was in the viewport before a state update. The
+    // next layout scrolls it back there, so rows that appear or leave above it do not move it.
+    private (PanelTargetKey Key, double Y)? _anchor;
     private TrayPanelPalette _palette;
     private TrayPanelScene? _scene;
     private double _maxHeight = DefaultMaxHeight;
@@ -32,6 +36,9 @@ internal sealed class TrayPanel
     private PanelTargetKey? _focus;
     private bool _focusVisible;
     private bool? _recentExpanded;
+    private readonly HashSet<(PanelSection Section, TrayApplicationKey Application)> _expandedApplications = [];
+    // The groups laid out last time, to tell a group that just formed from one the user collapsed.
+    private HashSet<(PanelSection Section, TrayApplicationKey Application)> _applicationGroups = [];
     private PanelConfirmation? _confirm;
     private PanelSettings? _settings;
     private (PanelSection Section, AppHostId Host)? _actions;
@@ -44,6 +51,7 @@ internal sealed class TrayPanel
     public TrayPanel(TrayViewState state, TrayPanelPalette palette)
     {
         _state = state;
+        _sections = new(state);
         _palette = palette;
     }
 
@@ -221,19 +229,22 @@ internal sealed class TrayPanel
             _pendingState = state;
             return false;
         }
-        _state = state;
-        _scene = null;
+        Apply(state);
         return true;
+    }
+
+    private void Apply(TrayViewState state)
+    {
+        _anchor = GetAnchor();
+        _state = state;
+        _sections = new(state);
+        _pendingState = null;
+        _scene = null;
     }
 
     /// <summary>Clears transient interaction state when the panel is shown again.</summary>
     public void Reset()
     {
-        if (_pendingState is not null)
-        {
-            _state = _pendingState;
-            _pendingState = null;
-        }
         _pointer = null;
         _hover = null;
         _pressed = null;
@@ -246,7 +257,12 @@ internal sealed class TrayPanel
         _actions = null;
         _openInExpanded = false;
         _settings = null;
+        _anchor = null;
         _scene = null;
+        if (_pendingState is not null)
+        {
+            Apply(_pendingState);
+        }
     }
 
     /// <summary>
@@ -264,8 +280,7 @@ internal sealed class TrayPanel
         var action = Activate(target);
         if (_pendingState is not null)
         {
-            _state = _pendingState;
-            _pendingState = null;
+            Apply(_pendingState);
         }
         _scene = null;
         return new(true, action);
@@ -362,8 +377,7 @@ internal sealed class TrayPanel
         _pressed = null;
         if (_pendingState is not null)
         {
-            _state = _pendingState;
-            _pendingState = null;
+            Apply(_pendingState);
         }
         _scene = null;
         // Hit test again: a deferred state update or a toggled section may have moved rows.
@@ -403,8 +417,7 @@ internal sealed class TrayPanel
         _pressed = null;
         if (_pendingState is not null)
         {
-            _state = _pendingState;
-            _pendingState = null;
+            Apply(_pendingState);
         }
         _scene = null;
         _hover = HitTest(x, y)?.Key;
@@ -503,7 +516,7 @@ internal sealed class TrayPanel
     }
 
     private static bool IsPrimary(PanelTargetKind kind)
-        => kind is PanelTargetKind.Row or PanelTargetKind.ToggleRecent or PanelTargetKind.Documentation
+        => kind is PanelTargetKind.Row or PanelTargetKind.ToggleApplication or PanelTargetKind.ToggleRecent or PanelTargetKind.Documentation
             or PanelTargetKind.Settings or PanelTargetKind.Quit or PanelTargetKind.ConfirmCancel or PanelTargetKind.Back
             or PanelTargetKind.LaunchAtSignIn || IsActionItem(kind);
 
@@ -546,12 +559,18 @@ internal sealed class TrayPanel
         {
             var bottom = items.Max(target => target.Bounds.Bottom) + ActionListPadding;
             var top = Scene.Targets.FirstOrDefault(target => target.Key == row with { Kind = PanelTargetKind.Row, Item = 0 })?.Bounds.Y ?? bottom;
-            if (bottom > _viewport.Bottom)
-            {
-                _scroll += Math.Min(bottom - _viewport.Bottom, Math.Max(0, top - _viewport.Y));
-            }
-            _scene = null;
+            RevealBelow(top, bottom);
         }
+    }
+
+    /// <summary>Scrolls down to show what opened under an item, without scrolling the item itself out of view.</summary>
+    private void RevealBelow(double top, double bottom)
+    {
+        if (bottom > _viewport.Bottom)
+        {
+            _scroll += Math.Min(bottom - _viewport.Bottom, Math.Max(0, top - _viewport.Y));
+        }
+        _scene = null;
     }
 
     private void CloseActions(bool returnFocus)
@@ -705,6 +724,19 @@ internal sealed class TrayPanel
         }
         switch (target.Kind)
         {
+            case PanelTargetKind.ToggleApplication when target.Key.Application is { } application:
+                var applicationKey = (target.Key.Section, application);
+                _scene = null;
+                if (!_expandedApplications.Add(applicationKey))
+                {
+                    _expandedApplications.Remove(applicationKey);
+                    return null;
+                }
+                // Expanding a group at the bottom of the list would otherwise seem to do nothing.
+                var header = Scene.Targets.First(item => item.Key == target.Key);
+                var instances = GetSection(target.Key.Section).First(group => group.Key == application).Hosts;
+                RevealBelow(header.Bounds.Y, header.Bounds.Y + (instances.Count + 1) * RowHeight);
+                return null;
             // Clicking the row opens the dashboard, the same as its "Open dashboard" button, because
             // that is what people reach for most. A row without a dashboard (stopped, starting or
             // stopping) does nothing, and stays a target so hover and keyboard focus reveal its buttons.
@@ -782,22 +814,78 @@ internal sealed class TrayPanel
         }
     }
 
+    private IReadOnlyList<TrayAppHostGroup> GetSection(PanelSection section) => section switch
+    {
+        PanelSection.Running => _sections.Running,
+        PanelSection.Pinned => _sections.Pinned,
+        _ => _sections.Recent
+    };
+
+    /// <summary>
+    /// Picks the visible target that a state update must not move: the one with the focus ring,
+    /// else the open card, else the one the keyboard would continue from. Targets the user scrolled
+    /// out of view are never picked, so updates do not undo that scroll.
+    /// </summary>
+    private (PanelTargetKey Key, double Y)? GetAnchor()
+    {
+        // Nothing to keep in place, so do not lay out a scene that may never be shown: some hosts
+        // also pass on updates while the flyout is closed.
+        if (_settings is not null || (_focus is null && _actions is null && _confirm is null))
+        {
+            return null;
+        }
+        var visible = Scene.Targets.Where(target => !IsChrome(target.Kind) && _viewport.Contains(target.Bounds)).ToArray();
+        var focused = visible.FirstOrDefault(target => target.Key == _focus);
+        var anchor = (_focusVisible ? focused : null) ?? visible.FirstOrDefault(IsActiveInteractionTarget) ?? focused;
+        return anchor is null ? null : (anchor.Key, anchor.Bounds.Y - _viewport.Y);
+    }
+
+    private void RestoreAnchor(IReadOnlyList<PanelHitTarget> targets, (PanelTargetKey Key, double Y) anchor)
+    {
+        if (targets.FirstOrDefault(target => target.Key == anchor.Key) is not { } target)
+        {
+            return;
+        }
+        // The viewport can also shrink, when a notice appears.
+        var y = Math.Min(anchor.Y, Math.Max(0, _viewport.Height - target.Bounds.Height));
+        _scroll = Math.Clamp(_scroll + target.Bounds.Y - _viewport.Y - y, 0, Math.Max(0, _contentHeight - _viewport.Height));
+    }
+
+    private bool IsActiveInteractionTarget(PanelHitTarget target)
+        => _confirm is { } confirm
+            ? IsConfirmTarget(target.Kind) && target.Key.Section == confirm.Section && target.Key.Host == confirm.Host?.Id
+            : _actions is { } actions && target.Key.Section == actions.Section && target.Key.Host == actions.Host
+                && (IsActionItem(target.Kind) || target.Kind is PanelTargetKind.Row or PanelTargetKind.More);
+
     private TrayPanelScene Build()
     {
         if (_settings is null)
         {
             RevalidateConfirm();
             RevalidateActions();
+            RevalidateExpandedApplications();
         }
 
-        var layout = TrayPanelLayout.Build(new(_state, _palette, _maxHeight, _scroll, _hover, _pressed,
-            _focusVisible ? _focus : null, IsRecentExpanded, _confirm, _settings, _actions, _openInExpanded,
+        var layout = TrayPanelLayout.Build(new(_state, _sections, _palette, _maxHeight, _scroll, _hover, _pressed,
+            _focusVisible ? _focus : null, IsRecentExpanded, _expandedApplications, _confirm, _settings, _actions, _openInExpanded,
             _openInApplications, _fileManagerName, _quitVerb));
         _viewport = layout.Viewport;
         _scroll = layout.ScrollOffset;
         _contentHeight = layout.ContentHeight;
         _scrollbar = layout.Scrollbar;
         var targets = layout.Scene.Targets;
+        if (_anchor is { } anchor)
+        {
+            _anchor = null;
+            var scroll = _scroll;
+            RestoreAnchor(targets, anchor);
+            if (Math.Abs(_scroll - scroll) > 0.5)
+            {
+                // Lay out again at the new offset; the anchor is already cleared, so this runs once.
+                return Build();
+            }
+        }
+
         // Forget hover and focus on targets that disappeared, such as a row that was removed.
         if (_focus is { } focus && !targets.Any(target => target.Key == focus))
         {
@@ -809,6 +897,64 @@ internal sealed class TrayPanel
             _hover = null;
         }
         return layout.Scene;
+    }
+
+    /// <summary>
+    /// Brings the expanded application groups in line with the current AppHosts before layout,
+    /// so laying out the list only reads <see cref="_expandedApplications"/>.
+    /// </summary>
+    private void RevalidateExpandedApplications()
+    {
+        var groups = new HashSet<(PanelSection Section, TrayApplicationKey Application)>();
+        var applications = new HashSet<(PanelSection Section, TrayApplicationKey Application)>();
+        AddGroups(PanelSection.Running);
+        AddGroups(PanelSection.Pinned);
+        // Recent groups are kept while the section is collapsed, so expanding the section again
+        // restores the groups the user had open.
+        AddGroups(PanelSection.Recent);
+
+        // Forget applications that left the section (their AppHosts stopped or were removed).
+        // Otherwise the set only grows over a long tray session, and an application that
+        // reappears later would open expanded unexpectedly. One that merely shrank to a single
+        // instance is kept: restarting a worktree's AppHost removes it for a moment, and the
+        // group must come back expanded when the new process appears.
+        _expandedApplications.IntersectWith(applications);
+        _applicationGroups = groups;
+
+        void AddGroups(PanelSection section)
+        {
+            foreach (var application in GetSection(section))
+            {
+                if (application.Key is not { } applicationKey)
+                {
+                    continue;
+                }
+                var key = (section, applicationKey);
+                applications.Add(key);
+                if (!application.IsGroup)
+                {
+                    continue;
+                }
+                groups.Add(key);
+                // Discovery can turn a singleton with an open interaction into a group. Expand it
+                // so the card stays visible, including asynchronous missing-file confirmations.
+                if (application.Hosts.Any(host => _actions == (section, host.Id)
+                    || (_confirm is { Kind: PanelConfirmKind.RemoveMissing } confirm
+                        && confirm.Section == section && confirm.Host?.Id == host.Id)))
+                {
+                    _expandedApplications.Add(key);
+                }
+                // Likewise for a standalone row holding keyboard focus, on the row or one of its
+                // buttons: a collapsed group would hide it and drop the focus. Only a group that
+                // just formed qualifies, because collapsing a group with the pointer leaves the
+                // focus on a child until the next layout, and that must not reopen it.
+                if (!_applicationGroups.Contains(key) && _focus is { Host: { } focused } focus && focus.Section == section
+                    && application.Hosts.Any(host => host.Id == focused))
+                {
+                    _expandedApplications.Add(key);
+                }
+            }
+        }
     }
 
     /// <summary>

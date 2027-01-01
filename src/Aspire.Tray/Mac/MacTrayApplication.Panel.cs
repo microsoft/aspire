@@ -132,6 +132,7 @@ internal sealed partial class MacTrayApplication
         }
         _panelVisible = true;
         LayoutPanel();
+        _controller.SetFlyoutVisible(true);
         AppKit.SendBool(AppKit.Get(_statusItem, "button"), AppKit.Selector("highlight:"), 1);
         AppKit.SendBool(_application, AppKit.Selector("activateIgnoringOtherApps:"), 1);
         AppKit.Set(_panelWindow, "makeKeyAndOrderFront:", 0);
@@ -145,6 +146,7 @@ internal sealed partial class MacTrayApplication
             return;
         }
         _panelVisible = false;
+        _controller.SetFlyoutVisible(false);
         _panelHiddenAt = Environment.TickCount64;
         AppKit.Set(_panelWindow, "orderOut:", 0);
         // ShowPanel activated this agent app so the borderless panel could take key status.
@@ -259,8 +261,7 @@ internal sealed partial class MacTrayApplication
     /// </summary>
     private void SyncPanelTooltips()
     {
-        var tooltips = _panel!.Scene.Targets.Where(target => target.Tooltip is not null && !target.HitBounds.IsEmpty)
-            .Select(target => (target.HitBounds, target.Tooltip!)).ToList();
+        var tooltips = _panel!.Scene.GetTooltipRegions().ToList();
         if (tooltips.SequenceEqual(_panelTooltips))
         {
             return;
