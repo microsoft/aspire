@@ -61,6 +61,15 @@ namespace Aspire.Hosting.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The Aspire CLI bundle, which provides DCP and the dashboard, could not be found. Install the Aspire CLI from {0} and start the AppHost with '{1}'. If the AppHost was built with {2}, rebuild it without that property so that the build can prepare the bundle..
+        /// </summary>
+        internal static string AspireCliBundleNotFound {
+            get {
+                return ResourceManager.GetString("AspireCliBundleNotFound", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Anonymous volumes cannot be read-only..
         /// </summary>
         internal static string ContainerMountAnonymousVolumesReadOnlyExceptionMessage {
