@@ -556,6 +556,9 @@ namespace Aspire.Hosting.Docker.Resources.ServiceNodes
 
         [YamlDotNet.Serialization.YamlMember(Alias = "type")]
         public string? Type { get { throw null; } set { } }
+
+        [YamlDotNet.Serialization.YamlMember(Alias = "name")]
+        public string? VolumeName { get { throw null; } set { } }
     }
 }
 
