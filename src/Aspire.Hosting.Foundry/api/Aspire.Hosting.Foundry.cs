@@ -518,6 +518,8 @@ namespace Aspire.Hosting.Foundry
             [AspireValue("FoundryModels")]
             public static readonly FoundryModel ClaudeHaiku45;
             [AspireValue("FoundryModels")]
+            public static readonly FoundryModel ClaudeHaiku55;
+            [AspireValue("FoundryModels")]
             public static readonly FoundryModel ClaudeMythos5;
             [AspireValue("FoundryModels")]
             public static readonly FoundryModel ClaudeMythos51;
@@ -579,6 +581,8 @@ namespace Aspire.Hosting.Foundry
             public static readonly FoundryModel CohereEmbedV5Pro;
             [AspireValue("FoundryModels")]
             public static readonly FoundryModel CohereParseV5;
+            [AspireValue("FoundryModels")]
+            public static readonly FoundryModel CohereParseV51;
             [AspireValue("FoundryModels")]
             public static readonly FoundryModel CohereRerankV40Fast;
             [AspireValue("FoundryModels")]
@@ -732,7 +736,13 @@ namespace Aspire.Hosting.Foundry
             [AspireValue("FoundryModels")]
             public static readonly FoundryModel MetaLlama318BInstruct;
             [AspireValue("FoundryModels")]
+            public static readonly FoundryModel MuseEmber11;
+            [AspireValue("FoundryModels")]
             public static readonly FoundryModel MuseGlimmer30B;
+            [AspireValue("FoundryModels")]
+            public static readonly FoundryModel MuseSpark13;
+            [AspireValue("FoundryModels")]
+            public static readonly FoundryModel MuseWonder10;
         }
 
         public static partial class Microsoft
@@ -779,6 +789,8 @@ namespace Aspire.Hosting.Foundry
             public static readonly FoundryModel MaiTranscribe15;
             [AspireValue("FoundryModels")]
             public static readonly FoundryModel MaiTranscribe2;
+            [AspireValue("FoundryModels")]
+            public static readonly FoundryModel MaiTranscribe25;
             [AspireValue("FoundryModels")]
             public static readonly FoundryModel MaiVoice1;
             [AspireValue("FoundryModels")]
@@ -916,6 +928,8 @@ namespace Aspire.Hosting.Foundry
             [AspireValue("FoundryModels")]
             public static readonly FoundryModel Gpt62Sol;
             [AspireValue("FoundryModels")]
+            public static readonly FoundryModel Gpt63Astra;
+            [AspireValue("FoundryModels")]
             public static readonly FoundryModel Gpt6Astra;
             [AspireValue("FoundryModels")]
             public static readonly FoundryModel Gpt6Luna;
@@ -940,7 +954,15 @@ namespace Aspire.Hosting.Foundry
             [AspireValue("FoundryModels")]
             public static readonly FoundryModel GptImage25Sunburst;
             [AspireValue("FoundryModels")]
+            public static readonly FoundryModel GptImage26Flare;
+            [AspireValue("FoundryModels")]
+            public static readonly FoundryModel GptImage26Sunburst;
+            [AspireValue("FoundryModels")]
             public static readonly FoundryModel GptLive1;
+            [AspireValue("FoundryModels")]
+            public static readonly FoundryModel GptLive11;
+            [AspireValue("FoundryModels")]
+            public static readonly FoundryModel GptLive12;
             [AspireValue("FoundryModels")]
             public static readonly FoundryModel GptLiveTranscribe;
             [AspireValue("FoundryModels")]
