@@ -946,6 +946,80 @@ public class SecretCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(expectedValue is not null, store.ContainsKey(key));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SecretListCommand_JsonWithAutoDiscovery_WritesOnlyJsonToStdoutAndProgressToStderr(bool allEnvironments)
+    {
+        var (exitCode, stdout, stderr) = await RunSecretListWithAutoDiscoveryAsync(
+            allEnvironments ? "secret list --all --format json" : "secret list --format json");
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+
+        var json = JsonNode.Parse(stdout)!.AsObject();
+        if (allEnvironments)
+        {
+            Assert.Equal(2, json.Count);
+            Assert.Equal("dev-secret", json["Development"]!["Parameters:api_key"]!.GetValue<string>());
+            Assert.Equal("prod-secret", json["Production"]!["Parameters:prod_key"]!.GetValue<string>());
+        }
+        else
+        {
+            Assert.Single(json);
+            Assert.Equal("dev-secret", json["Parameters:api_key"]!.GetValue<string>());
+        }
+
+        Assert.Contains(InteractionServiceStrings.FindingAppHosts, stderr);
+        Assert.Contains("AppHost.csproj", stderr);
+        Assert.DoesNotContain("dev-secret", stderr, StringComparison.Ordinal);
+        Assert.DoesNotContain("prod-secret", stderr, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SecretListCommand_TableWithAutoDiscovery_WritesProgressAndTableToStdout()
+    {
+        var (exitCode, stdout, _) = await RunSecretListWithAutoDiscoveryAsync("secret list");
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Contains(InteractionServiceStrings.FindingAppHosts, stdout);
+        Assert.Contains("AppHost.csproj", stdout);
+        Assert.Contains("Parameters:api_key", stdout);
+        Assert.Contains("dev-secret", stdout);
+    }
+
+    private async Task<(int ExitCode, string Stdout, string Stderr)> RunSecretListWithAutoDiscoveryAsync(string arguments)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        using var stdoutWriter = new StringWriter();
+        using var stderrWriter = new StringWriter();
+        var appHostFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.csproj"));
+        await File.WriteAllTextAsync(appHostFile.FullName, "<Project />");
+
+        var syntheticAppHostId = AspireSecretsPathHelper.ComputeSyntheticAppHostId(appHostFile.FullName);
+        var devSecrets = new SecretsStore(AspireSecretsStoreResolver.GetSecretsFilePath(workspace.WorkspaceRoot, syntheticAppHostId, "Development"));
+        devSecrets.Set("Parameters:api_key", "dev-secret");
+        devSecrets.Save();
+
+        var prodSecrets = new SecretsStore(AspireSecretsStoreResolver.GetSecretsFilePath(workspace.WorkspaceRoot, syntheticAppHostId, "Production"));
+        prodSecrets.Set("Parameters:prod_key", "prod-secret");
+        prodSecrets.Save();
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.CliExecutionContextFactory = _ => TestExecutionContextHelper.CreateExecutionContext(
+                workspace.WorkspaceRoot, homeDirectory: workspace.WorkspaceRoot);
+            options.DisableAnsi = true;
+            options.GitRepositoryFactory = _ => new TestGitRepository();
+            options.AppHostProjectFactory = _ => new Aspire.Cli.Tests.TestServices.TestAppHostProjectFactory();
+        });
+        services.Replace(ServiceDescriptor.Singleton(TestHelpers.CreateConsoleEnvironment(stdoutWriter, stderrWriter)));
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+
+        var exitCode = await command.Parse(arguments).InvokeAsync().DefaultTimeout();
+        return (exitCode, stdoutWriter.ToString(), stderrWriter.ToString());
+    }
+
     private ServiceProvider CreateSecretTestServices(
         TemporaryWorkspace workspace,
         TestOutputTextWriter outputWriter,

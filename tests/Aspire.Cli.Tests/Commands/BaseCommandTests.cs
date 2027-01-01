@@ -36,6 +36,10 @@ public class BaseCommandTests(ITestOutputHelper outputHelper)
     [InlineData("do --list-steps --format json", true)]
     [InlineData("do --list-steps --format=json", true)]
     [InlineData("do --list-steps", false)]
+    [InlineData("secret list", false)]
+    [InlineData("secret list --format table", false)]
+    [InlineData("secret list --format json", true)]
+    [InlineData("secret list --all --format json", true)]
     public async Task BaseCommand_FormatOption_SetsConsoleOutputCorrectly(string args, bool expectErrorConsole)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);

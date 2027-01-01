@@ -18,7 +18,7 @@ namespace Aspire.Cli.Commands;
 /// </summary>
 internal sealed class SecretListCommand : BaseCommand
 {
-    private static readonly Option<OutputFormat?> s_formatOption = new("--format")
+    private static readonly Option<OutputFormat> s_formatOption = new("--format")
     {
         Description = SecretCommandStrings.FormatOptionDescription
     };
@@ -115,7 +115,7 @@ internal sealed class SecretListCommand : BaseCommand
         return CommandResult.Success();
     }
 
-    private void DisplayAllEnvironments(IReadOnlyList<AspireSecretsStoreResult> results, OutputFormat? format)
+    private void DisplayAllEnvironments(IReadOnlyList<AspireSecretsStoreResult> results, OutputFormat format)
     {
         var environments = results
             .Select(result => new
