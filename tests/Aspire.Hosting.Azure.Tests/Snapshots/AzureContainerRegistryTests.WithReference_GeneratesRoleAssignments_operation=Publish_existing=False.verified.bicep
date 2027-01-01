@@ -19,6 +19,7 @@ output name string = consumer_identity.name
 
 // Resource: consumer-roles-registry
 @description('The location for the resource(s) to be deployed.')
+#disable-next-line no-unused-params
 param location string = resourceGroup().location
 
 param registry_outputs_name string

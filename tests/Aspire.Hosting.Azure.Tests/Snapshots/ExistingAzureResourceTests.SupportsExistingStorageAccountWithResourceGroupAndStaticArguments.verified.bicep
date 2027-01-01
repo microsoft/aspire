@@ -1,4 +1,5 @@
 ﻿@description('The location for the resource(s) to be deployed.')
+#disable-next-line no-unused-params
 param location string = resourceGroup().location
 
 resource storage 'Microsoft.Storage/storageAccounts@2026-06-01' existing = {

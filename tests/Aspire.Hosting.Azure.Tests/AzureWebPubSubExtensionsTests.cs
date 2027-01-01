@@ -821,6 +821,7 @@ public class AzureWebPubSubExtensionsTests(ITestOutputHelper output)
         var wpsRolesManifest = await GetManifestWithBicep(wpsRoles, skipPreparer: true);
         var expectedBicep = """
             @description('The location for the resource(s) to be deployed.')
+            #disable-next-line no-unused-params
             param location string = resourceGroup().location
 
             param wps1_outputs_name string

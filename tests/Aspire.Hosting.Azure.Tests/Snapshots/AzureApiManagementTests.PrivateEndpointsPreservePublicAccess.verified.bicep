@@ -100,6 +100,7 @@ output id string = apim.id
 
 // Resource: privatelink-azure-api-net
 @description('The location for the resource(s) to be deployed.')
+#disable-next-line no-unused-params
 param location string = resourceGroup().location
 
 param vnet_outputs_id string

@@ -14,16 +14,25 @@ namespace Aspire.Hosting.Azure.Provisioning.Internal;
 internal sealed class BicepCliCompiler : IBicepCompiler
 {
     private readonly ILogger<BicepCliCompiler> _logger;
+    private readonly IProcessRunner _processRunner;
+    private readonly Func<string, string?> _findFullPath;
 
-    public BicepCliCompiler(ILogger<BicepCliCompiler> logger)
+    public BicepCliCompiler(ILogger<BicepCliCompiler> logger, IProcessRunner processRunner)
+        : this(logger, processRunner, PathLookupHelper.FindFullPathFromPath)
+    {
+    }
+
+    internal BicepCliCompiler(ILogger<BicepCliCompiler> logger, IProcessRunner processRunner, Func<string, string?> findFullPath)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _processRunner = processRunner ?? throw new ArgumentNullException(nameof(processRunner));
+        _findFullPath = findFullPath ?? throw new ArgumentNullException(nameof(findFullPath));
     }
 
     public async Task<string> CompileBicepToArmAsync(string bicepFilePath, CancellationToken cancellationToken = default)
     {
         // Try bicep command first for better performance
-        var bicepPath = PathLookupHelper.FindFullPathFromPath("bicep");
+        var bicepPath = _findFullPath("bicep");
         string commandPath;
         string arguments;
 
@@ -35,7 +44,7 @@ internal sealed class BicepCliCompiler : IBicepCompiler
         else
         {
             // Fall back to az bicep if bicep command is not available
-            var azPath = PathLookupHelper.FindFullPathFromPath("az");
+            var azPath = _findFullPath("az");
             if (azPath is null)
             {
                 throw new AzureCliNotOnPathException();
@@ -60,6 +69,13 @@ internal sealed class BicepCliCompiler : IBicepCompiler
                 errorContents.AppendLine(data);
             },
         };
+
+        if (bicepPath is null)
+        {
+            // Disable the upgrade check for this invocation without suppressing compiler warnings.
+            // https://learn.microsoft.com/cli/azure/azure-cli-configuration#cli-configuration-values-and-environment-variables
+            templateSpec.EnvironmentVariables["AZURE_BICEP_CHECK_VERSION"] = "false";
+        }
 
         _logger.LogDebug("Running {CommandPath} with arguments: {Arguments}", commandPath, arguments);
 
@@ -88,15 +104,22 @@ internal sealed class BicepCliCompiler : IBicepCompiler
                     : $"Failed to compile bicep file: {bicepFilePath}{Environment.NewLine}{errorMessage}");
         }
 
+        // On failure, stderr is already included in the exception.
+        var diagnostics = errorContents.ToString().Trim();
+        if (!string.IsNullOrEmpty(diagnostics))
+        {
+            _logger.LogWarning("Bicep compilation for {BicepFilePath} succeeded with diagnostics:{NewLine}{Diagnostics}", bicepFilePath, Environment.NewLine, diagnostics);
+        }
+
         _logger.LogDebug("Bicep compilation for {BicepFilePath} succeeded.", bicepFilePath);
 
         return armTemplateContents.ToString();
     }
 
-    private static async Task<int> ExecuteCommand(ProcessSpec processSpec)
+    private async Task<int> ExecuteCommand(ProcessSpec processSpec)
     {
         var sw = Stopwatch.StartNew();
-        var (task, disposable) = ProcessUtil.Run(processSpec);
+        var (task, disposable) = _processRunner.Run(processSpec);
 
         try
         {

@@ -202,6 +202,7 @@ output name string = apim_identity.name
 
 // Resource: apim-identity-roles-foundry
 @description('The location for the resource(s) to be deployed.')
+#disable-next-line no-unused-params
 param location string = resourceGroup().location
 
 param foundry_outputs_name string
@@ -224,6 +225,7 @@ resource foundry_CognitiveServicesUser 'Microsoft.Authorization/roleAssignments@
 
 // Resource: apim-identity-roles-openai
 @description('The location for the resource(s) to be deployed.')
+#disable-next-line no-unused-params
 param location string = resourceGroup().location
 
 param openai_outputs_name string
@@ -246,6 +248,7 @@ resource openai_CognitiveServicesOpenAIUser 'Microsoft.Authorization/roleAssignm
 
 // Resource: apim-identity-roles-storage
 @description('The location for the resource(s) to be deployed.')
+#disable-next-line no-unused-params
 param location string = resourceGroup().location
 
 param storage_outputs_name string
@@ -268,6 +271,7 @@ resource storage_StorageBlobDataReader 'Microsoft.Authorization/roleAssignments@
 
 // Resource: apim-identity-roles-vault
 @description('The location for the resource(s) to be deployed.')
+#disable-next-line no-unused-params
 param location string = resourceGroup().location
 
 param vault_outputs_name string

@@ -19,6 +19,7 @@ output name string = consumer_identity.name
 
 // Resource: consumer-roles-registry
 @description('The location for the resource(s) to be deployed.')
+#disable-next-line no-unused-params
 param location string = resourceGroup().location
 
 param registryName string
@@ -41,6 +42,7 @@ resource registry_AcrPull 'Microsoft.Authorization/roleAssignments@2022-04-01' =
 
 // Resource: registry
 @description('The location for the resource(s) to be deployed.')
+#disable-next-line no-unused-params
 param location string = resourceGroup().location
 
 param registryName string

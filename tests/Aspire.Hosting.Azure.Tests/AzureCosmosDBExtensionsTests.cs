@@ -213,6 +213,7 @@ public class AzureCosmosDBExtensionsTests(ITestOutputHelper output)
         var cosmosRolesManifest = await GetManifestWithBicep(cosmosRoles, skipPreparer: true);
         var expectedBicep = """
             @description('The location for the resource(s) to be deployed.')
+            #disable-next-line no-unused-params
             param location string = resourceGroup().location
 
             param cosmos_outputs_name string

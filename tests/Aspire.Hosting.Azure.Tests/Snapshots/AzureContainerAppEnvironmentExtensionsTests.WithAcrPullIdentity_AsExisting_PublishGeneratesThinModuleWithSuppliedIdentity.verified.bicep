@@ -1,6 +1,8 @@
 ﻿@description('The location for the resource(s) to be deployed.')
+#disable-next-line no-unused-params
 param location string = resourceGroup().location
 
+#disable-next-line no-unused-params
 param userPrincipalId string = ''
 
 param tags object = { }

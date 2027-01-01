@@ -1,6 +1,7 @@
 ﻿{
   frontDoorBicep:
 @description('The location for the resource(s) to be deployed.')
+#disable-next-line no-unused-params
 param location string = resourceGroup().location
 
 param web_host string
@@ -245,6 +246,7 @@ output public_app_endpointId string = public_appEndpoint.id,
 @description('The location for the resource(s) to be deployed.')
 param location string = resourceGroup().location
 
+#disable-next-line no-unused-params
 param public_env_outputs_azure_container_registry_endpoint string
 
 param public_env_outputs_planid string

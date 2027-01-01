@@ -1,4 +1,5 @@
 ﻿@description('The location for the resource(s) to be deployed.')
+#disable-next-line no-unused-params
 param location string = resourceGroup().location
 
 resource myidentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2024-11-30' existing = {
