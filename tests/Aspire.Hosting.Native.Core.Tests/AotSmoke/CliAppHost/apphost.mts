@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { writeFile } from 'node:fs/promises';
+import { rename, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { connectNativeAppHost } from './.aspire/modules/native-client.mjs';
 
@@ -80,7 +80,10 @@ try {
     const result = await (await observer.invokeResourceCommand('cache', 'read-value')).awaitRuntimeOperation();
     assert.deepEqual(result, { status: 'succeeded', message: 'native-value' });
     await client.flushPendingPromises();
-    await writeFile(resultsPath, JSON.stringify({ instances, observations, command: result }, null, 2));
+    // The smoke tests poll this path and parse it on first sight, so it must never exist while incomplete.
+    const pendingResultsPath = `${resultsPath}.tmp`;
+    await writeFile(pendingResultsPath, JSON.stringify({ instances, observations, command: result }, null, 2));
+    await rename(pendingResultsPath, resultsPath);
     console.log('Native production CLI resources ready.');
     await stopped;
 } finally {
