@@ -6,11 +6,14 @@
     <PackageTags>aspire integration hosting azure monitoring observability cloud</PackageTags>
     <Description>Azure Log Analytics resource types for Aspire.</Description>
     <PackageIconFullPath>$(SharedDir)AzureLogAnalytics_256x.png</PackageIconFullPath>
+    <!-- Azure.Provisioning.Monitor only ships prerelease versions. Remove this suppression once a stable version is referenced. -->
+    <NoWarn>$(NoWarn);NU5104</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Aspire.Hosting.Azure\Aspire.Hosting.Azure.csproj" />
     <PackageReference Include="Azure.Provisioning" />
+    <PackageReference Include="Azure.Provisioning.Monitor" />
     <PackageReference Include="Azure.Provisioning.OperationalInsights" />
   </ItemGroup>
 

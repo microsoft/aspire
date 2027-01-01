@@ -16,4 +16,13 @@ await logAnalytics.configureInfrastructure(async infrastructure => {
 // Fluent call on the returned resource builder
 await logAnalytics.withUrl('https://example.local/logs');
 
+// withDiagnosticSettings
+const keyVault = await builder.addAzureKeyVault('kv');
+await keyVault.withDiagnosticSettings(logAnalytics);
+await keyVault.withDiagnosticSettings(logAnalytics, {
+    name: 'kv-audit',
+    logCategoryGroups: ['audit'],
+    enableMetrics: false
+});
+
 await builder.build().run();

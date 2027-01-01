@@ -1,7 +1,10 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+#pragma warning disable ASPIREAZURE008 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
+
 using Azure.Provisioning;
+using Azure.Provisioning.Cdn;
 
 namespace Aspire.Hosting.Azure;
 
@@ -16,7 +19,7 @@ namespace Aspire.Hosting.Azure;
 /// <param name="name">The name of the resource.</param>
 /// <param name="configureInfrastructure">Callback to configure the Azure resources.</param>
 public class AzureFrontDoorResource(string name, Action<AzureResourceInfrastructure> configureInfrastructure)
-    : AzureProvisioningResource(name, configureInfrastructure)
+    : AzureProvisioningResource(name, configureInfrastructure), IAzureDiagnosticSettingsTarget
 {
     /// <summary>
     /// Gets the "id" output reference for the Azure Front Door profile.
@@ -68,5 +71,14 @@ public class AzureFrontDoorResource(string name, Action<AzureResourceInfrastruct
     {
         var normalizedName = Infrastructure.NormalizeBicepIdentifier(originResourceName);
         return new($"{normalizedName}_endpointId", this);
+    }
+
+    // https://learn.microsoft.com/azure/frontdoor/monitor-front-door
+    IEnumerable<AzureDiagnosticSettingsScope> IAzureDiagnosticSettingsTarget.GetDiagnosticSettingsScopes(AzureResourceInfrastructure infrastructure)
+    {
+        var bicepIdentifier = this.GetBicepIdentifier();
+        var profile = infrastructure.GetProvisionableResources().OfType<CdnProfile>().Single(p => p.BicepIdentifier == bicepIdentifier);
+
+        return [new(profile) { DefaultLogCategoryGroups = ["allLogs"], DefaultMetricCategories = ["AllMetrics"] }];
     }
 }

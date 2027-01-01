@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+#pragma warning disable ASPIREAZURE008 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
+
 using Azure.Provisioning.Network;
 using Azure.Provisioning.Primitives;
 
@@ -23,7 +25,7 @@ namespace Aspire.Hosting.Azure;
 /// <param name="name">The name of the resource.</param>
 /// <param name="configureInfrastructure">Callback to configure the Azure Network Security Perimeter resource.</param>
 public class AzureNetworkSecurityPerimeterResource(string name, Action<AzureResourceInfrastructure> configureInfrastructure)
-    : AzureProvisioningResource(name, configureInfrastructure)
+    : AzureProvisioningResource(name, configureInfrastructure), IAzureDiagnosticSettingsTarget
 {
     /// <summary>
     /// Gets the "id" output reference from the Azure Network Security Perimeter resource.
@@ -62,6 +64,13 @@ public class AzureNetworkSecurityPerimeterResource(string name, Action<AzureReso
         infra.Add(nsp);
         return nsp;
     }
+
+    // Network Security Perimeters emit access logs but no platform metrics.
+    // https://learn.microsoft.com/azure/private-link/network-security-perimeter-diagnostic-logs
+    IEnumerable<AzureDiagnosticSettingsScope> IAzureDiagnosticSettingsTarget.GetDiagnosticSettingsScopes(AzureResourceInfrastructure infrastructure) =>
+    [
+        new(AddAsExistingResource(infrastructure)) { DefaultLogCategoryGroups = ["allLogs"] }
+    ];
 
     internal sealed record NspAssociationConfig(
         string Name,
