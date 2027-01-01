@@ -83,11 +83,19 @@ export const isolatedLaunchCapability = 'isolated-launch.v1';
 
 /**
  * Capability advertised by the CLI when `aspire agent mcp` is supported. Tooling uses this to
- * gate automatic pinned MCP server registration so an older CLI that does not advertise support
+ * gate automatic MCP server registration so an older CLI that does not advertise support
  * is never assumed to understand the command.
  * Keep in sync with `KnownCapabilities.AgentMcp` in src/Aspire.Cli/Utils/ExtensionHelper.cs.
  */
 export const agentMcpCapability = 'agent-mcp.v1';
+
+/**
+ * Capability advertised by the CLI when a running `aspire agent mcp` server notices AppHosts that
+ * start after it did. Tooling registers one MCP server per workspace folder only for such a CLI,
+ * and a pinned server per AppHost otherwise.
+ * Keep in sync with `KnownCapabilities.AgentMcpDiscovery` in src/Aspire.Cli/Utils/ExtensionHelper.cs.
+ */
+export const agentMcpDiscoveryCapability = 'agent-mcp-discovery.v1';
 
 /**
  * Capability advertised by the CLI when `aspire run` accepts `--launch-profile`.

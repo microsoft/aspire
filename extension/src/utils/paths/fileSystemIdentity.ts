@@ -20,6 +20,23 @@ export function getFileSystemEntryDescriptor(
     };
 }
 
+/**
+ * Same as {@link getFileSystemEntryDescriptor} without blocking the extension host, for callers
+ * that describe many paths or paths on file systems that may be slow.
+ */
+export async function getFileSystemEntryDescriptorAsync(filePath: string): Promise<FileSystemEntryDescriptor> {
+    const resolvedPath = path.resolve(filePath);
+    let identity: FileSystemEntryIdentity | undefined;
+    try {
+        identity = await fs.promises.stat(resolvedPath, { bigint: true });
+    }
+    catch {
+        identity = undefined;
+    }
+
+    return { resolvedPath, identity };
+}
+
 export function isSameFileSystemEntryDescriptor(
     left: FileSystemEntryDescriptor,
     right: FileSystemEntryDescriptor): boolean {

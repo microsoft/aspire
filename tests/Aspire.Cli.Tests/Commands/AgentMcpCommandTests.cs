@@ -113,6 +113,21 @@ public class AgentMcpCommandTests(ITestOutputHelper outputHelper)
         };
     }
 
+    // An MCP host that is force-killed cannot ask the server to shut down; all the server observes is
+    // its input closing. Exiting on that signal is what keeps `aspire agent mcp` from being orphaned.
+    // See https://github.com/microsoft/aspire/issues/22486.
+    [Fact]
+    public async Task McpServer_WhenClientInputCloses_CommandExits()
+    {
+        await using var ctx = await CreateMcpClientAsync();
+        await ctx.Client.ListToolsAsync(cancellationToken: ctx.Cts.Token).DefaultTimeout();
+
+        await ctx.CloseClientInputAsync();
+
+        await ctx.ServerRunTask.DefaultTimeout();
+        Assert.False(ctx.Cts.IsCancellationRequested);
+    }
+
     [Fact]
     public async Task McpServer_ListTools_ReturnsExpectedTools()
     {
@@ -2039,6 +2054,9 @@ internal sealed class McpTestContext(
     public TemporaryWorkspace Workspace => workspace;
     public TestAuxiliaryBackchannelMonitor? BackchannelMonitor { get; init; }
     public AgentMcpCommand Command => command;
+    public Task ServerRunTask => serverRunTask;
+
+    public ValueTask CloseClientInputAsync() => testTransport.ClientToServerPipe.Writer.CompleteAsync();
 
     public async ValueTask DisposeAsync()
     {
