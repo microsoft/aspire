@@ -200,7 +200,17 @@ internal sealed class NewCommand : BaseCommand
         // directory while the foreground command is checking that --output is empty.
         workingDirectory = Path.TrimEndingDirectorySeparator(workingDirectory);
         return StringComparer.Ordinal.Equals(outputDirectory, workingDirectory) ||
-            (Directory.Exists(outputDirectory) && AppHostPathComparer.PathsEqual(outputDirectory, workingDirectory));
+            (Directory.Exists(outputDirectory) && AreSameOutputDirectory(outputDirectory, workingDirectory));
+    }
+
+    private static bool AreSameOutputDirectory(string outputDirectory, string workingDirectory)
+    {
+        if (OperatingSystem.IsWindows() && WindowsDirectoryIdentity.TryCompare(outputDirectory, workingDirectory, out var sameDirectory))
+        {
+            return sameDirectory;
+        }
+
+        return AppHostPathComparer.PathsEqual(outputDirectory, workingDirectory);
     }
 
     private static string NormalizeLanguageId(string languageId)

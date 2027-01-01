@@ -345,6 +345,26 @@ public class NuGetPackagePrefetcherTests(ITestOutputHelper outputHelper)
         }
     }
 
+    [Theory]
+    [PlatformSpecific(TestPlatforms.Windows)]
+    [InlineData(@"\\?\", false)]
+    [InlineData(@"\\?\", true)]
+    [InlineData(@"\\.\", false)]
+    [InlineData(@"\\.\", true)]
+    public async Task NewOutputThroughWindowsDevicePathSkipsPrefetchOnlyForWorkingDirectory(string prefix, bool separateOutput)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        using var provider = CliTestHelper.CreateServiceCollection(workspace, outputHelper).BuildServiceProvider();
+        var outputDirectory = separateOutput ? workspace.CreateDirectory("separate") : workspace.WorkspaceRoot;
+        var path = outputDirectory.FullName;
+        var devicePath = path.StartsWith(@"\\", StringComparison.Ordinal) ? $@"{prefix}UNC\{path[2..]}" : prefix + path;
+        var command = provider.GetRequiredService<NewCommand>();
+        var parseResult = command.Parse(["--output", devicePath]);
+
+        await AssertPrefetchingAsync(provider, command, command.Name,
+            expectedTemplatePrefetch: separateOutput, expectedCliPrefetch: true, parseResult: parseResult);
+    }
+
     [Fact]
     public async Task DetachedRunStartsNoPackageMetadataPrefetching()
     {

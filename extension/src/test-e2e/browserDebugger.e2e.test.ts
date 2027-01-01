@@ -79,6 +79,12 @@ suite('Aspire Blazor browser debugger E2E', function () {
         await openAspireView();
         await waitForRepositoryIdle(remaining());
         await waitForWorkspaceAppHost(remaining());
+        // Prebuilding the fixture does not prevent `aspire run` from building it again.
+        // Let the initial C# design-time builds finish before the AppHost build touches the shared obj/ cache.
+        const csharpInitializationTimeoutMs = remaining();
+        await executeE2eControlCommand(
+            { name: 'waitForCSharpProjectInitialization', timeoutMs: csharpInitializationTimeoutMs },
+            { timeoutMs: csharpInitializationTimeoutMs + blazorWasmDebugProofResponseAllowanceMs });
         await executeE2eControlCommand({ name: 'debugAppHost', appHostPath }, { waitFor: 'started', timeoutMs: remaining() });
         await Promise.all([
             waitForResourceState('standalone', ['Running'], remaining()),
