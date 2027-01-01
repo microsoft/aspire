@@ -69,7 +69,7 @@
       </trans-unit>
       <trans-unit id="ChartContainerCurrentValue">
         <source>Current value</source>
-        <target state="new">Current value</target>
+        <target state="translated">Aktuální hodnota</target>
         <note>Label under the latest value above a gauge or up/down counter graph when the value has no displayed unit. Describes the value, not an action.</note>
       </trans-unit>
       <trans-unit id="ChartContainerCurrentValueWithUnit">
@@ -154,7 +154,7 @@
       </trans-unit>
       <trans-unit id="ChartContainerSplit">
         <source>Split</source>
-        <target state="new">Split</target>
+        <target state="translated">Rozdělit</target>
         <note>Button on the metric graph that opens a menu for drawing a separate line for each value of a tag. "Split" is a verb.</note>
       </trans-unit>
       <trans-unit id="ChartContainerSplitNone">

@@ -49,12 +49,12 @@
       </trans-unit>
       <trans-unit id="ChartContainerCounterTotal">
         <source>Total</source>
-        <target state="new">Total</target>
+        <target state="translated">Toplam</target>
         <note>Counter display mode button on a metric graph or table, and fallback label for the running total when the unit is not shown. A noun.</note>
       </trans-unit>
       <trans-unit id="ChartContainerCounterTotalWithUnit">
         <source>Total {0}</source>
-        <target state="new">Total {0}</target>
+        <target state="translated">Toplam {0}</target>
         <note>Label under the running total above a counter or histogram graph. {0} is the displayed unit or counted entity, pluralized where appropriate (for example, requests).</note>
       </trans-unit>
       <trans-unit id="ChartContainerCounterWindowTotal">
@@ -69,7 +69,7 @@
       </trans-unit>
       <trans-unit id="ChartContainerCurrentValue">
         <source>Current value</source>
-        <target state="new">Current value</target>
+        <target state="translated">Geçerli değer</target>
         <note>Label under the latest value above a gauge or up/down counter graph when the value has no displayed unit. Describes the value, not an action.</note>
       </trans-unit>
       <trans-unit id="ChartContainerCurrentValueWithUnit">
@@ -109,7 +109,7 @@
       </trans-unit>
       <trans-unit id="ChartContainerHistogramObservation">
         <source>observation</source>
-        <target state="new">observation</target>
+        <target state="translated">gözlem</target>
         <note>Singular noun for one recorded measurement. Inserted into the total label above the graph or table (for example, Total observation).</note>
       </trans-unit>
       <trans-unit id="ChartContainerHistogramObservations">
@@ -179,7 +179,7 @@
       </trans-unit>
       <trans-unit id="ChartContainerUnitPerSecond">
         <source>{0} per second</source>
-        <target state="new">{0} per second</target>
+        <target state="translated">{0}/saniye</target>
         <note>Unit in the Metrics counter graph legend, tooltips, and table column header when showing the rate. {0} is the instrument's displayed unit (for example, Requests), which may be supplied by the app; do not translate the inserted unit.</note>
       </trans-unit>
       <trans-unit id="ChartContainerViewLabel">
@@ -259,7 +259,7 @@
       </trans-unit>
       <trans-unit id="LabelCustom">
         <source>(Custom)</source>
-        <target state="new">(Custom)</target>
+        <target state="translated">(Özel)</target>
         <note>Special option displayed in the structured logs minimum severity selector when the active filters show a combination of severities, such as only Warning and Critical, that no other option represents. Describes a state, not an action. Parentheses distinguish it from a literal severity name.</note>
       </trans-unit>
       <trans-unit id="OverviewGraphAccessibleLabel">

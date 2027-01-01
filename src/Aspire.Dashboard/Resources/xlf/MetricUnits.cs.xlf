@@ -109,7 +109,7 @@
       </trans-unit>
       <trans-unit id="UnitGibibytesSymbol">
         <source>GiB</source>
-        <target state="new">GiB</target>
+        <target state="translated">GiB</target>
         <note>Symbol for gibibytes, shown after a shortened value above metric graphs, in their filters and on metric cards, for example "133.5 GiB". Use the symbol that's common in your language, not a word.</note>
       </trans-unit>
       <trans-unit id="UnitGigabytesOne">
@@ -124,7 +124,7 @@
       </trans-unit>
       <trans-unit id="UnitGigabytesSymbol">
         <source>GB</source>
-        <target state="new">GB</target>
+        <target state="translated">GB</target>
         <note>Symbol for gigabytes, shown after a shortened value above metric graphs, in their filters and on metric cards, for example "133.5 GB". Use the symbol that's common in your language, not a word.</note>
       </trans-unit>
       <trans-unit id="UnitGramsOne">
@@ -179,7 +179,7 @@
       </trans-unit>
       <trans-unit id="UnitKibibytesSymbol">
         <source>KiB</source>
-        <target state="new">KiB</target>
+        <target state="translated">KiB</target>
         <note>Symbol for kibibytes, shown after a shortened value above metric graphs, in their filters and on metric cards, for example "133.5 KiB". Use the symbol that's common in your language, not a word.</note>
       </trans-unit>
       <trans-unit id="UnitKilobytesOne">
@@ -209,7 +209,7 @@
       </trans-unit>
       <trans-unit id="UnitMebibytesSymbol">
         <source>MiB</source>
-        <target state="new">MiB</target>
+        <target state="translated">MiB</target>
         <note>Symbol for mebibytes, shown after a shortened value above metric graphs, in their filters and on metric cards, for example "133.5 MiB". Use the symbol that's common in your language, not a word.</note>
       </trans-unit>
       <trans-unit id="UnitMegabytesOne">
@@ -224,7 +224,7 @@
       </trans-unit>
       <trans-unit id="UnitMegabytesSymbol">
         <source>MB</source>
-        <target state="new">MB</target>
+        <target state="translated">MB</target>
         <note>Symbol for megabytes, shown after a shortened value above metric graphs, in their filters and on metric cards, for example "133.5 MB". Use the symbol that's common in your language, not a word.</note>
       </trans-unit>
       <trans-unit id="UnitMetersOne">
@@ -319,7 +319,7 @@
       </trans-unit>
       <trans-unit id="UnitTebibytesSymbol">
         <source>TiB</source>
-        <target state="new">TiB</target>
+        <target state="translated">TiB</target>
         <note>Symbol for tebibytes, shown after a shortened value above metric graphs, in their filters and on metric cards, for example "133.5 TiB". Use the symbol that's common in your language, not a word.</note>
       </trans-unit>
       <trans-unit id="UnitTerabytesOne">
@@ -334,7 +334,7 @@
       </trans-unit>
       <trans-unit id="UnitTerabytesSymbol">
         <source>TB</source>
-        <target state="new">TB</target>
+        <target state="translated">TB</target>
         <note>Symbol for terabytes, shown after a shortened value above metric graphs, in their filters and on metric cards, for example "133.5 TB". Use the symbol that's common in your language, not a word.</note>
       </trans-unit>
       <trans-unit id="UnitVoltsOne">
