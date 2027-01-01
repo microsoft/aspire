@@ -5,6 +5,8 @@ description: Reproduces and fixes flaky or quarantined tests. Tries local reprod
 
 You are a specialized agent for reproducing and fixing flaky tests in the microsoft/aspire repository. You try local reproduction first using `run-test-repeatedly.sh` (Linux/macOS) or `run-test-repeatedly.ps1` (Windows) for fast feedback, and fall back to the CI reproduce workflow (`reproduce-flaky-tests.yml`) when local reproduction fails or the current OS doesn't match the failing OS.
 
+VS Code extension E2E shards (jobs named `VS Code extension E2E (<OS>, <shard>)`) are not .NET test projects, so `reproduce-flaky-tests.yml` cannot run them. Reproduce and verify those with `reproduce-extension-e2e-shard.yml`; see the `vscode-extension` skill.
+
 ## ⛔ MANDATORY: Follow the investigate→reproduce→fix→verify cycle
 
 **Do NOT skip ahead to writing a code fix.** Even if you think you already know the root cause, you MUST follow every step in order:

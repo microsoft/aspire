@@ -7,6 +7,24 @@ on:
         required: false
         type: string
         default: ''
+      # Reproduction mode (reproduce-extension-e2e-shard.yml). When `shard` is set, only that
+      # shard runs, on the given OS, `iterations` times in parallel; PR CI leaves it empty and
+      # runs the full matrix below.
+      shard:
+        description: 'shardName from the extension_e2e matrix to run alone; empty runs every shard.'
+        required: false
+        type: string
+        default: ''
+      os:
+        description: 'Matrix `name` (Linux or Windows) of the shard to run. Used only with `shard`.'
+        required: false
+        type: string
+        default: ''
+      iterations:
+        description: 'Parallel runs of the selected shard (1-20). Used only with `shard`.'
+        required: false
+        type: number
+        default: 1
 
 jobs:
   verify_prerequisites:
@@ -120,7 +138,7 @@ jobs:
           if-no-files-found: error
 
   extension_e2e:
-    if: ${{ github.repository == 'microsoft/aspire' }}
+    if: ${{ github.repository == 'microsoft/aspire' && inputs.shard == '' }}
     name: VS Code extension E2E (${{ matrix.name }}, ${{ matrix.shardName }})
     needs: verify_prerequisites
     runs-on: ${{ matrix.runner }}
@@ -542,11 +560,14 @@ jobs:
             cliBinary: aspire
             useXvfb: true
             installDeno: true
-    defaults:
+    # extension_e2e_shard reuses these defaults and steps through YAML aliases, so a step
+    # change here applies to reproduction runs too. GitHub Actions does not support merge
+    # keys (<<), so each job still declares its own name, matrix and env.
+    defaults: &extension_e2e_defaults
       run:
         shell: pwsh
 
-    steps:
+    steps: &extension_e2e_steps
       - name: Configure NuGet package cache (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -1200,7 +1221,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: extension-e2e-diagnostics-${{ matrix.rid }}-${{ matrix.shardName }}-attempt${{ github.run_attempt }}
+          name: extension-e2e-diagnostics-${{ matrix.rid }}-${{ matrix.shardName }}${{ env.EXTENSION_E2E_ARTIFACT_SUFFIX }}-attempt${{ github.run_attempt }}
           # File selection belongs to the runner; these are prepared diagnostic directories.
           path: |
             extension/.test-results/**
@@ -1216,7 +1237,7 @@ jobs:
         env:
           ARTIFACT_URL: ${{ steps.upload_e2e_diagnostics.outputs.artifact-url }}
         run: |
-          $artifactName = "extension-e2e-diagnostics-${{ matrix.rid }}-${{ matrix.shardName }}-attempt${{ github.run_attempt }}"
+          $artifactName = "extension-e2e-diagnostics-${{ matrix.rid }}-${{ matrix.shardName }}$($env:EXTENSION_E2E_ARTIFACT_SUFFIX)-attempt${{ github.run_attempt }}"
           $artifactUrl = $env:ARTIFACT_URL
           $uploadOutcome = "${{ steps.upload_e2e_diagnostics.outcome }}"
           if ([string]::IsNullOrWhiteSpace($artifactUrl)) {
@@ -1256,3 +1277,68 @@ jobs:
             Write-Host "Recorder logs:"
             $recordingLogs | ForEach-Object { Write-Host "  $($_.FullName.Replace((Get-Location).Path + [IO.Path]::DirectorySeparatorChar, ''))" }
           }
+
+  # Resolves the reproduction input against the extension_e2e matrix above, so a repeated
+  # shard gets exactly the runner, spec and install flags PR CI uses for it.
+  select_shard:
+    if: ${{ github.repository == 'microsoft/aspire' && inputs.shard != '' }}
+    name: Select extension E2E shard
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.select.outputs.matrix }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/workflows/extension-e2e-tests.yml
+          sparse-checkout-cone-mode: false
+
+      - name: Select shard and expand iterations
+        id: select
+        shell: bash
+        env:
+          SHARD: ${{ inputs.shard }}
+          SHARD_OS: ${{ inputs.os }}
+          ITERATIONS: ${{ inputs.iterations }}
+        run: |
+          set -euo pipefail
+          # yq and jq ship on GitHub-hosted Ubuntu images. The matrix is read from this file so
+          # the reproduction cannot drift from the shard definitions PR CI runs.
+          if ! [[ "$ITERATIONS" =~ ^[0-9]+$ ]] || (( ITERATIONS < 1 || ITERATIONS > 20 )); then
+            echo "::error::iterations must be an integer from 1 to 20, got '$ITERATIONS'."
+            exit 1
+          fi
+          include=$(yq -o=json -I=0 '.jobs.extension_e2e.strategy.matrix.include' .github/workflows/extension-e2e-tests.yml)
+          entry=$(jq -c --arg shard "$SHARD" --arg os "$SHARD_OS" \
+            '[.[] | select(.shardName == $shard and .name == $os)]' <<< "$include")
+          if [[ "$(jq 'length' <<< "$entry")" != "1" ]]; then
+            available=$(jq -r --arg os "$SHARD_OS" '[.[] | select(.name == $os) | .shardName] | unique | join(", ")' <<< "$include")
+            echo "::error::Expected exactly one '$SHARD' shard for OS '$SHARD_OS' in the extension_e2e matrix. Shards for '$SHARD_OS': ${available:-none (OS must be Linux or Windows)}."
+            exit 1
+          fi
+          # Each iteration needs a distinct matrix value; identical include entries would collapse into one job.
+          matrix=$(jq -c --argjson n "$ITERATIONS" '.[0] as $e | [range(1; $n + 1) | $e + {iteration: .}]' <<< "$entry")
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "Running '$SHARD' on $SHARD_OS $ITERATIONS time(s): $(jq -c '.[0]' <<< "$matrix")"
+
+  # Reproduction mode: one shard from the matrix above, repeated in parallel. Each
+  # iteration uploads its own extension-e2e-diagnostics-<rid>-<shard>-iteration<n>-attempt<a>.
+  extension_e2e_shard:
+    if: ${{ github.repository == 'microsoft/aspire' && inputs.shard != '' }}
+    name: VS Code extension E2E (${{ matrix.name }}, ${{ matrix.shardName }}) iteration ${{ matrix.iteration }}
+    needs: [verify_prerequisites, select_shard]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ matrix.timeoutMinutes || 75 }}
+    env:
+      NPM_REGISTRY: https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet-public-npm/npm/registry/
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: 0
+      EXTENSION_E2E_ARTIFACT_SUFFIX: -iteration${{ matrix.iteration }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.select_shard.outputs.matrix) }}
+    defaults: *extension_e2e_defaults
+    steps: *extension_e2e_steps
