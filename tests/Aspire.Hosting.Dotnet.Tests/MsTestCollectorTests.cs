@@ -19,7 +19,6 @@ using TestResult = Aspire.Hosting.ApplicationModel.TestResult;
 
 namespace Aspire.Hosting.Dotnet.Tests;
 
-[Trait("Partition", "4")]
 public class MsTestCollectorTests(ITestOutputHelper outputHelper)
 {
     private const string Report = """

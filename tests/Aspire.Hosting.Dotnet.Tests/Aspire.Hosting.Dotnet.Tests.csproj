@@ -2,6 +2,9 @@
 
   <PropertyGroup>
     <TargetFramework>$(DefaultTargetFramework)</TargetFramework>
+    <!-- Keep the existing single Helix work item; shard GitHub Actions jobs only. -->
+    <SplitTestsOnCI Condition="'$(IsGitHubActionsRunner)' == 'true'">true</SplitTestsOnCI>
+    <TestClassNamePrefixForCI>Aspire.Hosting.Dotnet.Tests</TestClassNamePrefixForCI>
   </PropertyGroup>
 
   <ItemGroup>

@@ -30,6 +30,7 @@ using ProcessSpec = HostingCore::Aspire.Hosting.Dcp.Process.ProcessSpec;
 
 namespace Aspire.Hosting.Dotnet.Tests;
 
+[Trait("Partition", "ProjectResource")]
 public class DotnetProjectResourceTests(ITestOutputHelper outputHelper)
 {
     [Fact]
