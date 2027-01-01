@@ -98,6 +98,33 @@ public class AspireAzureProjectOpenAIExtensionsTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AliasIsRegisteredTogetherWithKeyedAzureOpenAIClient(bool keyedFirst)
+    {
+        var builder = Host.CreateEmptyApplicationBuilder(null);
+        builder.Configuration["ConnectionStrings:project"] = Endpoint;
+        builder.Configuration["ConnectionStrings:openai"] = "https://test.openai.azure.com/";
+
+        if (keyedFirst)
+        {
+            builder.AddKeyedAzureOpenAIClient("openai");
+            builder.AddAzureProjectOpenAIClient("project");
+        }
+        else
+        {
+            builder.AddAzureProjectOpenAIClient("project");
+            builder.AddKeyedAzureOpenAIClient("openai");
+        }
+
+        using var host = builder.Build();
+
+        var alias = host.Services.GetRequiredService<OpenAIClient>();
+        Assert.Same(host.Services.GetRequiredService<ProjectOpenAIClient>(), alias);
+        Assert.NotSame(alias, host.Services.GetRequiredKeyedService<OpenAIClient>("openai"));
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task ConfigurationPrecedenceAndClientCustomization(bool keyed)
