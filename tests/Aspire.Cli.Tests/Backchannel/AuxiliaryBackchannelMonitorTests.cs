@@ -172,6 +172,125 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task DefaultWatchReportsAppHostStartedWhileConsumerHandlesInitialSnapshot()
+    {
+        var homeDirectory = CreateSocketSafeHomeDirectory();
+        try
+        {
+            using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
+            using var monitor = new AuxiliaryBackchannelMonitor(
+                new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), new FakeTimeProvider(), profiling, FileLoggerProvider.CreateDisabled("unused.log"));
+            using var cancellation = new CancellationTokenSource();
+            var socketPath = CreateLiveOwnerSocketPath(homeDirectory);
+            await using var watch = monitor.WatchConnectionsAsync(cancellation.Token).GetAsyncEnumerator();
+
+            Assert.True(await watch.MoveNextAsync().AsTask().DefaultTimeout());
+            Assert.Empty(watch.Current);
+
+            // The iterator stays suspended at its first yield until the next read, so this AppHost
+            // appears while the consumer still owns the initial snapshot. No other socket file changes
+            // afterwards, so only a watcher that was armed before the snapshot can report it.
+            using var server = new TestAuxiliaryBackchannelServer(socketPath, Path.Combine(homeDirectory.FullName, "MyApp.AppHost.csproj"));
+            var accepted = server.AcceptAsync(cancellation.Token);
+
+            await AssertSnapshotAsync(watch, watch.MoveNextAsync().AsTask(), cancellation, expectedConnections: 1);
+            await accepted.DefaultTimeout();
+        }
+        finally
+        {
+            homeDirectory.Delete(recursive: true);
+        }
+    }
+
+    // An AppHost can start while a scan is still connecting to another AppHost, both during the
+    // initial scan and during a scan that the watcher triggered.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DefaultWatchReportsAppHostStartedDuringScan(bool scanTriggeredByWatcher)
+    {
+        var homeDirectory = CreateSocketSafeHomeDirectory();
+        try
+        {
+            using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
+            var logger = new CapturingLogger<AuxiliaryBackchannelMonitor>();
+            using var monitor = new AuxiliaryBackchannelMonitor(
+                logger, CreateExecutionContext(homeDirectory), new FakeTimeProvider(), profiling, FileLoggerProvider.CreateDisabled("unused.log"));
+            using var cancellation = new CancellationTokenSource();
+            var socketPath = CreateLiveOwnerSocketPath(homeDirectory);
+            var appHostPath = Path.Combine(homeDirectory.FullName, "MyApp.AppHost.csproj");
+            await using var watch = monitor.WatchConnectionsAsync(cancellation.Token).GetAsyncEnumerator();
+
+            if (scanTriggeredByWatcher)
+            {
+                Assert.True(await watch.MoveNextAsync().AsTask().DefaultTimeout());
+                Assert.Empty(watch.Current);
+            }
+
+            // A server doesn't answer until it accepts, which holds a scan open after it has
+            // already listed the socket files.
+            using var first = new TestAuxiliaryBackchannelServer(socketPath, appHostPath);
+            var next = watch.MoveNextAsync().AsTask();
+            try
+            {
+                await WaitForConnectAttemptsAsync(logger, socketPath, expectedAttempts: 1).DefaultTimeout(TestConstants.LongTimeoutDuration);
+
+                using var second = new TestAuxiliaryBackchannelServer(
+                    socketPath.Replace("a1b2C3d4", "e5f6G7h8", StringComparison.Ordinal), appHostPath);
+                var firstAccepted = first.AcceptAsync(cancellation.Token);
+
+                await AssertSnapshotAsync(watch, next, cancellation, expectedConnections: 1);
+                await firstAccepted.DefaultTimeout();
+
+                // Answered only now, so the second AppHost can't already be part of the first snapshot.
+                var secondAccepted = second.AcceptAsync(cancellation.Token);
+                await AssertSnapshotAsync(watch, watch.MoveNextAsync().AsTask(), cancellation, expectedConnections: 2);
+                await secondAccepted.DefaultTimeout();
+            }
+            finally
+            {
+                await CancelPendingReadAsync(next, cancellation);
+            }
+        }
+        finally
+        {
+            homeDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task DefaultWatchReportsInitialSnapshotBeforeWatcherSetupFailure()
+    {
+        var homeDirectory = CreateSocketSafeHomeDirectory();
+        try
+        {
+            using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
+            using var monitor = new AuxiliaryBackchannelMonitor(
+                new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), new FakeTimeProvider(), profiling, FileLoggerProvider.CreateDisabled("unused.log"));
+            using var cancellation = new CancellationTokenSource();
+            var socketPath = CreateLiveOwnerSocketPath(homeDirectory);
+            using var server = new TestAuxiliaryBackchannelServer(socketPath, Path.Combine(homeDirectory.FullName, "MyApp.AppHost.csproj"));
+            var accepted = server.AcceptAsync(cancellation.Token);
+
+            // A file where the legacy directory belongs makes that directory's watcher fail to set
+            // up on every platform, while the other directory stays readable.
+            var legacyDirectory = BackchannelConstants.GetLegacyBackchannelsDirectory(homeDirectory.FullName);
+            Directory.CreateDirectory(Path.GetDirectoryName(legacyDirectory)!);
+            File.WriteAllText(legacyDirectory, "Not a directory.");
+            await using var watch = monitor.WatchConnectionsAsync(cancellation.Token).GetAsyncEnumerator();
+
+            await AssertSnapshotAsync(watch, watch.MoveNextAsync().AsTask(), cancellation, expectedConnections: 1);
+            await accepted.DefaultTimeout();
+
+            await Assert.ThrowsAnyAsync<IOException>(() => watch.MoveNextAsync().AsTask()).DefaultTimeout();
+        }
+        finally
+        {
+            homeDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task Dispose_ClosesMonitorOwnedConnections()
     {
         var homeDirectory = CreateSocketSafeHomeDirectory();
@@ -1396,6 +1515,36 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
         finally
         {
             homeDirectory.Delete(recursive: true);
+        }
+    }
+
+    private static async Task AssertSnapshotAsync(
+        IAsyncEnumerator<IReadOnlyList<IAppHostAuxiliaryBackchannel>> watch,
+        Task<bool> read,
+        CancellationTokenSource cancellation,
+        int expectedConnections)
+    {
+        try
+        {
+            // The watcher polls every four seconds, which leaves DefaultTimeout too little headroom.
+            Assert.True(await read.DefaultTimeout(TestConstants.LongTimeoutDuration));
+        }
+        finally
+        {
+            await CancelPendingReadAsync(read, cancellation);
+        }
+
+        Assert.Equal(expectedConnections, watch.Current.Count);
+    }
+
+    // A snapshot that never arrives leaves its read pending, and disposing the enumerator then
+    // throws NotSupportedException, which would hide the original failure.
+    private static async Task CancelPendingReadAsync(Task<bool> read, CancellationTokenSource cancellation)
+    {
+        if (!read.IsCompleted)
+        {
+            await cancellation.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => read).DefaultTimeout();
         }
     }
 
