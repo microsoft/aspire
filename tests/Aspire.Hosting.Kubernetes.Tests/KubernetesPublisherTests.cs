@@ -600,6 +600,49 @@ public class KubernetesPublisherTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    [RequiresTools(["helm"])]
+    public async Task PublishAsync_LiteralHelmExpressionsInContainerArgsArePreserved()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path);
+
+        var environment = builder.AddKubernetesEnvironment("env").WithDashboard(false);
+        var parameter = builder.AddParameter("argument", "parameter-value", publishValueAsDefault: true);
+        builder.AddContainer("myapp", "alpine")
+            .WithArgs("{{ .Release.Name }}", "{{ fail \"boom\" }}", parameter.Resource);
+
+        using var app = builder.Build();
+        app.Run();
+
+        await HelmDeploymentEngine.ResolveAndWriteDeployValuesAsync(workspace.Path, environment.Resource,
+            TestContext.Current.CancellationToken);
+
+        var rendered = new System.Text.StringBuilder();
+        var errors = new System.Text.StringBuilder();
+        var exitCode = await new DefaultHelmRunner().RunAsync(
+            "template literal-args . --show-only templates/myapp/deployment.yaml",
+            workspace.Path,
+            line => rendered.AppendLine(line),
+            line => errors.AppendLine(line),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(exitCode == 0, errors.ToString());
+        var yaml = new YamlStream();
+        yaml.Load(new StringReader(rendered.ToString()));
+        var deployment = Assert.IsType<YamlMappingNode>(Assert.Single(yaml.Documents).RootNode);
+        var spec = Assert.IsType<YamlMappingNode>(deployment.Children[new YamlScalarNode("spec")]);
+        var template = Assert.IsType<YamlMappingNode>(spec.Children[new YamlScalarNode("template")]);
+        var podSpec = Assert.IsType<YamlMappingNode>(template.Children[new YamlScalarNode("spec")]);
+        var containers = Assert.IsType<YamlSequenceNode>(podSpec.Children[new YamlScalarNode("containers")]);
+        var container = Assert.IsType<YamlMappingNode>(Assert.Single(containers.Children));
+        var args = Assert.IsType<YamlSequenceNode>(container.Children[new YamlScalarNode("args")]);
+
+        Assert.Equal(
+            ["{{ .Release.Name }}", "{{ fail \"boom\" }}", "parameter-value"],
+            args.Children.Select(node => Assert.IsType<YamlScalarNode>(node).Value));
+    }
+
+    [Fact]
     public void PublishAsync_SingleUnsupportedProviderArgIsRejected()
     {
         // Wrapping an unsupported manifest provider in a single-value ReferenceExpression must not
