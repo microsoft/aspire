@@ -196,7 +196,7 @@ public sealed class ResourceMenuBuilder
         var endpoints = ResourceUrlHelpers.GetUrls(resource, includeInternalUrls: false, includeNonEndpointUrls: true)
             .Select(url =>
             {
-                var address = DashboardUIHelpers.MaskQueryStringValues(url.OriginalUrlString);
+                var address = DashboardUIHelpers.MaskUrlForDisplay(url.OriginalUrlString);
                 var text = url.DisplayName is { Length: > 0 } name ? $"{name}: {address}" : address;
                 return url.Url is { } href
                     ? MenuButtonItem.CreateExternalLink(text, href, s_openIcon, tooltip: address)

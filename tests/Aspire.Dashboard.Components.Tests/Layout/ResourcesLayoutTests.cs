@@ -3196,6 +3196,46 @@ public class ResourcesLayoutTests : DashboardTestContext
     }
 
     [Fact]
+    public void RowEndpoints_HideCredentialsFragmentsAndQueryValues()
+    {
+        const string address = "https://user:password@localhost:7443/catalog?token=secret#access_token=fragment";
+        const string tcpAddress = "redis://:password@localhost:6379";
+        var displayAddress = $"https://localhost:7443/catalog?token={DashboardUIHelpers.GetMaskingText(8).Text}";
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources:
+            [
+                ModelTestHelpers.CreateResource("api", state: KnownResourceState.Running, urls:
+                [
+                    new UrlViewModel("https", new Uri(address), false, false, new UrlDisplayPropertiesViewModel("Catalog", 0)),
+                    new UrlViewModel("redis", new Uri(tcpAddress), false, false, UrlDisplayPropertiesViewModel.Empty)
+                ])
+            ],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceListUrl());
+        var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
+        cut.WaitForAssertion(() => Assert.Single(cut.FindAll("a.resource-row-primary-endpoint")));
+
+        var link = cut.Find("a.resource-row-primary-endpoint");
+        Assert.Equal(address, link.GetAttribute("href"));
+        Assert.Equal($"Catalog: {displayAddress}", link.GetAttribute("data-tooltip"));
+        Assert.Equal($"Catalog: {displayAddress}", link.GetAttribute("aria-label"));
+
+        var menu = cut.FindComponents<AspireMenuButton>().Single(button => button.Instance.Title == "Actions for api");
+        Assert.Collection(menu.Instance.ItemsProvider().Where(item => item.Tooltip?.Contains("localhost", StringComparison.Ordinal) == true),
+            item =>
+            {
+                Assert.Equal($"Catalog: {displayAddress}", item.Text);
+                Assert.Equal(displayAddress, item.Tooltip);
+            },
+            item =>
+            {
+                Assert.Equal("redis://localhost:6379", item.Text);
+                Assert.Equal("redis://localhost:6379", item.Tooltip);
+            });
+    }
+
+    [Fact]
     public async Task RowMenuCommand_DisablesTheRowButtonWhileRunning()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);

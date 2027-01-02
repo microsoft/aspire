@@ -63,10 +63,17 @@ public sealed partial class ResourceOverview : ComponentBase, IAsyncDisposable
     public bool HideEmptyPanels { get; set; }
 
     /// <summary>
-    /// All resources by their unique name, used to name replicas and to find related resources and tags.
+    /// All resources by their unique name, used to find related resources and tags.
     /// </summary>
     [Parameter, EditorRequired]
     public required IDictionary<string, ResourceViewModel> ResourceByName { get; set; }
+
+    /// <summary>
+    /// Gets whether a resource shares its display name with another resource. This is called for every related resource
+    /// on each render, so it shouldn't search all resources.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public required Func<ResourceViewModel, bool> IsReplica { get; set; }
 
     [Inject]
     public required ResourceTagStore TagStore { get; init; }
@@ -421,7 +428,7 @@ public sealed partial class ResourceOverview : ComponentBase, IAsyncDisposable
     private static List<EndpointProperty> GetEndpointProperties(IEnumerable<DisplayedUrl> urls) =>
         urls.DistinctBy(url => (url.Name, url.Text)).Select(url => new EndpointProperty(url)).ToList();
 
-    private string GetResourceName(ResourceViewModel resource) => ResourceViewModel.GetResourceName(resource, ResourceByName);
+    private string GetResourceName(ResourceViewModel resource) => IsReplica(resource) ? resource.Name : resource.DisplayName;
 
     private IEnumerable<RelatedResource> GetRelatedResources(ResourceViewModel resource)
     {
@@ -461,7 +468,7 @@ public sealed partial class ResourceOverview : ComponentBase, IAsyncDisposable
         var name = GetResourceName(resource);
         return new RelationshipGraphNode(name, type, isCenter ? null : DashboardUrls.ResourceOverviewUrl(name),
             ResourceIconHelpers.GetIconForResource(IconResolver, resource, IconSize.Size16),
-            IsReplica: ResourceViewModel.IsReplica(resource, ResourceByName.Values));
+            IsReplica: IsReplica(resource));
     }
 
     private Task ExecuteResourceCommandAsync(ResourceViewModel resource, CommandViewModel command)

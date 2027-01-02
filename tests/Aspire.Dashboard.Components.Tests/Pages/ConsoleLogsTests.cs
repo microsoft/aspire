@@ -26,6 +26,7 @@ using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Options;
 using Microsoft.FluentUI.AspNetCore.Components;
 using OpenTelemetry.Proto.Logs.V1;
+using Microsoft.JSInterop;
 using Xunit;
 using static Aspire.Tests.Shared.Telemetry.TelemetryTestHelpers;
 
@@ -1277,6 +1278,42 @@ public partial class ConsoleLogsTests : DashboardTestContext
         Assert.False(cut.Instance.ViewModel.ShowHiddenResources);
 
         IEnumerable<string?> GetLogs() => page.Instance._logEntries.GetEntries().Select(entry => entry.RawContent).Order();
+    }
+
+    [Fact]
+    public async Task ResourcesLayout_VisibilityToggleFails_DispatchesException()
+    {
+        var viewport = CreateViewport(isDesktop: true);
+        var client = new TestDashboardClient(isEnabled: true,
+            initialResources:
+            [
+                ModelTestHelpers.CreateResource("api"),
+                ModelTestHelpers.CreateResource("worker", hidden: true)
+            ],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>,
+            consoleLogsChannelProvider: name =>
+            {
+                var channel = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
+                channel.Writer.TryWrite([new ResourceLogLine(1, $"{name} log", IsErrorMessage: false)]);
+                return channel;
+            });
+        SetupConsoleLogsServices(client);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, client);
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ConsoleLogsUrl());
+        var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport).Add(p => p.Body, body =>
+        {
+            body.OpenComponent<Components.Pages.ConsoleLogs>(0);
+            body.CloseComponent();
+        }));
+        await ResourceSetupHelpers.ToggleHiddenResourcesAsync(cut, show: true);
+        cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll(".log-content").Count));
+
+        // Hiding a resource removes its logs, and the log viewer then scrolls to the newest remaining log.
+        var failure = new JSException("Unexpected scroll failure.");
+        JSInterop.SetupVoid("Blazor._internal.Virtualize.beginProgrammaticScroll", _ => true).SetException(failure);
+        await ResourceSetupHelpers.ToggleHiddenResourcesAsync(cut, show: false);
+
+        Assert.Same(failure, await Renderer.UnhandledException.DefaultTimeout());
     }
 
     [Theory]

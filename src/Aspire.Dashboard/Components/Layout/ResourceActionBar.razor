@@ -7,7 +7,7 @@
     @* The full-page list has a URLs column, so an open button would repeat its first link. *@
     @if (View == ResourceActionBarView.SidebarRow && PrimaryUrl?.Url is { } primaryEndpointUrl)
     {
-        var primaryEndpointLabel = $"{PrimaryUrl.DisplayName ?? PrimaryUrl.Name}: {DashboardUIHelpers.MaskQueryStringValues(primaryEndpointUrl)}";
+        var primaryEndpointLabel = $"{PrimaryUrl.DisplayName ?? PrimaryUrl.Name}: {DashboardUIHelpers.MaskUrlForDisplay(primaryEndpointUrl)}";
         <a class="resource-row-action resource-row-primary-endpoint"
            href="@primaryEndpointUrl"
            target="_blank"

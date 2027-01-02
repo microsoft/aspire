@@ -526,12 +526,20 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
     protected override Task OnParametersSetAsync() => ApplyParametersAsync();
 
     // The layout's show hidden resources option changes which resources the page lists and which logs "All" streams,
-    // so the page applies its parameters again.
-    private void OnLayoutShowHiddenResourcesChanged() => InvokeAsync(async () =>
-    {
-        await ApplyParametersAsync();
-        StateHasChanged();
-    });
+    // so the page applies its parameters again. Nothing awaits an event handler, so unexpected errors are dispatched to
+    // the renderer, which reports them as it does for OnParametersSetAsync.
+    private void OnLayoutShowHiddenResourcesChanged() =>
+        _ = DashboardUIHelpers.DispatchCallbackErrorsAsync(InvokeAsync(async () =>
+        {
+            // A queued call can run after the page is disposed, and would start log subscriptions that nothing cancels.
+            if (_resourceSubscriptionToken.IsCancellationRequested)
+            {
+                return;
+            }
+
+            await ApplyParametersAsync();
+            StateHasChanged();
+        }), DispatchExceptionAsync);
 
     private async Task ApplyParametersAsync()
     {

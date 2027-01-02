@@ -12,6 +12,7 @@ using Aspire.DashboardService.Proto.V1;
 using Aspire.Tests.Shared.DashboardModel;
 using Aspire.Tests.Shared;
 using Bunit;
+using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Xunit;
@@ -173,6 +174,29 @@ public class ParameterOverviewTests : DashboardTestContext
         await instance.CloseAsync();
     }
 
+    [Fact]
+    public async Task ActionsMenu_CommandRunFromAnotherPlace_UpdatesTheOpenMenu()
+    {
+        var response = new TaskCompletionSource<ResourceCommandResponseViewModel>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var parameter = CreateParameter("value");
+        var cut = RenderOverview(parameter, executeResourceCommand: response.Task);
+        Render<FluentToastProvider>();
+        var menu = cut.FindComponent<AspireMenuButton>();
+        await menu.Find("fluent-button").ClickAsync(new());
+        Assert.False(GetDeleteItem().IsDisabled);
+
+        var executor = Services.GetRequiredService<DashboardCommandExecutor>();
+        var deleteCommand = parameter.Commands.Single(command => command.Name == CommandViewModel.DeleteParameterCommand);
+        var running = cut.InvokeAsync(() => executor.ExecuteAsync(parameter, deleteCommand, resource => resource.Name));
+        cut.WaitForAssertion(() => Assert.True(GetDeleteItem().IsDisabled));
+
+        response.SetResult(new ResourceCommandResponseViewModel { Kind = Aspire.Dashboard.Model.ResourceCommandResponseKind.Succeeded });
+        await running.DefaultTimeout();
+        cut.WaitForAssertion(() => Assert.False(GetDeleteItem().IsDisabled));
+
+        MenuButtonItem GetDeleteItem() => Assert.Single(menu.Instance.Items, item => item.Text == "Delete");
+    }
+
     private static AngleSharp.Dom.IElement FindButton(IRenderedComponent<ParameterOverview> cut, string text) =>
         Assert.Single(cut.FindAll(".parameter-value-actions fluent-button"), button => button.TextContent.Trim() == text);
 
@@ -220,12 +244,14 @@ public class ParameterOverviewTests : DashboardTestContext
         ResourceViewModel parameter,
         Func<ResourceViewModel, CommandViewModel, Task<bool>>? execute = null,
         Func<ResourceViewModel, CommandViewModel, ExecuteResourceCommandOptions, Task<bool>>? executeWithOptions = null,
-        TestDialogService? dialogService = null)
+        TestDialogService? dialogService = null,
+        Task<ResourceCommandResponseViewModel>? executeResourceCommand = null)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
         ResourceSetupHelpers.SetupResourceOverview(this, viewport, new TestDashboardClient(isEnabled: true,
             initialResources: [parameter],
-            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>),
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>,
+            executeResourceCommand: executeResourceCommand is null ? null : (_, _, _, _, _) => executeResourceCommand),
             configureServices: dialogService is null ? null : services => services.AddSingleton<IDialogService>(dialogService));
 
         return Render<ParameterOverview>(builder =>

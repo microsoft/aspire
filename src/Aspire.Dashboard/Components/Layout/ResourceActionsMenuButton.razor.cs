@@ -10,7 +10,7 @@ namespace Aspire.Dashboard.Components.Layout;
 /// <summary>
 /// A menu button with all of a resource's actions: its terminal, details, telemetry, commands and endpoints.
 /// </summary>
-public partial class ResourceActionsMenuButton : ComponentBase
+public partial class ResourceActionsMenuButton : ComponentBase, IDisposable
 {
     // Created once so the menu button sees an unchanged provider and skips re-rendering.
     private readonly Func<IList<MenuButtonItem>> _itemsProvider;
@@ -59,6 +59,24 @@ public partial class ResourceActionsMenuButton : ComponentBase
     [Inject]
     public required IStringLocalizer<Resources.Layout> Loc { get; init; }
 
+    protected override void OnInitialized()
+    {
+        DashboardCommandExecutor.ExecutingChanged += OnExecutingChanged;
+    }
+
+    // An open menu disables the commands that are running. The same command can be run from another place that shows
+    // this resource's actions, and finishes while the menu is open, so rendering again refreshes the open menu's items.
+    private void OnExecutingChanged(string resourceName)
+    {
+        _ = InvokeAsync(() =>
+        {
+            if (string.Equals(resourceName, Resource.Name, StringComparisons.ResourceName))
+            {
+                StateHasChanged();
+            }
+        });
+    }
+
     private List<MenuButtonItem> GetMenuItems()
     {
         // The menu is built when it opens, from the resource's latest state.
@@ -74,5 +92,10 @@ public partial class ResourceActionsMenuButton : ComponentBase
                 DashboardCommandExecutor.ExecuteResourceActionAsync(resource, command, r => ResourceViewModel.GetResourceName(r, ResourceByName))),
             (r, command) => DashboardCommandExecutor.IsExecuting(r.Name, command.Name),
             OnTerminalSelected);
+    }
+
+    public void Dispose()
+    {
+        DashboardCommandExecutor.ExecutingChanged -= OnExecutingChanged;
     }
 }
