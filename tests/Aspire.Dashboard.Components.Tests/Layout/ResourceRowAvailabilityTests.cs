@@ -44,7 +44,7 @@ public class ResourceRowAvailabilityTests : DashboardTestContext
         var navigation = Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo(url);
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         await UseComfortableDensityAsync(cut);
 
         var row = cut.Find("[data-resource-name='key']");
@@ -67,7 +67,7 @@ public class ResourceRowAvailabilityTests : DashboardTestContext
 
         // Selecting an unavailable row stays on the current tab, which explains why it's empty.
         Assert.Equal(expectedUrl.TrimStart('/'), navigation.ToBaseRelativePath(navigation.Uri));
-        Assert.Equal(["key"], cut.Instance.SelectedResourceNames);
+        Assert.Equal(["key"], cut.Instance.ViewModel.SelectedResourceNames);
         Assert.Equal(unavailable, cut.Find("[data-resource-name='key']").ClassList.Contains("resource-row-unavailable"));
         Assert.Equal(reason, cut.Find("[data-resource-name='key'] .resource-row-link").GetAttribute("data-resource-unavailable-reason"));
     }
@@ -96,8 +96,8 @@ public class ResourceRowAvailabilityTests : DashboardTestContext
         cut.Render();
 
         Assert.Equal("consolelogs/resource/test", navigation.ToBaseRelativePath(navigation.Uri));
-        Assert.Equal(["test"], cut.Instance.SelectedResourceNames);
-        Assert.Equal("test", cut.Instance.SelectedTelemetryOnlyResource?.Name);
+        Assert.Equal(["test"], cut.Instance.ViewModel.SelectedResourceNames);
+        Assert.Equal("test", cut.Instance.ViewModel.SelectedTelemetryOnlyResource?.Name);
     }
 
     [Fact]
@@ -110,7 +110,7 @@ public class ResourceRowAvailabilityTests : DashboardTestContext
         var navigation = Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo("/structuredlogs");
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         await UseComfortableDensityAsync(cut);
         // Rows have no availability badge at any density: an unavailable row is muted instead.
         Assert.Empty(cut.FindAll("[data-resource-name='test-TestId'] .resource-row-availability"));
@@ -137,7 +137,7 @@ public class ResourceRowAvailabilityTests : DashboardTestContext
         Services.GetRequiredService<NavigationManager>().NavigateTo("/structuredlogs");
         var header = Render<SectionOutlet>(p => p.Add(o => o.SectionName, MainLayout.HeaderContextSectionName));
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         await UseComfortableDensityAsync(cut);
         Assert.Equal(["test-TestId", "key"], GetUnavailableRows());
 
@@ -174,7 +174,7 @@ public class ResourceRowAvailabilityTests : DashboardTestContext
         var navigation = Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo(url);
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         await UseComfortableDensityAsync(cut);
         var tooltip = signal switch
         {
@@ -191,10 +191,10 @@ public class ResourceRowAvailabilityTests : DashboardTestContext
         await link.ClickAsync();
         cut.Render();
         Assert.Equal(selectedUrl.TrimStart('/'), navigation.ToBaseRelativePath(navigation.Uri));
-        Assert.Equal(["test-TestId"], cut.Instance.SelectedResourceNames);
+        Assert.Equal(["test-TestId"], cut.Instance.ViewModel.SelectedResourceNames);
         Assert.True(cut.Find("[data-resource-name='test-TestId']").ClassList.Contains("selected"));
         Assert.True(cut.Find("[data-resource-name='test-TestId']").ClassList.Contains("resource-row-unavailable"));
-        Assert.Empty(cut.Instance.GetSelectionTelemetryKeys(null)!);
+        Assert.Empty(cut.Instance.ViewModel.GetSelectionTelemetryKeys(null)!);
 
         var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
         await TelemetryHelpSetupHelpers.AddSignalAsync(repository, signal);
@@ -205,13 +205,13 @@ public class ResourceRowAvailabilityTests : DashboardTestContext
             Assert.Null(cut.Find("[data-resource-name='test-TestId'] .resource-row-link").GetAttribute("data-resource-unavailable-reason"));
         });
         Assert.Equal(selectedUrl.TrimStart('/'), navigation.ToBaseRelativePath(navigation.Uri));
-        Assert.Equal(["test-TestId"], cut.Instance.SelectedResourceNames);
-        Assert.Equal(["test-TestId"], cut.Instance.GetSelectionTelemetryKeys(null)!.Select(key => key.GetCompositeName()));
+        Assert.Equal(["test-TestId"], cut.Instance.ViewModel.SelectedResourceNames);
+        Assert.Equal(["test-TestId"], cut.Instance.ViewModel.GetSelectionTelemetryKeys(null)!.Select(key => key.GetCompositeName()));
 
         await repository.ClearSelectedSignalsAsync(new() { ["test-TestId"] = [signal] });
         cut.WaitForAssertion(() => Assert.Equal(tooltip, cut.Find("[data-resource-name='test-TestId'] .resource-row-link").GetAttribute("data-tooltip")));
         Assert.Equal(tooltip, cut.Find("[data-resource-name='test-TestId'] .resource-row-link").GetAttribute("data-resource-unavailable-reason"));
-        Assert.Equal(["test-TestId"], cut.Instance.SelectedResourceNames);
+        Assert.Equal(["test-TestId"], cut.Instance.ViewModel.SelectedResourceNames);
         Assert.Equal(selectedUrl.TrimStart('/'), navigation.ToBaseRelativePath(navigation.Uri));
         Assert.Equal(1, client.ResourceSubscriptionCount);
     }
@@ -235,12 +235,12 @@ public class ResourceRowAvailabilityTests : DashboardTestContext
         var navigation = Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo(url);
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         await UseComfortableDensityAsync(cut);
         Assert.Empty(cut.FindAll("[data-resource-name='test-TestId'] .resource-row-availability"));
         await cut.Find("[data-resource-name='test-TestId'] .resource-row-link").ClickAsync();
         cut.Render();
-        cut.WaitForAssertion(() => Assert.Equal(["test-TestId"], cut.Instance.SelectedResourceNames));
+        cut.WaitForAssertion(() => Assert.Equal(["test-TestId"], cut.Instance.ViewModel.SelectedResourceNames));
         var selectedUri = navigation.Uri;
 
         if (signal == AspireDataType.StructuredLogs)
@@ -268,7 +268,7 @@ public class ResourceRowAvailabilityTests : DashboardTestContext
 
         cut.WaitForAssertion(() => Assert.Equal(reason,
             cut.Find("[data-resource-name='test-TestId'] .resource-row-link").GetAttribute("data-resource-unavailable-reason")));
-        Assert.Equal(["test-TestId"], cut.Instance.SelectedResourceNames);
+        Assert.Equal(["test-TestId"], cut.Instance.ViewModel.SelectedResourceNames);
         Assert.Equal(selectedUri, navigation.Uri);
         var resource = repository.GetResourceByCompositeName("test-TestId")!;
         Assert.True(signal == AspireDataType.StructuredLogs ? resource.HasLogs : resource.HasTraces);
@@ -318,14 +318,14 @@ public class ResourceRowAvailabilityTests : DashboardTestContext
         ]);
         Services.GetRequiredService<NavigationManager>().NavigateTo("/traces/resource/cache");
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         await UseComfortableDensityAsync(cut);
 
         Assert.Equal(reportedSignal is null || reportAfterSpan, repository.GetResourceByCompositeName("cache")!.UninstrumentedPeer);
         Assert.False(cut.Find("[data-resource-name='cache']").ClassList.Contains("resource-row-unavailable"));
         Assert.Null(cut.Find("[data-resource-name='cache'] .resource-row-link").GetAttribute("data-resource-unavailable-reason"));
-        Assert.Equal(["cache"], cut.Instance.SelectedResourceNames);
-        Assert.Equal(["cache"], cut.Instance.GetSelectionTelemetryKeys(null)!.Select(key => key.Name));
+        Assert.Equal(["cache"], cut.Instance.ViewModel.SelectedResourceNames);
+        Assert.Equal(["cache"], cut.Instance.ViewModel.GetSelectionTelemetryKeys(null)!.Select(key => key.Name));
 
         if (reportedSignal is not null && reportAfterSpan)
         {
@@ -343,7 +343,7 @@ public class ResourceRowAvailabilityTests : DashboardTestContext
         await repository.ClearSelectedSignalsAsync(new() { ["api-TestId"] = [AspireDataType.Traces] });
         cut.WaitForAssertion(() => Assert.Equal(Resources.Layout.ResourcePaneNoTraces,
             cut.Find("[data-resource-name='cache'] .resource-row-link").GetAttribute("data-resource-unavailable-reason")));
-        Assert.Equal(["cache"], cut.Instance.SelectedResourceNames);
+        Assert.Equal(["cache"], cut.Instance.ViewModel.SelectedResourceNames);
 
         Task AddPeerSignalAsync()
         {
@@ -391,7 +391,7 @@ public class ResourceRowAvailabilityTests : DashboardTestContext
         }
         Services.GetRequiredService<NavigationManager>().NavigateTo("/structuredlogs");
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         await UseComfortableDensityAsync(cut);
         if (addCollisionAfterRender)
         {
@@ -405,7 +405,7 @@ public class ResourceRowAvailabilityTests : DashboardTestContext
             {
                 Assert.Equal(Resources.Layout.ResourcePaneNoStructuredLogs,
                     cut.Find(".resource-row-kind-resource[data-resource-name='api-a-1'] .resource-row-link").GetAttribute("data-resource-unavailable-reason"));
-                Assert.Empty(cut.Instance.GetSelectionTelemetryKeys(["api-a-1"])!);
+                Assert.Empty(cut.Instance.ViewModel.GetSelectionTelemetryKeys(["api-a-1"])!);
             }
         });
 
@@ -429,20 +429,20 @@ public class ResourceRowAvailabilityTests : DashboardTestContext
         var navigation = Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo("/structuredlogs");
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         await UseComfortableDensityAsync(cut);
 
         Assert.Equal(Resources.Layout.ResourcePaneNoStructuredLogs, cut.Find(".resource-row-kind-telemetry .resource-row-link").GetAttribute("data-tooltip"));
         Assert.Equal(Resources.Layout.ResourcePaneNoStructuredLogs, cut.Find(".resource-row-kind-telemetry .resource-row-link").GetAttribute("data-resource-unavailable-reason"));
         await cut.Find(".resource-row-kind-telemetry .resource-row-link").ClickAsync();
         cut.Render();
-        Assert.Equal(["test"], cut.Instance.SelectedResourceNames);
+        Assert.Equal(["test"], cut.Instance.ViewModel.SelectedResourceNames);
         Assert.Equal("structuredlogs/resource/test", navigation.ToBaseRelativePath(navigation.Uri));
 
         await TelemetryHelpSetupHelpers.AddSignalAsync(repository, AspireDataType.StructuredLogs);
         cut.WaitForAssertion(() => Assert.Null(cut.Find(".resource-row-kind-telemetry .resource-row-link").GetAttribute("data-tooltip")));
         Assert.Null(cut.Find(".resource-row-kind-telemetry .resource-row-link").GetAttribute("data-resource-unavailable-reason"));
-        Assert.Equal(["test"], cut.Instance.SelectedResourceNames);
+        Assert.Equal(["test"], cut.Instance.ViewModel.SelectedResourceNames);
     }
 
     [Theory]
@@ -460,7 +460,7 @@ public class ResourceRowAvailabilityTests : DashboardTestContext
         await TelemetryHelpSetupHelpers.AddSignalAsync(Services.GetRequiredService<SqliteTelemetryRepository>(), AspireDataType.StructuredLogs);
         Services.GetRequiredService<NavigationManager>().NavigateTo(url);
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         await UseComfortableDensityAsync(cut);
 
         Assert.Equal(unavailable, cut.Find("[data-resource-name='test-TestId']").ClassList.Contains("resource-row-unavailable"));

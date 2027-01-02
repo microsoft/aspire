@@ -9,6 +9,7 @@ using Aspire.Dashboard.Components.Tests.Shared;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Resources;
 using Aspire.Dashboard.Tests.Shared;
+using Aspire.Dashboard.Utils;
 using Aspire.Tests.Shared.DashboardModel;
 using Bunit;
 using Google.Protobuf.WellKnownTypes;
@@ -973,6 +974,47 @@ public class ResourceDetailsTests : DashboardTestContext
         });
 
         Assert.Empty(cut.FindAll("button.value-not-set-link"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Urls_HideCredentialsFragmentsAndQueryValues(bool filtered)
+    {
+        ResourceSetupHelpers.SetupResourceDetails(this);
+
+        const string address = "https://user:password@localhost:7443/catalog?token=secret#access_token=fragment";
+        var displayAddress = $"https://localhost:7443/catalog?token={DashboardUIHelpers.GetMaskingText(8).Text}";
+        var resource = ModelTestHelpers.CreateResource("api", urls:
+        [
+            new UrlViewModel("named", new Uri(address), false, false, new UrlDisplayPropertiesViewModel("Catalog", 1)),
+            new UrlViewModel("redis", new Uri("redis://:password@localhost:6379"), false, false, UrlDisplayPropertiesViewModel.Empty)
+        ]);
+
+        var cut = Render<ResourceDetails>(builder =>
+        {
+            builder.Add(p => p.Resource, resource);
+            builder.Add(p => p.ResourceByName, new ConcurrentDictionary<string, ResourceViewModel>([new KeyValuePair<string, ResourceViewModel>(resource.Name, resource)]));
+            builder.Add(p => p.IsCommandExecuting, (_, _) => false);
+        });
+
+        if (filtered)
+        {
+            // Highlighted values are rendered by separate markup.
+            var search = cut.FindComponent<FluentTextInput>();
+            cut.InvokeAsync(() => search.Instance.ValueChanged.InvokeAsync("localhost"));
+            cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("mark")));
+        }
+
+        // The links keep the address, because they have to open it.
+        Assert.Collection(cut.FindAll($"a[href='{address}']"),
+            link => Assert.Equal(displayAddress, link.TextContent.Trim()),
+            link =>
+            {
+                Assert.Equal("Catalog", link.TextContent.Trim());
+                Assert.Equal(displayAddress, link.GetAttribute("data-tooltip"));
+            });
+        Assert.Contains("redis://localhost:6379", cut.FindAll(".grid-value").Select(value => value.TextContent.Trim()));
     }
 
     private static ResourceViewModel CreateParameterResource(

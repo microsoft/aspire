@@ -570,7 +570,7 @@ public partial class MetricsTests : DashboardTestContext
         var chart = page.WaitForComponent<ChartContainer>();
         Assert.Equal("api", chart.Instance.ResourceKey.Name);
         chart.WaitForAssertion(() => Assert.Equal("api", chart.Find(".metrics-chart-title h3 + .metric-resource-pill").TextContent.Trim()));
-        Assert.Equal(multiSelection, cut.Instance.IsMultiSelection);
+        Assert.Equal(multiSelection, cut.Instance.ViewModel.IsMultiSelection);
         Assert.Equal(!multiSelection, cut.Find(".resource-row-all").ClassList.Contains("selected"));
         await chart.Find(".metrics-chart-actions button[aria-label='Table']").ClickAsync(new MouseEventArgs());
 
@@ -683,7 +683,7 @@ public partial class MetricsTests : DashboardTestContext
 
         var page = cut.FindComponent<Metrics>();
         page.WaitForAssertion(() => Assert.Equal(2, page.FindAll(".meter-card-link").Count));
-        Assert.Equal(multiSelection, cut.Instance.IsMultiSelection);
+        Assert.Equal(multiSelection, cut.Instance.ViewModel.IsMultiSelection);
         var chartUrl = page.FindAll(".meter-card-link")
             .Single(link => link.QuerySelector(".metric-resource-pill")?.TextContent.Trim() == "api")
             .GetAttribute("href")!;
@@ -752,7 +752,7 @@ public partial class MetricsTests : DashboardTestContext
         var page = cut.FindComponent<Metrics>();
         page.WaitForAssertion(() =>
         {
-            Assert.True(cut.Instance.IsMultiSelection);
+            Assert.True(cut.Instance.ViewModel.IsMultiSelection);
             Assert.Equal("api", page.FindComponent<ChartContainer>().Instance.ResourceKey.Name);
         });
 
@@ -832,7 +832,7 @@ public partial class MetricsTests : DashboardTestContext
             }));
         cut.WaitForAssertion(() =>
         {
-            Assert.True(cut.Instance.IsLoaded);
+            Assert.True(cut.Instance.ViewModel.IsLoaded);
             Assert.Empty(cut.FindComponents<MetricPinButton>());
         });
 

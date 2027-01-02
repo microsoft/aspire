@@ -15,16 +15,16 @@
         Loc="@Loc"/>
 </PageTitle>
 
-@if (ViewportInformation.IsDesktop && ResourcesLayout is not null && _trace is not null)
+@if (ViewportInformation.IsDesktop && LayoutViewModel is not null && _trace is not null)
 {
-    <StableSectionContent SectionName="@Aspire.Dashboard.Components.Layout.ResourcesLayout.FooterStatusSectionName">
+    <StableSectionContent SectionName="@ResourcesLayoutNames.FooterStatusSectionName">
         @GetTotalItemsFooter()
     </StableSectionContent>
 }
 
 @if (RendersBreadcrumbInLayoutHeader && _trace is { } headerTrace)
 {
-    <StableSectionContent SectionName="@Aspire.Dashboard.Components.Layout.ResourcesLayout.PageHeaderTitleSectionName">
+    <StableSectionContent SectionName="@ResourcesLayoutNames.PageHeaderTitleSectionName">
         @GetBreadcrumb(headerTrace)
     </StableSectionContent>
 }
@@ -339,7 +339,7 @@
                 </SummaryDetailsView>
             </MainSection>
             <FooterSection>
-                @if (!ViewportInformation.IsDesktop || ResourcesLayout is null)
+                @if (!ViewportInformation.IsDesktop || LayoutViewModel is null)
                 {
                     @GetTotalItemsFooter()
                 }

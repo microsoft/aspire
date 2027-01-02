@@ -22,14 +22,13 @@ public sealed partial class ResourcesLayout
     private bool _paneActivityVisible = true;
     private int _paneActivityRefreshPending;
     private int _paneActivityGeneration;
-    private FrozenDictionary<ResourceKey, ResourcePaneActivitySnapshot> _paneActivity = FrozenDictionary<ResourceKey, ResourcePaneActivitySnapshot>.Empty;
+    private readonly ResourcePaneActivityStore _paneActivity = new();
     private DateTime _paneActivityWindowEnd;
     private bool _paneActivitySampled;
-    internal event Action? PaneActivityChanged;
     internal Task PaneActivityRefreshTask => _paneActivityRefreshTask ?? Task.CompletedTask;
 
     internal ResourcePaneActivitySnapshot? GetPaneActivitySnapshot(ResourceKey key) =>
-        _paneActivity.GetValueOrDefault(key);
+        _paneActivity.GetSnapshot(key);
 
     private void QueuePaneActivityRefresh(bool immediate = false)
     {
@@ -45,8 +44,7 @@ public sealed partial class ResourcesLayout
     {
         _paneActivityGeneration++;
         _paneActivityQueryCancellation?.Cancel();
-        _paneActivity = FrozenDictionary<ResourceKey, ResourcePaneActivitySnapshot>.Empty;
-        PaneActivityChanged?.Invoke();
+        _paneActivity.Clear();
     }
 
     [JSInvokable]
@@ -122,8 +120,8 @@ public sealed partial class ResourcesLayout
                 }
 
                 var sampled = response.TotalItemCount > response.Items.Count;
-                var changed = sampled != _paneActivitySampled || activity.Count != _paneActivity.Count ||
-                    activity.Any(pair => !_paneActivity.TryGetValue(pair.Key, out var previous) || pair.Value != previous.Activity);
+                var changed = sampled != _paneActivitySampled || activity.Count != _paneActivity.Snapshots.Count ||
+                    activity.Any(pair => !_paneActivity.Snapshots.TryGetValue(pair.Key, out var previous) || pair.Value != previous.Activity);
                 // Unrelated trace arrivals must not repaint the list. A visible snapshot still
                 // renews its exact URL window at the bounded cadence, even if counts are stable.
                 if (!changed && (activity.Count == 0 || end - _paneActivityWindowEnd < s_paneActivityRefreshInterval))
@@ -132,8 +130,8 @@ public sealed partial class ResourcesLayout
                 }
 
                 var renewWindow = end - _paneActivityWindowEnd >= s_paneActivityRefreshInterval;
-                _paneActivity = activity.ToFrozenDictionary(pair => pair.Key,
-                    pair => !renewWindow && _paneActivity.TryGetValue(pair.Key, out var previous) &&
+                var snapshots = activity.ToFrozenDictionary(pair => pair.Key,
+                    pair => !renewWindow && _paneActivity.Snapshots.TryGetValue(pair.Key, out var previous) &&
                         previous.Activity == pair.Value && previous.Sampled == sampled
                             ? previous
                             : new ResourcePaneActivitySnapshot(pair.Value, start, end, refreshed, sampled));
@@ -144,7 +142,7 @@ public sealed partial class ResourcesLayout
                 _paneActivitySampled = sampled;
                 // Telemetry-only updates must not recreate every row's event handlers.
                 // Duplicate tag memberships share the same immutable snapshot.
-                PaneActivityChanged?.Invoke();
+                _paneActivity.Update(snapshots);
             }).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (queryCancellation.IsCancellationRequested)
@@ -154,10 +152,9 @@ public sealed partial class ResourcesLayout
                 Logger.LogWarning("Resource pane activity query exceeded its time limit.");
                 await InvokeAsync(() =>
                 {
-                    if (!_isDisposed && generation == _paneActivityGeneration && _paneActivity.Count > 0)
+                    if (!_isDisposed && generation == _paneActivityGeneration && _paneActivity.Snapshots.Count > 0)
                     {
-                        _paneActivity = FrozenDictionary<ResourceKey, ResourcePaneActivitySnapshot>.Empty;
-                        PaneActivityChanged?.Invoke();
+                        _paneActivity.Clear();
                     }
                 }).ConfigureAwait(false);
             }
@@ -169,8 +166,7 @@ public sealed partial class ResourcesLayout
             {
                 if (!_isDisposed && generation == _paneActivityGeneration)
                 {
-                    _paneActivity = FrozenDictionary<ResourceKey, ResourcePaneActivitySnapshot>.Empty;
-                    PaneActivityChanged?.Invoke();
+                    _paneActivity.Clear();
                 }
             }).ConfigureAwait(false);
         }

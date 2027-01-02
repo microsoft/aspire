@@ -6,6 +6,7 @@ using Aspire.Dashboard.Components.CustomIcons;
 using Aspire.Dashboard.Components.Layout;
 using Aspire.Dashboard.Model;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.Localization;
 using Microsoft.JSInterop;
 using Icons = Microsoft.FluentUI.AspNetCore.Components.Icons;
@@ -19,14 +20,14 @@ namespace Aspire.Dashboard.Components.Pages;
 /// </summary>
 public sealed partial class Overview : ComponentBase, IDisposable
 {
-    private ResourcesLayout? _subscribedLayout;
+    private ResourcesLayoutViewModel? _subscribedLayoutViewModel;
     private IReadOnlyList<string> _lastRenderedSelection = [];
 
     [Parameter]
     public string? ResourceName { get; set; }
 
     [CascadingParameter]
-    public ResourcesLayout? ResourcesLayout { get; set; }
+    internal ResourcesLayoutViewModel? LayoutViewModel { get; set; }
 
     [Inject]
     public required IDashboardClient DashboardClient { get; init; }
@@ -45,10 +46,10 @@ public sealed partial class Overview : ComponentBase, IDisposable
 
     private bool HideEmptyPanels => ViewPreferences.HideEmptyPanels;
 
-    private ResourceViewModel? Resource => ResourcesLayout?.SelectedResource;
+    private ResourceViewModel? Resource => LayoutViewModel?.SelectedResource;
 
-    private ResourcesLayout.TelemetryOnlyResource? TelemetrySource =>
-        Resource is null ? ResourcesLayout?.SelectedTelemetryOnlyResource : null;
+    private ResourcesLayoutViewModel.TelemetryOnlyResource? TelemetrySource =>
+        Resource is null ? LayoutViewModel?.SelectedTelemetryOnlyResource : null;
 
     private IReadOnlyList<IconToggleOption<bool>> PanelOptions =>
     [
@@ -64,17 +65,19 @@ public sealed partial class Overview : ComponentBase, IDisposable
 
     protected override void OnParametersSet()
     {
-        if (!ReferenceEquals(_subscribedLayout, ResourcesLayout))
+        if (!ReferenceEquals(_subscribedLayoutViewModel, LayoutViewModel))
         {
-            _subscribedLayout?.ResourcesChanged -= OnResourcesChanged;
-            _subscribedLayout = ResourcesLayout;
-            _subscribedLayout?.ResourcesChanged += OnResourcesChanged;
+            _subscribedLayoutViewModel?.ResourcesChanged -= OnLayoutChanged;
+            _subscribedLayoutViewModel?.OverviewStatusFilterChanged -= OnLayoutChanged;
+            _subscribedLayoutViewModel = LayoutViewModel;
+            _subscribedLayoutViewModel?.ResourcesChanged += OnLayoutChanged;
+            _subscribedLayoutViewModel?.OverviewStatusFilterChanged += OnLayoutChanged;
         }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        var selection = ResourcesLayout?.SelectedResourceNames ?? [];
+        var selection = LayoutViewModel?.SelectedResourceNames ?? [];
         var selectionChanged = !selection.SequenceEqual(_lastRenderedSelection, StringComparers.ResourceName);
         _lastRenderedSelection = selection;
 
@@ -87,15 +90,20 @@ public sealed partial class Overview : ComponentBase, IDisposable
     }
 
     // A resource update can change which overview is displayed, for example when an AppHost resource arrives for a
-    // selected source that previously only sent telemetry.
-    private void OnResourcesChanged() => StateHasChanged();
+    // selected source that previously only sent telemetry. The summary of all resources shows the status filter.
+    private void OnLayoutChanged() => StateHasChanged();
 
     // Preferences can be loaded or changed off the renderer's thread, for example by another component in the circuit.
     private void OnViewPreferencesChanged() => _ = InvokeAsync(StateHasChanged);
 
     private Task SetHideEmptyPanelsAsync(bool value) => ViewPreferences.SetHideEmptyPanelsAsync(value);
 
-    private string GetResourceName(ResourceViewModel resource) => ResourcesLayout?.GetResourceName(resource) ?? resource.Name;
+    private string GetResourceName(ResourceViewModel resource) => LayoutViewModel?.GetResourceName(resource) ?? resource.Name;
+
+    // Clicking a tag group in the resource graph selects its resources, as clicking the tag's group in the resource
+    // list does.
+    private Task OnTagGroupClickAsync(string tagName, MouseEventArgs e, IEnumerable<ResourceViewModel> graphResources, bool showHiddenResources) =>
+        LayoutViewModel?.SelectTagGroupAsync(tagName, toggle: e.CtrlKey || e.MetaKey, keepListPosition: e.ShiftKey || e.CtrlKey || e.MetaKey, graphResources, showHiddenResources) ?? Task.CompletedTask;
 
     private bool IsCommandExecuting(ResourceViewModel resource, CommandViewModel command) =>
         DashboardCommandExecutor.IsExecuting(resource.Name, command.Name);
@@ -108,7 +116,8 @@ public sealed partial class Overview : ComponentBase, IDisposable
 
     public void Dispose()
     {
-        _subscribedLayout?.ResourcesChanged -= OnResourcesChanged;
+        _subscribedLayoutViewModel?.ResourcesChanged -= OnLayoutChanged;
+        _subscribedLayoutViewModel?.OverviewStatusFilterChanged -= OnLayoutChanged;
         ViewPreferences.Changed -= OnViewPreferencesChanged;
     }
 }

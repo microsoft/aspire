@@ -53,7 +53,7 @@ public class ApplicationSummaryTests : DashboardTestContext
     {
         Services.Configure<DashboardOptions>(options => options.UI.DisableResourceGraph = !graphEnabled);
         var cut = RenderSummary();
-        var outlet = Render<SectionOutlet>(builder => builder.Add(p => p.SectionName, ResourcesLayout.HeaderActionsSectionName));
+        var outlet = Render<SectionOutlet>(builder => builder.Add(p => p.SectionName, ResourcesLayoutNames.HeaderActionsSectionName));
 
         cut.WaitForAssertion(() => Assert.Equal("1 of 2 resources need attention", cut.Find(".home-hero-headline").TextContent));
         Assert.Single(cut.FindAll(".home-activity"));
@@ -885,14 +885,15 @@ public class ApplicationSummaryTests : DashboardTestContext
     }
 
     [Theory]
-    [InlineData("api", false)]
-    [InlineData("no-matches", false)]
-    [InlineData("api", true)]
-    [InlineData("no-matches", true)]
-    public async Task GraphTagSelection_UsesGraphScopeInsteadOfSidebarSearch(string search, bool scoped)
+    [InlineData("api", false, false)]
+    [InlineData("no-matches", false, false)]
+    [InlineData("api", true, false)]
+    [InlineData("no-matches", true, false)]
+    [InlineData("api", true, true)]
+    public async Task GraphTagSelection_UsesGraphScopeInsteadOfSidebarSearch(string search, bool scoped, bool ctrlKey)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
-        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+        ResourceSetupHelpers.SetupResourceOverview(this, viewport, new TestDashboardClient(isEnabled: true,
             initialResources:
             [
                 ModelTestHelpers.CreateResource("api-1", displayName: "api"),
@@ -913,27 +914,28 @@ public class ApplicationSummaryTests : DashboardTestContext
             await tags.AddTagAsync(name, "Backend");
         }
 
-        var navigation = Services.GetRequiredService<NavigationManager>();
-        navigation.NavigateTo(DashboardUrls.ResourceOverviewUrl("cache"));
-        var layout = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
-        layout.WaitForAssertion(() => Assert.True(layout.Instance.IsLoaded));
+        var module = JSInterop.SetupModule("/js/app-resourcegraph.js");
+        module.Mode = JSRuntimeMode.Loose;
+        Services.GetRequiredService<NavigationManager>().NavigateTo(scoped
+            ? "/resources?resource=api-1&resource=cache&resource=worker"
+            : DashboardUrls.ResourceListUrl());
+        var layout = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport).Add(p => p.Body, body =>
+        {
+            body.OpenComponent<Overview>(0);
+            body.CloseComponent();
+        }));
+        layout.WaitForAssertion(() => Assert.True(layout.Instance.ViewModel.IsLoaded));
         var sidebarSearch = layout.FindComponent<FluentTextInput>();
         await sidebarSearch.InvokeAsync(() => sidebarSearch.Instance.ValueChanged.InvokeAsync(search));
         Assert.Equal(search == "api" ? ["api-1", "api-2"] : [],
             layout.FindAll(".resource-tag-group .resource-row-name").Select(row => row.TextContent.Trim()));
 
-        var module = JSInterop.SetupModule("/js/app-resourcegraph.js");
-        module.Mode = JSRuntimeMode.Loose;
-        var graph = Render<ApplicationSummary>(builder => builder
-            .AddCascadingValue(viewport)
-            .AddCascadingValue(layout.Instance)
-            .Add(p => p.ResourceNames, scoped ? ["api-1", "worker"] : null));
-        await graph.InvokeAsync(() => Services.GetRequiredService<DashboardViewPreferences>().SetGroupOverviewAsync(GroupOverview.Graph));
-        graph.WaitForAssertion(() =>
+        await layout.InvokeAsync(() => Services.GetRequiredService<DashboardViewPreferences>().SetGroupOverviewAsync(GroupOverview.Graph));
+        layout.WaitForAssertion(() =>
         {
             var update = module.Invocations.Last(invocation => invocation.Identifier == "updateResourcesGraph");
             var nodes = Assert.IsType<List<ResourceDto>>(update.Arguments[0]);
-            Assert.Equal(scoped ? ["api-1", "worker"] : ["api-1", "api-2", "cache", "other", "worker"],
+            Assert.Equal(scoped ? ["api-1", "cache", "worker"] : ["api-1", "api-2", "cache", "other", "worker"],
                 nodes.Select(resource => resource.Name));
             Assert.Equal(scoped ? ["api-1", "worker"] : ["api-1", "api-2", "other", "worker"],
                 nodes.Where(resource => resource.Tags.Any(tag => tag.Name == "Backend")).Select(resource => resource.Name));
@@ -941,11 +943,17 @@ public class ApplicationSummaryTests : DashboardTestContext
 
         var initialize = Assert.Single(module.Invocations, invocation => invocation.Identifier == "initializeResourcesGraph");
         var interop = Assert.IsType<DotNetObjectReference<ApplicationSummary.ApplicationSummaryInterop>>(initialize.Arguments[0]).Value;
-        await graph.InvokeAsync(() => interop.SelectTagGroup("bAcKeNd", new MouseEventArgs()));
+        await layout.InvokeAsync(() => interop.SelectTagGroup("bAcKeNd", new MouseEventArgs { CtrlKey = ctrlKey }));
         layout.Render();
 
-        layout.WaitForAssertion(() => Assert.Equal(scoped ? ["api-1", "api-2", "parameter", "worker"] : ["api-1", "api-2", "other", "parameter", "worker"],
-            layout.Instance.SelectedResourceNames.Order(StringComparer.Ordinal)));
+        // Ctrl+click adds the group to the selection, so the untagged cache resource stays selected.
+        string[] expected = (scoped, ctrlKey) switch
+        {
+            (true, true) => ["api-1", "api-2", "cache", "parameter", "worker"],
+            (true, false) => ["api-1", "api-2", "parameter", "worker"],
+            _ => ["api-1", "api-2", "other", "parameter", "worker"]
+        };
+        layout.WaitForAssertion(() => Assert.Equal(expected, layout.Instance.ViewModel.SelectedResourceNames.Order(StringComparer.Ordinal)));
     }
 
     [Fact]
@@ -953,7 +961,7 @@ public class ApplicationSummaryTests : DashboardTestContext
     {
         Services.Configure<DashboardOptions>(options => options.UI.DisableResourceGraph = true);
         var cut = RenderSummary();
-        var outlet = Render<SectionOutlet>(builder => builder.Add(p => p.SectionName, ResourcesLayout.HeaderActionsSectionName));
+        var outlet = Render<SectionOutlet>(builder => builder.Add(p => p.SectionName, ResourcesLayoutNames.HeaderActionsSectionName));
         var preferences = Services.GetRequiredService<DashboardViewPreferences>();
 
         await cut.InvokeAsync(() => preferences.SetGroupOverviewAsync(GroupOverview.Graph));
@@ -974,7 +982,7 @@ public class ApplicationSummaryTests : DashboardTestContext
         var viewport = new ViewportInformation(IsDesktop: isDesktop, IsUltraLowHeight: false, IsUltraLowWidth: !isDesktop);
         JSInterop.SetupModule("/js/app-resourcegraph.js").Mode = JSRuntimeMode.Loose;
         var cut = RenderSummary(viewport, missingParameters);
-        var outlet = Render<SectionOutlet>(builder => builder.Add(p => p.SectionName, ResourcesLayout.HeaderActionsSectionName));
+        var outlet = Render<SectionOutlet>(builder => builder.Add(p => p.SectionName, ResourcesLayoutNames.HeaderActionsSectionName));
         var preferences = Services.GetRequiredService<DashboardViewPreferences>();
 
         // Keep header DOM reads on the dispatcher so a telemetry rerender cannot

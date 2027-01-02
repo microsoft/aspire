@@ -1,0 +1,191 @@
+/* The tab list keeps its tabs at max-content width. Constrain it so tabs that don't fit can be measured and moved
+   to the "..." menu. */
+.resource-tabs-nav ::deep .resources-tab-header {
+    width: max-content;
+    max-width: 100%;
+    min-width: 0;
+    flex: 0 1 auto;
+    overflow: hidden;
+}
+
+/* The tabs are links, styled like the shared tab appearance (.aspire-tab). */
+.resource-tabs-nav ::deep a.resource-tab {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: var(--spacingHorizontalXXS);
+    box-sizing: border-box;
+    white-space: nowrap;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.resource-tabs-nav ::deep a.resource-tab:focus-visible {
+    outline: var(--strokeWidthThick) solid var(--colorStrokeFocus2);
+    outline-offset: -2px;
+}
+
+.resource-tabs-nav ::deep a.resource-tab svg {
+    min-width: 18px;
+    height: 18px;
+    margin-right: var(--spacingHorizontalXS);
+    color: var(--colorBrandForeground1);
+}
+
+.resource-tabs-nav ::deep a.resource-tab fluent-badge {
+    min-width: 20px;
+    margin-inline-start: var(--spacingHorizontalXS);
+    padding: 1px 3px;
+    border: 1px solid transparent;
+    border-radius: var(--aspire-radius-round);
+    font-weight: var(--aspire-font-weight-regular);
+}
+
+/* Tabs that don't fit are hidden from the right by registerTabOverflow and listed in the "..." menu instead. */
+.resource-tabs-nav ::deep a.resource-tab[data-tab-overflow] {
+    display: none;
+}
+
+.resource-tabs-overflow {
+    display: none;
+    flex: 0 0 auto;
+    align-items: center;
+}
+
+.resource-tabs-overflow.has-overflow {
+    display: flex;
+}
+
+.resource-tabs-nav .resource-tabs-overflow ::deep .aspire-menu-button {
+    display: inline-flex;
+}
+
+.resource-tabs-nav .resource-tabs-overflow ::deep .resource-tabs-overflow-button {
+    color: var(--colorNeutralForeground2);
+}
+
+/* The current page's tab is in the menu, so the button takes the active tab's accent. */
+.resource-tabs-overflow.has-active ::deep .resource-tabs-overflow-button {
+    color: var(--colorBrandForeground1);
+}
+
+/* Wraps the tab row in its own layout container so a container query can react to the row's
+   actual available width - which depends on sibling pane/toolbar state, not just viewport width -
+   rather than letting the tab list grow a horizontal scrollbar once labels no longer fit. */
+.resource-tabs-nav {
+    container-type: inline-size;
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    /* The tabs are navigation, not text. A drag that starts in the strip's empty space would otherwise select
+       every tab label. */
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+/* The compact tab picker is a single bordered control, like the dropdowns in the toolbar, with the chevron at the end. */
+.resource-tabs-nav ::deep .aspire-menu-button {
+    display: none;
+    align-items: center;
+}
+
+.resource-tabs-nav ::deep .resource-tabs-compact-button {
+    justify-content: flex-start;
+    min-width: 160px;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.resource-tabs-nav ::deep .resource-tabs-compact-button::part(content) {
+    flex: 1 1 auto;
+}
+
+.resource-tabs-nav ::deep .resource-tabs-compact-button > svg[slot="end"] {
+    margin-inline-start: auto;
+}
+
+.resource-tabs-nav ::deep .resource-tabs-compact-button > svg[slot="start"] {
+    width: 18px !important;
+    min-width: 18px;
+    max-width: 18px;
+    height: 18px !important;
+    margin-right: var(--spacingHorizontalXS);
+    color: var(--colorBrandForeground1);
+}
+
+.resource-tabs-nav ::deep .aspire-menu-container fluent-menu-list {
+    width: max-content;
+    min-width: anchor-size(width);
+    gap: var(--aspire-space-1);
+    padding: 3px;
+    border: 1px solid var(--colorNeutralStroke1);
+    border-radius: var(--aspire-control-radius);
+    background-color: var(--colorNeutralBackground1);
+}
+
+.resource-tabs-nav ::deep fluent-menu-item.resource-tab-menu-item {
+    grid-template-columns: minmax(0, 1fr) 32px;
+    width: auto;
+    height: 32px;
+    min-height: 32px;
+    margin: 0;
+    padding: 0 12px;
+    border: 1px solid transparent;
+    border-radius: var(--aspire-control-radius);
+    background-color: transparent;
+    color: var(--colorNeutralForeground2);
+}
+
+.resource-tabs-nav ::deep fluent-menu-item.resource-tab-menu-item::part(content) {
+    grid-column: 1;
+}
+
+.resource-tabs-nav ::deep fluent-menu-item.resource-tab-menu-item > .aspire-menu-item-indicator {
+    grid-column: 2;
+}
+
+.resource-tabs-nav ::deep fluent-menu-item.resource-tab-menu-item[checked] {
+    border-color: var(--colorNeutralStroke1);
+    background-color: var(--colorNeutralBackground3);
+    color: var(--colorNeutralForeground1);
+}
+
+.resource-tabs-nav ::deep fluent-menu-item.resource-tab-menu-item:not(:state(disabled)):hover,
+.resource-tabs-nav ::deep fluent-menu-item.resource-tab-menu-item:not(:state(disabled)):state(active),
+.resource-tabs-nav ::deep fluent-menu-item.resource-tab-menu-item:not(:state(disabled)):focus-visible {
+    background-color: var(--colorNeutralBackground3);
+    color: var(--colorNeutralForeground1);
+}
+
+.resource-tabs-nav ::deep fluent-menu-item.resource-tab-menu-item .aspire-menu-item-label {
+    gap: var(--spacingHorizontalXS);
+}
+
+.resource-tabs-nav ::deep fluent-menu-item.resource-tab-menu-item .aspire-menu-item-label svg {
+    width: 18px !important;
+    min-width: 18px;
+    max-width: 18px;
+    height: 18px !important;
+    color: var(--colorBrandForeground1);
+}
+
+@container (max-width: 200px) {
+    .resource-tabs-nav ::deep .resources-tab-header {
+        display: none;
+    }
+
+    .resource-tabs-nav ::deep .aspire-menu-button {
+        display: inline-flex;
+    }
+
+    .resource-tabs-nav .resource-tabs-overflow.has-overflow {
+        display: none;
+    }
+}
+
+.resource-tabs-nav ::deep .resource-tab-error-count {
+    background: color-mix(in srgb, var(--error) 14%, transparent);
+    color: var(--error);
+}

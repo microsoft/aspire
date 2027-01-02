@@ -30,7 +30,7 @@
                     @foreach (var trace in telemetry.RecentTraces)
                     {
                         <li @key="trace.TraceId">
-                            <a class="overview-list-row-link" href="@(ResourcesLayout?.GetTraceDetailUrl(trace.TraceId) ?? DashboardUrls.TraceDetailUrl(trace.TraceId))" data-tooltip="@trace.FullName">
+                            <a class="overview-list-row-link" href="@(TraceDetailUrlProvider?.Invoke(trace.TraceId) ?? DashboardUrls.TraceDetailUrl(trace.TraceId))" data-tooltip="@trace.FullName">
                                 @if (trace.HasError)
                                 {
                                     <FluentIcon Value="@(new Icons.Filled.Size12.ErrorCircle())" Color="Color.Error" data-tooltip="@Loc[nameof(Dashboard.Resources.Resources.ResourceOverviewFailed)]" aria-label="@Loc[nameof(Dashboard.Resources.Resources.ResourceOverviewFailed)]" />

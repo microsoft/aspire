@@ -110,11 +110,11 @@ public partial class TraceDetail : ComponentBase, IComponentWithTelemetry, IDisp
     public required ViewportInformation ViewportInformation { get; set; }
 
     /// <summary>
-    /// The resources layout hosting this page. When present, the layout's resource pane selects the resource
+    /// The state of the resources layout hosting this page. When present, the layout's resource pane selects the resource
     /// and displays resource commands, so the page doesn't display its own resource selector.
     /// </summary>
     [CascadingParameter]
-    public ResourcesLayout? ResourcesLayout { get; set; }
+    internal ResourcesLayoutViewModel? LayoutViewModel { get; set; }
 
     protected override void OnInitialized()
     {
@@ -198,11 +198,11 @@ public partial class TraceDetail : ComponentBase, IComponentWithTelemetry, IDisp
         return TraceDetailPageViewModel.ApplySpanFilters(PageViewModel.SpanWaterfallViewModels, PageViewModel.ContextFilterMatches, PageViewModel.DurationFilterMatches);
     }
 
-    private string TracesListUrl => ResourcesLayout?.DetailParentUrl ?? DashboardUrls.TracesUrl();
+    private string TracesListUrl => LayoutViewModel?.DetailParentUrl ?? DashboardUrls.TracesUrl();
 
     // On desktop the breadcrumbs replace the resource title in the layout header.
     // Without the layout, or on mobile where the header holds the resource picker, they stay in the page title.
-    private bool RendersBreadcrumbInLayoutHeader => ViewportInformation.IsDesktop && ResourcesLayout is not null;
+    private bool RendersBreadcrumbInLayoutHeader => ViewportInformation.IsDesktop && LayoutViewModel is not null;
 
     private DateTime? PausedAt => PauseManager.AreTracesPaused(out var startTime) ? startTime : null;
 
@@ -266,7 +266,7 @@ public partial class TraceDetail : ComponentBase, IComponentWithTelemetry, IDisp
             // Navigate to remove ?spanId=xxx in the URL. A small delay is required here, otherwise the page rendering breaks.
             await Task.Delay(200, _cts.Token);
 
-            NavigationManager.NavigateTo(ResourcesLayout?.GetTraceDetailUrl(TraceId) ?? DashboardUrls.TraceDetailUrl(TraceId), new NavigationOptions { ReplaceHistoryEntry = true });
+            NavigationManager.NavigateTo(LayoutViewModel?.GetTraceDetailUrl(TraceId) ?? DashboardUrls.TraceDetailUrl(TraceId), new NavigationOptions { ReplaceHistoryEntry = true });
         }
     }
 
@@ -274,7 +274,7 @@ public partial class TraceDetail : ComponentBase, IComponentWithTelemetry, IDisp
     {
         // A section outlet can't report whether it has content, so tell the layout when the breadcrumbs are available.
         // The layout only re-renders when the value changes.
-        ResourcesLayout?.SetHasPageHeaderTitle(_trace is not null);
+        LayoutViewModel?.SetHasPageHeaderTitle(_trace is not null);
 
         if (firstRender)
         {
@@ -795,7 +795,7 @@ public partial class TraceDetail : ComponentBase, IComponentWithTelemetry, IDisp
 
     public void Dispose()
     {
-        ResourcesLayout?.SetHasPageHeaderTitle(false);
+        LayoutViewModel?.SetHasPageHeaderTitle(false);
         Interlocked.Increment(ref _detailViewUpdateVersion);
         _cts.Cancel();
         _tracesSubscription?.Dispose();

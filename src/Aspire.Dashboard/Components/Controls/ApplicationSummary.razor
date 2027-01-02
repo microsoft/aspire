@@ -3,7 +3,7 @@
 @using Aspire.Dashboard.Resources
 @using Aspire.Shared
 
-<StableSectionContent SectionName="@ResourcesLayout.HeaderActionsSectionName">
+<StableSectionContent SectionName="@ResourcesLayoutNames.HeaderActionsSectionName">
     <div class="overview-header-actions">
         @if (GetMissingParameters().Count() is > 0 and var missingParameterCount)
         {
@@ -150,7 +150,7 @@
                     }
                 </div>
             }
-            @if (summary.FilterTotal > 0 || (CanFilterByStatus && OverviewStatusFilter is not null))
+            @if (summary.FilterTotal > 0 || (CanFilterByStatus && StatusFilter is not null))
             {
                 <ul class="home-legend" aria-label="@(CanFilterByStatus ? Loc[nameof(Dashboard.Resources.Resources.HomeStatusFilterLabel)].Value : null)">
                     @foreach (var (bucket, count, stateClass) in healthBuckets)
@@ -551,8 +551,8 @@
         if (count > 0)
         {
             var width = $"width: {FormatPercent(count, total)}";
-            var label = $"{FormatCount(count)} {Loc[ResourcesLayout.GetHealthBucketLabelKey(bucket)]}";
-            @if (CanFilterByStatus && ResourceLayout is { } layout)
+            var label = $"{FormatCount(count)} {Loc[bucket.GetLabelKey()]}";
+            @if (CanFilterByStatus)
             {
                 @* The matching legend button is the keyboard path, so the bar doesn't add a second tab stop for every status. *@
                 <button class="home-health-segment home-health-button @stateClass"
@@ -560,9 +560,9 @@
                         type="button"
                         tabindex="-1"
                         aria-label="@label"
-                        aria-pressed="@(OverviewStatusFilter == bucket ? "true" : "false")"
+                        aria-pressed="@(StatusFilter == bucket ? "true" : "false")"
                         data-tooltip="@label"
-                        @onclick="@(() => layout.ToggleOverviewStatusFilterAsync(bucket))"></button>
+                        @onclick="@(() => OnStatusFilterToggle.InvokeAsync(bucket))"></button>
             }
             else
             {
@@ -573,16 +573,16 @@
 
     private RenderFragment HealthLegendItem(HealthBucket bucket, int count, string stateClass) => __builder =>
     {
-        var isActive = CanFilterByStatus && OverviewStatusFilter == bucket;
+        var isActive = CanFilterByStatus && StatusFilter == bucket;
         if (count > 0 || isActive)
         {
             <li class="home-legend-item @stateClass">
-                @if (CanFilterByStatus && ResourceLayout is { } layout)
+                @if (CanFilterByStatus)
                 {
                     <button class="home-legend-entry home-legend-button"
                             type="button"
                             aria-pressed="@(isActive ? "true" : "false")"
-                            @onclick="@(() => layout.ToggleOverviewStatusFilterAsync(bucket))">
+                            @onclick="@(() => OnStatusFilterToggle.InvokeAsync(bucket))">
                         @HealthLegendLabel(bucket, count)
                     </button>
                 }
@@ -598,6 +598,6 @@
         @<text>
             <span class="home-legend-swatch" aria-hidden="true"></span>
             <span class="home-legend-value">@FormatCount(count)</span>
-            <span>@Loc[ResourcesLayout.GetHealthBucketLabelKey(bucket)]</span>
+            <span>@Loc[bucket.GetLabelKey()]</span>
         </text>;
 }

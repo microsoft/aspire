@@ -91,7 +91,7 @@ public partial class DesktopNavMenu : ComponentBase, IDisposable
         string? routeResourceName = null;
         if (GetSection(path, hasResourceService: true) is NavSection.Resources)
         {
-            var location = ResourcesLayout.ParseLocation(path);
+            var location = ResourceNavigation.ParseLocation(path);
             resourceNames = location.SelectedResourceNames;
             routeResourceName = location.RouteResourceName;
         }
@@ -102,7 +102,7 @@ public partial class DesktopNavMenu : ComponentBase, IDisposable
             return DashboardUrls.ResourceListUrl();
         }
 
-        return ResourcesLayout.GetTabUrl(tab, resourceNames, routeResourceName);
+        return ResourceNavigation.GetTabUrl(tab, resourceNames, routeResourceName);
     }
 
     private IEnumerable<NavItem> GetItems()

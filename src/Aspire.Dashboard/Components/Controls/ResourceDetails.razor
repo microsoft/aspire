@@ -236,17 +236,19 @@
         // If there's no URL, e.g. this is a tcp:// URI, just show the text
         if (vm.Url is null)
         {
+            var displayText = UrlsColumnDisplay.GetDisplayText(vm);
+
             if (highlighting)
             {
-                return @<FluentHighlighter HighlightedText="@filter" Text="@vm.Text" />;
+                return @<FluentHighlighter HighlightedText="@filter" Text="@displayText" />;
             }
-            return @<span>@vm.Text</span>;
+            return @<span>@displayText</span>;
         }
         // Otherwise, render a link for the URL
         else
         {
-            // Mask querystring values for display
-            var displayUrl = DashboardUIHelpers.MaskQueryStringValues(vm.Url);
+            // Credentials, fragments and query string values can carry secrets, so they aren't displayed.
+            var displayUrl = DashboardUIHelpers.MaskUrlForDisplay(vm.Url);
 
             if (highlighting)
             {
@@ -268,11 +270,13 @@
         // Otherwise, render a link with the text as the anchor text & title as the URL
         else
         {
+            var tooltip = vm.Url is null ? null : DashboardUIHelpers.MaskUrlForDisplay(vm.Url);
+
             if (highlighting)
             {
-                return @<a href="@vm.Url" data-tooltip="@vm.Url" target="_blank"><FluentHighlighter HighlightedText="@filter" Text="@vm.DisplayName" /></a>;
+                return @<a href="@vm.Url" data-tooltip="@tooltip" target="_blank"><FluentHighlighter HighlightedText="@filter" Text="@vm.DisplayName" /></a>;
             }
-            return @<a href="@vm.Url" data-tooltip="@vm.Url" target="_blank">@vm.DisplayName</a>;
+            return @<a href="@vm.Url" data-tooltip="@tooltip" target="_blank">@vm.DisplayName</a>;
         }
     }
 }

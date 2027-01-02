@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Aspire.Dashboard.Model;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace Aspire.Dashboard.Extensions;
 
@@ -56,6 +57,27 @@ internal static class ResourceViewModelExtensions
     {
         return resource.IsParameter && resource.KnownState is KnownResourceState.ValueMissing;
     }
+
+    /// <summary>
+    /// Gets the CSS class that colors a resource's state indicator.
+    /// </summary>
+    public static string GetStateClass(this ResourceViewModel resource) =>
+        resource.IsParameter && resource.HasMissingParameterValueState()
+            ? "state-warning"
+            : resource.KnownState switch
+            {
+                KnownResourceState.Running when resource.HealthStatus is HealthStatus.Unhealthy or HealthStatus.Degraded => "state-warning",
+                KnownResourceState.Running => "state-success",
+                KnownResourceState.UnresolvedParameters => "state-warning",
+                KnownResourceState.FailedToStart or KnownResourceState.RuntimeUnhealthy => "state-error",
+                KnownResourceState.Exited or KnownResourceState.Finished when resource.TryGetNonZeroExitCode(out _) => "state-error",
+                KnownResourceState.Starting or KnownResourceState.Building or KnownResourceState.Waiting or KnownResourceState.Stopping => "state-pending",
+                null when resource.StateStyle == KnownResourceStateStyles.Error => "state-error",
+                null when resource.StateStyle == KnownResourceStateStyles.Warning => "state-warning",
+                null when resource.StateStyle == KnownResourceStateStyles.Success => "state-success",
+                null when resource.IsStateInProgress => "state-pending",
+                _ => "state-neutral"
+            };
 
     public static bool IsUnknownState(this ResourceViewModel resource) => resource.KnownState is KnownResourceState.Unknown;
 

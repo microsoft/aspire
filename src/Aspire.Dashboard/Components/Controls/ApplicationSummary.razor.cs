@@ -3,7 +3,6 @@
 
 using System.Collections.Concurrent;
 using System.Globalization;
-using Aspire.Dashboard.Components.Layout;
 using Aspire.Dashboard.Components.Dialogs;
 using Aspire.Dashboard.Extensions;
 using Aspire.Dashboard.Model;
@@ -81,7 +80,7 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
     [Parameter]
     public IReadOnlyList<ResourceKey>? TelemetryResourceKeys { get; set; }
 
-    [CascadingParameter(Name = nameof(ResourcesLayout.ShowHiddenResources))]
+    [Parameter]
     public bool ShowHiddenResources { get; set; }
 
     /// <summary>
@@ -146,11 +145,26 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
     [CascadingParameter]
     public required ViewportInformation ViewportInformation { get; init; }
 
-    [CascadingParameter]
-    public ResourcesLayout? ResourceLayout { get; set; }
+    /// <summary>
+    /// Selects the resources of a tag group clicked in the graph. Tag groups can't be selected without it.
+    /// </summary>
+    [Parameter]
+    public GraphTagGroupClickHandler? OnTagGroupClick { get; set; }
 
-    private bool CanFilterByStatus => ResourceLayout is not null && ResourceNames is null;
-    private HealthBucket? OverviewStatusFilter => ResourceLayout?.OverviewStatusFilter;
+    /// <summary>
+    /// The health status the resource list is filtered by, or <see langword="null"/> when every status is shown.
+    /// </summary>
+    [Parameter]
+    public HealthBucket? StatusFilter { get; set; }
+
+    /// <summary>
+    /// Filters the resource list by a health status, or clears the filter when the status is already selected. The
+    /// statuses can't be clicked without it.
+    /// </summary>
+    [Parameter]
+    public EventCallback<HealthBucket> OnStatusFilterToggle { get; set; }
+
+    private bool CanFilterByStatus => OnStatusFilterToggle.HasDelegate && ResourceNames is null;
 
     private ITelemetryRepository TelemetryRepository => DataSource.TelemetryRepository;
     private IReadOnlyList<IconToggleOption<GroupOverview>> OverviewOptions =>
@@ -200,7 +214,6 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
     {
         ViewPreferences.Changed += OnViewPreferencesChanged;
         TagStore.Changed += OnTagsChanged;
-        ResourceLayout?.OverviewStatusFilterChanged += StateHasChanged;
         await Task.WhenAll(ViewPreferences.EnsureLoadedAsync(), TagStore.EnsureLoadedAsync());
 
         _logsSubscription = TelemetryRepository.OnNewLogs(null, SubscriptionType.Other, OnTelemetryChanged);
@@ -270,7 +283,7 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
                     Tooltip: ColumnsLoc[nameof(Dashboard.Resources.Columns.HiddenResourceIconTooltip)].Value),
                 ResourceGraphMapper.GetGameStrings(Loc));
 
-            await _jsModule.InvokeVoidAsync("initializeResourcesGraph", _resourcesInteropReference, graphIcons, ResourceLayout is not null);
+            await _jsModule.InvokeVoidAsync("initializeResourcesGraph", _resourcesInteropReference, graphIcons, OnTagGroupClick is not null);
             _graphInitialized = true;
             await UpdateResourceGraphResourcesAsync();
         }
@@ -967,7 +980,6 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
         Interlocked.Exchange(ref _telemetryRefresh, null)?.Dispose();
         ViewPreferences.Changed -= OnViewPreferencesChanged;
         TagStore.Changed -= OnTagsChanged;
-        ResourceLayout?.OverviewStatusFilterChanged -= StateHasChanged;
         _cts.Cancel();
         _logsSubscription?.Dispose();
         _tracesSubscription?.Dispose();
@@ -1011,8 +1023,8 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
 
         [JSInvokable]
         public Task SelectTagGroup(string tagName, MouseEventArgs e) =>
-            (summary.ResourceLayout ?? throw new InvalidOperationException("Tag selection requires a resources layout."))
-                .SelectGraphTagGroupAsync(tagName, e, summary.GetResourcesInScope(summary.ShowHiddenResources), summary.ShowHiddenResources);
+            (summary.OnTagGroupClick ?? throw new InvalidOperationException("Tag selection requires a tag group click handler."))
+                (tagName, e, summary.GetResourcesInScope(summary.ShowHiddenResources), summary.ShowHiddenResources);
 
         [JSInvokable]
         public Task ResourceContextMenu(string id, int clientX, int clientY, string? _) =>
@@ -1107,3 +1119,14 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
         public required int InstrumentCount { get; init; }
     }
 }
+
+// Keep this delegate outside the component so Blazor's OpenComponent does not preserve the reflection-based members it
+// inherits under Native AOT.
+/// <summary>
+/// Handles a click on a tag group in the resource graph.
+/// </summary>
+/// <param name="tagName">The clicked tag.</param>
+/// <param name="e">The click, whose modifier keys decide how the selection changes.</param>
+/// <param name="graphResources">The resources in the graph.</param>
+/// <param name="showHiddenResources">Whether the graph shows hidden resources.</param>
+public delegate Task GraphTagGroupClickHandler(string tagName, MouseEventArgs e, IEnumerable<ResourceViewModel> graphResources, bool showHiddenResources);

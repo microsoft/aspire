@@ -68,8 +68,8 @@ public class ResourceOverviewTelemetrySourceTests : DashboardTestContext
 
         // Like a parameter, a telemetry source has no console logs. The Console logs tab is still shown.
         Assert.Empty(cut.FindAll("[aria-labelledby='overview-console-title']"));
-        Assert.True(cut.Instance.IsTabAvailable(ResourceTab.Overview));
-        Assert.False(cut.Instance.IsTabAvailable(ResourceTab.Console));
+        Assert.True(cut.Instance.ViewModel.IsTabAvailable(ResourceTab.Overview));
+        Assert.False(cut.Instance.ViewModel.IsTabAvailable(ResourceTab.Console));
         Assert.False(cut.Find(".resource-row-kind-telemetry").ClassList.Contains("resource-row-unavailable"));
         if (hasAppHost)
         {
@@ -144,7 +144,7 @@ public class ResourceOverviewTelemetrySourceTests : DashboardTestContext
         var cut = RenderOverview(resourceName: null);
 
         cut.WaitForAssertion(() => Assert.Equal("No resources need attention", cut.Find(".home-hero-headline").TextContent));
-        Assert.True(cut.Instance.IsTabAvailable(ResourceTab.Console));
+        Assert.True(cut.Instance.ViewModel.IsTabAvailable(ResourceTab.Console));
         Assert.Empty(cut.FindAll(".home-telemetry-sources"));
         Assert.Single(cut.FindComponents<IconToggleGroup<GroupOverview>>());
     }

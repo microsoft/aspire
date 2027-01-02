@@ -8,6 +8,7 @@ using Aspire.Dashboard.Components.Layout;
 using Aspire.Dashboard.Components.Resize;
 using Aspire.Dashboard.Components.Tests.Shared;
 using Aspire.Dashboard.Configuration;
+using Aspire.Dashboard.Extensions;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Model.BrowserStorage;
 using Aspire.Dashboard.Otlp.Storage;
@@ -48,7 +49,7 @@ public class ResourcesLayoutTests : DashboardTestContext
     {
         var resource = ModelTestHelpers.CreateResource(stateText: state, stateStyle: style, isStateInProgress: inProgress);
 
-        Assert.Equal(expected, ResourcesLayout.GetStateClass(resource));
+        Assert.Equal(expected, resource.GetStateClass());
     }
 
     [Theory]
@@ -60,7 +61,7 @@ public class ResourcesLayoutTests : DashboardTestContext
     {
         var resource = ModelTestHelpers.CreateResource(state: state, isStateInProgress: true);
 
-        Assert.Equal(expected, ResourcesLayout.GetStateClass(resource));
+        Assert.Equal(expected, resource.GetStateClass());
     }
 
     [Theory]
@@ -71,7 +72,7 @@ public class ResourcesLayoutTests : DashboardTestContext
     {
         var resource = ModelTestHelpers.CreateResource(state: KnownResourceState.Running, reportHealthStatus: healthStatus);
 
-        Assert.Equal(expected, ResourcesLayout.GetStateClass(resource));
+        Assert.Equal(expected, resource.GetStateClass());
     }
 
     [Theory]
@@ -92,7 +93,7 @@ public class ResourcesLayoutTests : DashboardTestContext
 
         var resource = ModelTestHelpers.CreateResource(state: state, properties: properties);
 
-        Assert.Equal(expected, ResourcesLayout.GetStateClass(resource));
+        Assert.Equal(expected, resource.GetStateClass());
     }
 
     [Theory]
@@ -118,7 +119,7 @@ public class ResourcesLayoutTests : DashboardTestContext
             ? selected ? DashboardUrls.ResourceOverviewUrl("api") : DashboardUrls.ResourceListUrl()
             : DashboardUrls.StructuredLogsUrl(selected ? "api" : null));
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         var picker = cut.Find("#resourcePanePickerButton");
         Assert.Equal(selected ? "api" : appHostEnabled ? "All resources" : "All sources", picker.TextContent.Trim());
         Assert.Equal("dialog", picker.GetAttribute("aria-haspopup"));
@@ -145,7 +146,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         Assert.Empty(cut.FindAll(".resource-pane"));
 
         cut.Render();
-        Assert.Equal(["cache"], cut.Instance.SelectedResourceNames);
+        Assert.Equal(["cache"], cut.Instance.ViewModel.SelectedResourceNames);
         Assert.Equal("cache", cut.Find("#resourcePanePickerButton").TextContent.Trim());
         Assert.Contains("pane-collapsed", cut.Find(".resources-layout").ClassList);
     }
@@ -174,7 +175,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         var navigation = Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo(appHostEnabled ? DashboardUrls.ResourceOverviewUrl("api") : DashboardUrls.StructuredLogsUrl("api"));
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         await cut.Find("#resourcePanePickerButton").ClickAsync(new MouseEventArgs());
 
         await cut.Find(".resource-row-all .resource-row-link").ClickAsync(new MouseEventArgs
@@ -185,7 +186,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         });
         cut.Render();
 
-        Assert.Empty(cut.Instance.SelectedResourceNames);
+        Assert.Empty(cut.Instance.ViewModel.SelectedResourceNames);
         Assert.Equal(appHostEnabled ? DashboardUrls.ResourceListUrl() : DashboardUrls.StructuredLogsUrl(), new Uri(navigation.Uri).PathAndQuery);
         Assert.Equal("false", cut.Find("#resourcePanePickerButton").GetAttribute("aria-expanded"));
         Assert.Empty(cut.FindAll(".resource-pane"));
@@ -202,13 +203,13 @@ public class ResourcesLayoutTests : DashboardTestContext
         storage.OnGetUnprotectedAsync = key => key == BrowserStorageKeys.ResourcePaneCollapsed ? (true, true) : (false, null);
         Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceOverviewUrl("api"));
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         await cut.Find("#resourcePanePickerButton").ClickAsync(new MouseEventArgs());
         await cut.InvokeAsync(cut.Instance.OnResourcePickerClosedAsync);
 
         Assert.Equal("false", cut.Find("#resourcePanePickerButton").GetAttribute("aria-expanded"));
         Assert.Empty(cut.FindAll(".resource-pane"));
-        Assert.Equal(["api"], cut.Instance.SelectedResourceNames);
+        Assert.Equal(["api"], cut.Instance.ViewModel.SelectedResourceNames);
         await cut.Find("#resourcePanePickerButton").ClickAsync(new MouseEventArgs());
         await cut.Find(".resource-pane-toggle-button").ClickAsync(new MouseEventArgs());
 
@@ -232,7 +233,7 @@ public class ResourcesLayoutTests : DashboardTestContext
             resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
         Services.GetRequiredService<NavigationManager>().NavigateTo("/resources/api");
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
 
         await cut.Find(".resource-pane-toggle-button").ClickAsync(new MouseEventArgs());
         if (!collapsed)
@@ -247,7 +248,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         await DisposeOnRendererDispatcherAsync(DisposeComponentsAsync);
 
         var restored = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        restored.WaitForAssertion(() => Assert.True(restored.Instance.IsLoaded));
+        restored.WaitForAssertion(() => Assert.True(restored.Instance.ViewModel.IsLoaded));
         Assert.Equal(collapsed, restored.Find(".resources-layout").ClassList.Contains("pane-collapsed"));
     }
 
@@ -323,7 +324,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         storage.OnGetUnprotectedAsync = key => key == BrowserStorageKeys.ResourcePaneCollapsed ? (true, collapsed) : (false, null);
         Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceListUrl());
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
 
         await cut.Find(".resource-pane-open-button").ClickAsync(new MouseEventArgs());
 
@@ -360,7 +361,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         var navigation = Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo(appHostEnabled ? DashboardUrls.ResourceOverviewUrl(api.Name) : DashboardUrls.StructuredLogsUrl("api"));
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         await cut.Find("#resourcePanePickerButton").ClickAsync(new MouseEventArgs());
 
         await cut.Find(".resource-row-link[aria-label='worker']").ClickAsync(new MouseEventArgs
@@ -370,13 +371,13 @@ public class ResourcesLayoutTests : DashboardTestContext
             MetaKey = modifier == "Meta"
         });
         cut.Render();
-        Assert.Equal(modifier == "Shift" ? ["api", "cache", "worker"] : ["api", "worker"], cut.Instance.SelectedResourceNames);
+        Assert.Equal(modifier == "Shift" ? ["api", "cache", "worker"] : ["api", "worker"], cut.Instance.ViewModel.SelectedResourceNames);
         Assert.Equal("true", cut.Find("#resourcePanePickerButton").GetAttribute("aria-expanded"));
         Assert.Single(cut.FindAll(".resource-picker-popover .resource-pane"));
 
         await cut.Find(".resource-row-link[aria-label='cache']").ClickAsync(new MouseEventArgs());
         cut.Render();
-        Assert.Equal(["cache"], cut.Instance.SelectedResourceNames);
+        Assert.Equal(["cache"], cut.Instance.ViewModel.SelectedResourceNames);
         Assert.Equal("false", cut.Find("#resourcePanePickerButton").GetAttribute("aria-expanded"));
         Assert.Empty(cut.FindAll(".resource-pane"));
     }
@@ -407,15 +408,15 @@ public class ResourcesLayoutTests : DashboardTestContext
         }
         else if (filter == "hidden")
         {
-            await cut.InvokeAsync(() => cut.Instance.ShowHiddenResourcesChanged.InvokeAsync(true));
+            await cut.InvokeAsync(() => cut.Instance.ViewModel.ShowHiddenResources = true);
         }
 
         await cut.Find(".resource-pane-toggle-button").ClickAsync(new MouseEventArgs());
         if (filter == "preset")
         {
             // Filtering from the Overview applies to the picker without opening it over the page.
-            await cut.Instance.ToggleOverviewStatusFilterAsync(HealthBucket.Attention);
-            Assert.Equal(HealthBucket.Attention, cut.Instance.OverviewStatusFilter);
+            await cut.InvokeAsync(() => cut.Instance.ViewModel.ToggleOverviewStatusFilter(HealthBucket.Attention));
+            Assert.Equal(HealthBucket.Attention, cut.Instance.ViewModel.OverviewStatusFilter);
             Assert.Empty(cut.FindAll(".resource-pane"));
         }
 
@@ -453,18 +454,18 @@ public class ResourcesLayoutTests : DashboardTestContext
         var navigation = Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo(appHostEnabled ? DashboardUrls.ResourceOverviewUrl("api") : DashboardUrls.StructuredLogsUrl("api"));
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         await cut.Find("#resourcePanePickerButton").ClickAsync(new MouseEventArgs());
         await cut.Find(".resource-row-link[aria-label='api']").ClickAsync(new MouseEventArgs { CtrlKey = true });
         cut.Render();
 
-        Assert.Empty(cut.Instance.SelectedResourceNames);
+        Assert.Empty(cut.Instance.ViewModel.SelectedResourceNames);
         Assert.Equal("true", cut.Find("#resourcePanePickerButton").GetAttribute("aria-expanded"));
         Assert.Single(cut.FindAll(".resource-picker-popover .resource-pane"));
 
         navigation.NavigateTo(appHostEnabled ? DashboardUrls.ResourceOverviewUrl("cache") : DashboardUrls.StructuredLogsUrl("cache"));
         cut.Render();
-        Assert.Equal(["cache"], cut.Instance.SelectedResourceNames);
+        Assert.Equal(["cache"], cut.Instance.ViewModel.SelectedResourceNames);
         Assert.Equal("false", cut.Find("#resourcePanePickerButton").GetAttribute("aria-expanded"));
         Assert.Empty(cut.FindAll(".resource-pane"));
     }
@@ -494,7 +495,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         var navigation = Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo(DashboardUrls.ResourceOverviewUrl("api"));
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         await cut.Find("#resourcePanePickerButton").ClickAsync(new MouseEventArgs());
         var click = new MouseEventArgs
         {
@@ -506,14 +507,14 @@ public class ResourcesLayoutTests : DashboardTestContext
         await cut.Find(header).ClickAsync(click);
         cut.Render();
 
-        Assert.Equal(["api", "worker"], cut.Instance.SelectedResourceNames);
+        Assert.Equal(["api", "worker"], cut.Instance.ViewModel.SelectedResourceNames);
         Assert.Equal("true", cut.Find("#resourcePanePickerButton").GetAttribute("aria-expanded"));
         await cut.Find(header).ClickAsync(click);
         cut.Render();
         // A Ctrl or Cmd click on the selected group removes it from the selection. A shift-click selects the group
         // again, and selecting what's already selected keeps it.
         string[] expected = modifier == "Shift" ? ["api", "worker"] : [];
-        Assert.Equal(expected, cut.Instance.SelectedResourceNames);
+        Assert.Equal(expected, cut.Instance.ViewModel.SelectedResourceNames);
         Assert.Equal("true", cut.Find("#resourcePanePickerButton").GetAttribute("aria-expanded"));
         Assert.Single(cut.FindAll(".resource-picker-popover .resource-pane"));
     }
@@ -542,7 +543,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         Assert.Single(cut.FindAll(api));
         await cut.Find(toggle).ClickAsync(new MouseEventArgs());
         Assert.Equal("true", cut.Find("#resourcePanePickerButton").GetAttribute("aria-expanded"));
-        Assert.Equal(["cache"], cut.Instance.SelectedResourceNames);
+        Assert.Equal(["cache"], cut.Instance.ViewModel.SelectedResourceNames);
         await DisposeOnRendererDispatcherAsync(DisposeComponentsAsync);
 
         var restored = await RenderPickerAsync();
@@ -560,10 +561,34 @@ public class ResourcesLayoutTests : DashboardTestContext
         async Task<IRenderedComponent<ResourcesLayout>> RenderPickerAsync()
         {
             var layout = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-            layout.WaitForAssertion(() => Assert.True(layout.Instance.IsLoaded));
+            layout.WaitForAssertion(() => Assert.True(layout.Instance.ViewModel.IsLoaded));
             await layout.Find("#resourcePanePickerButton").ClickAsync(new MouseEventArgs());
             return layout;
         }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CollapsedPane_GraphTagSelection_KeepsPickerOpenOnlyWhenKeepingListPosition(bool keepListPosition)
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        var resources = new[] { ModelTestHelpers.CreateResource("api"), ModelTestHelpers.CreateResource("cache") };
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources: resources, resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        await Services.GetRequiredService<ILocalStorage>().SetUnprotectedAsync(BrowserStorageKeys.ResourcePaneCollapsed, true);
+        await Services.GetRequiredService<ResourceTagStore>().AddTagAsync("api", "Backend");
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceOverviewUrl("cache"));
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
+        await cut.Find("#resourcePanePickerButton").ClickAsync(new MouseEventArgs());
+
+        // Shift+click on a graph group replaces the selection, like a plain click, but keeps the list as it is.
+        await cut.InvokeAsync(() => cut.Instance.ViewModel.SelectTagGroupAsync("Backend", toggle: false, keepListPosition, resources, showHiddenResources: false));
+        cut.Render();
+
+        Assert.Equal(["api"], cut.Instance.ViewModel.SelectedResourceNames);
+        Assert.Equal(keepListPosition ? "true" : "false", cut.Find("#resourcePanePickerButton").GetAttribute("aria-expanded"));
     }
 
     [Fact]
@@ -576,7 +601,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         var navigation = Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo(DashboardUrls.ConsoleLogsUrl("api"));
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         var url = navigation.Uri;
 
         // A second click on the only selected resource doesn't clear the selection, which would widen the console
@@ -585,7 +610,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         cut.Render();
 
         Assert.Equal(url, navigation.Uri);
-        Assert.Equal(["api"], cut.Instance.SelectedResourceNames);
+        Assert.Equal(["api"], cut.Instance.ViewModel.SelectedResourceNames);
         Assert.Single(cut.FindAll(".resource-row.selected"));
     }
 
@@ -608,13 +633,13 @@ public class ResourcesLayoutTests : DashboardTestContext
         var navigation = Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo(DashboardUrls.AddResourceSelection(DashboardUrls.TraceDetailUrl("abc", "span"), ["api"]));
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
 
         await cut.Find($".resource-row-link[aria-label='{resourceName}']").ClickAsync();
         cut.Render();
 
         Assert.Equal(DashboardUrls.TracesUrl(resourceName), new Uri(navigation.Uri).PathAndQuery);
-        Assert.Equal([resourceName], cut.Instance.SelectedResourceNames);
+        Assert.Equal([resourceName], cut.Instance.ViewModel.SelectedResourceNames);
     }
 
     [Fact]
@@ -635,13 +660,13 @@ public class ResourcesLayoutTests : DashboardTestContext
         var navigation = Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo(DashboardUrls.AddResourceSelection(DashboardUrls.TraceDetailUrl("abc", "span"), ["api", "worker"]));
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
 
         await SelectAllInGroupAsync(cut, "Project");
         cut.Render();
 
         Assert.Equal("/traces?resource=api&resource=worker", new Uri(navigation.Uri).PathAndQuery);
-        Assert.Equal(["api", "worker"], cut.Instance.SelectedResourceNames);
+        Assert.Equal(["api", "worker"], cut.Instance.ViewModel.SelectedResourceNames);
     }
 
     [Theory]
@@ -678,7 +703,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         var navigation = Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo(DashboardUrls.ResourceListUrl());
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        Assert.False(cut.Instance.IsLoaded);
+        Assert.False(cut.Instance.ViewModel.IsLoaded);
 
         await cut.InvokeAsync(async () =>
         {
@@ -740,7 +765,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         // The docked list beside the overview of all resources. The default URL, "/", is the full-page table.
         Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceListUrl());
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         await cut.InvokeAsync(() => Services.GetRequiredService<DashboardViewPreferences>().SetDensityAsync(ResourceListDensity.Compact));
         Assert.Empty(cut.FindAll(".resource-row-source"));
         ResourceSetupHelpers.ToggleResourceList(cut);
@@ -775,7 +800,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         // The docked list beside the overview of all resources. The default URL, "/", is the full-page table.
         Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceListUrl());
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         await cut.InvokeAsync(() => Services.GetRequiredService<DashboardViewPreferences>().SetDensityAsync(ResourceListDensity.Comfortable));
 
         // A two-line row shows the age after the state. A stopped resource's is how long ago it stopped, which says
@@ -816,7 +841,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         clock.UtcNow = new DateTimeOffset(started).AddMinutes(10);
         Services.GetRequiredService<NavigationManager>().NavigateTo("/structuredlogs");
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         // Two-line rows show the age after the state; a compact row has no room for it.
         await cut.InvokeAsync(() => Services.GetRequiredService<DashboardViewPreferences>().SetDensityAsync(ResourceListDensity.Comfortable));
 
@@ -869,7 +894,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         // The docked list beside the overview of all resources. The default URL, "/", is the full-page table.
         Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceListUrl());
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         await cut.InvokeAsync(() => Services.GetRequiredService<DashboardViewPreferences>().SetDensityAsync(density));
         var compact = density is ResourceListDensity.Compact;
         Assert.Empty(cut.FindAll(".resource-row-wide-metadata"));
@@ -963,7 +988,7 @@ public class ResourcesLayoutTests : DashboardTestContext
             resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>),
             configureServices: services => services.AddSingleton<IDialogService>(dialogService));
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
 
         const string row = "[data-resource-name='setting']";
         const string cell = row + " .resource-row-endpoints";
@@ -1019,7 +1044,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true, initialResources: [parameter],
             resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
 
         var cell = cut.Find("[data-resource-name='setting'] .resource-row-endpoints");
         Assert.Equal("Value not set", cell.TextContent.Trim());
@@ -1056,7 +1081,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         navigation.NavigateTo("/resources?resource=api&resource=cache");
         Render<FluentToastProvider>();
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         var originalUrl = navigation.Uri;
         var fallback = cut.FindComponents<AspireMenuButton>().Single(b => b.Instance.Title == "Actions for cache");
         var expected = fallback.Instance.ItemsProvider().Select(item => (item.Text, item.IsDivider, item.IsDisabled)).ToArray();
@@ -1070,7 +1095,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         Assert.Equal(expected, menu.Instance.Items.Skip(1).Select(item => (item.Text, item.IsDivider, item.IsDisabled)));
         Assert.Equal([("enabled", readOnly), ("disabled", true)], menu.Instance.Items
             .Where(item => item.Text is "enabled" or "disabled" or "hidden").Select(item => (item.Text, item.IsDisabled)));
-        Assert.Equal(["api", "cache"], cut.Instance.SelectedResourceNames);
+        Assert.Equal(["api", "cache"], cut.Instance.ViewModel.SelectedResourceNames);
         Assert.Equal(originalUrl, navigation.Uri);
 
         if (!readOnly)
@@ -1097,7 +1122,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         var navigation = Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo("/resources/cache");
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         var search = cut.FindComponent<FluentTextInput>();
         await cut.InvokeAsync(() => search.Instance.ValueChanged.InvokeAsync("api"));
         var groups = cut.FindAll(".resource-tag-group").Select(g => g.GetAttribute("data-resource-group-key")).ToArray();
@@ -1110,7 +1135,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         Assert.True(cut.Find(".resource-content").HasAttribute("inert"));
         Assert.Equal("true", cut.Find(".resource-content").GetAttribute("aria-hidden"));
         Assert.Equal(url, navigation.Uri);
-        Assert.Equal(["cache"], cut.Instance.SelectedResourceNames);
+        Assert.Equal(["cache"], cut.Instance.ViewModel.SelectedResourceNames);
         Assert.Equal(groups, cut.FindAll(".resource-tag-group").Select(g => g.GetAttribute("data-resource-group-key")));
         Assert.Equal(rows, cut.FindAll(".resource-row").Select(r => r.GetAttribute("data-resource-name")));
         Assert.Equal(1, client.ResourceSubscriptionCount);
@@ -1123,7 +1148,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         Assert.True(cut.Find(".resource-content").HasAttribute("inert"));
         await cut.InvokeAsync(() => cut.Instance.CompletePaneSelectionReveal(navigation.Uri));
         Assert.False(cut.Find(".resource-content").HasAttribute("inert"));
-        Assert.Equal(["api"], cut.Instance.SelectedResourceNames);
+        Assert.Equal(["api"], cut.Instance.ViewModel.SelectedResourceNames);
         Assert.Equal("api", search.Instance.Value);
         Assert.Equal(groups, cut.FindAll(".resource-tag-group").Select(g => g.GetAttribute("data-resource-group-key")));
         Assert.Equal(1, client.ResourceSubscriptionCount);
@@ -1158,7 +1183,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         Services.GetRequiredService<NavigationManager>().NavigateTo("/resources/api");
 
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         Assert.Equal(GetExpectedLayoutStyle(expectedWidth), cut.Find(".resources-layout").GetAttribute("style"));
         var resizer = cut.Find(".resource-pane-resizer");
         Assert.Equal(ResourcesLayout.MinimumPaneWidthPx.ToString(CultureInfo.InvariantCulture), resizer.GetAttribute("aria-valuemin"));
@@ -1199,7 +1224,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         };
 
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
 
         if (dispatch)
         {
@@ -1234,7 +1259,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         navigation.NavigateTo("/consolelogs/resource/api");
         var header = Render<SectionOutlet>(p => p.Add(p => p.SectionName, MainLayout.HeaderContextSectionName));
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         await cut.InvokeAsync(() => cut.Instance.SetPaneWidthFractionAsync(0.25));
         ResourceSetupHelpers.ToggleResourceList(cut);
         Assert.True(cut.Find(".resources-layout").ClassList.Contains("pane-full-canvas"));
@@ -1246,10 +1271,10 @@ public class ResourcesLayoutTests : DashboardTestContext
         Assert.Equal(initiallyCollapsed, cut.Find(".resources-layout").ClassList.Contains("pane-collapsed"));
         Assert.False(cut.Find(".resource-content").HasAttribute("inert"));
         Assert.Equal(GetExpectedLayoutStyle("25vw"), cut.Find(".resources-layout").GetAttribute("style"));
-        Assert.Equal(["api"], cut.Instance.SelectedResourceNames);
+        Assert.Equal(["api"], cut.Instance.ViewModel.SelectedResourceNames);
         Assert.Empty(JSInterop.Invocations["startPaneSelectionReveal"]);
         cut.Render();
-        Assert.Equal(ResourceTab.Traces, cut.Instance.CurrentTab);
+        Assert.Equal(ResourceTab.Traces, cut.Instance.ViewModel.CurrentTab);
         Assert.False(cut.Find(".resources-layout").ClassList.Contains("pane-full-canvas"));
     }
 
@@ -1268,7 +1293,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         navigation.NavigateTo("/consolelogs/resource/api");
         var header = Render<SectionOutlet>(p => p.Add(p => p.SectionName, MainLayout.HeaderContextSectionName));
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         ResourceSetupHelpers.ToggleResourceList(cut);
         await cut.InvokeAsync(() => cut.Instance.SetOverflowTabs(["tab-Traces", "tab-Console"]));
         var menuItem = header.FindComponents<AspireMenuButton>()
@@ -1281,7 +1306,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         Assert.False(cut.Find(".resources-layout").ClassList.Contains("pane-full-canvas"));
         Assert.False(cut.Find(".resources-layout").ClassList.Contains("pane-collapsed"));
         Assert.False(cut.Find(".resource-content").HasAttribute("inert"));
-        Assert.Equal(["api"], cut.Instance.SelectedResourceNames);
+        Assert.Equal(["api"], cut.Instance.ViewModel.SelectedResourceNames);
         Assert.Empty(JSInterop.Invocations["startPaneSelectionReveal"]);
     }
 
@@ -1297,7 +1322,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         var cut = Render<CascadingValue<ViewportInformation>>(builder =>
             builder.Add(p => p.Value, desktop).AddChildContent<ResourcesLayout>());
         var layout = cut.FindComponent<ResourcesLayout>().Instance;
-        cut.WaitForAssertion(() => Assert.True(layout.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(layout.ViewModel.IsLoaded));
         ResourceSetupHelpers.ToggleResourceList(cut);
         Assert.True(cut.Find(".resources-layout").ClassList.Contains("pane-full-canvas"));
 
@@ -1306,7 +1331,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         Assert.Empty(cut.FindAll(".resource-pane-canvas-toggle,.pane-full-canvas,.pane-selection-reveal,.pane-motion-enabled"));
         Assert.True(cut.Find(".resource-pane").HasAttribute("hidden"));
         Assert.False(cut.Find(".resource-content").HasAttribute("inert"));
-        Assert.Equal(["cache"], layout.SelectedResourceNames);
+        Assert.Equal(["cache"], layout.ViewModel.SelectedResourceNames);
         cut.Find(".resource-pane-open-button").Click();
         Assert.True(cut.Find(".resources-layout").ClassList.Contains("drawer-open"));
         Assert.Single(cut.FindAll($"[aria-label='{Resources.Layout.ResourcePaneClose}']"));
@@ -1331,7 +1356,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         var navigation = Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo("/resources/cache");
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         Assert.Empty(JSInterop.Invocations["startPaneSelectionReveal"]);
         ResourceSetupHelpers.ToggleResourceList(cut);
         var fitCalls = JSInterop.Invocations["fitPaneToActions"].Count;
@@ -1364,7 +1389,7 @@ public class ResourcesLayoutTests : DashboardTestContext
             Assert.False(cut.Find(".resources-layout").ClassList.Contains("pane-selection-reveal"));
             Assert.Equal(interruption == "reverse", cut.Find(".resource-content").HasAttribute("inert"));
             Assert.Equal(interruption == "complete" ? 1 : 0, JSInterop.Invocations["focusPaneSelectionReveal"].Count);
-            Assert.Equal(interruption == "navigate" ? ["cache"] : ["api"], cut.Instance.SelectedResourceNames);
+            Assert.Equal(interruption == "navigate" ? ["cache"] : ["api"], cut.Instance.ViewModel.SelectedResourceNames);
             Assert.Equal(fitCalls, JSInterop.Invocations["fitPaneToActions"].Count);
         });
     }
@@ -1379,7 +1404,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         Services.GetRequiredService<NavigationManager>().NavigateTo("/resources/api");
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
 
-        cut.WaitForAssertion(() => Assert.Equal(["api"], cut.Instance.SelectedResourceNames));
+        cut.WaitForAssertion(() => Assert.Equal(["api"], cut.Instance.ViewModel.SelectedResourceNames));
         // No page has put content in the status bar, so it has nothing to show and CSS hides it.
         var footer = cut.Find(".resource-workspace-foot");
         Assert.Equal(cut.Find(".resources-layout"), footer.ParentElement);
@@ -1398,7 +1423,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         Services.GetRequiredService<NavigationManager>().NavigateTo("/resources/api");
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
 
-        cut.WaitForAssertion(() => Assert.Equal(["api"], cut.Instance.SelectedResourceNames));
+        cut.WaitForAssertion(() => Assert.Equal(["api"], cut.Instance.ViewModel.SelectedResourceNames));
         Assert.Empty(cut.FindAll("footer"));
     }
 
@@ -1506,11 +1531,11 @@ public class ResourcesLayoutTests : DashboardTestContext
         cut.Find(toggle).Click();
         Assert.Equal("false", cut.Find(toggle).GetAttribute("aria-expanded"));
         Assert.Empty(cut.FindAll(".resource-row-kind-parameter"));
-        Assert.Equal(["api"], cut.Instance.SelectedResourceNames);
+        Assert.Equal(["api"], cut.Instance.ViewModel.SelectedResourceNames);
 
         await SelectAllInGroupAsync(cut, "Parameters");
         cut.Render();
-        Assert.Equal(["api-key", "theme"], cut.Instance.SelectedResourceNames);
+        Assert.Equal(["api-key", "theme"], cut.Instance.ViewModel.SelectedResourceNames);
         Assert.Equal("true", cut.Find(toggle).GetAttribute("aria-current"));
         Assert.Equal("false", cut.Find(toggle).GetAttribute("aria-expanded"));
     }
@@ -1543,7 +1568,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         navigation.NavigateTo(DashboardUrls.ResourceOverviewUrl("api"));
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
         const string header = ".resource-pane-section-header button[aria-label='Parameters, 2 parameters']";
-        cut.WaitForAssertion(() => Assert.Equal(["api"], cut.Instance.SelectedResourceNames));
+        cut.WaitForAssertion(() => Assert.Equal(["api"], cut.Instance.ViewModel.SelectedResourceNames));
 
         await SelectAllInGroupAsync(cut, "Parameters");
         cut.Render();
@@ -1556,7 +1581,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         {
             Assert.Empty(Assert.IsType<List<string>>(stored[BrowserStorageKeys.LastSelectedResources]));
             Assert.Equal(DashboardUrls.ResourceOverviewUrl(), new Uri(navigation.Uri).PathAndQuery);
-            Assert.Empty(cut.Instance.SelectedResourceNames);
+            Assert.Empty(cut.Instance.ViewModel.SelectedResourceNames);
         });
     }
 
@@ -1580,11 +1605,11 @@ public class ResourcesLayoutTests : DashboardTestContext
         storage.OnGetUnprotectedAsync = key => key == BrowserStorageKeys.ResourcePaneGrouping ? (true, grouping) : (false, null);
         Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceOverviewUrl("api"));
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
 
         await SelectAllInGroupAsync(cut, "Parameters");
         cut.Render();
-        Assert.Equal(["api-key", "theme"], cut.Instance.SelectedResourceNames);
+        Assert.Equal(["api-key", "theme"], cut.Instance.ViewModel.SelectedResourceNames);
 
         if (collapseParameters)
         {
@@ -1594,7 +1619,7 @@ public class ResourcesLayoutTests : DashboardTestContext
 
         await cut.Find(".resource-row-link[aria-label='api']").ClickAsync(new MouseEventArgs { ShiftKey = true });
         cut.Render();
-        Assert.Equal(collapseParameters ? ["api"] : ["api", "worker", "api-key", "theme"], cut.Instance.SelectedResourceNames);
+        Assert.Equal(collapseParameters ? ["api"] : ["api", "worker", "api-key", "theme"], cut.Instance.ViewModel.SelectedResourceNames);
     }
 
     [Theory]
@@ -1625,7 +1650,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         await cut.Find(GetHeader(clickedGroup)).ClickAsync(new MouseEventArgs { ShiftKey = true });
         cut.Render();
 
-        Assert.Equal(expected.Order(), cut.Instance.SelectedResourceNames.Order());
+        Assert.Equal(expected.Order(), cut.Instance.ViewModel.SelectedResourceNames.Order());
         Assert.Equal(clickedGroup == collapsedGroup ? "false" : "true", cut.Find(GetHeader(clickedGroup)).GetAttribute("aria-expanded"));
 
         static string GetHeader(string group) => $".resource-tag-group[aria-label='{group}'] .resource-tag-toggle";
@@ -1669,7 +1694,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         await cut.Find($"{GetGroup(clickedGroup)} {clicked}").ClickAsync(new MouseEventArgs { ShiftKey = true });
         cut.Render();
 
-        Assert.Equal(expected.Order(), cut.Instance.SelectedResourceNames.Order());
+        Assert.Equal(expected.Order(), cut.Instance.ViewModel.SelectedResourceNames.Order());
 
         static string GetGroup(string group) => $".resource-tag-group[aria-label='{group}']";
     }
@@ -1682,12 +1707,12 @@ public class ResourcesLayoutTests : DashboardTestContext
             ("api", "Alpha"), ("worker", "Alpha"), ("api", "Beta"), ("cache", "Beta"), ("db", "Gamma"));
         await cut.Find(".resource-tag-group[aria-label='Beta'] .resource-tag-toggle").ClickAsync(new MouseEventArgs { ShiftKey = true });
         cut.Render();
-        Assert.Equal(["api", "cache"], cut.Instance.SelectedResourceNames.Order());
+        Assert.Equal(["api", "cache"], cut.Instance.ViewModel.SelectedResourceNames.Order());
 
         await cut.Find(".resource-tag-group[aria-label='Gamma'] .resource-tag-toggle").ClickAsync(new MouseEventArgs { ShiftKey = true });
         cut.Render();
 
-        Assert.Equal(["api", "cache", "db"], cut.Instance.SelectedResourceNames.Order());
+        Assert.Equal(["api", "cache", "db"], cut.Instance.ViewModel.SelectedResourceNames.Order());
     }
 
     [Fact]
@@ -1708,12 +1733,12 @@ public class ResourcesLayoutTests : DashboardTestContext
         // Back to the entry before the Beta click, which still selects tag-c.
         await cut.InvokeAsync(() => navigation.NavigateTo(start));
         cut.Render();
-        Assert.Equal(["tag-c"], cut.Instance.SelectedResourceNames);
+        Assert.Equal(["tag-c"], cut.Instance.ViewModel.SelectedResourceNames);
 
         await cut.Find(".resource-tag-group[aria-label='Alpha'] .resource-row-link[aria-label='tag-a']").ClickAsync(new MouseEventArgs { ShiftKey = true });
         cut.Render();
 
-        Assert.Equal(["tag-a", "tag-c"], cut.Instance.SelectedResourceNames.Order());
+        Assert.Equal(["tag-a", "tag-c"], cut.Instance.ViewModel.SelectedResourceNames.Order());
     }
 
     [Fact]
@@ -1731,11 +1756,11 @@ public class ResourcesLayoutTests : DashboardTestContext
 
         await cut.Find(".resource-tag-group[aria-label='Tag40'] .resource-row-link[aria-label='api']").ClickAsync(new MouseEventArgs());
         cut.Render();
-        Assert.Equal(["api"], cut.Instance.SelectedResourceNames);
+        Assert.Equal(["api"], cut.Instance.ViewModel.SelectedResourceNames);
 
         await cut.Find(".resource-tag-group[aria-label='Other'] .resource-row-link[aria-label='worker']").ClickAsync(new MouseEventArgs { ShiftKey = true });
         cut.Render();
-        Assert.Equal(["api", "worker"], cut.Instance.SelectedResourceNames.Order());
+        Assert.Equal(["api", "worker"], cut.Instance.ViewModel.SelectedResourceNames.Order());
     }
 
     [Fact]
@@ -1746,12 +1771,12 @@ public class ResourcesLayoutTests : DashboardTestContext
         cut.Render();
         await cut.Find(".resource-tag-group[aria-label='Alpha'] .resource-tag-toggle").ClickAsync(new MouseEventArgs { CtrlKey = true });
         cut.Render();
-        Assert.Equal(["a", "b", "c"], cut.Instance.SelectedResourceNames.Order());
+        Assert.Equal(["a", "b", "c"], cut.Instance.ViewModel.SelectedResourceNames.Order());
 
         await cut.Find(".resource-tag-group[aria-label='Beta'] .resource-tag-toggle").ClickAsync(new MouseEventArgs { ShiftKey = true });
         cut.Render();
 
-        Assert.Equal(["c", "d"], cut.Instance.SelectedResourceNames.Order());
+        Assert.Equal(["c", "d"], cut.Instance.ViewModel.SelectedResourceNames.Order());
     }
 
     [Fact]
@@ -1773,12 +1798,12 @@ public class ResourcesLayoutTests : DashboardTestContext
         cut.Render();
         await cut.InvokeAsync(() => navigation.NavigateTo(start));
         cut.Render();
-        Assert.Equal(["tag-c"], cut.Instance.SelectedResourceNames);
+        Assert.Equal(["tag-c"], cut.Instance.ViewModel.SelectedResourceNames);
 
         await cut.Find(".resource-tag-group[aria-label='Alpha'] .resource-row-link[aria-label='tag-a']").ClickAsync(new MouseEventArgs { ShiftKey = true });
         cut.Render();
 
-        Assert.Equal(["tag-a", "tag-c"], cut.Instance.SelectedResourceNames.Order());
+        Assert.Equal(["tag-a", "tag-c"], cut.Instance.ViewModel.SelectedResourceNames.Order());
     }
 
     [Theory]
@@ -1806,7 +1831,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceListUrl());
         Render<FluentToastProvider>();
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         var originalKeys = GetKeys();
         var memberships = cut.FindAll(".resource-tag-group").ToDictionary(group => group.GetAttribute("data-resource-group-key")!,
             group => group.QuerySelectorAll(".resource-row-name").Select(name => name.TextContent.Trim()).ToArray());
@@ -1877,7 +1902,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         var storageKey = groupReorder ? BrowserStorageKeys.GroupOrderKey(appName) : BrowserStorageKeys.ResourceOrderKey(appName);
         Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceListUrl());
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         var originalOrder = GetOrder();
         Assert.Equal(2, originalOrder.Length);
         var target = originalOrder[0];
@@ -1970,7 +1995,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         // The docked list beside the overview of all resources. The default URL, "/", is the full-page table.
         Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceListUrl());
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
 
         if (collapsed)
         {
@@ -2002,7 +2027,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         await AddTelemetryAsync("api");
         Services.GetRequiredService<NavigationManager>().NavigateTo("/structuredlogs");
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
 
         if (collapsed)
         {
@@ -2044,7 +2069,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         // The docked list beside the overview of all resources. The default URL, "/", is the full-page table.
         Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceListUrl());
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
 
         string[] listed = initiallyListed ? ["cache", "browser"] : ["cache"];
         cut.WaitForAssertion(() => Assert.Equal(listed, cut.FindAll(".resource-row:not(.resource-row-all) .resource-row-link").Select(link => link.GetAttribute("aria-label"))));
@@ -2094,7 +2119,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         try
         {
             await viewPreferenceRead.Task.WaitAsync(DefaultWaitTimeout);
-            Assert.False(cut.Instance.IsLoaded);
+            Assert.False(cut.Instance.ViewModel.IsLoaded);
             filter = OpenFilter(cut);
             var option = GetFilterCheckboxes(filter, "types").Single(box => box.Instance.Label == "Telemetry sources");
             Assert.True(option.Instance.Value);
@@ -2109,12 +2134,12 @@ public class ResourcesLayoutTests : DashboardTestContext
             releaseViewPreference.TrySetResult();
         }
 
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         var currentOption = GetFilterCheckboxes(filter, "types").Single(box => box.Instance.Label == "Telemetry sources");
         Assert.Equal(resetFilter, currentOption.Instance.Value);
         string[] expected = resetFilter ? ["cache", "browser"] : ["cache"];
         Assert.Equal(expected, cut.FindAll(".resource-row:not(.resource-row-all) .resource-row-link").Select(link => link.GetAttribute("aria-label")));
-        Assert.Equal(expected.Order(StringComparer.Ordinal), cut.Instance.GetSelectionTelemetryKeys(null)!.Select(key => key.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(expected.Order(StringComparer.Ordinal), cut.Instance.ViewModel.GetSelectionTelemetryKeys(null)!.Select(key => key.Name).Order(StringComparer.Ordinal));
         var saved = await storage.GetUnprotectedAsync<string>(BrowserStorageKeys.ResourcePaneKinds);
         Assert.True(saved.Success);
         Assert.Equal(resetFilter ? "TelemetrySources" : string.Empty, saved.Value);
@@ -2137,7 +2162,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         // The docked list beside the overview of all resources. The default URL, "/", is the full-page table.
         Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceListUrl());
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         // In the two-line densities a parameter row has no type: its kind is clear from its icon and section.
         await cut.InvokeAsync(() => Services.GetRequiredService<DashboardViewPreferences>().SetDensityAsync(ResourceListDensity.Comfortable));
 
@@ -2327,7 +2352,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         // Reset returns every filter to its default, and hidden resources are hidden by default.
         cut.Find(".filter-popover-reset").Click();
         cut.WaitForAssertion(() => Assert.Equal(["api"], GetNames()));
-        Assert.False(cut.Instance.ShowHiddenResources);
+        Assert.False(cut.Instance.ViewModel.ShowHiddenResources);
         Assert.Equal(false, stored[BrowserStorageKeys.ResourcesShowHiddenResources]);
 
         IRenderedComponent<FluentCheckbox> GetShowHidden() => filter.FindComponents<FluentCheckbox>()
@@ -2398,8 +2423,8 @@ public class ResourcesLayoutTests : DashboardTestContext
         navigation.NavigateTo(DashboardUrls.ResourceOverviewUrl("shell"));
         var header = Render<SectionOutlet>(p => p.Add(p => p.SectionName, MainLayout.HeaderContextSectionName));
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
-        Assert.True(cut.Instance.IsTabAvailable(ResourceTab.Terminal));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
+        Assert.True(cut.Instance.ViewModel.IsTabAvailable(ResourceTab.Terminal));
         await header.Find("#tab-Terminal").ClickAsync(new MouseEventArgs());
         Assert.Equal("http://localhost/terminals/resource/shell", navigation.Uri);
         cut.Render();
@@ -2408,13 +2433,13 @@ public class ResourcesLayoutTests : DashboardTestContext
         cut.Find(".resource-row-link[aria-label='other-shell']").Click();
         Assert.Equal("http://localhost/terminals/resource/other-shell", navigation.Uri);
         cut.Render();
-        Assert.Equal(["other-shell"], cut.Instance.SelectedResourceNames);
+        Assert.Equal(["other-shell"], cut.Instance.ViewModel.SelectedResourceNames);
 
         cut.Find(".resource-row-link[aria-label='api']").Click();
         Assert.Equal("http://localhost/terminals/resource/api", navigation.Uri);
         cut.Render();
-        Assert.Equal(["api"], cut.Instance.SelectedResourceNames);
-        Assert.False(cut.Instance.IsTabAvailable(ResourceTab.Terminal));
+        Assert.Equal(["api"], cut.Instance.ViewModel.SelectedResourceNames);
+        Assert.False(cut.Instance.ViewModel.IsTabAvailable(ResourceTab.Terminal));
         // Another resource has a terminal, so the tab stays and keeps the selected resource.
         var terminalTab = header.Find("#tab-Terminal");
         Assert.Equal("Terminals", terminalTab.TextContent.Trim());
@@ -2439,7 +2464,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         navigation.NavigateTo("/resources/shell?filter=initial#output");
         var header = Render<SectionOutlet>(p => p.Add(p => p.SectionName, MainLayout.HeaderContextSectionName));
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         await header.Find("#tab-Terminal").ClickAsync(new MouseEventArgs());
         Assert.Equal("http://localhost/terminals/resource/shell?filter=initial#output", navigation.Uri);
         cut.Render();
@@ -2495,7 +2520,7 @@ public class ResourcesLayoutTests : DashboardTestContext
             Assert.Equal("Show api", link.TextContent);
             // The Terminals page shows one resource's terminal, so the replicas open on their overview, like a row
             // selection.
-            Assert.Equal(ResourcesLayout.GetTabUrl(terminal ? ResourceTab.Overview : ResourceTab.Console, ["api-new1", "api-new2"]), link.GetAttribute("href"));
+            Assert.Equal(ResourceNavigation.GetTabUrl(terminal ? ResourceTab.Overview : ResourceTab.Console, ["api-new1", "api-new2"]), link.GetAttribute("href"));
         });
     }
 
@@ -2519,11 +2544,11 @@ public class ResourcesLayoutTests : DashboardTestContext
         // Each tab links to its page for the selection, so it can be opened in a new browser tab.
         Assert.Equal(
             [
-                ResourcesLayout.GetTabUrl(ResourceTab.Overview, ["api", "worker"]),
-                ResourcesLayout.GetTabUrl(ResourceTab.Console, ["api", "worker"]),
-                ResourcesLayout.GetTabUrl(ResourceTab.StructuredLogs, ["api", "worker"]),
-                ResourcesLayout.GetTabUrl(ResourceTab.Traces, ["api", "worker"]),
-                ResourcesLayout.GetTabUrl(ResourceTab.Metrics, ["api", "worker"])
+                ResourceNavigation.GetTabUrl(ResourceTab.Overview, ["api", "worker"]),
+                ResourceNavigation.GetTabUrl(ResourceTab.Console, ["api", "worker"]),
+                ResourceNavigation.GetTabUrl(ResourceTab.StructuredLogs, ["api", "worker"]),
+                ResourceNavigation.GetTabUrl(ResourceTab.Traces, ["api", "worker"]),
+                ResourceNavigation.GetTabUrl(ResourceTab.Metrics, ["api", "worker"])
             ],
             header.FindAll(".resources-tab-header a.resource-tab").Select(t => t.GetAttribute("href")));
         Assert.Equal(["tab-Console"], header.FindAll(".resources-tab-header a[aria-current='page']").Select(t => t.Id));
@@ -2552,7 +2577,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         navigation.NavigateTo(DashboardUrls.ResourceOverviewUrl("api"));
         var header = Render<SectionOutlet>(p => p.Add(p => p.SectionName, MainLayout.HeaderContextSectionName));
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
 
         // A click with a modifier opens the link in a new browser tab or window, so the layout doesn't navigate.
         await header.Find("#tab-Console").ClickAsync(new MouseEventArgs { CtrlKey = true });
@@ -2597,8 +2622,11 @@ public class ResourcesLayoutTests : DashboardTestContext
         preview.Render();
         Assert.Equal(originalStyle, preview.Find("svg").GetAttribute("style"));
 
-        using var overview = Render<FluentStack>(builder => builder.AddChildContent(
-            cut.Instance.RenderResourceActions(resource, showLabels: true, ResourcesLayout.GetHighlightedCommands(resource))));
+        using var overview = Render<ResourceActionBar>(builder => builder
+            .Add(component => component.Resource, resource)
+            .Add(component => component.ResourceByName, cut.Instance.ViewModel.ResourceByName)
+            .Add(component => component.ResourceName, resource.Name)
+            .Add(component => component.View, ResourceActionBarView.Overview));
         preview.Render();
         Assert.Equal(originalStyle, preview.Find("svg").GetAttribute("style"));
 
@@ -2681,7 +2709,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         var trigger = cut.Find($"{backendGroup} .resource-tag-action");
         await trigger.ClickAsync(new MouseEventArgs());
         var menu = cut.FindComponents<AspireMenu>().Single(m => m.Instance.Anchor == trigger.Id);
-        Assert.Equal(["cache"], cut.Instance.SelectedResourceNames);
+        Assert.Equal(["cache"], cut.Instance.ViewModel.SelectedResourceNames);
         Assert.Collection(menu.Instance.Items,
             item => Assert.True(item.IsHeader),
             item => Assert.Equal("Select all", item.Text),
@@ -2870,7 +2898,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         // The docked list beside the overview of all resources. The default URL, "/", is the full-page table.
         Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceListUrl());
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         ResourceSetupHelpers.ToggleResourceList(cut);
         cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".pane-full-canvas")));
 
@@ -2922,7 +2950,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         // The docked list beside the overview of all resources. The default URL, "/", is the full-page table.
         Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceListUrl());
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         await cut.InvokeAsync(() => Services.GetRequiredService<DashboardViewPreferences>().SetDensityAsync(density));
         AssertRowActions();
         ResourceSetupHelpers.ToggleResourceList(cut);
@@ -3091,7 +3119,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         // The docked list beside the overview of all resources. The default URL, "/", is the full-page table.
         Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceListUrl());
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         var first = cut.Find("[data-resource-name='first']");
         Assert.True(first.QuerySelector(".resource-tree-guide")!.ClassList.Contains("continuing"));
         Assert.Single(first.QuerySelectorAll(".resource-tree-stem"));
@@ -3141,7 +3169,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         const string terminalUrl = "/terminals/resource/shell?filter=one&filter=two#output";
         navigation.NavigateTo(initialUrl);
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         await cut.InvokeAsync(() => Services.GetRequiredService<DashboardViewPreferences>().SetDensityAsync(density));
 
         var rail = cut.Find("a.resource-row-primary-endpoint").ParentElement!;
@@ -3162,8 +3190,94 @@ public class ResourcesLayoutTests : DashboardTestContext
         await cut.InvokeAsync(Assert.IsType<Func<Task>>(terminalItem.OnClick));
         Assert.Equal("http://localhost" + terminalUrl, navigation.Uri);
         cut.Render();
-        Assert.Equal(["shell"], cut.Instance.SelectedResourceNames);
-        Assert.Equal(ResourceTab.Terminal, cut.Instance.CurrentTab);
+        Assert.Equal(["shell"], cut.Instance.ViewModel.SelectedResourceNames);
+        Assert.Equal(ResourceTab.Terminal, cut.Instance.ViewModel.CurrentTab);
+        Assert.False(cut.Find(".resources-layout").ClassList.Contains("drawer-open"));
+    }
+
+    [Fact]
+    public void RowEndpoints_HideCredentialsFragmentsAndQueryValues()
+    {
+        const string address = "https://user:password@localhost:7443/catalog?token=secret#access_token=fragment";
+        const string tcpAddress = "redis://:password@localhost:6379";
+        var displayAddress = $"https://localhost:7443/catalog?token={DashboardUIHelpers.GetMaskingText(8).Text}";
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources:
+            [
+                ModelTestHelpers.CreateResource("api", state: KnownResourceState.Running, urls:
+                [
+                    new UrlViewModel("https", new Uri(address), false, false, new UrlDisplayPropertiesViewModel("Catalog", 0)),
+                    new UrlViewModel("redis", new Uri(tcpAddress), false, false, UrlDisplayPropertiesViewModel.Empty)
+                ])
+            ],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceListUrl());
+        var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
+        cut.WaitForAssertion(() => Assert.Single(cut.FindAll("a.resource-row-primary-endpoint")));
+
+        var link = cut.Find("a.resource-row-primary-endpoint");
+        Assert.Equal(address, link.GetAttribute("href"));
+        Assert.Equal($"Catalog: {displayAddress}", link.GetAttribute("data-tooltip"));
+        Assert.Equal($"Catalog: {displayAddress}", link.GetAttribute("aria-label"));
+
+        var menu = cut.FindComponents<AspireMenuButton>().Single(button => button.Instance.Title == "Actions for api");
+        Assert.Collection(menu.Instance.ItemsProvider().Where(item => item.Tooltip?.Contains("localhost", StringComparison.Ordinal) == true),
+            item =>
+            {
+                Assert.Equal($"Catalog: {displayAddress}", item.Text);
+                Assert.Equal(displayAddress, item.Tooltip);
+            },
+            item =>
+            {
+                Assert.Equal("redis://localhost:6379", item.Text);
+                Assert.Equal("redis://localhost:6379", item.Tooltip);
+            });
+    }
+
+    [Fact]
+    public async Task RowMenuCommand_DisablesTheRowButtonWhileRunning()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        var response = new TaskCompletionSource<ResourceCommandResponseViewModel>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stop = new CommandViewModel("resource-stop", CommandViewModelState.Enabled, "Stop", "Stop resource", confirmationMessage: "", argumentInputs: [], isHighlighted: true, iconName: "Stop", iconVariant: IconVariant.Filled);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("api", state: KnownResourceState.Running, commands: [stop])],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>,
+            executeResourceCommand: (_, _, _, _, _) => response.Task));
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ConsoleLogsUrl("api"));
+        Render<FluentToastProvider>();
+        var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
+        cut.WaitForAssertion(() => Assert.False(cut.Find(".resource-row-highlighted").HasAttribute("disabled")));
+
+        var menu = cut.FindComponents<AspireMenuButton>().Single(button => button.Instance.Title == "Actions for api");
+        var stopItem = Assert.Single(menu.Instance.ItemsProvider(), item => item.Text == "Stop");
+        var running = cut.InvokeAsync(Assert.IsType<Func<Task>>(stopItem.OnClick));
+        cut.WaitForAssertion(() => Assert.True(cut.Find(".resource-row-highlighted").HasAttribute("disabled")));
+
+        response.SetResult(new ResourceCommandResponseViewModel { Kind = ResourceCommandResponseKind.Succeeded });
+        await running.DefaultTimeout();
+        cut.WaitForAssertion(() => Assert.False(cut.Find(".resource-row-highlighted").HasAttribute("disabled")));
+    }
+
+    [Fact]
+    public async Task RowMenuTerminal_WhenTheTerminalIsAlreadyOpen_ClosesTheDrawer()
+    {
+        var viewport = new ViewportInformation(IsDesktop: false, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources: [TerminalSetupHelpers.CreateTerminalResource("shell")],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.TerminalsUrl("shell"));
+        var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
+        cut.WaitForAssertion(() => Assert.Single(cut.FindAll("[data-resource-name='shell']")));
+        cut.Find(".resource-pane-open-button").Click();
+        Assert.True(cut.Find(".resources-layout").ClassList.Contains("drawer-open"));
+
+        var menu = cut.FindComponents<AspireMenuButton>().Single(button => button.Instance.Title == "Actions for shell");
+        var terminalItem = Assert.Single(menu.Instance.ItemsProvider(), item => item.Text == "Terminal");
+        await cut.InvokeAsync(Assert.IsType<Func<Task>>(terminalItem.OnClick));
+        cut.Render();
+
         Assert.False(cut.Find(".resources-layout").ClassList.Contains("drawer-open"));
     }
 
@@ -3177,11 +3291,11 @@ public class ResourcesLayoutTests : DashboardTestContext
         // The docked list beside the overview of all resources. The default URL, "/", is the full-page table.
         Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceListUrl());
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
 
         var menu = cut.FindComponents<AspireMenuButton>().Single(button => button.Instance.Title == "Actions for shell");
         Assert.All(menu.Instance.ItemsProvider(), item => Assert.NotEqual("Terminal", item.Text));
-        Assert.False(cut.Instance.IsTabAvailable(ResourceTab.Terminal));
+        Assert.False(cut.Instance.ViewModel.IsTabAvailable(ResourceTab.Terminal));
     }
 
     private async Task<IRenderedComponent<ResourcesLayout>> RenderTagGroupsAsync(string selected, params (string Resource, string Tag)[] resourceTags)
@@ -3200,7 +3314,7 @@ public class ResourcesLayoutTests : DashboardTestContext
 
         Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceOverviewUrl(selected));
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         return cut;
     }
 
@@ -3434,7 +3548,7 @@ public class ResourcesLayoutTests : DashboardTestContext
 
         var search = cut.FindComponent<FluentTextInput>();
         await search.InvokeAsync(() => search.Instance.ValueChanged.InvokeAsync("service"));
-        await cut.Instance.ToggleOverviewStatusFilterAsync(HealthBucket.Running);
+        await cut.InvokeAsync(() => cut.Instance.ViewModel.ToggleOverviewStatusFilter(HealthBucket.Running));
         cut.WaitForAssertion(() => Assert.Equal(allStatesMatch ? ["api-service", "worker-service"] : ["api-service"], GetResourceNames()));
 
         var filter = OpenFilter(cut);
@@ -3444,7 +3558,7 @@ public class ResourcesLayoutTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Null(cut.Instance.OverviewStatusFilter);
+            Assert.Null(cut.Instance.ViewModel.OverviewStatusFilter);
             Assert.True(all.Instance.CheckState);
             Assert.Equal(["api-service", "worker-service"], GetResourceNames());
         });
@@ -3471,7 +3585,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
         cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll("[data-resource-name]").Count));
 
-        await cut.Instance.ToggleOverviewStatusFilterAsync(HealthBucket.Running);
+        await cut.InvokeAsync(() => cut.Instance.ViewModel.ToggleOverviewStatusFilter(HealthBucket.Running));
         cut.WaitForAssertion(() => Assert.Equal(["api"], GetResourceNames()));
 
         var filter = OpenFilter(cut);
@@ -3483,7 +3597,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         await custom.InvokeAsync(() => custom.Instance.ValueChanged.InvokeAsync(true));
         cut.WaitForAssertion(() =>
         {
-            Assert.Null(cut.Instance.OverviewStatusFilter);
+            Assert.Null(cut.Instance.ViewModel.OverviewStatusFilter);
             Assert.Equal(["api", "worker"], GetResourceNames());
         });
 
@@ -3538,7 +3652,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceListUrl());
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
         cut.WaitForAssertion(() => Assert.Equal(["api", "browser", "parameter"], GetRowNames()));
-        Assert.Equal(["api", "browser"], cut.Instance.GetSelectionTelemetryKeys(null)!.Select(key => key.Name));
+        Assert.Equal(["api", "browser"], cut.Instance.ViewModel.GetSelectionTelemetryKeys(null)!.Select(key => key.Name));
 
         // Telemetry sources aren't a resource type, so their option comes after the types, with its own count.
         var filter = OpenFilter(cut);
@@ -3550,7 +3664,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         // Hiding them takes them out of the list and out of what "all resources" covers.
         await cut.InvokeAsync(() => types.Single(box => box.Instance.Label == "Telemetry sources").Instance.ValueChanged.InvokeAsync(false));
         cut.WaitForAssertion(() => Assert.Equal(["api", "parameter"], GetRowNames()));
-        Assert.Equal(["api"], cut.Instance.GetSelectionTelemetryKeys(null)!.Select(key => key.Name));
+        Assert.Equal(["api"], cut.Instance.ViewModel.GetSelectionTelemetryKeys(null)!.Select(key => key.Name));
         Assert.Equal("2/3", filter.Find(".resource-filter-group-summary").TextContent);
         Assert.False(cut.Find(".filter-popover-reset").HasAttribute("disabled"));
 
@@ -3562,7 +3676,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         // Reset shows everything again, telemetry sources included.
         cut.Find(".filter-popover-reset").Click();
         cut.WaitForAssertion(() => Assert.Equal(["api", "browser", "parameter"], GetRowNames()));
-        Assert.Equal(["api", "browser"], cut.Instance.GetSelectionTelemetryKeys(null)!.Select(key => key.Name));
+        Assert.Equal(["api", "browser"], cut.Instance.ViewModel.GetSelectionTelemetryKeys(null)!.Select(key => key.Name));
 
         IEnumerable<string> GetRowNames() => cut.FindAll(".resource-row:not(.resource-row-all) .resource-row-name").Select(name => name.TextContent.Trim());
     }
@@ -3598,8 +3712,8 @@ public class ResourcesLayoutTests : DashboardTestContext
         Assert.Equal(["api", "browser"], GetTelemetryNames());
         Assert.Equal(["api", "browser", "pending"], GetPinNames());
 
-        IEnumerable<string> GetTelemetryNames() => cut.Instance.GetSelectionTelemetryKeys(null)!.Select(key => key.Name).Order();
-        IEnumerable<string> GetPinNames() => cut.Instance.GetSelectionPinResourceNames(null).Order();
+        IEnumerable<string> GetTelemetryNames() => cut.Instance.ViewModel.GetSelectionTelemetryKeys(null)!.Select(key => key.Name).Order();
+        IEnumerable<string> GetPinNames() => cut.Instance.ViewModel.GetSelectionPinResourceNames(null).Order();
     }
 
     [Fact]
@@ -3627,7 +3741,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         Assert.Empty(cut.FindAll(".resource-row.selected[data-resource-name]"));
         // No tab is shown selected, but the overview is kept as the tab to open for a selection.
         Assert.Empty(header.FindAll(".resources-tab-header [aria-current]"));
-        Assert.Equal(ResourceTab.Overview, cut.Instance.CurrentTab);
+        Assert.Equal(ResourceTab.Overview, cut.Instance.ViewModel.CurrentTab);
         Assert.Equal(DashboardUrls.ResourceOverviewUrl("api"), cut.Find("[data-resource-name='api'] .resource-row-link").GetAttribute("href"));
 
         // Clicking the current tab opens the overview of all resources.
@@ -3653,10 +3767,10 @@ public class ResourcesLayoutTests : DashboardTestContext
 
         // The table has its own URL, "/", so /resources is only the overview: opening or reloading it shows the
         // overview whatever the browser tab showed before.
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         Assert.False(cut.Find(".resources-layout").ClassList.Contains("pane-full-canvas"));
         Assert.False(cut.Find(".resource-content").HasAttribute("inert"));
-        Assert.Equal(ResourceTab.Overview, cut.Instance.CurrentTab);
+        Assert.Equal(ResourceTab.Overview, cut.Instance.ViewModel.CurrentTab);
         Assert.Equal("All resources", cut.Find(".resource-header-title").TextContent.Trim());
     }
 
@@ -3695,7 +3809,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         Assert.True(cut.Find(".resource-row-all").ClassList.Contains("selected"));
         Assert.Empty(cut.FindAll(".resource-row.selected[data-resource-name]"));
         Assert.Empty(cut.FindAll(".resource-row:not(.resource-row-all) .resource-row-link[aria-current]"));
-        Assert.Empty(cut.Instance.SelectedResourceNames);
+        Assert.Empty(cut.Instance.ViewModel.SelectedResourceNames);
     }
 
     [Fact]
@@ -3713,7 +3827,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         var navigation = Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo("/resources/api");
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         cut.WaitForAssertion(() => Assert.Equal(3, cut.FindAll(".resource-row:not(.resource-row-all)").Count));
 
         await cut.InvokeAsync(() => cut.Find(".resource-row-all .resource-row-link").Click());
@@ -3722,14 +3836,14 @@ public class ResourcesLayoutTests : DashboardTestContext
         Assert.True(cut.Find(".resource-row-all").ClassList.Contains("selected"));
         Assert.Empty(cut.FindAll(".resource-row.selected:not(.resource-row-all)"));
         Assert.Empty(cut.FindAll(".resource-row:not(.resource-row-all) .resource-row-link[aria-current]"));
-        Assert.Empty(cut.Instance.SelectedResourceNames);
-        Assert.Equal(["browser"], cut.Instance.GetSelectionTelemetryKeys(null)!.Select(key => key.Name));
+        Assert.Empty(cut.Instance.ViewModel.SelectedResourceNames);
+        Assert.Equal(["browser"], cut.Instance.ViewModel.GetSelectionTelemetryKeys(null)!.Select(key => key.Name));
 
         await cut.InvokeAsync(() => cut.Find(".resource-row-kind-telemetry .resource-row-link").Click());
         cut.Render();
 
         Assert.False(cut.Find(".resource-row-all").ClassList.Contains("selected"));
-        Assert.Equal(["browser"], cut.Instance.SelectedResourceNames);
+        Assert.Equal(["browser"], cut.Instance.ViewModel.SelectedResourceNames);
         Assert.Equal("page", cut.Find(".resource-row-kind-telemetry.selected .resource-row-link").GetAttribute("aria-current"));
         Assert.Single(cut.FindAll(".resource-row.selected"));
     }
@@ -3747,28 +3861,28 @@ public class ResourcesLayoutTests : DashboardTestContext
             initialResources: [ModelTestHelpers.CreateResource("api"), ModelTestHelpers.CreateResource("cache")],
             resourceChannelProvider: () => channel));
         var navigation = Services.GetRequiredService<NavigationManager>();
-        navigation.NavigateTo(ResourcesLayout.GetTabUrl(tab, ["api"]));
+        navigation.NavigateTo(ResourceNavigation.GetTabUrl(tab, ["api"]));
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
 
         // Neither resource sends telemetry, which would otherwise send a selection to the overview.
         var cacheLink = cut.Find("[data-resource-name='cache'] .resource-row-link");
-        Assert.Equal(ResourcesLayout.GetTabUrl(tab, ["cache"]), cacheLink.GetAttribute("href"));
+        Assert.Equal(ResourceNavigation.GetTabUrl(tab, ["cache"]), cacheLink.GetAttribute("href"));
         await cut.InvokeAsync(() => cacheLink.Click());
-        Assert.Equal(ResourcesLayout.GetTabUrl(tab, ["cache"]), "/" + navigation.ToBaseRelativePath(navigation.Uri));
+        Assert.Equal(ResourceNavigation.GetTabUrl(tab, ["cache"]), "/" + navigation.ToBaseRelativePath(navigation.Uri));
         cut.Render();
-        Assert.Equal(["cache"], cut.Instance.SelectedResourceNames);
+        Assert.Equal(["cache"], cut.Instance.ViewModel.SelectedResourceNames);
 
         await cut.InvokeAsync(() => cut.Find("[data-resource-name='api'] .resource-row-link")
             .Click(new Microsoft.AspNetCore.Components.Web.MouseEventArgs { CtrlKey = true }));
         Assert.Equal(multiSelectionUrl, "/" + navigation.ToBaseRelativePath(navigation.Uri));
         cut.Render();
-        Assert.Equal(["cache", "api"], cut.Instance.SelectedResourceNames);
+        Assert.Equal(["cache", "api"], cut.Instance.ViewModel.SelectedResourceNames);
 
         await cut.InvokeAsync(() => cut.Find(".resource-row-all .resource-row-link").Click());
-        Assert.Equal(ResourcesLayout.GetTabUrl(tab, []), "/" + navigation.ToBaseRelativePath(navigation.Uri));
+        Assert.Equal(ResourceNavigation.GetTabUrl(tab, []), "/" + navigation.ToBaseRelativePath(navigation.Uri));
         cut.Render();
-        Assert.Empty(cut.Instance.SelectedResourceNames);
+        Assert.Empty(cut.Instance.ViewModel.SelectedResourceNames);
     }
 
     [Theory]
@@ -3784,15 +3898,15 @@ public class ResourcesLayoutTests : DashboardTestContext
             initialResources: [ModelTestHelpers.CreateResource("api"), ModelTestHelpers.CreateResource("parameter", resourceType: KnownResourceTypes.Parameter)],
             resourceChannelProvider: () => channel));
         var navigation = Services.GetRequiredService<NavigationManager>();
-        navigation.NavigateTo(ResourcesLayout.GetTabUrl(tab, ["api"]));
+        navigation.NavigateTo(ResourceNavigation.GetTabUrl(tab, ["api"]));
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
 
         var parameterLink = cut.Find("[data-resource-name='parameter'] .resource-row-link");
-        Assert.Equal(ResourcesLayout.GetTabUrl(tab, ["parameter"]), parameterLink.GetAttribute("href"));
+        Assert.Equal(ResourceNavigation.GetTabUrl(tab, ["parameter"]), parameterLink.GetAttribute("href"));
         await cut.InvokeAsync(() => parameterLink.Click());
 
-        Assert.Equal(ResourcesLayout.GetTabUrl(tab, ["parameter"]), "/" + navigation.ToBaseRelativePath(navigation.Uri));
+        Assert.Equal(ResourceNavigation.GetTabUrl(tab, ["parameter"]), "/" + navigation.ToBaseRelativePath(navigation.Uri));
     }
 
     [Fact]
@@ -3819,7 +3933,7 @@ public class ResourcesLayoutTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(["cache"], cut.Instance.SelectedResourceNames);
+            Assert.Equal(["cache"], cut.Instance.ViewModel.SelectedResourceNames);
             Assert.Equal(Resources.Traces.TracesNoTraces, cut.Find(".telemetry-empty-content > div").TextContent.Trim());
             Assert.Equal("http://localhost/traces/resource/cache", navigation.Uri);
         });
@@ -3867,7 +3981,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         navigation.NavigateTo("/resources/api");
 
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
 
         // What the application name does (see MainLayout.GoToAllResourcesAsync).
         navigation.NavigateTo(DashboardUrls.HomeUrl());
@@ -3931,7 +4045,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         await AsyncTestHelpers.AssertIsTrueRetryAsync(
             () => cut.InvokeAsync(() => JSInterop.Invocations["scrollSidebarToSelection"].Count == 1),
             "The sidebar didn't scroll after the selected resource arrived.");
-        Assert.Equal(api.Name, cut.Instance.SelectedResource?.Name);
+        Assert.Equal(api.Name, cut.Instance.ViewModel.SelectedResource?.Name);
         Assert.Equal("page", cut.Find("[data-resource-name='api-instance'] .resource-row-link").GetAttribute("aria-current"));
     }
 
@@ -3953,9 +4067,9 @@ public class ResourcesLayoutTests : DashboardTestContext
 
         await cut.InvokeAsync(() => cut.Find("[data-resource-name='cache'] .resource-row-link").Click(new MouseEventArgs { CtrlKey = true }));
         cut.Render();
-        Assert.Equal(["api", "cache"], cut.Instance.SelectedResourceNames);
-        NavigateTo(cut.Instance.GetTabUrl(ResourceTab.Traces));
-        Assert.Equal(["api", "cache"], cut.Instance.SelectedResourceNames);
+        Assert.Equal(["api", "cache"], cut.Instance.ViewModel.SelectedResourceNames);
+        NavigateTo(cut.Instance.ViewModel.GetTabUrl(ResourceTab.Traces));
+        Assert.Equal(["api", "cache"], cut.Instance.ViewModel.SelectedResourceNames);
         Assert.Single(JSInterop.Invocations["scrollSidebarToSelection"]);
 
         NavigateTo(DashboardUrls.TracesUrl("cache"));
@@ -4000,7 +4114,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         }
         cut.Render();
 
-        Assert.Equal(expectedSelection, cut.Instance.SelectedResourceNames);
+        Assert.Equal(expectedSelection, cut.Instance.ViewModel.SelectedResourceNames);
         Assert.Equal(expectedScrolls, JSInterop.Invocations["scrollSidebarToSelection"].Count);
     }
 
@@ -4102,7 +4216,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         // The docked list beside the overview of all resources. The default URL, "/", is the full-page table.
         Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceListUrl());
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
 
         await cut.InvokeAsync(() => Services.GetRequiredService<DashboardViewPreferences>().SetDensityAsync(density));
 
@@ -4151,7 +4265,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         var navigation = Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo(DashboardUrls.StructuredLogsUrl("api"));
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         Assert.Empty(cut.FindAll(".resource-tag-group"));
 
         var menu = await OpenGroupingMenuAsync(cut);
@@ -4174,7 +4288,7 @@ public class ResourcesLayoutTests : DashboardTestContext
 
         await SelectAllInGroupAsync(cut, groupName!);
         cut.Render();
-        Assert.Equal(resourceNames, cut.Instance.SelectedResourceNames);
+        Assert.Equal(resourceNames, cut.Instance.ViewModel.SelectedResourceNames);
         await cut.FindComponent<FluentTextInput>().InvokeAsync(() => cut.FindComponent<FluentTextInput>().Instance.ValueChanged.InvokeAsync(groupName));
         Assert.Equal(groupName, Assert.Single(cut.FindAll(".resource-tag-group")).GetAttribute("aria-label"));
         await cut.FindComponent<FluentTextInput>().InvokeAsync(() => cut.FindComponent<FluentTextInput>().Instance.ValueChanged.InvokeAsync(string.Empty));
@@ -4209,7 +4323,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         var navigation = Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo(DashboardUrls.ResourceOverviewUrl("cache"));
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         var click = new MouseEventArgs { CtrlKey = ctrlKey, MetaKey = metaKey };
 
         // A click on the pane's header without a modifier toggles the group, so its menu selects instead.
@@ -4220,14 +4334,14 @@ public class ResourcesLayoutTests : DashboardTestContext
         string[] expectedSelection = ctrlKey || metaKey
             ? ["cache", "api-1", "api-2", "worker", "parameter"]
             : ["api-1", "api-2", "worker", "parameter"];
-        Assert.Equal(expectedSelection, cut.Instance.SelectedResourceNames);
+        Assert.Equal(expectedSelection, cut.Instance.ViewModel.SelectedResourceNames);
         var sidebarUrl = navigation.Uri;
 
         await cut.InvokeAsync(() => navigation.NavigateTo(DashboardUrls.ResourceOverviewUrl("cache")));
         cut.Render();
-        await cut.Instance.SelectGraphTagGroupAsync("bAcKeNd", click, resources.Where(r => !r.IsParameter), showHiddenResources: false);
+        await cut.Instance.ViewModel.SelectTagGroupAsync("bAcKeNd", toggle: ctrlKey || metaKey, keepListPosition: ctrlKey || metaKey, resources.Where(r => !r.IsParameter), showHiddenResources: false);
         cut.Render();
-        cut.WaitForAssertion(() => Assert.Equal(expectedSelection, cut.Instance.SelectedResourceNames));
+        cut.WaitForAssertion(() => Assert.Equal(expectedSelection, cut.Instance.ViewModel.SelectedResourceNames));
         Assert.Equal(sidebarUrl, navigation.Uri);
     }
 
@@ -4312,7 +4426,7 @@ public class ResourcesLayoutTests : DashboardTestContext
             initialResources: [ModelTestHelpers.CreateResource("api")], resourceChannelProvider: () => channel));
         Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceListUrl());
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
 
         var button = cut.Find("#resourcePaneFilterButton");
         Assert.Equal("Filters", button.GetAttribute("data-tooltip"));
@@ -4343,8 +4457,8 @@ public class ResourcesLayoutTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.True(cut.Instance.IsLoaded);
-            Assert.Equal(["api", "worker"], cut.Instance.GetAllResourceNames());
+            Assert.True(cut.Instance.ViewModel.IsLoaded);
+            Assert.Equal(["api", "worker"], cut.Instance.ViewModel.GetAllResourceNames());
             Assert.Equal(3, cut.FindAll(".resource-row").Count);
             Assert.Equal("2 telemetry sources", GetAllResourcesCountText(cut));
             var header = cut.Find(".resource-pane-group[aria-label='Telemetry sources'] .resource-tag-header");
@@ -4352,7 +4466,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         });
         await SelectAllInGroupAsync(cut, "Telemetry sources");
         cut.Render();
-        Assert.Equal(["api", "worker"], cut.Instance.SelectedResourceNames);
+        Assert.Equal(["api", "worker"], cut.Instance.ViewModel.SelectedResourceNames);
         Assert.Equal(0, client.ResourceSubscriptionCount);
     }
 
@@ -4366,7 +4480,7 @@ public class ResourcesLayoutTests : DashboardTestContext
 
         await AddTelemetryAsync("api");
         await AddTelemetryAsync("worker");
-        cut.WaitForAssertion(() => Assert.Equal(["api", "worker"], cut.Instance.GetAllResourceNames()));
+        cut.WaitForAssertion(() => Assert.Equal(["api", "worker"], cut.Instance.ViewModel.GetAllResourceNames()));
 
         await cut.FindComponent<FluentTextInput>().InvokeAsync(() =>
             cut.FindComponent<FluentTextInput>().Instance.ValueChanged.InvokeAsync("WORK"));
@@ -4376,7 +4490,7 @@ public class ResourcesLayoutTests : DashboardTestContext
             var links = cut.FindAll(".resource-row-link");
             Assert.Equal([DashboardUrls.StructuredLogsUrl(), DashboardUrls.StructuredLogsUrl("worker")],
                 links.Select(link => link.GetAttribute("href")));
-            Assert.Equal(["api", "worker"], cut.Instance.GetAllResourceNames());
+            Assert.Equal(["api", "worker"], cut.Instance.ViewModel.GetAllResourceNames());
         });
     }
 
@@ -4401,7 +4515,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
         cut.WaitForAssertion(() =>
         {
-            Assert.True(cut.Instance.IsLoaded);
+            Assert.True(cut.Instance.ViewModel.IsLoaded);
             Assert.Equal(hasResources ? 2 : 1, cut.FindAll(".resource-row").Count);
         });
 
@@ -4431,7 +4545,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         await AddTelemetryAsync("browser");
         Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.StructuredLogsUrl());
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         var preferences = Services.GetRequiredService<DashboardViewPreferences>();
         await cut.InvokeAsync(() => preferences.SetDensityAsync(ResourceListDensity.Comfortable));
         cut.WaitForAssertion(() =>
@@ -4508,9 +4622,9 @@ public class ResourcesLayoutTests : DashboardTestContext
         cut.FindAll(".resource-row-link").Single(link => link.GetAttribute("href") == DashboardUrls.MetricsUrl("worker")).Click(new Microsoft.AspNetCore.Components.Web.MouseEventArgs { CtrlKey = true });
         cut.Render();
 
-        Assert.Equal(["api", "worker"], cut.Instance.SelectedResourceNames);
-        Assert.Equal(2, cut.Instance.GetSelectionTelemetryKeys(cut.Instance.SelectedResourceNames)?.Count);
-        Assert.Equal("/traces?resource=api&resource=worker", cut.Instance.GetTabUrl(ResourceTab.Traces));
+        Assert.Equal(["api", "worker"], cut.Instance.ViewModel.SelectedResourceNames);
+        Assert.Equal(2, cut.Instance.ViewModel.GetSelectionTelemetryKeys(cut.Instance.ViewModel.SelectedResourceNames)?.Count);
+        Assert.Equal("/traces?resource=api&resource=worker", cut.Instance.ViewModel.GetTabUrl(ResourceTab.Traces));
     }
 
     [Fact]
@@ -4536,8 +4650,8 @@ public class ResourcesLayoutTests : DashboardTestContext
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
         cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll(".resource-row-kind-telemetry .resource-row-sub").Count(subtitle => subtitle.TextContent.Contains("Metrics"))));
 
-        Assert.Empty(cut.Instance.SelectedResourceNames);
-        Assert.Equal("/metrics", cut.Instance.GetTabUrl(ResourceTab.Metrics));
+        Assert.Empty(cut.Instance.ViewModel.SelectedResourceNames);
+        Assert.Equal("/metrics", cut.Instance.ViewModel.GetTabUrl(ResourceTab.Metrics));
     }
 
     [Fact]
@@ -4563,7 +4677,7 @@ public class ResourcesLayoutTests : DashboardTestContext
             .Click(new Microsoft.AspNetCore.Components.Web.MouseEventArgs { CtrlKey = true });
         cut.Render();
 
-        Assert.Equal(["worker"], cut.Instance.SelectedResourceNames);
+        Assert.Equal(["worker"], cut.Instance.ViewModel.SelectedResourceNames);
     }
 
     [Fact]
@@ -4599,12 +4713,12 @@ public class ResourcesLayoutTests : DashboardTestContext
         var navigation = Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo(DashboardUrls.MetricsUrl());
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.Empty(cut.Instance.SelectedResourceNames));
+        cut.WaitForAssertion(() => Assert.Empty(cut.Instance.ViewModel.SelectedResourceNames));
 
         cut.FindAll(".resource-row-link").Single(link => link.GetAttribute("href") == DashboardUrls.MetricsUrl("frontend")).Click(new Microsoft.AspNetCore.Components.Web.MouseEventArgs { MetaKey = true });
         cut.Render();
 
-        Assert.Equal(["api", "worker"], cut.Instance.SelectedResourceNames);
+        Assert.Equal(["api", "worker"], cut.Instance.ViewModel.SelectedResourceNames);
     }
 
     [Fact]
@@ -4647,13 +4761,13 @@ public class ResourcesLayoutTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(["api"], cut.Instance.GetAllResourceNames());
+            Assert.Equal(["api"], cut.Instance.ViewModel.GetAllResourceNames());
             // Telemetry sources are listed by default, so "all resources" covers browser too.
-            Assert.Equal(["api", "browser"], cut.Instance.GetSelectionTelemetryKeys(null)!.Select(key => key.Name));
+            Assert.Equal(["api", "browser"], cut.Instance.ViewModel.GetSelectionTelemetryKeys(null)!.Select(key => key.Name));
             Assert.Equal([DashboardUrls.StructuredLogsUrl("api"), DashboardUrls.StructuredLogsUrl("browser")],
                 cut.FindAll(".resource-row:not(.resource-row-all) .resource-row-link").Select(link => link.GetAttribute("href")));
             Assert.Single(cut.FindAll(".resource-pane-group[aria-label='Telemetry sources'] .resource-tag-action"));
-            Assert.True(cut.Instance.IsTabAvailable(ResourceTab.Console));
+            Assert.True(cut.Instance.ViewModel.IsTabAvailable(ResourceTab.Console));
         });
 
         // A selected telemetry source doesn't change the URLs of the selection's pages.
@@ -4661,9 +4775,9 @@ public class ResourcesLayoutTests : DashboardTestContext
         cut.Render();
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(["browser"], cut.Instance.SelectedResourceNames);
-            Assert.Equal("/metrics/resource/browser?duration=15", cut.Instance.AddSelectionToUrl("/metrics/resource/browser?duration=15"));
-            Assert.False(cut.Instance.IsTabAvailable(ResourceTab.Console));
+            Assert.Equal(["browser"], cut.Instance.ViewModel.SelectedResourceNames);
+            Assert.Equal("/metrics/resource/browser?duration=15", cut.Instance.ViewModel.AddSelectionToUrl("/metrics/resource/browser?duration=15"));
+            Assert.False(cut.Instance.ViewModel.IsTabAvailable(ResourceTab.Console));
         });
 
         // Former telemetry pane links are ignored, so all resources still include the app's resources.
@@ -4672,8 +4786,8 @@ public class ResourcesLayoutTests : DashboardTestContext
         await AddTelemetryAsync("worker");
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(["api", "browser", "worker"], cut.Instance.GetSelectionTelemetryKeys(null)!.Select(key => key.Name));
-            Assert.True(cut.Instance.IsTabAvailable(ResourceTab.Console));
+            Assert.Equal(["api", "browser", "worker"], cut.Instance.ViewModel.GetSelectionTelemetryKeys(null)!.Select(key => key.Name));
+            Assert.True(cut.Instance.ViewModel.IsTabAvailable(ResourceTab.Console));
         });
     }
 
@@ -4695,7 +4809,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         var navigation = Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo(DashboardUrls.ResourceListUrl());
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.Equal(["api"], cut.Instance.GetAllResourceNames()));
+        cut.WaitForAssertion(() => Assert.Equal(["api"], cut.Instance.ViewModel.GetAllResourceNames()));
 
         navigation.NavigateTo(DashboardUrls.ResourceOverviewUrl("api"));
         cut.Render();
@@ -4713,7 +4827,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         {
             Assert.Empty(Assert.IsType<List<string>>(stored[BrowserStorageKeys.LastSelectedResources]));
             Assert.Equal(DashboardUrls.ResourceListUrl(), new Uri(navigation.Uri).PathAndQuery);
-            Assert.Empty(cut.Instance.SelectedResourceNames);
+            Assert.Empty(cut.Instance.ViewModel.SelectedResourceNames);
         });
     }
 
@@ -4730,8 +4844,8 @@ public class ResourcesLayoutTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.True(cut.Instance.IsLoaded);
-            Assert.Equal(["api"], cut.Instance.GetAllResourceNames());
+            Assert.True(cut.Instance.ViewModel.IsLoaded);
+            Assert.Equal(["api"], cut.Instance.ViewModel.GetAllResourceNames());
         });
         Assert.Equal(1, client.ResourceSubscriptionCount);
         cut.Find(".resource-pane-open-button").Click();
@@ -4813,7 +4927,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         await allReadsStarted.Task.DefaultTimeout();
         cut.WaitForAssertion(() =>
         {
-            Assert.True(cut.Instance.IsLoaded);
+            Assert.True(cut.Instance.ViewModel.IsLoaded);
             Assert.Contains("pane-collapsed", cut.Find(".resources-layout").ClassList);
         });
     }
@@ -4857,7 +4971,7 @@ public class ResourcesLayoutTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.True(cut.Instance.IsLoaded);
+            Assert.True(cut.Instance.ViewModel.IsLoaded);
             Assert.True(collapsedRequested);
             Assert.Single(cut.FindAll("[data-resource-name='parent']"));
             Assert.Empty(cut.FindAll("[data-resource-name='child']"));
@@ -4883,8 +4997,8 @@ public class ResourcesLayoutTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.True(cut.Instance.IsLoaded);
-            Assert.Equal(["api"], cut.Instance.GetAllResourceNames());
+            Assert.True(cut.Instance.ViewModel.IsLoaded);
+            Assert.Equal(["api"], cut.Instance.ViewModel.GetAllResourceNames());
         });
     }
 
@@ -4899,8 +5013,8 @@ public class ResourcesLayoutTests : DashboardTestContext
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(["api-a"], cut.Instance.GetSelectionTelemetryKeys(null)!.Select(key => key.GetCompositeName()));
-            Assert.NotNull(cut.Instance.SelectedTelemetryOnlyResource);
+            Assert.Equal(["api-a"], cut.Instance.ViewModel.GetSelectionTelemetryKeys(null)!.Select(key => key.GetCompositeName()));
+            Assert.NotNull(cut.Instance.ViewModel.SelectedTelemetryOnlyResource);
             Assert.Equal([DashboardUrls.StructuredLogsUrl("api")],
                 cut.FindAll(".resource-row-kind-telemetry .resource-row-link").Select(link => link.GetAttribute("href")));
         });
@@ -4909,10 +5023,10 @@ public class ResourcesLayoutTests : DashboardTestContext
         await AddTelemetryAsync("api", instanceId: "b");
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(["api"], cut.Instance.SelectedResourceNames);
-            Assert.Equal(["api-a", "api-b"], cut.Instance.GetSelectionTelemetryKeys(null)!.Select(key => key.GetCompositeName()));
-            Assert.True(cut.Instance.IsMultiSelection);
-            Assert.Null(cut.Instance.SelectedTelemetryOnlyResource);
+            Assert.Equal(["api"], cut.Instance.ViewModel.SelectedResourceNames);
+            Assert.Equal(["api-a", "api-b"], cut.Instance.ViewModel.GetSelectionTelemetryKeys(null)!.Select(key => key.GetCompositeName()));
+            Assert.True(cut.Instance.ViewModel.IsMultiSelection);
+            Assert.Null(cut.Instance.ViewModel.SelectedTelemetryOnlyResource);
             var rows = cut.FindAll(".resource-row-kind-telemetry");
             Assert.All(rows, row => Assert.True(row.ClassList.Contains("selected")));
             Assert.Equal([DashboardUrls.StructuredLogsUrl("api-a"), DashboardUrls.StructuredLogsUrl("api-b")],
@@ -4925,10 +5039,10 @@ public class ResourcesLayoutTests : DashboardTestContext
         cut.Render();
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(["api-b"], cut.Instance.SelectedResourceNames);
-            Assert.Equal(["api-b"], cut.Instance.GetSelectionTelemetryKeys(null)!.Select(key => key.GetCompositeName()));
-            Assert.False(cut.Instance.IsMultiSelection);
-            Assert.Equal("b", cut.Instance.SelectedTelemetryOnlyResource?.Resource.InstanceId);
+            Assert.Equal(["api-b"], cut.Instance.ViewModel.SelectedResourceNames);
+            Assert.Equal(["api-b"], cut.Instance.ViewModel.GetSelectionTelemetryKeys(null)!.Select(key => key.GetCompositeName()));
+            Assert.False(cut.Instance.ViewModel.IsMultiSelection);
+            Assert.Equal("b", cut.Instance.ViewModel.SelectedTelemetryOnlyResource?.Resource.InstanceId);
         });
     }
 
@@ -4959,7 +5073,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         cut.Render();
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(secondInstanceId, cut.Instance.SelectedTelemetryOnlyResource?.Resource.InstanceId);
+            Assert.Equal(secondInstanceId, cut.Instance.ViewModel.SelectedTelemetryOnlyResource?.Resource.InstanceId);
             Assert.True(cut.FindAll(".resource-row-kind-telemetry")[1].ClassList.Contains("selected"));
         });
     }
@@ -4983,15 +5097,15 @@ public class ResourcesLayoutTests : DashboardTestContext
         // Telemetry named after the parameter is the parameter's, as it is for any resource, so it isn't a telemetry source.
         cut.WaitForAssertion(() =>
         {
-            Assert.True(cut.Instance.SelectedResource?.IsParameter);
+            Assert.True(cut.Instance.ViewModel.SelectedResource?.IsParameter);
             Assert.Empty(cut.FindAll(".resource-row-kind-telemetry"));
-            Assert.Equal(["browser"], cut.Instance.GetSelectionTelemetryKeys(null)!.Select(key => key.GetCompositeName()));
-            Assert.Equal(["browser"], cut.Instance.GetPaneTelemetryKeys(includeHiddenResources: false).Select(key => key.GetCompositeName()));
-            Assert.True(cut.Instance.IsTabAvailable(ResourceTab.Overview));
-            Assert.True(cut.Instance.IsTabAvailable(ResourceTab.StructuredLogs));
-            Assert.True(cut.Instance.IsTabAvailable(ResourceTab.Traces));
-            Assert.True(cut.Instance.IsTabAvailable(ResourceTab.Metrics));
-            Assert.False(cut.Instance.IsTabAvailable(ResourceTab.Console));
+            Assert.Equal(["browser"], cut.Instance.ViewModel.GetSelectionTelemetryKeys(null)!.Select(key => key.GetCompositeName()));
+            Assert.Equal(["browser"], cut.Instance.ViewModel.GetPaneTelemetryKeys(includeHiddenResources: false).Select(key => key.GetCompositeName()));
+            Assert.True(cut.Instance.ViewModel.IsTabAvailable(ResourceTab.Overview));
+            Assert.True(cut.Instance.ViewModel.IsTabAvailable(ResourceTab.StructuredLogs));
+            Assert.True(cut.Instance.ViewModel.IsTabAvailable(ResourceTab.Traces));
+            Assert.True(cut.Instance.ViewModel.IsTabAvailable(ResourceTab.Metrics));
+            Assert.False(cut.Instance.ViewModel.IsTabAvailable(ResourceTab.Console));
 
             var parameterRow = cut.Find(".resource-row-kind-parameter");
             Assert.False(parameterRow.ClassList.Contains("resource-row-unavailable"));

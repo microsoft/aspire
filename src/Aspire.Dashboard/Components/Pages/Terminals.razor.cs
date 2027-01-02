@@ -26,7 +26,7 @@ public sealed partial class Terminals : ComponentBase, IAsyncDisposable, ICompon
     private readonly List<MenuButtonItem> _resourceMenuItems = [];
     private readonly List<MenuButtonItem> _optionsMenuItems = [];
     private AspirePageContentLayout? _contentLayout;
-    private ResourcesLayout? _subscribedLayout;
+    private ResourcesLayoutViewModel? _subscribedLayoutViewModel;
     private Task? _watchTask;
     private bool _showHiddenResources;
     private bool _redirected;
@@ -75,7 +75,7 @@ public sealed partial class Terminals : ComponentBase, IAsyncDisposable, ICompon
     public required ViewportInformation ViewportInformation { get; init; }
 
     [CascadingParameter]
-    public ResourcesLayout? ResourcesLayout { get; set; }
+    internal ResourcesLayoutViewModel? LayoutViewModel { get; set; }
 
     [Parameter]
     public string? ResourceName { get; set; }
@@ -126,11 +126,11 @@ public sealed partial class Terminals : ComponentBase, IAsyncDisposable, ICompon
             return;
         }
 
-        if (!ReferenceEquals(_subscribedLayout, ResourcesLayout))
+        if (!ReferenceEquals(_subscribedLayoutViewModel, LayoutViewModel))
         {
-            _subscribedLayout?.ResourcesChanged -= OnLayoutResourcesChanged;
-            _subscribedLayout = ResourcesLayout;
-            _subscribedLayout?.ResourcesChanged += OnLayoutResourcesChanged;
+            _subscribedLayoutViewModel?.ResourcesChanged -= OnLayoutResourcesChanged;
+            _subscribedLayoutViewModel = LayoutViewModel;
+            _subscribedLayoutViewModel?.ResourcesChanged += OnLayoutResourcesChanged;
         }
 
         if (_redirected || _resources is null)
@@ -138,9 +138,9 @@ public sealed partial class Terminals : ComponentBase, IAsyncDisposable, ICompon
             return;
         }
 
-        if (ResourcesLayout is not null)
+        if (LayoutViewModel is not null)
         {
-            var location = ResourcesLayout.ParseLocation(NavigationManager.ToBaseRelativePath(NavigationManager.Uri));
+            var location = ResourceNavigation.ParseLocation(NavigationManager.ToBaseRelativePath(NavigationManager.Uri));
             // The outgoing page can receive cascading parameters while the layout already shows the next route.
             // Don't canonicalize its stale resource back into the URL during navigation or browser history changes.
             if (location.Tab != ResourceTab.Terminal ||
@@ -157,7 +157,7 @@ public sealed partial class Terminals : ComponentBase, IAsyncDisposable, ICompon
         }
 
         // The modern resource list owns selection; a saved terminal must not override its URL.
-        if (ResourcesLayout is not null)
+        if (LayoutViewModel is not null)
         {
             await UpdateViewModelFromQueryAsync(PageViewModel);
         }
@@ -200,7 +200,7 @@ public sealed partial class Terminals : ComponentBase, IAsyncDisposable, ICompon
                         return;
                     }
 
-                    if (ResourcesLayout is not null)
+                    if (LayoutViewModel is not null)
                     {
                         // The route owns the selection in the resource list. Resolve it again, so a routed resource
                         // that arrives or gains a terminal shows it, and a removed one is reported, without changing
@@ -236,7 +236,7 @@ public sealed partial class Terminals : ComponentBase, IAsyncDisposable, ICompon
         var terminals = _resourceByName.Values.Where(ResourceSelectHelpers.HasUsableTerminal)
             .ToDictionary(r => r.Name, StringComparers.ResourceName);
         _resources = ResourceSelectHelpers.CreateOptions(terminals, ConsoleLoc[nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsUnknownState)],
-            showHiddenResources: ResourcesLayout is not null || _showHiddenResources)
+            showHiddenResources: LayoutViewModel is not null || _showHiddenResources)
             .Insert(0, new() { Id = null, Name = ControlsLoc[nameof(ControlsStrings.LabelNone)] });
     }
 
@@ -255,7 +255,7 @@ public sealed partial class Terminals : ComponentBase, IAsyncDisposable, ICompon
     /// </summary>
     private SelectViewModel<ResourceTypeDetails>? FindRoutedResource(string? name, string? previousInstanceId)
     {
-        if (_resources is null || name is null || ResourcesLayout is null)
+        if (_resources is null || name is null || LayoutViewModel is null)
         {
             return FindResource(name);
         }
@@ -301,13 +301,13 @@ public sealed partial class Terminals : ComponentBase, IAsyncDisposable, ICompon
     }
 
     private bool IsRouteResourceWithoutTerminal() =>
-        ResourcesLayout is not null && ResourceName is not null && GetSelectedResource() is null;
+        LayoutViewModel is not null && ResourceName is not null && GetSelectedResource() is null;
 
     /// <summary>
     /// Gets a value indicating whether the URL keeps a resource selected in the resource list. The page then stays
     /// open and explains why it's empty, even when no resource has a terminal.
     /// </summary>
-    private bool IsRouteKept => ResourcesLayout is not null && ResourceName is not null;
+    private bool IsRouteKept => LayoutViewModel is not null && ResourceName is not null;
 
     private string GetEmptyMessage()
     {
@@ -317,7 +317,7 @@ public sealed partial class Terminals : ComponentBase, IAsyncDisposable, ICompon
         }
 
         // The resource list keeps a name that matches nothing so the page can report it, like other resource pages.
-        return ResourcesLayout is { IsSelectedResourceNotFound: true }
+        return LayoutViewModel is { IsSelectedResourceNotFound: true }
             ? string.Format(CultureInfo.CurrentCulture, ResourcesLoc[nameof(Dashboard.Resources.Resources.ResourceOverviewNotFound)], ResourceName)
             : Loc[nameof(TerminalStrings.TerminalsResourceHasNoTerminal)];
     }
@@ -335,8 +335,8 @@ public sealed partial class Terminals : ComponentBase, IAsyncDisposable, ICompon
     {
         var resourceName = GetResourceName(FindResource(serializable.SelectedResource));
         var url = DashboardUrls.TerminalsUrl(resourceName);
-        return ResourcesLayout is not null && resourceName is not null
-            ? ResourcesLayout.WithCurrentResourceViewState(url)
+        return LayoutViewModel is not null && resourceName is not null
+            ? ResourceViewStateHelpers.WithCurrentResourceViewState(NavigationManager, url)
             : url;
     }
 
@@ -420,7 +420,7 @@ public sealed partial class Terminals : ComponentBase, IAsyncDisposable, ICompon
             return;
         }
         _disposed = true;
-        _subscribedLayout?.ResourcesChanged -= OnLayoutResourcesChanged;
+        _subscribedLayoutViewModel?.ResourcesChanged -= OnLayoutResourcesChanged;
         await _cts.CancelAsync();
         if (_watchTask is not null)
         {
