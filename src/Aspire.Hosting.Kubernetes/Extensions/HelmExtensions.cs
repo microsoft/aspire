@@ -79,6 +79,31 @@ internal static partial class HelmExtensions
     public static bool ContainsHelmExpression(this string value)
         => ExpressionPattern().IsMatch(value);
 
+    public static string EscapeLiteralHelmExpressions(this string value)
+    {
+        if (!value.Contains(StartDelimiter, StringComparison.Ordinal) && !value.Contains(EndDelimiter, StringComparison.Ordinal))
+        {
+            return value;
+        }
+
+        var escaped = new StringBuilder(value.Length);
+        for (var i = 0; i < value.Length; i++)
+        {
+            // Turn a literal "{{ .Release.Name }}" into actions that print its delimiters.
+            if (i + 1 < value.Length && value[i] == value[i + 1] && value[i] is '{' or '}')
+            {
+                escaped.Append(value[i] == '{' ? "{{ \"{{\" }}" : "{{ \"}}\" }}");
+                i++;
+            }
+            else
+            {
+                escaped.Append(value[i]);
+            }
+        }
+
+        return escaped.ToString();
+    }
+
     public static bool ContainsHelmValuesExpression(this string value)
         => ExpressionPattern().IsMatch(value)
         && value.Contains($"{ValuesSegment}.", StringComparison.Ordinal);

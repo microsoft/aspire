@@ -429,7 +429,8 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
                 {
                     // Args are rendered inline in the pod spec, so resolve them as embedded values. Parameters
                     // become Helm values expressions (and are allocated into values.yaml) instead of HelmValue objects.
-                    value = await ProcessValueAsync(environmentContext, executionContext, context.Args[i], embedded: true).ConfigureAwait(false);
+                    value = await ProcessValueAsync(environmentContext, executionContext, context.Args[i], embedded: true,
+                        escapeLiteralHelmExpressions: true).ConfigureAwait(false);
                 }
                 catch (KubernetesEnvironmentContext.ResourceProcessingException)
                 {
@@ -620,13 +621,14 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
         }
     }
 
-    private async Task<object> ProcessValueAsync(KubernetesEnvironmentContext context, DistributedApplicationExecutionContext executionContext, object value, bool embedded = false)
+    private async Task<object> ProcessValueAsync(KubernetesEnvironmentContext context, DistributedApplicationExecutionContext executionContext,
+        object value, bool embedded = false, bool escapeLiteralHelmExpressions = false)
     {
         while (true)
         {
             if (value is string s)
             {
-                return s;
+                return escapeLiteralHelmExpressions ? s.EscapeLiteralHelmExpressions() : s;
             }
 
             // Handle scalar/primitive types (bool, numerics, DateTimeOffset, TimeSpan, Uri, etc.)
@@ -724,7 +726,8 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
                     // evaluation to helm install/upgrade time.
                     if (expr.Condition is ParameterResource conditionParam)
                     {
-                        return await BuildHelmConditional(context, executionContext, expr, conditionParam, embedded).ConfigureAwait(false);
+                        return await BuildHelmConditional(context, executionContext, expr, conditionParam, embedded,
+                            escapeLiteralHelmExpressions).ConfigureAwait(false);
                     }
 
                     // For non-parameter conditions, resolve statically at generation time.
@@ -734,7 +737,8 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
                     var branch = string.Equals(conditionStr, expr.MatchValue, StringComparison.OrdinalIgnoreCase)
                         ? expr.WhenTrue!
                         : expr.WhenFalse!;
-                    return await ProcessValueAsync(context, executionContext, branch, embedded).ConfigureAwait(false);
+                    return await ProcessValueAsync(context, executionContext, branch, embedded,
+                        escapeLiteralHelmExpressions).ConfigureAwait(false);
                 }
 
                 if (expr is { Format: "{0}", ValueProviders.Count: 1 })
@@ -743,7 +747,8 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
                     // ProcessEnvironmentHelmExpression needs it at the top level, and container args must reject
                     // unsupported providers instead of emitting their placeholder. Embedded callers that
                     // interpolate the value stringify it themselves.
-                    return await ProcessValueAsync(context, executionContext, expr.ValueProviders[0], embedded).ConfigureAwait(false);
+                    return await ProcessValueAsync(context, executionContext, expr.ValueProviders[0], embedded,
+                        escapeLiteralHelmExpressions).ConfigureAwait(false);
                 }
 
                 var args = new object[expr.ValueProviders.Count];
@@ -751,7 +756,8 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
 
                 foreach (var vp in expr.ValueProviders)
                 {
-                    var val = await ProcessValueAsync(context, executionContext, vp, true).ConfigureAwait(false);
+                    var val = await ProcessValueAsync(context, executionContext, vp, true,
+                        escapeLiteralHelmExpressions).ConfigureAwait(false);
                     args[index++] = val ?? throw new InvalidOperationException("Value is null");
                 }
 
@@ -770,11 +776,14 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
         }
     }
 
-    private async Task<object> BuildHelmConditional(KubernetesEnvironmentContext context, DistributedApplicationExecutionContext executionContext, ReferenceExpression expr, ParameterResource conditionParam, bool embedded)
+    private async Task<object> BuildHelmConditional(KubernetesEnvironmentContext context, DistributedApplicationExecutionContext executionContext,
+        ReferenceExpression expr, ParameterResource conditionParam, bool embedded, bool escapeLiteralHelmExpressions)
     {
         // Process both branches to get their rendered values.
-        var whenTrueResult = await ProcessValueAsync(context, executionContext, expr.WhenTrue!, embedded).ConfigureAwait(false);
-        var whenFalseResult = await ProcessValueAsync(context, executionContext, expr.WhenFalse!, embedded).ConfigureAwait(false);
+        var whenTrueResult = await ProcessValueAsync(context, executionContext, expr.WhenTrue!, embedded,
+            escapeLiteralHelmExpressions).ConfigureAwait(false);
+        var whenFalseResult = await ProcessValueAsync(context, executionContext, expr.WhenFalse!, embedded,
+            escapeLiteralHelmExpressions).ConfigureAwait(false);
 
         var whenTrueStr = whenTrueResult.ToString() ?? string.Empty;
         var whenFalseStr = whenFalseResult.ToString() ?? string.Empty;
