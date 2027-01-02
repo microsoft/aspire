@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "Test-only change re-enabling a skipped test",
+  "mergedAt": "2027-01-01T23:01:29Z",
+  "number": 23665,
+  "runDate": "2027-01-02T00:05:32Z",
+  "status": "excluded",
+  "title": "[automated] Re-enable the fake-handler HTTP command test"
+}
