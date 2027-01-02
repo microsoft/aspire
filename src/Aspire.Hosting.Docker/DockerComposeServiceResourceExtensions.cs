@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Globalization;
+using System.Text;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Docker;
@@ -10,13 +11,13 @@ using Microsoft.Extensions.Configuration;
 
 internal static class DockerComposeServiceResourceExtensions
 {
-    internal static async Task<object> ProcessValueAsync(this DockerComposeServiceResource resource, object value, IConfiguration configuration)
+    internal static async Task<object> ProcessValueAsync(this DockerComposeServiceResource resource, object value, IConfiguration configuration, bool escapeShellLiterals = false)
     {
         while (true)
         {
             if (value is string s)
             {
-                return s;
+                return escapeShellLiterals ? EscapeLiteral(s) : s;
             }
 
             if (value is EndpointReference ep)
@@ -79,12 +80,12 @@ internal static class DockerComposeServiceResourceExtensions
                     var branch = string.Equals(conditionStr, expr.MatchValue, StringComparison.OrdinalIgnoreCase)
                         ? expr.WhenTrue!
                         : expr.WhenFalse!;
-                    return await resource.ProcessValueAsync(branch, configuration).ConfigureAwait(false);
+                    return await resource.ProcessValueAsync(branch, configuration, escapeShellLiterals).ConfigureAwait(false);
                 }
 
                 if (expr is { Format: "{0}", ValueProviders.Count: 1 })
                 {
-                    return (await resource.ProcessValueAsync(expr.ValueProviders[0], configuration).ConfigureAwait(false)).ToString() ?? string.Empty;
+                    return (await resource.ProcessValueAsync(expr.ValueProviders[0], configuration, escapeShellLiterals).ConfigureAwait(false)).ToString() ?? string.Empty;
                 }
 
                 var args = new object[expr.ValueProviders.Count];
@@ -92,11 +93,11 @@ internal static class DockerComposeServiceResourceExtensions
 
                 foreach (var vp in expr.ValueProviders)
                 {
-                    var val = await resource.ProcessValueAsync(vp, configuration).ConfigureAwait(false);
+                    var val = await resource.ProcessValueAsync(vp, configuration, escapeShellLiterals).ConfigureAwait(false);
                     args[index++] = val ?? throw new InvalidOperationException("Value is null");
                 }
 
-                return string.Format(CultureInfo.InvariantCulture, expr.Format, args);
+                return string.Format(CultureInfo.InvariantCulture, escapeShellLiterals ? EscapeLiteral(expr.Format) : expr.Format, args);
             }
 
             // If we don't know how to process the value, we just return it as an external reference
@@ -130,6 +131,13 @@ internal static class DockerComposeServiceResourceExtensions
 
             return null;
         }
+    }
+
+    private static string EscapeLiteral(string value)
+    {
+        var result = new StringBuilder();
+        EnvVarEscaper.EscapeUnescapedEnvVars(value, result);
+        return result.ToString();
     }
 
     private static string GetValue(DockerComposeServiceResource.EndpointMapping mapping, EndpointProperty property)

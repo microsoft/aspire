@@ -20,6 +20,32 @@ namespace Aspire.Hosting.Docker.Tests;
 
 public class DockerComposePublisherTests(ITestOutputHelper outputHelper)
 {
+    [Fact]
+    public async Task ShellArgumentsPreserveParametersAndEscapeLiteralVariables()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path);
+        builder.AddDockerComposeEnvironment("env");
+        var parameter = builder.AddParameter("maxmemory", "128mb", publishValueAsDefault: true);
+        builder.AddContainer("cache", "redis")
+            .WithEntrypoint("/bin/sh")
+            .WithArgs(context =>
+            {
+                context.Args.Add(parameter.Resource);
+                context.Args.Add("cost$TOKEN-prod");
+                context.Args.Add(ReferenceExpression.Create($"literal $TOKEN-prod parameter={parameter.Resource}"));
+            });
+
+        using var app = builder.Build();
+        app.Run();
+
+        var compose = await File.ReadAllTextAsync(Path.Combine(workspace.Path, "docker-compose.yaml"));
+        Assert.Contains("${MAXMEMORY}", compose);
+        Assert.DoesNotContain("$${MAXMEMORY}", compose);
+        Assert.Contains("cost$$TOKEN-prod", compose);
+        Assert.Contains("literal $$TOKEN-prod parameter=${MAXMEMORY}", compose);
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]

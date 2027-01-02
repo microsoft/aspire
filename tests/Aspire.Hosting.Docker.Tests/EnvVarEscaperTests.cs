@@ -21,6 +21,7 @@ public class EnvVarEscaperTests
     [InlineData("${FOO_BAR}", "$${FOO_BAR}")]             // Underscore in name
     [InlineData("prefix$FOO", "prefix$$FOO")]              // With prefix
     [InlineData("$FOO:5000", "$$FOO:5000")]               // With port number
+    [InlineData("cost$TOKEN-prod", "cost$$TOKEN-prod")]
     public void EscapeUnescapedEnvVars_HandlesVariousPatterns(string input, string expected)
     {
         var result = EscapeUnescapedEnvVars(input);
@@ -30,7 +31,6 @@ public class EnvVarEscaperTests
     [Theory]
     [InlineData("$1FOO")]                      // Starts with number
     [InlineData("${1FOO}")]                    // Braced starts with number
-    [InlineData("$FOO-BAR")]                   // Invalid character in simple
     [InlineData("${FOO-BAR}")]                 // Invalid character in braced
     [InlineData("${FOO{BAR}}")]                // Nested braces
     public void EscapeUnescapedEnvVars_IgnoresInvalidNames(string input)

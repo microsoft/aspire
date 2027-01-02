@@ -5,7 +5,6 @@
 #pragma warning disable ASPIREPROJECTS001
 
 using System.Globalization;
-using System.Text;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Docker.Resources.ComposeNodes;
 using Aspire.Hosting.Docker.Resources.ServiceNodes;
@@ -241,7 +240,7 @@ public class DockerComposeServiceResource : Resource, IResourceWithParent<Docker
 
         foreach (var arg in Args)
         {
-            var value = await this.ProcessValueAsync(arg, configuration).ConfigureAwait(false);
+            var value = await this.ProcessValueAsync(arg, configuration, escapeShellLiterals: IsShellExec).ConfigureAwait(false);
 
             if (value is not string str)
             {
@@ -253,22 +252,7 @@ public class DockerComposeServiceResource : Resource, IResourceWithParent<Docker
 
         if (args.Count > 0)
         {
-            if (IsShellExec)
-            {
-                var sb = new StringBuilder();
-                foreach (var command in args)
-                {
-                    // Escape any environment variables expressions in the command
-                    // to prevent them from being interpreted by the docker compose CLI
-                    EnvVarEscaper.EscapeUnescapedEnvVars(command, sb);
-                    composeService.Command.Add(sb.ToString());
-                    sb.Clear();
-                }
-            }
-            else
-            {
-                composeService.Command.AddRange(args);
-            }
+            composeService.Command.AddRange(args);
         }
     }
 

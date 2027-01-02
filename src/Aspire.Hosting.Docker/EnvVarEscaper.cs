@@ -119,8 +119,8 @@ internal static class EnvVarEscaper
         var remaining = input[1..];
         var varLength = 0;
 
-        // Find the end of the potential variable name (letters, digits, underscore, or hyphen)
-        while (varLength < remaining.Length && (char.IsLetterOrDigit(remaining[varLength]) || remaining[varLength] == '_' || remaining[varLength] == '-'))
+        // Compose reads "$TOKEN-prod" as variable TOKEN followed by the literal "-prod".
+        while (varLength < remaining.Length && (char.IsLetterOrDigit(remaining[varLength]) || remaining[varLength] == '_'))
         {
             varLength++;
         }
@@ -134,16 +134,6 @@ internal static class EnvVarEscaper
 
         var candidate = remaining[..varLength];
         
-        // Check for invalid characters (only letters, digits, underscore allowed)
-        foreach (var c in candidate)
-        {
-            if (!char.IsLetterOrDigit(c) && c != '_')
-            {
-                result.Append('$').Append(candidate);
-                return varLength + 1;
-            }
-        }
-
         // Valid variable found - escape with double dollar
         result.Append("$$").Append(candidate);
         return varLength + 1;
